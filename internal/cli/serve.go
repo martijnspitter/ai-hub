@@ -5,7 +5,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -53,7 +55,7 @@ Google sign-in and an allow-list.`,
 				return &exitError{code: ExitConfig, msg: err.Error()}
 			}
 			if cfg.Dev {
-				printDevBanner(stderr)
+				printDevBanner(stderr, cfg)
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
@@ -66,14 +68,37 @@ Google sign-in and an allow-list.`,
 	return cmd
 }
 
-func printDevBanner(w io.Writer) {
-	_, _ = fmt.Fprint(w, `
-  ┌──────────────────────────────────────────────────────────────┐
-  │  AI HUB · DEV MODE                                           │
-  │  Local login, no real authentication. Never expose this hub. │
-  └──────────────────────────────────────────────────────────────┘
-
-`)
+func printDevBanner(w io.Writer, cfg config.Config) {
+	login := "Google sign-in"
+	switch {
+	case cfg.DevLoginEnabled() && (cfg.Auth.Google.WebEnabled() || cfg.Auth.Google.DeviceEnabled()):
+		login = "Google sign-in + DEV LOGIN (email only, anyone can be anyone)"
+	case cfg.DevLoginEnabled():
+		login = "DEV LOGIN only (email only, no real authentication)"
+	}
+	allow := "anyone with a Google account"
+	if len(cfg.Auth.AllowedDomains)+len(cfg.Auth.AllowedEmails) > 0 {
+		allow = fmt.Sprintf("allow-list (%d domain(s), %d email(s))", len(cfg.Auth.AllowedDomains), len(cfg.Auth.AllowedEmails))
+	}
+	lines := []string{
+		"AI HUB · DEV MODE · localhost only, plain-http cookies",
+		"Sign-in: " + login,
+	}
+	if cfg.Auth.Google.WebEnabled() || cfg.Auth.Google.DeviceEnabled() {
+		lines = append(lines, "Who may join via Google: "+allow)
+	}
+	if cfg.DevLoginEnabled() {
+		lines = append(lines, "Never expose this hub. HUB_DEV_LOGIN=false turns dev login off.")
+	}
+	width := 0
+	for _, l := range lines {
+		width = max(width, utf8.RuneCountInString(l))
+	}
+	_, _ = fmt.Fprintf(w, "\n  ┌%s┐\n", strings.Repeat("─", width+4))
+	for _, l := range lines {
+		_, _ = fmt.Fprintf(w, "  │  %s%s  │\n", l, strings.Repeat(" ", width-utf8.RuneCountInString(l)))
+	}
+	_, _ = fmt.Fprintf(w, "  └%s┘\n\n", strings.Repeat("─", width+4))
 }
 
 func newHealthcheckCmd() *cobra.Command {

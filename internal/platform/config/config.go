@@ -30,9 +30,12 @@ type Config struct {
 	Auth             Auth     `yaml:"auth"`
 }
 
-// Auth configures how people sign in (ADR-0011). Dev login needs no configuration: it's on in dev mode only.
+// Auth configures how people sign in (ADR-0011). Dev login (email only, no real authentication) exists in dev
+// mode only, and there it is on by default only while Google sign-in isn't configured.
 type Auth struct {
-	Google Google `yaml:"google"`
+	// DevLogin forces dev login on or off in dev mode (HUB_DEV_LOGIN). Nil means: on unless Google is configured.
+	DevLogin *bool  `yaml:"dev_login"`
+	Google   Google `yaml:"google"`
 	// AllowedDomains admits people whose email domain or Google Workspace domain (`hd`) is listed, e.g. acme.test.
 	AllowedDomains []string `yaml:"allowed_domains"`
 	// AllowedEmails admits these people, whatever their domain. With both lists empty, any Google account may join
@@ -49,6 +52,18 @@ type Google struct {
 	DeviceClientSecret string `yaml:"device_client_secret"`
 	// Issuer overrides Google's OpenID Connect issuer, for tests against a fake Google. Not documented on purpose.
 	Issuer string `yaml:"issuer"`
+}
+
+// DevLoginEnabled reports whether dev login (email only) is available: dev mode, and either asked for explicitly
+// or no Google sign-in configured.
+func (c Config) DevLoginEnabled() bool {
+	if !c.Dev {
+		return false
+	}
+	if c.Auth.DevLogin != nil {
+		return *c.Auth.DevLogin
+	}
+	return !c.Auth.Google.WebEnabled() && !c.Auth.Google.DeviceEnabled()
 }
 
 // WebEnabled reports whether Google sign-in for the web app is configured.
@@ -181,6 +196,13 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		}
 		*dst = b
 	}
+	if v, ok := lookup("HUB_DEV_LOGIN"); ok && strings.TrimSpace(v) != "" {
+		b, err := strconv.ParseBool(strings.TrimSpace(v))
+		if err != nil {
+			return fmt.Errorf("HUB_DEV_LOGIN=%q is not a boolean (use true or false)", v)
+		}
+		cfg.Auth.DevLogin = &b
+	}
 	return nil
 }
 
@@ -220,6 +242,13 @@ func (e *ValidationError) Error() string {
 // Validate checks the configuration and refuses insecure combinations.
 func (c Config) Validate() error {
 	var p []string
+
+	if !c.Dev && c.Auth.DevLogin != nil && *c.Auth.DevLogin {
+		p = append(p, "auth.dev_login (HUB_DEV_LOGIN) only works in dev mode: dev login has no real authentication")
+	}
+	if c.Dev && !c.DevLoginEnabled() && !c.Auth.Google.WebEnabled() && !c.Auth.Google.DeviceEnabled() {
+		p = append(p, "no way to sign in: dev login is off (HUB_DEV_LOGIN=false) and Google sign-in isn't configured")
+	}
 
 	if c.Database.URL == "" {
 		p = append(p, "database.url is required (set HUB_DATABASE_URL, e.g. postgres://user:pass@host:5432/hub)")

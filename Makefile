@@ -80,11 +80,11 @@ install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
 build-go:
 	go build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
 
-dev: db ## Run hub serve --dev from source against Postgres in Docker (loads $(HUB_ENV_FILE) if it exists)
+dev: db build-web ## Run hub serve --dev from source with the web app at http://127.0.0.1:8080 (loads $(HUB_ENV_FILE) if it exists)
 	@if [ -f "$(HUB_ENV_FILE)" ]; then echo "loading $(HUB_ENV_FILE)"; set -a; . "$(HUB_ENV_FILE)"; set +a; fi; \
-	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" go run ./cmd/hub serve --dev
+	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" go run -tags webembed ./cmd/hub serve --dev
 
-dev-web: ## Run the web dev server
+dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; use dev login there, Google redirects back to :8080)
 	$(PNPM) dev
 
 db: ## Start only Postgres (Docker), published on 127.0.0.1:55432

@@ -193,8 +193,13 @@ func TestGoogleWebLoginInDevModeComesBackToTheHostItStartedOn(t *testing.T) {
 	fake := googletest.New(t)
 	base := startGoogleHub(t, true, fake)
 	providers, _ := api(t, base, client.Credentials{}).ListLoginProvidersWithResponse(ctx)
-	if providers.JSON200 == nil || len(providers.JSON200.Data) != 2 {
+	// With Google configured, dev login (email only) is off unless HUB_DEV_LOGIN=true.
+	if providers.JSON200 == nil || len(providers.JSON200.Data) != 1 || providers.JSON200.Data[0].Id != "google" {
 		t.Fatalf("providers in dev mode with Google: %s", providers.Body)
+	}
+	dev, _ := api(t, base, client.Credentials{}).CreateDevTokenWithResponse(ctx, client.DevTokenRequest{Email: "anna@acme.test"})
+	if dev.StatusCode() != 404 || dev.ApplicationproblemJSONDefault.Code != "dev_login_disabled" {
+		t.Fatalf("dev login must be off next to Google: %d %s", dev.StatusCode(), dev.Body)
 	}
 	localhost := strings.Replace(base, "127.0.0.1", "localhost", 1)
 	start := visit(t, localhost+"/v1/auth/google/start")
