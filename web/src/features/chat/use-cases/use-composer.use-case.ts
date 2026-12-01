@@ -5,6 +5,7 @@ import {
 	type SyntheticEvent,
 	useEffect,
 	useId,
+	useLayoutEffect,
 	useRef,
 	useState,
 } from "react";
@@ -41,11 +42,21 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const [active, setActive] = useState(0);
 	const [dismissedAt, setDismissedAt] = useState<number | null>(null);
 	const inputRef = useRef<HTMLTextAreaElement>(null);
+	// Where to put the caret once a completed mention has rendered (before the next key reaches the input).
+	const caretAfterRender = useRef<number | null>(null);
 	const listboxId = useId();
 
 	useEffect(() => {
 		void service.loadPeople();
 	}, [service]);
+
+	useLayoutEffect(() => {
+		const at = caretAfterRender.current;
+		if (at !== null && inputRef.current?.value === text) {
+			caretAfterRender.current = null;
+			inputRef.current.setSelectionRange(at, at);
+		}
+	}, [text]);
 
 	const query = mentionQueryAt(text, caret);
 	const suggestions = query && query.start !== dismissedAt ? suggest(people, query.prefix) : [];
@@ -59,10 +70,8 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		setText(next.text);
 		setCaret(next.caret);
 		setActive(0);
-		requestAnimationFrame(() => {
-			inputRef.current?.focus();
-			inputRef.current?.setSelectionRange(next.caret, next.caret);
-		});
+		caretAfterRender.current = next.caret;
+		inputRef.current?.focus();
 	};
 
 	const send = () => {
