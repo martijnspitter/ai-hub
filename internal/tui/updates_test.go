@@ -90,3 +90,33 @@ func TestPollerReportsOutagesAndRecovery(t *testing.T) {
 		t.Fatalf("got %+v, want a refresh-everything change after recovery", c)
 	}
 }
+
+func TestStreamReportsTheChannelAndThreadThatChanged(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	dev := createChannel(t, anna, "dev", "")
+	root := post(t, anna, "dev", "Hello")
+
+	ctx, cancel := context.WithCancel(t.Context())
+	changes := make(chan Change, 16)
+	done := make(chan error, 1)
+	go func() {
+		done <- NewStream(anna.(*client.ClientWithResponses)).Run(ctx, func(c Change) { changes <- c })
+	}()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("Run returned %v, want context.Canceled", err)
+		}
+	})
+	time.Sleep(200 * time.Millisecond) // let it connect; it starts from the head, so earlier posts don't show up
+
+	start := time.Now()
+	reply(t, anna, root.ThreadId, "live")
+	if c := nextChange(t, changes); c != (Change{ChannelID: dev.Id, ThreadID: root.ThreadId}) {
+		t.Fatalf("got %+v, want #dev and the replied thread", c)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Fatalf("the change took %v; the stream should deliver it within a second", d)
+	}
+}

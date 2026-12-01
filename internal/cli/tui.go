@@ -1,16 +1,11 @@
 package cli
 
 import (
-	"time"
-
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
 	"github.com/martijnspitter/ai-hub/internal/tui"
 )
-
-// tuiPollInterval is how often `hub tui` polls for changes until it uses the event stream (#9).
-const tuiPollInterval = 3 * time.Second
 
 func newTUICmd(opts *options) *cobra.Command {
 	return &cobra.Command{
@@ -35,7 +30,7 @@ func newTUICmd(opts *options) *cobra.Command {
 			}
 			return tui.Run(cmd.Context(), tui.Options{
 				API: s.api, Server: s.server, Me: *me.JSON200,
-				Updates: tui.NewPoller(s.api, tuiPollInterval),
+				Updates: tui.NewStream(s.api),
 			})
 		},
 	}
