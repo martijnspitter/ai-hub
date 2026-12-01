@@ -67,6 +67,7 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		newServeCmd(stderr),
 		newHealthcheckCmd(),
 		newDaemonCmd(),
+		newTUICmd(opts),
 	)
 	return root
 }
