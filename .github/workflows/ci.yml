@@ -12,57 +12,64 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Job names are required status checks (.github/rulesets/protect-main.json). Rename both together.
 jobs:
+  go-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go-cached
+        with:
+          cache-name: lint
+      # Prebuilt binary instead of compiling it; the version stays pinned in tools/go.mod.
+      - id: tools
+        run: echo "golangci=$(cd tools && go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: ${{ steps.tools.outputs.golangci }}
+
+  go-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-go-cached
+        with:
+          cache-name: test
+      - run: make test-go
+      - run: make build-go
+
   api:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
+      - uses: ./.github/actions/setup-go-cached
         with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+          cache-name: gen
+      - uses: ./.github/actions/setup-pnpm
       - run: make lint-api
       - run: make gen-check
-
-  go:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
-      - run: make lint-go
-      - run: make test-go
-      - run: make build-go
 
   web:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - uses: ./.github/actions/setup-pnpm
       - run: make lint-web
       - run: make test-web
       - run: make build-web
-      - run: pnpm --dir web exec playwright install --with-deps chromium
+      - id: playwright
+        run: echo "version=$(pnpm --dir web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+      - id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+      # No --with-deps: the runner image already ships Chromium's system libraries, and apt mirrors are flaky.
+      - if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm --dir web exec playwright install chromium
       - run: make e2e
       - if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: web/playwright-report

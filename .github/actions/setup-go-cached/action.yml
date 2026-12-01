@@ -1,0 +1,31 @@
+name: setup-go-cached
+description: >
+  setup-go plus a Go build + module cache that falls back to the newest previous cache when go.sum changes,
+  so a dependency bump doesn't mean a cold build.
+inputs:
+  cache-name:
+    description: Separates caches per job (e.g. race builds differ from normal builds).
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+        cache: false
+    - id: go
+      shell: bash
+      run: |
+        {
+          echo "cache=$(go env GOCACHE)"
+          echo "modcache=$(go env GOMODCACHE)"
+          echo "version=$(go env GOVERSION)"
+        } >> "$GITHUB_OUTPUT"
+    - uses: actions/cache@v6
+      with:
+        path: |
+          ${{ steps.go.outputs.cache }}
+          ${{ steps.go.outputs.modcache }}
+        key: go-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ inputs.cache-name }}-${{ hashFiles('**/go.sum') }}
+        restore-keys: |
+          go-${{ runner.os }}-${{ steps.go.outputs.version }}-${{ inputs.cache-name }}-
