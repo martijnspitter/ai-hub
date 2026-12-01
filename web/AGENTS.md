@@ -1,0 +1,54 @@
+# web/ — the React app
+
+Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-architecture.md)), i18n from day one
+([ADR-0019](../docs/adr/0019-i18n-from-day-one.md)), our own design system ([ADR-0003](../docs/adr/0003-independent-of-any-company-codebase.md)).
+`features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter);
+`features/channels` is the reference event projection.
+
+## Invariants — do not break
+
+- **Server state enters the store only as `eventsReceived(batch)`** from the SSE adapter; slice `extraReducers` are the
+  client-side projections of the event log. A remote command calls its adapter and dispatches at most one optimistic
+  action; it never applies its own write. Only reads of non-event-sourced data (server info) store the response.
+- **At most one dispatch per handler.** The bus throws on a second one, and every `*.command.ts` needs a sibling
+  `*.command.test.ts` asserting the dispatch count (`lint/architecture.test.ts`). Middleware may dispatch more.
+- **One vocabulary:** a remote command's `type` is the operationId (`get_server_info`), its factory is
+  `GetServerInfoCommand`, its handler `createGetServerInfoHandler`.
+- **Only adapters do I/O.** `fetch`, `EventSource`, `localStorage`… are denied outside `adapters/`; `openapi-fetch` only
+  in `core/adapters/hub-api.adapter.ts`; generated API types (`@/shared/api`) only in `adapters/` and `types/`.
+  Adapters throw `HubApiProblem` / `HubUnreachable`; the problem middleware turns them into a failed `CommandResult`
+  plus a notice. Never catch them in handlers.
+- **Boundaries** (Biome `noRestrictedImports`, see `biome.json`): `core` and `shared` never import `features` or `app`;
+  `shared` imports nothing from `core`. Features import each other only via `@/features/<name>` (their `index.ts`).
+  Cross-folder imports use the `@/` alias; `../../` is rejected so the rules can see the real target.
+- **Views** use one use case and no other hooks, store, services or DI. Static copy is `translate("key")` in the view;
+  anything data-dependent arrives formatted in the `viewModel`. Use cases and services never touch Redux or adapters.
+- **No hardcoded user-facing text.** Biome `noJsxLiterals` catches JSX text; `lint/no-hardcoded-ui-text.grit` catches
+  literals in JSX children and in `aria-label`/`title`/`placeholder`/`alt`/`label`. It can't see strings a use case
+  builds without `translate()`: reviewers check those. Translate API problems with `problem.<code>` keys.
+- **Design system:** tokens live in `src/app/styles.css` (`@theme`), components use semantic classes (`bg-surface`,
+  `text-ink`, `bg-accent`), never raw palette colours. Radix provides behaviour; nothing comes from any company's
+  design system, theme or branding.
+
+## Adding a feature
+
+1. `src/features/<name>/{adapters,commands,repositories,services,store,use-cases,views,types}` as needed, plus
+   `index.ts` (public surface) and `<name>.feature.ts` (registers tokens and handlers). The layout is checked.
+2. Register it in `app/bootstrap.ts`; add its reducer to `RootState` and `createAppStore` in `app/store.ts`.
+3. Projecting events? Export the types (`channelEventTypes`) and pass them to the SSE adapter in `app/bootstrap.ts`.
+4. Copy goes into `core/i18n/en.ts` as `<area>.<thing>` keys.
+5. Vitest for handlers (dispatch count), services, reducers (given events → state); Playwright for the view.
+
+## Pitfalls we hit
+
+- **SSE frames are named** (`event: channel.created`), so `EventSource.onmessage` never fires. An event type nobody
+  subscribes to never reaches the store (the browser's `Last-Event-ID` still advances, so resuming stays exact).
+- **`EventSource` gives up on a non-200** (e.g. 401 until web login lands in #26): the status goes to `closed` and
+  stays there. Only network drops are retried by the browser (`reconnecting`).
+- **StrictMode runs effects twice in dev**, so a use case that loads on mount executes its command twice. Keep reads
+  safe to repeat, and never execute a remote write from an effect (each execution gets a fresh idempotency key).
+- **Biome overrides don't merge rule options:** for the same rule the last matching override wins. A new
+  `noRestrictedImports` override must repeat the base patterns or it silently drops them.
+- **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.
+- **Playwright runs against `vite preview` with no API proxy:** mock every `/v1` call (`e2e/hub-mocks.ts`, typed from
+  `schema.gen.ts`). `make dev-web` proxies `/v1` to `HUB_SERVER` (default `http://127.0.0.1:8080`).
