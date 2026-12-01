@@ -1,8 +1,9 @@
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
+import { Markdown } from "@/shared/ui/markdown";
 import type { MessageViewModel } from "../use-cases/message.view-model";
 
-/** One message with its provenance: author (@handle) · harness · label · time. */
+/** One message with its provenance: author (@handle) · harness · label · time, then the body as Markdown. */
 export function MessageView({ message }: { message: MessageViewModel }) {
 	return (
 		<article aria-label={message.author} className="flex flex-col gap-1">
@@ -17,7 +18,7 @@ export function MessageView({ message }: { message: MessageViewModel }) {
 				)}
 				<time className="text-ink-muted text-xs">{message.time}</time>
 			</header>
-			<p className="whitespace-pre-wrap break-words">{message.body}</p>
+			<Markdown body={message.body} />
 		</article>
 	);
 }

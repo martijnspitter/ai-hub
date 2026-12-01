@@ -4,7 +4,7 @@ import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { MessagePostedPayload, ThreadSummary } from "../types/channel.types";
 import { MESSAGE_POSTED, messageFromEvent } from "./channel-events";
-import { channelThreadsLoaded, threadLoaded } from "./snapshots";
+import { channelThreadsLoaded, spaceThreadsLoaded, threadLoaded } from "./snapshots";
 
 const threads = createEntityAdapter<ThreadSummary>({
 	// Latest activity first, like `list_threads`.
@@ -22,7 +22,8 @@ function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
 	}
 }
 
-// Thread summaries per channel: seeded by `list_threads` / `get_thread`, kept live by `message.posted`.
+// Thread summaries per space (channel or direct conversation): seeded by `list_threads`,
+// `list_direct_conversation_threads` and `get_thread`, kept live by `message.posted`.
 const threadsSlice = createSlice({
 	name: "threads",
 	initialState: threads.getInitialState(),
@@ -31,6 +32,11 @@ const threadsSlice = createSlice({
 		builder
 			.addCase(channelThreadsLoaded, (state, action) => {
 				for (const thread of action.payload.threads) {
+					mergeSnapshot(state, thread);
+				}
+			})
+			.addCase(spaceThreadsLoaded, (state, action) => {
+				for (const thread of action.payload) {
 					mergeSnapshot(state, thread);
 				}
 			})
@@ -83,7 +89,7 @@ const selectors = threads.getSelectors((state: ThreadsRootState) => state.thread
 export const selectThread = (state: ThreadsRootState, threadId: string) =>
 	selectors.selectById(state, threadId) ?? null;
 
-/** A channel's threads, latest activity first. */
+/** A space's (channel's or direct conversation's) threads, latest activity first. */
 export const selectThreadsInChannel = createSelector(
 	[selectors.selectAll, (_state: ThreadsRootState, channelId: string | null) => channelId],
 	(all, channelId) => all.filter((thread) => thread.channelId === channelId),

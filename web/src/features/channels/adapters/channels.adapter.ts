@@ -1,6 +1,5 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
-import type { components } from "@/shared/api/schema.gen";
 import type {
 	Channel,
 	ChannelWithThreads,
@@ -8,6 +7,7 @@ import type {
 	ThreadSummary,
 	ThreadWithMessages,
 } from "../types/channel.types";
+import { toChannel, toMessage, toThread } from "./messages-mapping.adapter";
 
 export interface IChannelsAdapter {
 	/** Every channel in the org (`list_channels`, all pages). */
@@ -72,35 +72,5 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 			} while (after);
 			return { thread, messages };
 		},
-	};
-}
-
-type ApiChannel = components["schemas"]["Channel"];
-type ApiThread = components["schemas"]["Thread"];
-type ApiMessage = components["schemas"]["Message"];
-
-function toChannel(channel: ApiChannel): Channel {
-	return { id: channel.id, name: channel.name, topic: channel.topic };
-}
-
-function toThread(thread: ApiThread): ThreadSummary {
-	return {
-		id: thread.id,
-		channelId: thread.channel_id,
-		root: toMessage(thread.root),
-		replyCount: thread.reply_count,
-		lastActivityAt: thread.last_activity_at,
-	};
-}
-
-function toMessage(message: ApiMessage): Message {
-	return {
-		id: message.id,
-		threadId: message.thread_id,
-		channelId: message.channel_id,
-		author: message.author,
-		body: message.body,
-		via: message.via && (message.via.harness || message.via.label) ? message.via : null,
-		createdAt: message.created_at,
 	};
 }

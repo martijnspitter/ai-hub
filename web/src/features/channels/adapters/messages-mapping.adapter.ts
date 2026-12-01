@@ -1,0 +1,33 @@
+// API → feature types for channels, threads and messages. Other features' adapters reuse them via the index.
+import type { components } from "@/shared/api/schema.gen";
+import type { Channel, Message, ThreadSummary } from "../types/channel.types";
+
+type ApiChannel = components["schemas"]["Channel"];
+type ApiThread = components["schemas"]["Thread"];
+type ApiMessage = components["schemas"]["Message"];
+
+export function toChannel(channel: ApiChannel): Channel {
+	return { id: channel.id, name: channel.name, topic: channel.topic };
+}
+
+export function toThread(thread: ApiThread): ThreadSummary {
+	return {
+		id: thread.id,
+		channelId: thread.channel_id,
+		root: toMessage(thread.root),
+		replyCount: thread.reply_count,
+		lastActivityAt: thread.last_activity_at,
+	};
+}
+
+export function toMessage(message: ApiMessage): Message {
+	return {
+		id: message.id,
+		threadId: message.thread_id,
+		channelId: message.channel_id,
+		author: message.author,
+		body: message.body,
+		via: message.via && (message.via.harness || message.via.label) ? message.via : null,
+		createdAt: message.created_at,
+	};
+}

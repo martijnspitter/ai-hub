@@ -3,7 +3,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useChannelsRepository } from "../repositories/use-channels.repository";
 import { ChannelsServiceToken } from "../services/channels.service";
-import { useLoad } from "./use-load";
+import { useLoad } from "@/core/use-cases/use-load";
 
 export interface ChannelListItemViewModel {
 	readonly id: string;

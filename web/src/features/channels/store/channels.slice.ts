@@ -55,3 +55,6 @@ export const { selectAll: selectChannels } = channels.getSelectors(
 
 export const selectChannelByName = (state: ChannelsRootState, name: string) =>
 	selectChannels(state).find((channel) => channel.name === name) ?? null;
+
+export const selectChannelById = (state: ChannelsRootState, id: string) =>
+	state.channels.entities[id] ?? null;

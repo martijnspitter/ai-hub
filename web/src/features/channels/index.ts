@@ -1,9 +1,36 @@
 // Public surface of the channels feature. Other features and the app shell import only from here.
+// Channels own the threads and messages projections of every space; the chat feature shows and posts to them.
+export { toMessage, toThread } from "./adapters/messages-mapping.adapter";
 export { registerChannelsFeature } from "./channels.feature";
-export { channelEventTypes } from "./store/channel-events";
-export { type ChannelsRootState, channelsReducer } from "./store/channels.slice";
-export { type MessagesRootState, messagesReducer } from "./store/messages.slice";
-export { type ThreadsRootState, threadsReducer } from "./store/threads.slice";
-export { ChannelView } from "./views/channel.view";
+export { GetThreadCommand } from "./commands/get-thread.command";
+export { ListChannelsCommand } from "./commands/list-channels.command";
+export { ListThreadsCommand } from "./commands/list-threads.command";
+export { channelEventTypes, MESSAGE_POSTED } from "./store/channel-events";
+export {
+	type ChannelsRootState,
+	channelsReducer,
+	selectChannelById,
+	selectChannelByName,
+	selectChannels,
+} from "./store/channels.slice";
+export {
+	type MessagesRootState,
+	messagesReducer,
+	selectMessage,
+	selectThreadMessages,
+} from "./store/messages.slice";
+export { spaceThreadsLoaded } from "./store/snapshots";
+export {
+	selectThread,
+	selectThreadsInChannel,
+	type ThreadsRootState,
+	threadsReducer,
+} from "./store/threads.slice";
+export type {
+	Actor,
+	Channel,
+	Message,
+	MessagePostedPayload,
+	ThreadSummary,
+} from "./types/channel.types";
 export { ChannelListView } from "./views/channel-list.view";
-export { ThreadView } from "./views/thread.view";

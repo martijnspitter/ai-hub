@@ -95,6 +95,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | Command | What it does |
   |---|---|
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
+| `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |

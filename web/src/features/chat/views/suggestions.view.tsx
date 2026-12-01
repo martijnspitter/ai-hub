@@ -1,0 +1,52 @@
+export interface SuggestionViewModel {
+	readonly id: string;
+	readonly handle: string;
+	readonly label: string;
+	readonly active: boolean;
+}
+
+/** The @ autocomplete list under an input: people and agents to pick. */
+export function SuggestionsView({
+	id,
+	label,
+	suggestions,
+	onPick,
+}: {
+	id: string;
+	label: string;
+	suggestions: readonly SuggestionViewModel[];
+	onPick: (handle: string) => void;
+}) {
+	if (suggestions.length === 0) {
+		return null;
+	}
+	return (
+		<ul
+			id={id}
+			role="listbox"
+			aria-label={label}
+			className="absolute bottom-full left-0 z-10 mb-1 flex w-72 flex-col rounded-panel border border-line bg-surface p-1 shadow-panel"
+		>
+			{suggestions.map((suggestion) => (
+				<li
+					key={suggestion.id}
+					id={suggestion.id}
+					role="option"
+					aria-selected={suggestion.active}
+					className={
+						suggestion.active
+							? "flex cursor-pointer items-baseline justify-between gap-2 rounded-control bg-accent-soft px-2 py-1 text-sm"
+							: "flex cursor-pointer items-baseline justify-between gap-2 rounded-control px-2 py-1 text-sm hover:bg-surface-sunken"
+					}
+					onMouseDown={(event) => {
+						event.preventDefault();
+						onPick(suggestion.handle);
+					}}
+				>
+					<span className="font-medium">{`@${suggestion.handle}`}</span>
+					<span className="truncate text-ink-muted text-xs">{suggestion.label}</span>
+				</li>
+			))}
+		</ul>
+	);
+}
