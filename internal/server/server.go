@@ -16,6 +16,7 @@ import (
 	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
 	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
 	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
@@ -75,10 +76,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		pool.Close()
 		return nil, err
 	}
-	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messaginghttp.New(messaging)}
+	wake := eventstore.NewListener(pool, logger)
+	// No module owns a non-org scope yet; direct conversations will provide one (auth.Visibility).
+	var visibility auth.Visibility
+	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, visibility: visibility, logger: logger}
+
+	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messaginghttp.New(messaging), eventHandlers: stream}
 	mountAPI(h, logger, handlers, identity, publicOperations(doc))
 
-	wake := eventstore.NewListener(pool, logger)
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, InstanceID: instanceID}, nil

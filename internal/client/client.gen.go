@@ -109,6 +109,24 @@ func (e ActAs) Valid() bool {
 	}
 }
 
+// Defines values for GetBootstrapParamsHubActAs.
+const (
+	GetBootstrapParamsHubActAsAgent GetBootstrapParamsHubActAs = "agent"
+	GetBootstrapParamsHubActAsUser  GetBootstrapParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the GetBootstrapParamsHubActAs enum.
+func (e GetBootstrapParamsHubActAs) Valid() bool {
+	switch e {
+	case GetBootstrapParamsHubActAsAgent:
+		return true
+	case GetBootstrapParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateChannelParamsHubActAs.
 const (
 	CreateChannelParamsHubActAsAgent CreateChannelParamsHubActAs = "agent"
@@ -253,6 +271,16 @@ type Agent struct {
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
 
+// Bootstrap defines model for Bootstrap.
+type Bootstrap struct {
+	// Channels The channels you are a member of, by name.
+	Channels []Channel `json:"channels"`
+	Me       Me        `json:"me"`
+
+	// Seq Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
+	Seq int64 `json:"seq"`
+}
+
 // Channel defines model for Channel.
 type Channel struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -289,6 +317,31 @@ type DevTokenRequest struct {
 
 	// TokenName Where the token is used, e.g. "hub CLI on anna-mbp".
 	TokenName *string `json:"token_name,omitempty"`
+}
+
+// Event One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
+type Event struct {
+	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Actor Actor `json:"actor"`
+
+	// Id `evt_…`
+	Id         string    `json:"id"`
+	OccurredAt time.Time `json:"occurred_at"`
+
+	// Payload The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+	Payload map[string]any `json:"payload"`
+
+	// Seq Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
+	Seq int64 `json:"seq"`
+
+	// Subject What the event is about, e.g. `thread:msg_…` or `space:spc_…`.
+	Subject string `json:"subject"`
+
+	// Type Dotted event type, e.g. `message.posted`, `channel.created`, `space.member_joined`.
+	Type string `json:"type"`
+
+	// Via How a request was made (provenance).
+	Via *Via `json:"via,omitempty"`
 }
 
 // FieldError defines model for FieldError.
@@ -462,6 +515,21 @@ type SessionLabel = string
 // ThreadId defines model for ThreadId.
 type ThreadId = string
 
+// GetBootstrapParams defines parameters for GetBootstrap.
+type GetBootstrapParams struct {
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *GetBootstrapParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetBootstrapParamsHubActAs defines parameters for GetBootstrap.
+type GetBootstrapParamsHubActAs string
+
 // ListChannelsParams defines parameters for ListChannels.
 type ListChannelsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -550,6 +618,15 @@ type ListThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// StreamEventsParams defines parameters for StreamEvents.
+type StreamEventsParams struct {
+	// After Deliver events with a `seq` greater than this. Defaults to the current head (only new events).
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+
+	// LastEventID The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
 }
 
 // GetMeParams defines parameters for GetMe.
@@ -732,6 +809,15 @@ type ClientInterface interface {
 	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 	RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetBootstrap Get a snapshot to render, and the seq to stream from
+	//
+	// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+	// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+	// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+	//
+	// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+	GetBootstrap(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListChannels List channels
 	//
 	// Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -806,6 +892,19 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamEvents Follow the event log live (Server-Sent Events)
+	//
+	// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+	// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+	// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+	//
+	// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+	// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+	// `seq` you received. Browsers' `EventSource` does this for you.
+	//
+	// Corresponds with GET /events (the `StreamEvents` operationId).
+	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetServerInfo Describe this hub
 	//
@@ -946,6 +1045,25 @@ func (c *Client) ListLoginProviders(ctx context.Context, reqEditors ...RequestEd
 // Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 func (c *Client) RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCurrentTokenRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBootstrap Get a snapshot to render, and the seq to stream from
+//
+// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+//
+// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+func (c *Client) GetBootstrap(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBootstrapRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1111,6 +1229,29 @@ func (c *Client) PostMessage(ctx context.Context, channel ChannelRef, params *Po
 // Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 func (c *Client) ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListThreadsRequest(c.Server, channel, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamEvents Follow the event log live (Server-Sent Events)
+//
+// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+//
+// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+// `seq` you received. Browsers' `EventSource` does this for you.
+//
+// Corresponds with GET /events (the `StreamEvents` operationId).
+func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamEventsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1369,6 +1510,70 @@ func NewRevokeCurrentTokenRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetBootstrapRequest constructs an http.Request for the GetBootstrap method
+func NewGetBootstrapRequest(server string, params *GetBootstrapParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/bootstrap"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubActAs != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam0)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -1886,6 +2091,75 @@ func NewListThreadsRequest(server string, channel ChannelRef, params *ListThread
 	return req, nil
 }
 
+// NewStreamEventsRequest constructs an http.Request for the StreamEvents method
+func NewStreamEventsRequest(server string, params *StreamEventsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/events"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetServerInfoRequest constructs an http.Request for the GetServerInfo method
 func NewGetServerInfoRequest(server string) (*http.Request, error) {
 	var err error
@@ -2329,6 +2603,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 	RevokeCurrentTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RevokeCurrentTokenResponse, error)
 
+	// GetBootstrapWithResponse Get a snapshot to render, and the seq to stream from
+	//
+	// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+	// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+	// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+	GetBootstrapWithResponse(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*GetBootstrapResponse, error)
+
 	// ListChannelsWithResponse List channels
 	//
 	// Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -2413,6 +2698,21 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreadsWithResponse(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*ListThreadsResponse, error)
+
+	// StreamEventsWithResponse Follow the event log live (Server-Sent Events)
+	//
+	// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+	// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+	// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+	//
+	// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+	// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+	// `seq` you received. Browsers' `EventSource` does this for you.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /events (the `StreamEvents` operationId).
+	StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
 
 	// GetServerInfoWithResponse Describe this hub
 	//
@@ -2663,6 +2963,54 @@ func (r RevokeCurrentTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeCurrentTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetBootstrapResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Bootstrap
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBootstrapResponse) GetJSON200() *Bootstrap {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBootstrapResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBootstrapResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBootstrapResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBootstrapResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBootstrapResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3019,6 +3367,47 @@ func (r ListThreadsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListThreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StreamEventsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamEventsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3414,6 +3803,23 @@ func (c *ClientWithResponses) RevokeCurrentTokenWithResponse(ctx context.Context
 	return ParseRevokeCurrentTokenResponse(rsp)
 }
 
+// GetBootstrapWithResponse Get a snapshot to render, and the seq to stream from
+//
+// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+func (c *ClientWithResponses) GetBootstrapWithResponse(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*GetBootstrapResponse, error) {
+	rsp, err := c.GetBootstrap(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBootstrapResponse(rsp)
+}
+
 // ListChannelsWithResponse List channels
 //
 // Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -3551,6 +3957,27 @@ func (c *ClientWithResponses) ListThreadsWithResponse(ctx context.Context, chann
 		return nil, err
 	}
 	return ParseListThreadsResponse(rsp)
+}
+
+// StreamEventsWithResponse Follow the event log live (Server-Sent Events)
+//
+// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+//
+// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+// `seq` you received. Browsers' `EventSource` does this for you.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /events (the `StreamEvents` operationId).
+func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error) {
+	rsp, err := c.StreamEvents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamEventsResponse(rsp)
 }
 
 // GetServerInfoWithResponse Describe this hub
@@ -3777,6 +4204,39 @@ func ParseRevokeCurrentTokenResponse(rsp *http.Response) (*RevokeCurrentTokenRes
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBootstrapResponse parses an HTTP response from a GetBootstrapWithResponse call
+func ParseGetBootstrapResponse(rsp *http.Response) (*GetBootstrapResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBootstrapResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Bootstrap
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -4019,6 +4479,32 @@ func ParseListThreadsResponse(rsp *http.Response) (*ListThreadsResponse, error) 
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamEventsResponse parses an HTTP response from a StreamEventsWithResponse call
+func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

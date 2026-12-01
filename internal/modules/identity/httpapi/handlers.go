@@ -158,6 +158,9 @@ func toAgent(a store.Agent) api.Agent {
 	return api.Agent{Id: a.ID, Kind: api.AgentKind(a.Kind), Handle: a.Handle, DisplayName: a.DisplayName, OwnerUserId: a.OwnerUserID, CreatedAt: a.CreatedAt}
 }
 
+// ToMe maps the identity behind an actor to the API's Me; get_bootstrap embeds it too.
+func ToMe(me app.Me, a auth.Actor) api.Me { return toMe(me, a) }
+
 func toMe(me app.Me, a auth.Actor) api.Me {
 	out := api.Me{User: toUser(me.User), Agent: toAgent(me.Agent)}
 	if a.Kind == auth.KindAgent {

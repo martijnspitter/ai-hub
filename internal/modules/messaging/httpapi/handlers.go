@@ -171,6 +171,9 @@ func toActor(p auth.Profile) api.Actor {
 	return api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
 }
 
+// ToChannel maps a channel view to the API's Channel; get_bootstrap embeds channels too.
+func ToChannel(v app.ChannelView) api.Channel { return toChannel(v) }
+
 func toChannel(v app.ChannelView) api.Channel {
 	return api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),

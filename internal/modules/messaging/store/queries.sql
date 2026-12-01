@@ -63,3 +63,10 @@ SELECT * FROM messages
 WHERE thread_id = sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigint
 ORDER BY seq
 LIMIT sqlc.arg(max_rows);
+
+-- name: ListMemberChannels :many
+SELECT sqlc.embed(s),
+       (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count
+FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = sqlc.arg(actor_id)::text
+WHERE s.kind = 'channel'
+ORDER BY s.name;

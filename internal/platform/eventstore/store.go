@@ -334,6 +334,16 @@ func (s *Store) ReadAfter(ctx context.Context, after int64, limit int) ([]Record
 	})
 }
 
+// Head returns the seq of the last committed event (0 for an empty log). Appends are serialized, so every
+// event committed later has a higher seq: reading after Head never skips one.
+func (s *Store) Head(ctx context.Context) (int64, error) {
+	var seq int64
+	if err := s.pool.QueryRow(ctx, `SELECT coalesce(max(seq), 0) FROM events`).Scan(&seq); err != nil {
+		return 0, fmt.Errorf("read head seq: %w", err)
+	}
+	return seq, nil
+}
+
 // HashRequest fingerprints a request for Idempotency-Key reuse detection: same key, different hash → rejected.
 func HashRequest(parts ...any) string {
 	raw, _ := json.Marshal(parts)
