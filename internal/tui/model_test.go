@@ -19,69 +19,76 @@ func bodies(msgs []client.Message) []string {
 	return out
 }
 
-func TestNavigateChannelsAndThreads(t *testing.T) {
+func rootBodies(threads []client.Thread) []string {
+	out := make([]string, 0, len(threads))
+	for _, t := range threads {
+		out = append(out, t.Root.Body)
+	}
+	return out
+}
+
+func screen(d *driver) string {
+	return ansi.Strip(d.m.render())
+}
+
+func TestConversationsFirstThenChannels(t *testing.T) {
 	hub := startHub(t)
 	anna := signIn(t, hub, "Anna", client.Credentials{})
-	agent := signIn(t, hub, "Anna", client.Credentials{ActAs: "agent", Harness: "pi", Label: "#50 TUI"})
-	dev := createChannel(t, anna, "dev", "Building the hub with the hub")
+	bob := signIn(t, hub, "Bob", client.Credentials{})
+	createChannel(t, anna, "dev", "Building the hub with the hub")
 	createChannel(t, anna, "ops", "")
-	first := post(t, anna, "dev", "First thread")
-	reply(t, agent, first.ThreadId, "On it.\nPlan: three panes.")
-	post(t, anna, "dev", "Second thread")
-	post(t, anna, "ops", "Deploy notes")
+	lunch := startDirect(t, bob, "Lunch?", "anna")
 
 	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
-	if len(d.m.channels) != 2 || d.m.selectedChannelID() != dev.Id {
-		t.Fatalf("channels: %+v selected %q", d.m.channels, d.m.selectedChannelID())
+	entries := d.m.entries()
+	labels := make([]string, 0, len(entries))
+	for _, e := range entries {
+		labels = append(labels, e.label)
 	}
-	// Threads come latest activity first, like `hub read dev`.
-	if len(d.m.threads) != 2 || d.m.threads[0].Root.Body != "Second thread" {
-		t.Fatalf("threads of dev: %+v", d.m.threads)
+	if strings.Join(labels, "|") != "Anna's agent|Bob|#dev|#ops" || !entries[0].self || entries[0].id != "" {
+		t.Fatalf("own agent first (not started yet), then conversations, then channels: %q %+v", labels, entries[0])
 	}
-
-	d.press("j")
-	if d.m.channels[d.m.channel].Name != "ops" || len(d.m.threads) != 1 || d.m.threads[0].Root.Body != "Deploy notes" {
-		t.Fatalf("after j: channel %d threads %+v", d.m.channel, d.m.threads)
+	if !d.m.openSelf || d.m.focus != focusList {
+		t.Fatalf("the conversation with your own agent opens first: %+v", d.m.openSelf)
 	}
-	d.press("k", "j", "j") // clamps at the ends
-	if d.m.channels[d.m.channel].Name != "ops" {
-		t.Fatalf("selection should clamp at the last channel")
-	}
-	d.press("up", "enter")
-	if d.m.focus != paneThreads {
-		t.Fatalf("enter on a channel focuses its threads, focus %d", d.m.focus)
-	}
-	d.press("down", "enter")
-	if d.m.focus != paneThread || d.m.open == nil || d.m.open.Id != first.ThreadId {
-		t.Fatalf("enter on a thread opens it: focus %d open %+v", d.m.focus, d.m.open)
-	}
-	if got := bodies(d.m.messages); len(got) != 2 || got[0] != "First thread" {
-		t.Fatalf("thread messages, oldest first: %q", got)
-	}
-
-	screen := ansi.Strip(d.m.render())
-	for _, want := range []string{"#dev", "#ops", "acting as Anna (@anna)", "Anna's agent (@anna/agent) · pi · #50 TUI", "Plan: three panes.", "1 reply"} {
-		if !strings.Contains(screen, want) {
-			t.Errorf("screen lacks %q:\n%s", want, screen)
+	s := screen(d)
+	for _, want := range []string{"Direct", "Channels", "Bob (1)", "#ops", "Message Anna's agent", textNoMessages, "acting as Anna (@anna)"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("screen lacks %q:\n%s", want, s)
 		}
 	}
 
-	d.press("tab")
-	if d.m.focus != paneChannels {
-		t.Fatalf("tab wraps around to the channels, focus %d", d.m.focus)
+	d.press("j")
+	if d.m.openID != lunch.ChannelId || len(d.m.threads) != 1 || d.m.threads[0].Root.Body != "Lunch?" {
+		t.Fatalf("moving opens the conversation: open %q threads %q", d.m.openID, rootBodies(d.m.threads))
 	}
-	d.press("shift+tab", "esc")
-	if d.m.focus != paneThreads {
-		t.Fatalf("shift+tab then esc: focus %d", d.m.focus)
+	if len(d.m.inbox) != 1 {
+		t.Fatal("only selecting a conversation doesn't mark its inbox items done")
+	}
+	d.press("enter")
+	if d.m.focus != focusInput || len(d.m.inbox) != 0 {
+		t.Fatalf("entering the conversation marks what it shows done: focus %d inbox %d", d.m.focus, len(d.m.inbox))
+	}
+	if s := screen(d); strings.Contains(s, "Bob (1)") || !strings.Contains(s, "Bob · @anna @bob") && !strings.Contains(s, "Bob · @bob @anna") {
+		t.Errorf("unread marker gone, title names the participants:\n%s", s)
+	}
+
+	d.press("esc", "esc")
+	if d.m.focus != focusList {
+		t.Fatalf("esc leaves the input, then the chat: focus %d", d.m.focus)
+	}
+	d.press("j", "j", "j") // clamps at the last entry
+	if e, _ := d.m.openEntry(); e.label != "#ops" {
+		t.Fatalf("open %+v", e)
+	}
+	if !strings.Contains(screen(d), "#ops") {
+		t.Fatal("channel title")
 	}
 	d.press("?")
-	if !d.m.help || !strings.Contains(ansi.Strip(d.m.render()), "ctrl+s") {
-		t.Fatal("? shows the help with the send key")
+	if !d.m.help || !strings.Contains(screen(d), "shift+enter") {
+		t.Fatal("? shows the help with the newline keys")
 	}
 	d.press("?")
-	if d.m.help {
-		t.Fatal("? closes the help")
-	}
 	if _, cmd := d.m.Update(keyPress("q")); cmd == nil {
 		t.Fatal("q quits")
 	} else if _, ok := cmd().(tea.QuitMsg); !ok {
@@ -89,56 +96,148 @@ func TestNavigateChannelsAndThreads(t *testing.T) {
 	}
 }
 
-func TestPostThreadAndReplyAsAgent(t *testing.T) {
+// TestChatWithOwnAgent is the acceptance of #66: open the chat with your agent, send a multi-line message, and see
+// the agent's reply appear live.
+func TestChatWithOwnAgent(t *testing.T) {
 	hub := startHub(t)
 	anna := signIn(t, hub, "Anna", client.Credentials{})
-	createChannel(t, anna, "dev", "")
-	agent := signIn(t, hub, "Anna", client.Credentials{ActAs: "agent", Harness: "pi", Label: "#50 TUI"})
+	agent := signIn(t, hub, "Anna", client.Credentials{ActAs: "agent", Harness: "pi", Label: "#66 TUI chat"})
 
-	d := newDriver(t, New(t.Context(), agent, hub, me(t, agent)))
-	d.press("r")
-	if d.m.compose != composeNone || !strings.Contains(d.m.status, "Open a thread") {
-		t.Fatalf("r without an open thread: compose %d status %q", d.m.compose, d.m.status)
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("enter")
+	if d.m.focus != focusInput {
+		t.Fatalf("enter writes in the open conversation: focus %d", d.m.focus)
 	}
-
-	d.press("n")
-	if d.m.compose != composeThread {
-		t.Fatal("n opens the new-thread box")
-	}
-	d.press("ctrl+s")
-	if !d.m.isError && d.m.status != textEmptyMessage || d.m.sending {
+	d.press("enter")
+	if d.m.status != textEmptyMessage {
 		t.Fatalf("empty text is not sent: %q", d.m.status)
 	}
-	d.typeText("Starting on #50.\nPlan: panes.")
-	d.press("ctrl+s")
-	if d.m.compose != composeNone || d.m.open == nil || d.m.focus != paneThread {
-		t.Fatalf("after send: compose %d open %+v status %q", d.m.compose, d.m.open, d.m.status)
+	d.typeText("@anna/agent can you check **#66**?")
+	d.press("shift+enter")
+	d.typeText("Two lines,")
+	d.press("alt+enter")
+	d.typeText("three")
+	d.press("ctrl+j")
+	d.typeText("four.")
+	d.press("enter")
+	want := "@anna/agent can you check **#66**?\nTwo lines,\nthree\nfour."
+	if d.m.openID == "" || d.m.entries()[0].id != d.m.openID || len(d.m.threads) != 1 || d.m.threads[0].Root.Body != want {
+		t.Fatalf("the first message starts the conversation: open %q threads %q status %q", d.m.openID, rootBodies(d.m.threads), d.m.status)
 	}
-	if got := bodies(d.m.messages); len(got) != 1 || got[0] != "Starting on #50.\nPlan: panes." {
-		t.Fatalf("new thread: %q", got)
+	if d.m.input.Value() != "" || d.m.focus != focusInput || d.m.isError {
+		t.Fatalf("after sending the composer is empty and stays focused: %q %d %q", d.m.input.Value(), d.m.focus, d.m.status)
 	}
-	if d.m.messages[0].Author.Handle != "anna/agent" || len(d.m.threads) != 1 {
-		t.Fatalf("posted as %q, threads %d", d.m.messages[0].Author.Handle, len(d.m.threads))
+	thread := d.m.threads[0].Id
+
+	reply(t, agent, thread, "On it: `make check` is **green**.\n- one\n- two")
+	d.send(changeMsg{ChannelID: d.m.openID, ThreadID: thread})
+	if got := bodies(d.m.messages[thread]); len(got) != 2 {
+		t.Fatalf("the reply arrives live, inline under the message: %q", got)
+	}
+	s := screen(d)
+	for _, want := range []string{"Anna's agent (@anna/agent) · pi · #66 TUI chat", "On it: make check is green.", "• one", "can you check #66?"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("chat lacks %q:\n%s", want, s)
+		}
 	}
 
-	d.press("r")
-	if d.m.compose != composeReply {
-		t.Fatal("r opens the reply box")
+	// Reply in the thread: leave the input, select the thread, write.
+	d.press("esc", "k")
+	if d.m.selected != thread {
+		t.Fatalf("k selects the newest thread: %q", d.m.selected)
 	}
-	d.typeText("Done.")
-	d.press("ctrl+s")
-	if got := bodies(d.m.messages); len(got) != 2 || got[1] != "Done." || d.m.status != textReplied {
-		t.Fatalf("after reply: %q status %q", got, d.m.status)
+	d.press("enter")
+	d.typeText("Thanks!")
+	d.press("enter")
+	if got := bodies(d.m.messages[thread]); len(got) != 3 || got[2] != "Thanks!" || len(d.m.threads) != 1 {
+		t.Fatalf("replied in the thread: %q", got)
 	}
-	if d.m.threads[0].ReplyCount != 1 {
-		t.Fatalf("thread list refreshed after the reply: %+v", d.m.threads[0])
+	if !strings.Contains(screen(d), "Reply in thread: @anna/agent can you check") {
+		t.Fatalf("the composer says where it replies:\n%s", screen(d))
 	}
 
-	d.press("r")
-	d.typeText("never mind")
+	// esc unselects the thread: the next message starts a new one.
+	d.press("esc", "esc")
+	if d.m.selected != "" || d.m.focus != focusChat {
+		t.Fatalf("esc in the chat unselects: %q focus %d", d.m.selected, d.m.focus)
+	}
+	d.press("enter")
+	d.typeText("Next topic")
+	d.press("enter")
+	if got := rootBodies(d.m.timeline()); len(got) != 2 || got[1] != "Next topic" {
+		t.Fatalf("a new top-level message, newest last: %q", got)
+	}
+}
+
+func TestNewConversationWithAutocomplete(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	signIn(t, hub, "Bob", client.Credentials{})
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("c")
+	if !d.m.starting || d.m.focus != focusInput {
+		t.Fatal("c asks who to talk to")
+	}
+	d.press("enter")
+	if d.m.status != textNoHandles {
+		t.Fatalf("nobody named: %q", d.m.status)
+	}
+	d.typeText("@nobody")
+	d.press("enter")
+	if !d.m.isError || !strings.Contains(d.m.status, "actor_not_found") || d.m.hint == "" || !d.m.starting {
+		t.Fatalf("unknown handle: %q hint %q", d.m.status, d.m.hint)
+	}
+	for range "@nobody" {
+		d.press("backspace")
+	}
+
+	d.typeText("@bo")
+	if len(d.m.suggestions) != 2 || d.m.suggestions[0].handle != "bob" || d.m.suggestions[1].handle != "bob/agent" {
+		t.Fatalf("suggestions for @bo: %+v", d.m.suggestions)
+	}
+	if !strings.Contains(screen(d), "@bob/agent") {
+		t.Fatalf("suggestions show under the input:\n%s", screen(d))
+	}
+	d.press("down", "tab")
+	d.typeText("bo") // handles may leave out the @
+	d.press("tab")
+	if d.m.handles.Value() != "@bob/agent bob " {
+		t.Fatalf("completed handles: %q", d.m.handles.Value())
+	}
+	d.press("enter")
+	if d.m.starting || d.m.focus != focusInput || !d.m.openDirect || d.m.openID == "" {
+		t.Fatalf("the new conversation opens with the composer focused: starting %v focus %d open %q status %q", d.m.starting, d.m.focus, d.m.openID, d.m.status)
+	}
+	if e, _ := d.m.openEntry(); e.label != "Bob, Bob's agent" && e.label != "Bob's agent, Bob" {
+		t.Fatalf("listed by its participants: %+v", e)
+	}
+
+	// @ autocomplete in the composer; esc closes the suggestions first.
+	d.typeText("hi @an")
+	if len(d.m.suggestions) == 0 || d.m.suggestions[0].handle != "anna" {
+		t.Fatalf("suggestions for @an: %+v", d.m.suggestions)
+	}
 	d.press("esc")
-	if d.m.compose != composeNone || len(d.m.messages) != 2 {
-		t.Fatal("esc cancels without sending")
+	if d.m.suggestions != nil || d.m.focus != focusInput {
+		t.Fatal("esc closes the suggestions and keeps writing")
+	}
+	d.press("backspace", "backspace", "backspace")
+	d.typeText("@bob/a")
+	d.press("enter") // completes
+	d.typeText("see this")
+	d.press("enter") // sends
+	if got := rootBodies(d.m.threads); len(got) != 1 || got[0] != "hi @bob/agent see this" {
+		t.Fatalf("sent with the completed mention: %q (status %q)", got, d.m.status)
+	}
+
+	// Starting a conversation that exists continues it.
+	d.press("esc", "c")
+	d.typeText("bob/agent bob")
+	open := d.m.openID
+	d.press("esc", "enter") // esc closes the suggestions for bob, enter opens
+	if d.m.openID != open || len(d.m.conversations) != 1 {
+		t.Fatalf("same participants, same conversation: %q vs %q", d.m.openID, open)
 	}
 }
 
@@ -148,33 +247,30 @@ func TestProblemsShowInTheStatusLine(t *testing.T) {
 	createChannel(t, anna, "dev", "")
 
 	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("j", "enter")
 	secret := strings.Join([]string{"gh", "p_", strings.Repeat("Zq8Xv2Lm9T", 4)[:36]}, "")
-	d.press("n")
 	d.typeText("token " + secret)
-	d.press("ctrl+s")
+	d.press("enter")
 	key := d.m.sentKey
 	if !d.m.isError || !strings.Contains(d.m.status, "secret_detected") || d.m.hint == "" {
 		t.Fatalf("secret: status %q hint %q", d.m.status, d.m.hint)
 	}
-	if d.m.compose != composeThread || d.m.input.Value() != "token "+secret || d.m.sending {
+	if d.m.input.Value() != "token "+secret || d.m.sending {
 		t.Fatal("a rejected send keeps the text to fix it")
 	}
 	if strings.Contains(d.m.status+d.m.hint, secret) {
 		t.Fatal("the secret must not be echoed in the status line")
 	}
-	if screen := ansi.Strip(d.m.render()); !strings.Contains(screen, "secret_detected") || !strings.Contains(screen, "hint: ") {
-		t.Fatalf("status line:\n%s", screen)
+	if s := screen(d); !strings.Contains(s, "secret_detected") || !strings.Contains(s, "hint: ") {
+		t.Fatalf("status line:\n%s", s)
 	}
-	d.press("ctrl+s")
+	d.press("enter")
 	if d.m.sentKey != key {
 		t.Fatal("retrying the same text reuses the Idempotency-Key")
 	}
-	d.press("esc")
 
 	// A thread that doesn't exist.
-	next, cmd := d.m.openThread("msg_01h455vb4pex5vsknk084sn02q")
-	d.m = next.(Model)
-	d.run(cmd)
+	d.run(loadSpace(t.Context(), anna, d.m.openID, false, nil, []string{"msg_01h455vb4pex5vsknk084sn02q"}))
 	if !d.m.isError || !strings.Contains(d.m.status, "not_found") && !strings.Contains(d.m.status, "404") {
 		t.Fatalf("missing thread: %q", d.m.status)
 	}
@@ -198,23 +294,27 @@ func TestChangesRefetchWhatIsOnScreen(t *testing.T) {
 	root := post(t, anna, "dev", "Hello")
 
 	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
-	d.press("tab", "enter")
-	if d.m.open == nil {
-		t.Fatal("thread should be open")
+	d.press("j", "enter")
+	if d.m.openID != dev.Id || len(d.m.threads) != 1 {
+		t.Fatalf("#dev should be open: %q", rootBodies(d.m.threads))
 	}
 
 	reply(t, bob, root.ThreadId, "Hi Anna")
 	post(t, bob, "dev", "Another topic")
 	createChannel(t, bob, "ops", "")
+	startDirect(t, bob, "psst", "anna")
 	d.send(changeMsg{ChannelID: dev.Id})
-	if got := bodies(d.m.messages); len(got) != 2 || got[1] != "Hi Anna" {
-		t.Fatalf("open thread refreshed: %q", got)
+	if got := bodies(d.m.messages[root.ThreadId]); len(got) != 2 || got[1] != "Hi Anna" {
+		t.Fatalf("replies of recent threads show inline: %q", got)
 	}
-	if len(d.m.threads) != 2 || d.m.threads[d.m.thread].Id != root.ThreadId {
-		t.Fatalf("thread list refreshed, selection kept on the same thread: %+v sel %d", d.m.threads, d.m.thread)
+	if got := rootBodies(d.m.timeline()); len(got) != 2 || got[0] != "Hello" || got[1] != "Another topic" {
+		t.Fatalf("chat refreshed, oldest first: %q", got)
 	}
-	if len(d.m.channels) != 2 {
-		t.Fatalf("channel list refreshed: %+v", d.m.channels)
+	if len(d.m.channels) != 2 || len(d.m.conversations) != 1 {
+		t.Fatalf("sidebar refreshed: %d channels %d conversations", len(d.m.channels), len(d.m.conversations))
+	}
+	if e, _ := d.m.openEntry(); e.id != dev.Id || d.m.entries()[d.m.entry].id != dev.Id {
+		t.Fatalf("the selection stays on #dev while the sidebar changes: %+v", e)
 	}
 
 	d.send(changeMsg{Err: errors.New("connection refused")})
@@ -224,25 +324,6 @@ func TestChangesRefetchWhatIsOnScreen(t *testing.T) {
 	d.send(changeMsg{})
 	if d.m.status != "" {
 		t.Fatalf("recovered updates clear the error: %q", d.m.status)
-	}
-}
-
-func TestThreadTouched(t *testing.T) {
-	m := Model{openID: "msg_a", open: &client.Thread{Id: "msg_a", ChannelId: "spc_1"}}
-	cases := []struct {
-		c    Change
-		want bool
-	}{
-		{Change{}, true},
-		{Change{ChannelID: "spc_1"}, true},
-		{Change{ChannelID: "spc_2"}, false},
-		{Change{ChannelID: "spc_1", ThreadID: "msg_a"}, true},
-		{Change{ChannelID: "spc_1", ThreadID: "msg_b"}, false},
-	}
-	for _, tc := range cases {
-		if got := m.threadTouched(tc.c); got != tc.want {
-			t.Errorf("%+v: got %v", tc.c, got)
-		}
 	}
 }
 

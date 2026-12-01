@@ -10,7 +10,7 @@ import (
 func newTUICmd(opts *options) *cobra.Command {
 	return &cobra.Command{
 		Use:   "tui",
-		Short: "Open the terminal view: channels, threads, your inbox, posting and replying",
+		Short: "Open the terminal chat: talk to people and agents in direct conversations and channels, and work your inbox",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if opts.json {

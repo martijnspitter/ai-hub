@@ -5,6 +5,8 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
+	"slices"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -15,7 +17,8 @@ import (
 
 const (
 	pageSize     = 200 // the API's maximum page size
-	threadsShown = 50  // latest-activity-first threads loaded per channel
+	threadsShown = 50  // latest-activity-first threads loaded per conversation or channel
+	expandRecent = 10  // the most recently active threads with replies show their replies inline
 )
 
 // problem is an API problem or a transport error, shown in the status line.
@@ -53,24 +56,24 @@ func unreachable(err error) error {
 
 // Messages the commands send back to the model.
 type (
-	channelsLoadedMsg struct{ channels []client.Channel }
-	threadsLoadedMsg  struct {
-		channelID string
-		threads   []client.Thread
+	channelsLoadedMsg      struct{ channels []client.Channel }
+	conversationsLoadedMsg struct{ conversations []client.DirectConversation }
+	usersLoadedMsg         struct{ users []client.User }
+	spaceLoadedMsg         struct {
+		spaceID string
+		threads []client.Thread
+		loaded  map[string]loadedThread // the threads whose messages were (re)fetched
 	}
-	threadLoadedMsg struct {
-		thread   client.Thread
-		messages []client.Message
+	conversationStartedMsg struct{ conversation client.DirectConversation }
+	sentMsg                struct{ message client.Message }
+	inboxLoadedMsg         struct{ items []client.InboxItem }
+	itemDoneMsg            struct {
+		item     client.InboxItem
+		explicit bool // the user pressed d; done because it was seen says nothing
 	}
-	sentMsg struct {
-		message   client.Message
-		newThread bool
-	}
-	inboxLoadedMsg struct{ items []client.InboxItem }
-	itemDoneMsg    struct{ item client.InboxItem }
-	sendFailedMsg  struct{ err error }
-	failedMsg      struct{ err error }
-	changeMsg      Change
+	sendFailedMsg struct{ err error }
+	failedMsg     struct{ err error }
+	changeMsg     Change
 )
 
 func loadChannels(ctx context.Context, api client.ClientWithResponsesInterface) tea.Cmd {
@@ -85,58 +88,159 @@ func loadChannels(ctx context.Context, api client.ClientWithResponsesInterface) 
 
 // listChannels returns every channel, following the cursor.
 func listChannels(ctx context.Context, api client.ClientWithResponsesInterface) ([]client.Channel, error) {
-	var all []client.Channel
+	return listAll(func(after *string, limit *int) ([]client.Channel, *string, error) {
+		resp, err := api.ListChannelsWithResponse(ctx, &client.ListChannelsParams{After: after, Limit: limit})
+		if err != nil {
+			return nil, nil, unreachable(err)
+		}
+		if resp.JSON200 == nil {
+			return nil, nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+		}
+		return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+	})
+}
+
+// loadConversations loads the caller's direct conversations, latest activity first.
+func loadConversations(ctx context.Context, api client.ClientWithResponsesInterface) tea.Cmd {
+	return func() tea.Msg {
+		all, err := listAll(func(after *string, limit *int) ([]client.DirectConversation, *string, error) {
+			resp, err := api.ListDirectConversationsWithResponse(ctx, &client.ListDirectConversationsParams{After: after, Limit: limit})
+			if err != nil {
+				return nil, nil, unreachable(err)
+			}
+			if resp.JSON200 == nil {
+				return nil, nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+		})
+		if err != nil {
+			return failedMsg{err}
+		}
+		return conversationsLoadedMsg{all}
+	}
+}
+
+// loadUsers loads everyone in the org, for @ autocomplete.
+func loadUsers(ctx context.Context, api client.ClientWithResponsesInterface) tea.Cmd {
+	return func() tea.Msg {
+		all, err := listAll(func(after *string, limit *int) ([]client.User, *string, error) {
+			resp, err := api.ListUsersWithResponse(ctx, &client.ListUsersParams{After: after, Limit: limit})
+			if err != nil {
+				return nil, nil, unreachable(err)
+			}
+			if resp.JSON200 == nil {
+				return nil, nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return resp.JSON200.Data, resp.JSON200.NextCursor, nil
+		})
+		if err != nil {
+			return failedMsg{err}
+		}
+		return usersLoadedMsg{all}
+	}
+}
+
+// listAll follows the cursor of a list operation to the end.
+func listAll[T any](page func(after *string, limit *int) ([]T, *string, error)) ([]T, error) {
+	var all []T
 	var after *string
 	limit := pageSize
 	for {
-		resp, err := api.ListChannelsWithResponse(ctx, &client.ListChannelsParams{After: after, Limit: &limit})
+		data, next, err := page(after, &limit)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, data...)
+		if after = next; after == nil {
+			return all, nil
+		}
+	}
+}
+
+// loadedThread is a thread with all its messages, oldest (the root) first.
+type loadedThread struct {
+	thread   client.Thread
+	messages []client.Message
+}
+
+// loadSpace loads the latest threads of a channel or direct conversation, and the messages of the most recently
+// active threads with replies plus those in extra. Threads whose activity is unchanged since have was loaded are
+// not fetched again. A thread in extra that isn't among the latest is added to the threads.
+func loadSpace(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool, have map[string]time.Time, extra []string) tea.Cmd {
+	return func() tea.Msg {
+		threads, err := listThreads(ctx, api, spaceID, direct)
+		if err != nil {
+			return failedMsg{err}
+		}
+		want := []string{}
+		listed := map[string]bool{}
+		for _, t := range threads {
+			listed[t.Id] = true
+			at, ok := have[t.Id]
+			fresh := ok && at.Equal(t.LastActivityAt)
+			if !fresh && (slices.Contains(extra, t.Id) || t.ReplyCount > 0 && len(want) < expandRecent) {
+				want = append(want, t.Id)
+			}
+		}
+		for _, id := range extra {
+			if !listed[id] {
+				want = append(want, id)
+			}
+		}
+		out := spaceLoadedMsg{spaceID: spaceID, threads: threads, loaded: map[string]loadedThread{}}
+		for _, id := range want {
+			lt, err := fetchThread(ctx, api, id)
+			if err != nil {
+				return failedMsg{err}
+			}
+			out.loaded[id] = lt
+			if !listed[id] {
+				out.threads = append(out.threads, lt.thread)
+			}
+		}
+		return out
+	}
+}
+
+func listThreads(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool) ([]client.Thread, error) {
+	limit := threadsShown
+	if direct {
+		resp, err := api.ListDirectConversationThreadsWithResponse(ctx, spaceID, &client.ListDirectConversationThreadsParams{Limit: &limit})
 		if err != nil {
 			return nil, unreachable(err)
 		}
 		if resp.JSON200 == nil {
 			return nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 		}
-		all = append(all, resp.JSON200.Data...)
-		if after = resp.JSON200.NextCursor; after == nil {
-			return all, nil
-		}
+		return resp.JSON200.Data, nil
 	}
+	resp, err := api.ListThreadsWithResponse(ctx, spaceID, &client.ListThreadsParams{Limit: &limit})
+	if err != nil {
+		return nil, unreachable(err)
+	}
+	if resp.JSON200 == nil {
+		return nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	return resp.JSON200.Data, nil
 }
 
-// loadThreads loads a channel's threads, latest activity first (like `hub read <channel>`).
-func loadThreads(ctx context.Context, api client.ClientWithResponsesInterface, channelID string) tea.Cmd {
-	return func() tea.Msg {
-		limit := threadsShown
-		resp, err := api.ListThreadsWithResponse(ctx, channelID, &client.ListThreadsParams{Limit: &limit})
+// fetchThread loads a whole thread, oldest message first.
+func fetchThread(ctx context.Context, api client.ClientWithResponsesInterface, threadID string) (loadedThread, error) {
+	var out loadedThread
+	var after *string
+	limit := pageSize
+	for {
+		resp, err := api.GetThreadWithResponse(ctx, threadID, &client.GetThreadParams{After: after, Limit: &limit})
 		if err != nil {
-			return failedMsg{unreachable(err)}
+			return out, unreachable(err)
 		}
 		if resp.JSON200 == nil {
-			return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
+			return out, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 		}
-		return threadsLoadedMsg{channelID: channelID, threads: resp.JSON200.Data}
-	}
-}
-
-// loadThread loads a whole thread, oldest message first.
-func loadThread(ctx context.Context, api client.ClientWithResponsesInterface, threadID string) tea.Cmd {
-	return func() tea.Msg {
-		var out threadLoadedMsg
-		var after *string
-		limit := pageSize
-		for {
-			resp, err := api.GetThreadWithResponse(ctx, threadID, &client.GetThreadParams{After: after, Limit: &limit})
-			if err != nil {
-				return failedMsg{unreachable(err)}
-			}
-			if resp.JSON200 == nil {
-				return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
-			}
-			out.thread = resp.JSON200.Thread
-			out.messages = append(out.messages, resp.JSON200.Messages...)
-			if after = resp.JSON200.NextCursor; after == nil {
-				return out
-			}
+		out.thread = resp.JSON200.Thread
+		out.messages = append(out.messages, resp.JSON200.Messages...)
+		if after = resp.JSON200.NextCursor; after == nil {
+			return out, nil
 		}
 	}
 }
@@ -151,7 +255,71 @@ func postThread(ctx context.Context, api client.ClientWithResponsesInterface, ch
 		if resp.JSON201 == nil {
 			return sendFailedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
 		}
-		return sentMsg{message: *resp.JSON201, newThread: true}
+		return sentMsg{message: *resp.JSON201}
+	}
+}
+
+// postDirect starts a thread in a direct conversation.
+func postDirect(ctx context.Context, api client.ClientWithResponsesInterface, conversationID, key, body string) tea.Cmd {
+	return func() tea.Msg {
+		msg, err := postDirectMessage(ctx, api, conversationID, key, body)
+		if err != nil {
+			return sendFailedMsg{err}
+		}
+		return sentMsg{message: msg}
+	}
+}
+
+func postDirectMessage(ctx context.Context, api client.ClientWithResponsesInterface, conversationID, key, body string) (client.Message, error) {
+	resp, err := api.PostDirectMessageWithResponse(ctx, conversationID, &client.PostDirectMessageParams{IdempotencyKey: key}, client.PostMessageRequest{Body: body})
+	if err != nil {
+		return client.Message{}, unreachable(err)
+	}
+	if resp.JSON201 == nil {
+		return client.Message{}, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	return *resp.JSON201, nil
+}
+
+// startConversation starts (or continues) the direct conversation with exactly these handles.
+func startConversation(ctx context.Context, api client.ClientWithResponsesInterface, handles []string) tea.Cmd {
+	return func() tea.Msg {
+		c, err := createConversation(ctx, api, handles)
+		if err != nil {
+			return sendFailedMsg{err}
+		}
+		return conversationStartedMsg{c}
+	}
+}
+
+// postToNewConversation starts the conversation with handles, then posts the first message in it.
+func postToNewConversation(ctx context.Context, api client.ClientWithResponsesInterface, handles []string, key, body string) tea.Cmd {
+	return func() tea.Msg {
+		c, err := createConversation(ctx, api, handles)
+		if err != nil {
+			return sendFailedMsg{err}
+		}
+		msg, err := postDirectMessage(ctx, api, c.Id, key, body)
+		if err != nil {
+			return sendFailedMsg{err}
+		}
+		return sentMsg{message: msg}
+	}
+}
+
+func createConversation(ctx context.Context, api client.ClientWithResponsesInterface, handles []string) (client.DirectConversation, error) {
+	resp, err := api.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: newIdempotencyKey()},
+		client.CreateDirectConversationRequest{Participants: handles})
+	if err != nil {
+		return client.DirectConversation{}, unreachable(err)
+	}
+	switch {
+	case resp.JSON201 != nil:
+		return *resp.JSON201, nil
+	case resp.JSON200 != nil:
+		return *resp.JSON200, nil
+	default:
+		return client.DirectConversation{}, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 	}
 }
 
@@ -184,8 +352,8 @@ func loadInbox(ctx context.Context, api client.ClientWithResponsesInterface) tea
 	}
 }
 
-// completeItem marks an inbox item done.
-func completeItem(ctx context.Context, api client.ClientWithResponsesInterface, id string) tea.Cmd {
+// completeItem marks an inbox item done; explicit when the user asked for it.
+func completeItem(ctx context.Context, api client.ClientWithResponsesInterface, id string, explicit bool) tea.Cmd {
 	return func() tea.Msg {
 		resp, err := api.CompleteInboxItemWithResponse(ctx, id, &client.CompleteInboxItemParams{IdempotencyKey: newIdempotencyKey()})
 		if err != nil {
@@ -194,7 +362,7 @@ func completeItem(ctx context.Context, api client.ClientWithResponsesInterface, 
 		if resp.JSON200 == nil {
 			return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
 		}
-		return itemDoneMsg{item: *resp.JSON200}
+		return itemDoneMsg{item: *resp.JSON200, explicit: explicit}
 	}
 }
 

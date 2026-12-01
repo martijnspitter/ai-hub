@@ -10,5 +10,13 @@
   thread). `Poller` is a fallback source kept for tests and hubs without the stream.
 - **Strings live in `text.go`** so they can be translated later (ADR-0019).
 - **Text from other people is sanitized** (`sanitize`) before it reaches the terminal: no escape sequences.
+  Message bodies go through `renderMarkdown` (`markdown.go`), which sanitizes first and styles word by word, so a
+  style never spills over a line break or into the borders.
+- **Keys in the composer:** `enter` sends. A newline is `shift+enter` (only where the terminal speaks the kitty keyboard
+  protocol), `alt+enter` or `ctrl+j` (nearly everywhere); keep all three.
+- **The chat** lists a conversation's latest threads (oldest first) and fetches the messages of the most recently active
+  threads with replies, plus the selected one (`loadSpace`); threads whose activity didn't change aren't fetched again.
+- **Seen means done:** inbox items whose message shows in the conversation you are in (focus on the chat or the
+  composer, not just selected in the sidebar) are completed (`completeSeen`).
 - Tests drive `Model.Update` synchronously against a real hub (`hub_test.go`: `startHub`, `driver`). Keep rendering
   assertions light. The textarea cursor doesn't blink, so no command waits on a timer.
