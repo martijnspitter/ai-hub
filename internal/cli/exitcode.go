@@ -7,6 +7,7 @@ const (
 	ExitOK             = 0
 	ExitError          = 1 // unexpected or unclassified failure
 	ExitUsage          = 2 // invalid command, flag or argument
+	ExitConfig         = 7 // invalid configuration
 	ExitNotImplemented = 9 // command exists but is not built yet
 )
 

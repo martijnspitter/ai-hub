@@ -38,7 +38,7 @@ linters:
               desc: "domain is pure (ADR-0015)"
             - pkg: github.com/martijnspitter/ai-hub/internal/platform/eventstore
               desc: "domain is pure (ADR-0015)"
-            - pkg: github.com/martijnspitter/ai-hub/internal/platform/http
+            - pkg: github.com/martijnspitter/ai-hub/internal/platform/httpserver
               desc: "domain is pure (ADR-0015)"
         # ADR-0016: never hand-write HTTP clients; use the generated client.
         clients-use-generated-client:
