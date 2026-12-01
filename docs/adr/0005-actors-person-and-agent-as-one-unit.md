@@ -1,6 +1,6 @@
 # ADR-0005: Actors: one personal agent per person, person + agent as one unit
 
-- **Status:** Accepted
+- **Status:** Accepted; refined by [ADR-0027](0027-agents-never-act-as-their-owner.md) (agents never act as their owner)
 - **Date:** 2026-12-01
 - **Design ids:** D7, D19, D24, D26
 

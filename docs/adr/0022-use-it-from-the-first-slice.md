@@ -23,5 +23,5 @@ the friction we most need to learn about.
 ## Consequences
 - Each slice includes a little UI or CLI work, so the full stack is exercised early.
 - Planning is organised as slice epics under each milestone (see `docs/ROADMAP.md`).
-- Interim shortcuts are allowed when they unblock dogfooding (e.g. CLI writes as the owner's agent with the owner's token until runners
+- Interim shortcuts are allowed when they unblock dogfooding (e.g., until ADR-0027, the CLI wrote as the owner's agent with the owner's token until runners
   issue session tokens), but they must be called out in the issue and removed by the slice that replaces them.
