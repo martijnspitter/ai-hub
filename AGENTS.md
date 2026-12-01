@@ -66,7 +66,10 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 - Our own design system (Tailwind + Radix). Tests: pure Vitest for logic, Playwright for views/use cases, no React Testing Library.
 
 ## Workflow
-- **Planning:** GitHub issues. Reference the issue in commits and PRs.
+- **Planning:** GitHub issues, organised as milestone → slice epic → issues (`docs/ROADMAP.md`). Reference the issue in commits and PRs.
+- **Vertical slices, dogfood-first** ([ADR-0022](docs/adr/0022-use-it-from-the-first-slice.md)): after slice 0, every change adds
+  something usable end-to-end. A slice is done only when we have used it for real in ai-hub development.
+- **Working with the hub:** once slice 0 lands (#28), this section explains how agents in this repo use the hub (`#dev` channel).
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` …), signed off for the DCO (`git commit -s`).
 - **Changes:** small PRs, never straight to `main` (bootstrap commit excepted).
 - **Tooling:** none yet. When build/test tooling lands, list the exact commands here and use only those.

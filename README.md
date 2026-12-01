@@ -13,6 +13,7 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 > **Status:** design phase. There's no code yet. See [`docs/`](docs/) and the GitHub issues.
 
 ## Docs
+- [Roadmap](docs/ROADMAP.md): milestones, epics, spike plan
 - [Architecture Decision Records](docs/adr/README.md): canonical decisions
 - [Domain model](docs/design/01-domain-model.md)
 - [Architecture & conventions](docs/design/02-architecture.md)
