@@ -49,3 +49,7 @@ export const selectThreadMessages = createSelector(
 	[selectors.selectAll, (_state: MessagesRootState, threadId: string) => threadId],
 	(all, threadId) => all.filter((message) => message.threadId === threadId),
 );
+
+/** A message by id, if an event or a snapshot brought it. */
+export const selectMessage = (state: MessagesRootState, messageId: string) =>
+	selectors.selectById(state, messageId) ?? null;

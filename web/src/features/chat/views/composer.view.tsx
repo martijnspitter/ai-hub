@@ -1,0 +1,39 @@
+import { translate } from "@/core/i18n/translate";
+import { Button } from "@/shared/ui/button";
+import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
+import { SuggestionsView } from "./suggestions.view";
+
+/** The always-visible composer: enter sends, shift+enter adds a line, @ suggests people and agents. */
+export function ComposerView(props: ComposerProps) {
+	const { viewModel, handlers } = useComposer(props);
+	return (
+		<form onSubmit={handlers.onSubmit} className="relative flex items-end gap-2">
+			<SuggestionsView
+				id={viewModel.listboxId}
+				label={translate("chat.suggestions")}
+				suggestions={viewModel.suggestions}
+				onPick={handlers.onPick}
+			/>
+			<textarea
+				ref={viewModel.inputRef}
+				aria-label={viewModel.label}
+				placeholder={viewModel.label}
+				role="combobox"
+				aria-expanded={viewModel.suggestions.length > 0}
+				aria-controls={viewModel.listboxId}
+				aria-autocomplete="list"
+				aria-activedescendant={viewModel.activeId}
+				rows={2}
+				disabled={viewModel.disabled}
+				value={viewModel.text}
+				onChange={handlers.onChange}
+				onSelect={handlers.onSelect}
+				onKeyDown={handlers.onKeyDown}
+				className="max-h-48 min-h-12 flex-1 resize-y rounded-control border border-line bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-focus"
+			/>
+			<Button type="submit" variant="primary" disabled={!viewModel.canSend}>
+				{translate("chat.send")}
+			</Button>
+		</form>
+	);
+}

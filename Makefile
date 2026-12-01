@@ -12,7 +12,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: docker db-reset install help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
+.PHONY: docker db-reset install help setup web-add check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -23,6 +23,10 @@ setup: ## Install dependencies (pnpm, Playwright browser, Go modules) and git ho
 	$(PNPM) exec playwright install chromium
 	go mod download
 	cd tools && go mod download
+
+web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDependencies); justify them in the PR
+	@test -n "$(PKG)" || (echo 'usage: make web-add PKG="name …" [DEV=1]' && exit 2)
+	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
 check: lint test ## Everything CI runs, except e2e
 

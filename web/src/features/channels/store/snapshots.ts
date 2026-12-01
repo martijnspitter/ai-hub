@@ -1,5 +1,10 @@
 import { createAction } from "@reduxjs/toolkit";
-import type { Channel, ChannelWithThreads, ThreadWithMessages } from "../types/channel.types";
+import type {
+	Channel,
+	ChannelWithThreads,
+	ThreadSummary,
+	ThreadWithMessages,
+} from "../types/channel.types";
 
 // History reads seed the projections; the event stream keeps them live from there (ADR-0018). Each slice merges a
 // snapshot with what events already brought, since a snapshot can be older than an event that overtook it.
@@ -14,3 +19,8 @@ export const channelThreadsLoaded = createAction<ChannelWithThreads>(
 
 /** `get_thread` answered. */
 export const threadLoaded = createAction<ThreadWithMessages>("channels/threadLoaded");
+
+/** `list_direct_conversation_threads` answered: a page of a direct conversation's threads. */
+export const spaceThreadsLoaded = createAction<readonly ThreadSummary[]>(
+	"channels/spaceThreadsLoaded",
+);

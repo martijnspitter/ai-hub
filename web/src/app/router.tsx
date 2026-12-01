@@ -1,6 +1,8 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
-import { ChannelListView, ChannelView, ThreadView } from "@/features/channels";
+import { ChannelListView } from "@/features/channels";
+import { ChatView, NewConversationView } from "@/features/chat";
+import { InboxView } from "@/features/inbox";
 import { AppShellView } from "./layout/app-shell.view";
 import { LevelPlaceholderView } from "./layout/level-placeholder.view";
 import { NotFoundView } from "./layout/not-found.view";
@@ -18,20 +20,45 @@ const indexRoute = createRoute({
 	},
 });
 
+// The conversation with your own agent.
 const meRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/me",
-	component: () => (
-		<LevelPlaceholderView titleKey="level.me.title" descriptionKey="level.me.description" />
-	),
+	component: () => <ChatView space={{ kind: "self" }} threadId={null} />,
 });
 
+const meThreadRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/me/threads/$threadId",
+	component: function MeThreadRoute() {
+		const { threadId } = meThreadRoute.useParams();
+		return <ChatView space={{ kind: "self" }} threadId={threadId} />;
+	},
+});
+
+// Start a direct conversation.
 const directRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/direct",
-	component: () => (
-		<LevelPlaceholderView titleKey="level.direct.title" descriptionKey="level.direct.description" />
-	),
+	component: NewConversationView,
+});
+
+const conversationRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/direct/$conversationId",
+	component: function ConversationRoute() {
+		const { conversationId } = conversationRoute.useParams();
+		return <ChatView space={{ kind: "direct", conversationId }} threadId={null} />;
+	},
+});
+
+const conversationThreadRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/direct/$conversationId/threads/$threadId",
+	component: function ConversationThreadRoute() {
+		const { conversationId, threadId } = conversationThreadRoute.useParams();
+		return <ChatView space={{ kind: "direct", conversationId }} threadId={threadId} />;
+	},
 });
 
 const channelsRoute = createRoute({
@@ -45,7 +72,7 @@ const channelRoute = createRoute({
 	path: "/channels/$channel",
 	component: function ChannelRoute() {
 		const { channel } = channelRoute.useParams();
-		return <ChannelView channel={channel} />;
+		return <ChatView space={{ kind: "channel", channel }} threadId={null} />;
 	},
 });
 
@@ -54,7 +81,7 @@ const threadRoute = createRoute({
 	path: "/channels/$channel/threads/$threadId",
 	component: function ThreadRoute() {
 		const { channel, threadId } = threadRoute.useParams();
-		return <ThreadView key={threadId} channel={channel} threadId={threadId} />;
+		return <ChatView space={{ kind: "channel", channel }} threadId={threadId} />;
 	},
 });
 
@@ -77,15 +104,16 @@ const overviewRoute = createRoute({
 const inboxRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/inbox",
-	component: () => (
-		<LevelPlaceholderView titleKey="nav.inbox" descriptionKey="level.later.description" />
-	),
+	component: InboxView,
 });
 
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	meRoute,
+	meThreadRoute,
 	directRoute,
+	conversationRoute,
+	conversationThreadRoute,
 	teamsRoute,
 	channelsRoute,
 	channelRoute,

@@ -5,14 +5,13 @@ import {
 } from "@/core/repositories/use-connection-status.repository";
 import type { BadgeTone } from "@/shared/ui/badge";
 
-/** The interaction levels from docs/design/00-exploration.md §4, in navigation order. */
+/**
+ * The interaction levels from docs/design/00-exploration.md §4 that have no chat yet. Me, direct and channels are the
+ * conversation list (the chat feature), the inbox has its own entry.
+ */
 const levels = [
-	{ to: "/me", label: "nav.me", later: false },
-	{ to: "/direct", label: "nav.direct", later: false },
 	{ to: "/teams", label: "nav.teams", later: true },
-	{ to: "/channels", label: "nav.channels", later: false },
 	{ to: "/overview", label: "nav.overview", later: true },
-	{ to: "/inbox", label: "nav.inbox", later: true },
 ] as const satisfies ReadonlyArray<{ to: string; label: TranslationKey; later: boolean }>;
 
 export type LevelPath = (typeof levels)[number]["to"];

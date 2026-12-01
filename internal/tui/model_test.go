@@ -112,7 +112,7 @@ func TestChatWithOwnAgent(t *testing.T) {
 	if d.m.status != textEmptyMessage {
 		t.Fatalf("empty text is not sent: %q", d.m.status)
 	}
-	d.typeText("@anna/agent can you check **#66**?")
+	d.typeText("Can you check **#66**?")
 	d.press("shift+enter")
 	d.typeText("Two lines,")
 	d.press("alt+enter")
@@ -120,7 +120,7 @@ func TestChatWithOwnAgent(t *testing.T) {
 	d.press("ctrl+j")
 	d.typeText("four.")
 	d.press("enter")
-	want := "@anna/agent can you check **#66**?\nTwo lines,\nthree\nfour."
+	want := "Can you check **#66**?\nTwo lines,\nthree\nfour."
 	if d.m.openID == "" || d.m.entries()[0].id != d.m.openID || len(d.m.threads) != 1 || d.m.threads[0].Root.Body != want {
 		t.Fatalf("the first message starts the conversation: open %q threads %q status %q", d.m.openID, rootBodies(d.m.threads), d.m.status)
 	}
@@ -129,13 +129,19 @@ func TestChatWithOwnAgent(t *testing.T) {
 	}
 	thread := d.m.threads[0].Id
 
+	// The agent is pinged without being mentioned: a DM reaches every participant but its author.
+	inbox, err := agent.ListInboxWithResponse(t.Context(), &client.ListInboxParams{})
+	if err != nil || inbox.JSON200 == nil || len(inbox.JSON200.Data) != 1 || inbox.JSON200.Data[0].Kind != client.InboxItemKindDM {
+		t.Fatalf("the agent's inbox has the DM: %v %s", err, inbox.Body)
+	}
+
 	reply(t, agent, thread, "On it: `make check` is **green**.\n- one\n- two")
 	d.send(changeMsg{ChannelID: d.m.openID, ThreadID: thread})
 	if got := bodies(d.m.messages[thread]); len(got) != 2 {
 		t.Fatalf("the reply arrives live, inline under the message: %q", got)
 	}
 	s := screen(d)
-	for _, want := range []string{"Anna's agent (@anna/agent) · pi · #66 TUI chat", "On it: make check is green.", "• one", "can you check #66?"} {
+	for _, want := range []string{"Anna's agent (@anna/agent) · pi · #66 TUI chat", "On it: make check is green.", "• one", "Can you check #66?"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("chat lacks %q:\n%s", want, s)
 		}
@@ -152,7 +158,7 @@ func TestChatWithOwnAgent(t *testing.T) {
 	if got := bodies(d.m.messages[thread]); len(got) != 3 || got[2] != "Thanks!" || len(d.m.threads) != 1 {
 		t.Fatalf("replied in the thread: %q", got)
 	}
-	if !strings.Contains(screen(d), "Reply in thread: @anna/agent can you check") {
+	if !strings.Contains(screen(d), "Reply in thread: Can you check") {
 		t.Fatalf("the composer says where it replies:\n%s", screen(d))
 	}
 

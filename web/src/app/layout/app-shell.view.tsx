@@ -1,5 +1,7 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { ChatNavView } from "@/features/chat";
+import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { ServerInfoView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
@@ -9,8 +11,8 @@ import { useAppShell } from "./use-app-shell.use-case";
 export function AppShellView() {
 	const { viewModel } = useAppShell();
 	return (
-		<div className="grid min-h-dvh grid-cols-[15rem_1fr]">
-			<aside className="flex flex-col gap-6 border-line border-r bg-surface p-4">
+		<div className="grid h-dvh grid-cols-[16rem_1fr]">
+			<aside className="flex min-h-0 flex-col gap-6 overflow-y-auto border-line border-r bg-surface p-4">
 				<header className="flex items-center justify-between gap-2">
 					<span className="font-semibold text-lg">{translate("app.name")}</span>
 					<Badge
@@ -21,6 +23,8 @@ export function AppShellView() {
 						{viewModel.connection.label}
 					</Badge>
 				</header>
+				<InboxNavView />
+				<ChatNavView />
 				<nav aria-label={translate("nav.label")}>
 					<ul className="flex flex-col gap-0.5">
 						{viewModel.levels.map((level) => (
@@ -42,7 +46,7 @@ export function AppShellView() {
 					<ServerInfoView />
 				</div>
 			</aside>
-			<main className="overflow-auto p-8">
+			<main className="min-h-0 overflow-auto p-6">
 				<Outlet />
 			</main>
 			<NoticesView />

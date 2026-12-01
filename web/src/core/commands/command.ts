@@ -64,3 +64,19 @@ export function defineCommand<TPayload, TResult>(
 		Object.freeze({ type, kind, payload, meta: Object.freeze({}) });
 	return Object.assign(create, { type, kind });
 }
+
+/** The same command with a given idempotency key: retrying a write with its first key makes the hub apply it once. */
+export function withIdempotencyKey<C extends AnyCommand>(command: C, idempotencyKey: string): C {
+	return Object.freeze({ ...command, meta: Object.freeze({ ...command.meta, idempotencyKey }) });
+}
+
+/** The idempotency key the middleware stamped on a remote command; handlers send it as `Idempotency-Key`. */
+export function idempotencyKeyOf(command: AnyCommand): string {
+	const key = command.meta.idempotencyKey;
+	if (key === undefined) {
+		throw new Error(
+			`${command.type}: no idempotency key (is the idempotency middleware installed?)`,
+		);
+	}
+	return key;
+}

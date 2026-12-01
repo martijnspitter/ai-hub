@@ -9,6 +9,15 @@ import {
 	type ThreadsRootState,
 	threadsReducer,
 } from "@/features/channels";
+import {
+	type ConversationsRootState,
+	conversationsReducer,
+	type PendingMessagesRootState,
+	type PeopleRootState,
+	pendingMessagesReducer,
+	peopleReducer,
+} from "@/features/chat";
+import { type InboxRootState, inboxReducer } from "@/features/inbox";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
 import { type SessionRootState, sessionReducer } from "@/features/session";
 
@@ -22,7 +31,11 @@ export type RootState = SyncRootState &
 	SessionRootState &
 	ChannelsRootState &
 	ThreadsRootState &
-	MessagesRootState;
+	MessagesRootState &
+	ConversationsRootState &
+	PeopleRootState &
+	PendingMessagesRootState &
+	InboxRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -34,6 +47,10 @@ export function createAppStore() {
 			channels: channelsReducer,
 			threads: threadsReducer,
 			messages: messagesReducer,
+			conversations: conversationsReducer,
+			people: peopleReducer,
+			pendingMessages: pendingMessagesReducer,
+			inbox: inboxReducer,
 		},
 	});
 }

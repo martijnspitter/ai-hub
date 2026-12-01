@@ -12,6 +12,8 @@ import { createCommandLogMiddleware } from "@/core/middleware/command-log.middle
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
 import { channelEventTypes, registerChannelsFeature } from "@/features/channels";
+import { chatEventTypes, registerChatFeature } from "@/features/chat";
+import { inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { registerNoticesFeature } from "@/features/notices";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { registerSessionFeature } from "@/features/session";
@@ -34,7 +36,10 @@ export function bootstrapApp() {
 		.registerValue(CommandBusToken, bus)
 		.register(HubApiClientToken, () => createHubApiClient({}))
 		.register(EventStreamAdapterToken, () =>
-			createSseEventStreamAdapter({ dispatch: store.dispatch, eventTypes: [...channelEventTypes] }),
+			createSseEventStreamAdapter({
+				dispatch: store.dispatch,
+				eventTypes: [...channelEventTypes, ...chatEventTypes, ...inboxEventTypes],
+			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter());
 
@@ -43,6 +48,8 @@ export function bootstrapApp() {
 	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
 	registerSessionFeature(container, bus);
 	registerChannelsFeature(container, bus);
+	registerInboxFeature(container, bus);
+	registerChatFeature(container, bus);
 
 	return { store, container, router: createAppRouter() };
 }
