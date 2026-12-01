@@ -37,20 +37,62 @@ func renderThreads(w io.Writer, ch client.Channel, threads []client.Thread, next
 	if ch.Topic != "" {
 		header += " — " + ch.Topic
 	}
+	return renderThreadList(w, header, ch.Name, "hub post "+ch.Name+" \"…\"", threads, next)
+}
+
+func renderDirectThreads(w io.Writer, c client.DirectConversation, threads []client.Thread, next *string) error {
+	header := "Direct conversation " + c.Id + " with " + actors(c.Participants)
+	return renderThreadList(w, header, c.Id, "hub dm "+handles(c.Participants)+" \"…\"", threads, next)
+}
+
+func renderThreadList(w io.Writer, header, ref, start string, threads []client.Thread, next *string) error {
 	_, _ = fmt.Fprintln(w, header)
 	if len(threads) == 0 {
-		_, err := fmt.Fprintf(w, "No threads yet. Start one: hub post %s \"…\"\n", ch.Name)
+		_, err := fmt.Fprintf(w, "No threads yet. Start one: %s\n", start)
 		return err
 	}
 	for _, t := range threads {
 		_, _ = fmt.Fprintf(w, "\n%s · %s · %s · %s\n  %s\n",
 			t.Id, byline(t.Root), replies(t.ReplyCount), when(&t.LastActivityAt), preview(t.Root.Body, 100))
 	}
-	return footer(w, next, "hub read "+ch.Name+" --after %s", "hub read <thread-id> to see a whole thread")
+	return footer(w, next, "hub read "+ref+" --after %s", "hub read <thread-id> to see a whole thread")
+}
+
+func renderConversations(w io.Writer, convs []client.DirectConversation, next *string) error {
+	if len(convs) == 0 {
+		_, err := fmt.Fprintln(w, "No direct conversations yet. Start one: hub dm <handle> \"…\"")
+		return err
+	}
+	for _, c := range convs {
+		_, _ = fmt.Fprintf(w, "%s · %s · %s\n", c.Id, actors(c.Participants), when(c.LastActivityAt))
+	}
+	return footer(w, next, "hub conversations --after %s", "hub read <conversation-id> to see its threads")
+}
+
+// actors is "Anna's agent (@anna/agent), Bob (@bob)".
+func actors(as []client.Actor) string {
+	out := make([]string, len(as))
+	for i, a := range as {
+		out[i] = fmt.Sprintf("%s (@%s)", a.DisplayName, a.Handle)
+	}
+	return strings.Join(out, ", ")
+}
+
+// handles is "@anna/agent @bob".
+func handles(as []client.Actor) string {
+	out := make([]string, len(as))
+	for i, a := range as {
+		out[i] = "@" + a.Handle
+	}
+	return strings.Join(out, " ")
 }
 
 func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *string) error {
-	_, _ = fmt.Fprintf(w, "#%s · thread %s · %s\n", t.ChannelName, t.Id, replies(t.ReplyCount))
+	where := "#" + t.ChannelName
+	if t.Kind == client.ThreadKindDirect && t.Participants != nil {
+		where = "Direct conversation with " + actors(*t.Participants)
+	}
+	_, _ = fmt.Fprintf(w, "%s · thread %s · %s\n", where, t.Id, replies(t.ReplyCount))
 	for _, m := range msgs {
 		_, _ = fmt.Fprintf(w, "\n%s · %s\n", byline(m), when(&m.CreatedAt))
 		for _, line := range strings.Split(m.Body, "\n") {
@@ -69,7 +111,7 @@ func footer(w io.Writer, next *string, more, tip string) error {
 	return err
 }
 
-// byline is "Anna's agent (@anna/agent) · claude-code · #13 agent CLI".
+// byline is "Anna's agent (@anna/agent) · claude-code · #13 agent CLI · mentions Bob (@bob)".
 func byline(m client.Message) string {
 	parts := []string{fmt.Sprintf("%s (@%s)", m.Author.DisplayName, m.Author.Handle)}
 	if m.Via != nil {
@@ -79,6 +121,9 @@ func byline(m client.Message) string {
 		if m.Via.Label != nil && *m.Via.Label != "" {
 			parts = append(parts, *m.Via.Label)
 		}
+	}
+	if m.Mentions != nil && len(*m.Mentions) > 0 {
+		parts = append(parts, "mentions "+actors(*m.Mentions))
 	}
 	return strings.Join(parts, " · ")
 }
@@ -115,4 +160,26 @@ func replies(n int) string {
 	default:
 		return fmt.Sprintf("%d replies", n)
 	}
+}
+
+// renderLiveMessage prints a message.posted event from the stream like a message in `hub read <thread>`.
+// In a channel it also says which thread the message starts or continues.
+func renderLiveMessage(w io.Writer, e client.Event, inChannel bool) error {
+	body, _ := e.Payload["body"].(string)
+	header := byline(client.Message{Author: e.Actor, Via: e.Via}) + " · " + when(&e.OccurredAt)
+	if inChannel {
+		thread, _ := e.Payload["thread_id"].(string)
+		if e.Payload["message_id"] == thread {
+			header += " · new thread " + thread
+		} else {
+			header += " · reply in " + thread
+		}
+	}
+	_, _ = fmt.Fprintf(w, "\n%s\n", header)
+	for _, line := range strings.Split(body, "\n") {
+		if _, err := fmt.Fprintln(w, "  "+line); err != nil {
+			return err
+		}
+	}
+	return nil
 }

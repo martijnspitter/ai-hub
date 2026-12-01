@@ -63,19 +63,19 @@ func TestJoinAndLeaveAreIdempotent(t *testing.T) {
 
 func TestPostStartsAThreadAndJoinsTheAuthor(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply, created).
-		When(func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", "  Starting on #13  ") }).
+		When(func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", "  Starting on #13  ", nil) }).
 		Then(MemberJoined{SpaceID: dev, ActorID: agent}, MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dev, AuthorID: agent, Body: "Starting on #13"})
 }
 
 func TestReplyGoesIntoTheThread(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply, created, MemberJoined{SpaceID: dev, ActorID: agent}).
-		When(func(c Channel) ([]kernel.Event, error) { return Reply(c, "msg_1", agent, "msg_2", "PR is up") }).
+		When(func(c Channel) ([]kernel.Event, error) { return Reply(c, "msg_1", agent, "msg_2", "PR is up", nil) }).
 		Then(MessagePosted{MessageID: "msg_2", ThreadID: "msg_1", SpaceID: dev, AuthorID: agent, Body: "PR is up"})
 }
 
 func TestMessageRules(t *testing.T) {
 	post := func(body string) func(Channel) ([]kernel.Event, error) {
-		return func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", body) }
+		return func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", body, nil) }
 	}
 	kerneltest.Given(t, Channel{}, apply, created).When(post("   ")).ThenError("empty_message")
 	kerneltest.Given(t, Channel{}, apply, created).When(post(strings.Repeat("ä", 10001))).ThenError("message_too_long")

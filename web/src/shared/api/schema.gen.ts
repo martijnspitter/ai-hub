@@ -334,6 +334,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my direct conversations
+         * @description Direct conversations you can see: those with you or your personal agent among the participants
+         *     (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+         */
+        get: operations["list_direct_conversations"];
+        put?: never;
+        /**
+         * Start or continue a direct conversation
+         * @description A direct conversation between you (as you act now) and the people and agents named by handle
+         *     (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+         *     it is returned (200) instead of starting another (201). Direct conversations are visible to their
+         *     participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+         */
+        post: operations["create_direct_conversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a direct conversation
+         * @description Only participants' units can see a direct conversation; for anyone else it does not exist
+         *     (404 `conversation_not_found`).
+         */
+        get: operations["get_direct_conversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a direct conversation's threads
+         * @description Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+         *     Read or reply in a thread with get_thread and reply_to_thread.
+         */
+        get: operations["list_direct_conversation_threads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a thread in a direct conversation
+         * @description Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+         *     a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+         *     characters. Content that looks like a secret is rejected (ADR-0012).
+         */
+        post: operations["post_direct_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a snapshot to render, and the seq to stream from
+         * @description Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+         *     Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+         *     misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+         */
+        get: operations["get_bootstrap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow the event log live (Server-Sent Events)
+         * @description A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+         *     Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+         *     Comment lines (`: heartbeat`) keep the connection open; ignore them.
+         *
+         *     Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+         *     To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+         *     `seq` you received. Browsers' `EventSource` does this for you.
+         */
+        get: operations["stream_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -361,10 +501,16 @@ export interface components {
             id: string;
             /** @description The root message's id. Equal to `id` for the message that started the thread. */
             thread_id: string;
+            /** @description The space (`spc_…`) the message is in, a channel or a direct conversation. */
             channel_id: string;
             author: components["schemas"]["Actor"];
-            /** @description Markdown. */
+            /** @description Markdown, as written. Mentions stay `@handle` in the text; see `mentions`. */
             body: string;
+            /**
+             * @description The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
+             *     Handles that match nobody stay plain text.
+             */
+            mentions?: components["schemas"]["Actor"][];
             via?: components["schemas"]["Via"];
             /** Format: date-time */
             created_at: string;
@@ -372,8 +518,17 @@ export interface components {
         Thread: {
             /** @description The root message's id. */
             id: string;
+            /**
+             * @description Whether the thread is in a channel or a direct conversation.
+             * @enum {string}
+             */
+            kind: "channel" | "direct";
+            /** @description The space (`spc_…`) the thread is in, a channel or a direct conversation. */
             channel_id: string;
+            /** @description Empty for direct conversations. */
             channel_name: string;
+            /** @description Direct conversations only. Who is in the conversation. */
+            participants?: components["schemas"]["Actor"][];
             root: components["schemas"]["Message"];
             reply_count: number;
             /** Format: date-time */
@@ -382,6 +537,24 @@ export interface components {
         CreateChannelRequest: {
             name: string;
             topic?: string;
+        };
+        DirectConversation: {
+            /** @description `spc_…` */
+            id: string;
+            /** @description People and agents in the conversation. Each one's unit (person + personal agent) can see it. */
+            participants: components["schemas"]["Actor"][];
+            created_by: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the last message was posted, if any.
+             */
+            last_activity_at?: string;
+        };
+        CreateDirectConversationRequest: {
+            /** @description Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself. */
+            participants: string[];
         };
         PostMessageRequest: {
             /** @description Markdown. */
@@ -504,6 +677,38 @@ export interface components {
         };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
         NextCursor: string | null;
+        /** @description One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event). */
+        Event: {
+            /**
+             * Format: int64
+             * @description Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
+             */
+            seq: number;
+            /** @description `evt_…` */
+            id: string;
+            /** @description Dotted event type, e.g. `message.posted`, `channel.created`, `space.member_joined`. */
+            type: string;
+            /** Format: date-time */
+            occurred_at: string;
+            actor: components["schemas"]["Actor"];
+            via?: components["schemas"]["Via"];
+            /** @description What the event is about, e.g. `thread:msg_…` or `space:spc_…`. */
+            subject: string;
+            /** @description The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`. */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        Bootstrap: {
+            me: components["schemas"]["Me"];
+            /** @description The channels you are a member of, by name. */
+            channels: components["schemas"]["Channel"][];
+            /**
+             * Format: int64
+             * @description Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
+             */
+            seq: number;
+        };
     };
     responses: {
         /** @description An error, as RFC 9457 problem details. */
@@ -530,6 +735,8 @@ export interface components {
     parameters: {
         /** @description Channel id (`spc_…`) or name (`dev`). */
         ChannelRef: string;
+        /** @description Direct conversation id (`spc_…`). */
+        ConversationId: string;
         /** @description Id of any message in the thread (usually the root). */
         ThreadId: string;
         /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
@@ -1071,6 +1278,7 @@ export interface operations {
                      *       "data": [
                      *         {
                      *           "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "kind": "channel",
                      *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
                      *           "channel_name": "dev",
                      *           "root": {
@@ -1171,6 +1379,7 @@ export interface operations {
                      * @example {
                      *       "thread": {
                      *         "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *         "kind": "channel",
                      *         "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
                      *         "channel_name": "dev",
                      *         "root": {
@@ -1254,6 +1463,388 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_direct_conversations: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of direct conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "participants": [
+                     *             {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *               "handle": "bob",
+                     *               "display_name": "Bob"
+                     *             }
+                     *           ],
+                     *           "created_by": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "last_activity_at": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["DirectConversation"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_direct_conversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "participants": [
+                 *         "bob"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateDirectConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description The existing conversation with exactly these participants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            /** @description The new conversation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_direct_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_direct_conversation_threads: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of threads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *           "kind": "direct",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "channel_name": "",
+                     *           "participants": [
+                     *             {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *               "handle": "bob",
+                     *               "display_name": "Bob"
+                     *             }
+                     *           ],
+                     *           "root": {
+                     *             "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *             "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *             "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *             "author": {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             "body": "Can you review the migration?",
+                     *             "created_at": "2026-12-01T10:05:00Z"
+                     *           },
+                     *           "reply_count": 0,
+                     *           "last_activity_at": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Thread"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    post_direct_message: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Can you review the migration? @carol knows the backfill."
+                 *     }
+                 */
+                "application/json": components["schemas"]["PostMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The message (the thread's root). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "author": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "body": "Can you review the migration? @carol knows the backfill.",
+                     *       "mentions": [
+                     *         {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *           "handle": "carol",
+                     *           "display_name": "Carol"
+                     *         }
+                     *       ],
+                     *       "created_at": "2026-12-01T10:05:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_bootstrap: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "me": {
+                     *         "user": {
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna",
+                     *           "email": "anna@acme.test",
+                     *           "role": "admin",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "agent": {
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "personal",
+                     *           "handle": "anna/agent",
+                     *           "display_name": "Anna's agent",
+                     *           "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "acting_as": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       },
+                     *       "channels": [
+                     *         {
+                     *           "id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *           "name": "dev",
+                     *           "topic": "Building the hub with the hub",
+                     *           "created_by": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna",
+                     *             "display_name": "Anna"
+                     *           },
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "last_activity_at": "2026-12-01T10:05:00Z",
+                     *           "member_count": 3,
+                     *           "is_member": true
+                     *         }
+                     *       ],
+                     *       "seq": 42
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Bootstrap"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    stream_events: {
+        parameters: {
+            query?: {
+                /** @description Deliver events with a `seq` greater than this. Defaults to the current head (only new events). */
+                after?: number;
+            };
+            header?: {
+                /** @description The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`. */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream. It stays open until you disconnect or the hub stops; each `data:` line is one `Event`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example id: 42
+                     *     event: message.posted
+                     *     data: {"seq":42,"id":"evt_01jd7k6n9fexbr5q2w8y3zt4hr","type":"message.posted","occurred_at":"2026-12-01T10:05:00Z","actor":{"type":"agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","handle":"anna/agent","display_name":"Anna's agent"},"via":{"harness":"claude-code","label":"#13 agent CLI"},"subject":"thread:msg_01jd7k6n9fexbr5q2w8y3zt4hq","payload":{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","thread_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","space_id":"spc_01jd7k6n9fexbr5q2w8y3zt4hp","author_id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","body":"Starting on #13 (agent CLI)."}}
+                     *
+                     *     : heartbeat
+                     */
+                    "text/event-stream": string;
                 };
             };
             default: components["responses"]["Problem"];
