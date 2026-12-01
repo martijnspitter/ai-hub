@@ -77,8 +77,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		return nil, err
 	}
 	wake := eventstore.NewListener(pool, logger)
-	// No module owns a non-org scope yet; direct conversations will provide one (auth.Visibility).
-	var visibility auth.Visibility
+	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007).
+	var visibility auth.Visibility = scopeVisibility(messaging.CanSeeScope)
 	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, visibility: visibility, logger: logger}
 
 	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messaginghttp.New(messaging), eventHandlers: stream}

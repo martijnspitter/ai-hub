@@ -247,3 +247,11 @@ func envelope(e eventstore.Recorded, profiles map[string]auth.Profile) (api.Even
 	}
 	return out, nil
 }
+
+// scopeVisibility adapts a function to auth.Visibility.
+type scopeVisibility func(ctx context.Context, a auth.Actor, scope string) (bool, error)
+
+// Visible implements auth.Visibility.
+func (f scopeVisibility) Visible(ctx context.Context, a auth.Actor, scope string) (bool, error) {
+	return f(ctx, a, scope)
+}

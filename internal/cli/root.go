@@ -69,6 +69,8 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),
 		newReadCmd(opts, stdout),
+		newDMCmd(opts, stdin, stdout),
+		newConversationsCmd(opts, stdout),
 		newWatchCmd(opts, stdout, stderr),
 		newSkillCmd(stdout),
 		newServeCmd(stderr),

@@ -234,8 +234,8 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var limit int
 	var after string
 	cmd := &cobra.Command{
-		Use:   "read <channel | thread>",
-		Short: "Read a channel's threads (latest activity first) or a whole thread (msg_… id)",
+		Use:   "read <channel | conversation | thread>",
+		Short: "Read a channel's or direct conversation's (spc_… id) threads, latest activity first, or a whole thread (msg_… id)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			s, err := newSession(opts)
@@ -263,6 +263,9 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			ch, err := s.api.GetChannelWithResponse(cmd.Context(), ref)
 			if err != nil {
 				return unreachable(s.server, err)
+			}
+			if ch.JSON200 == nil && ch.StatusCode() == client.StatusNotFound && strings.HasPrefix(ref, "spc_") {
+				return readDirect(cmd, s, opts, stdout, ref, afterP, limit) // not a channel: a direct conversation?
 			}
 			if ch.JSON200 == nil {
 				return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())

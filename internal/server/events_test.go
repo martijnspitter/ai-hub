@@ -327,3 +327,48 @@ func TestOpenStreamsDoNotHoldUpShutdown(t *testing.T) {
 		t.Fatalf("stream ended with %v, want ErrStreamEnded", err)
 	}
 }
+
+// Direct conversations stream only to their participants' units (ADR-0005, ADR-0007), through the visibility hook.
+func TestDirectConversationEventsStreamOnlyToParticipantUnits(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
+	carol, _ := signIn(t, base, "carol@acme.test", "Carol", false)
+
+	from := bootstrapSeq(t, anna)
+	bobStream, agentStream, carolStream := follow(t, bob, from), follow(t, bobsAgent, from), follow(t, carol, from)
+
+	created, _ := anna.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: key()},
+		client.CreateDirectConversationRequest{Participants: []string{"bob"}})
+	if created.JSON201 == nil {
+		t.Fatalf("create_direct_conversation: %s", created.Body)
+	}
+	dm, _ := anna.PostDirectMessageWithResponse(ctx, created.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: key()},
+		client.PostMessageRequest{Body: "private: can you review?"})
+	if dm.JSON201 == nil {
+		t.Fatalf("post_direct_message: %s", dm.Body)
+	}
+	// A channel message afterwards: everyone sees it, so Carol's stream proves she got nothing before it.
+	createChannel(t, anna, "dev")
+	post(t, anna, "dev", "public: hello")
+
+	firstMessage := func(ch <-chan client.Event) string {
+		for {
+			e := next(t, ch)
+			if e.Type == "message.posted" {
+				body, _ := e.Payload["body"].(string)
+				return body
+			}
+		}
+	}
+	for name, ch := range map[string]<-chan client.Event{"bob": bobStream, "bob's agent": agentStream} {
+		if got := firstMessage(ch); got != "private: can you review?" {
+			t.Fatalf("%s should receive the direct message first, got %q", name, got)
+		}
+	}
+	if got := firstMessage(carolStream); got != "public: hello" {
+		t.Fatalf("carol is outside the conversation and must not receive it; first message was %q", got)
+	}
+}

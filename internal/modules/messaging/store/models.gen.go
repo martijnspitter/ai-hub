@@ -17,6 +17,7 @@ type Message struct {
 	Via       []byte
 	CreatedAt time.Time
 	Seq       int64
+	Mentions  []string
 }
 
 type Space struct {
@@ -27,6 +28,7 @@ type Space struct {
 	CreatedBy      string
 	CreatedAt      time.Time
 	LastActivityAt *time.Time
+	LastSeq        int64
 }
 
 type Thread struct {

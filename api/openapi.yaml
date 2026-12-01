@@ -452,6 +452,7 @@ paths:
               example:
                 data:
                   - id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    kind: channel
                     channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
                     channel_name: dev
                     root:
@@ -535,6 +536,7 @@ paths:
               example:
                 thread:
                   id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                  kind: channel
                   channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
                   channel_name: dev
                   root:
@@ -594,6 +596,227 @@ paths:
               examples:
                 rootMessage:
                   $ref: "#/components/examples/RootMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations:
+    get:
+      operationId: list_direct_conversations
+      tags: [messaging]
+      summary: List my direct conversations
+      description: |
+        Direct conversations you can see: those with you or your personal agent among the participants
+        (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of direct conversations.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DirectConversation"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    participants:
+                      - type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                        handle: bob
+                        display_name: Bob
+                    created_by:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    created_at: "2026-12-01T10:00:00Z"
+                    last_activity_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_direct_conversation
+      tags: [messaging]
+      summary: Start or continue a direct conversation
+      description: |
+        A direct conversation between you (as you act now) and the people and agents named by handle
+        (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+        it is returned (200) instead of starting another (201). Direct conversations are visible to their
+        participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDirectConversationRequest"
+            example:
+              participants: [bob]
+      responses:
+        "200":
+          description: The existing conversation with exactly these participants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBob:
+                  $ref: "#/components/examples/DirectWithBob"
+        "201":
+          description: The new conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBob:
+                  $ref: "#/components/examples/DirectWithBob"
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}:
+    get:
+      operationId: get_direct_conversation
+      tags: [messaging]
+      summary: Get a direct conversation
+      description: |
+        Only participants' units can see a direct conversation; for anyone else it does not exist
+        (404 `conversation_not_found`).
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "200":
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBob:
+                  $ref: "#/components/examples/DirectWithBob"
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}/threads:
+    get:
+      operationId: list_direct_conversation_threads
+      tags: [messaging]
+      summary: List a direct conversation's threads
+      description: |
+        Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+        Read or reply in a thread with get_thread and reply_to_thread.
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of threads.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Thread"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                    kind: direct
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    channel_name: ""
+                    participants:
+                      - type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                        handle: bob
+                        display_name: Bob
+                    root:
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                      thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                      channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                      author:
+                        type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      body: Can you review the migration?
+                      created_at: "2026-12-01T10:05:00Z"
+                    reply_count: 0
+                    last_activity_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}/messages:
+    post:
+      operationId: post_direct_message
+      tags: [messaging]
+      summary: Start a thread in a direct conversation
+      description: |
+        Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+        a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+        characters. Content that looks like a secret is rejected (ADR-0012).
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageRequest"
+            example:
+              body: Can you review the migration? @carol knows the backfill.
+      responses:
+        "201":
+          description: The message (the thread's root).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                author:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                body: Can you review the migration? @carol knows the backfill.
+                mentions:
+                  - type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hv
+                    handle: carol
+                    display_name: Carol
+                created_at: "2026-12-01T10:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -748,11 +971,19 @@ components:
           description: The root message's id. Equal to `id` for the message that started the thread.
         channel_id:
           type: string
+          description: The space (`spc_…`) the message is in, a channel or a direct conversation.
         author:
           $ref: "#/components/schemas/Actor"
         body:
           type: string
-          description: Markdown.
+          description: Markdown, as written. Mentions stay `@handle` in the text; see `mentions`.
+        mentions:
+          type: array
+          description: |
+            The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
+            Handles that match nobody stay plain text.
+          items:
+            $ref: "#/components/schemas/Actor"
         via:
           $ref: "#/components/schemas/Via"
         created_at:
@@ -761,15 +992,26 @@ components:
     Thread:
       type: object
       additionalProperties: false
-      required: [id, channel_id, channel_name, root, reply_count, last_activity_at]
+      required: [id, kind, channel_id, channel_name, root, reply_count, last_activity_at]
       properties:
         id:
           type: string
           description: The root message's id.
+        kind:
+          type: string
+          enum: [channel, direct]
+          description: Whether the thread is in a channel or a direct conversation.
         channel_id:
           type: string
+          description: The space (`spc_…`) the thread is in, a channel or a direct conversation.
         channel_name:
           type: string
+          description: Empty for direct conversations.
+        participants:
+          type: array
+          description: Direct conversations only. Who is in the conversation.
+          items:
+            $ref: "#/components/schemas/Actor"
         root:
           $ref: "#/components/schemas/Message"
         reply_count:
@@ -788,6 +1030,41 @@ components:
         topic:
           type: string
           maxLength: 250
+    DirectConversation:
+      type: object
+      additionalProperties: false
+      required: [id, participants, created_by, created_at]
+      properties:
+        id:
+          type: string
+          description: "`spc_…`"
+        participants:
+          type: array
+          description: People and agents in the conversation. Each one's unit (person + personal agent) can see it.
+          items:
+            $ref: "#/components/schemas/Actor"
+        created_by:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+          description: When the last message was posted, if any.
+    CreateDirectConversationRequest:
+      type: object
+      additionalProperties: false
+      required: [participants]
+      properties:
+        participants:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself.
+          items:
+            type: string
+            maxLength: 64
     PostMessageRequest:
       type: object
       additionalProperties: false
@@ -1055,6 +1332,13 @@ components:
       description: Channel id (`spc_…`) or name (`dev`).
       schema:
         type: string
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      description: Direct conversation id (`spc_…`).
+      schema:
+        type: string
     ThreadId:
       name: thread_id
       in: path
@@ -1146,6 +1430,7 @@ components:
     Thread:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        kind: channel
         channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
         channel_name: dev
         root:
@@ -1161,6 +1446,24 @@ components:
           created_at: "2026-12-01T10:05:00Z"
         reply_count: 2
         last_activity_at: "2026-12-01T10:20:00Z"
+    DirectWithBob:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+        participants:
+          - type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+        created_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        created_at: "2026-12-01T10:00:00Z"
 
   responses:
     Problem:

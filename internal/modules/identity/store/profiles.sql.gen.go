@@ -9,6 +9,37 @@ import (
 	"context"
 )
 
+const agentsByHandles = `-- name: AgentsByHandles :many
+SELECT id, kind, handle, display_name, owner_user_id, created_at FROM agents WHERE handle = ANY($1::text[])
+`
+
+func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agent, error) {
+	rows, err := q.db.Query(ctx, agentsByHandles, handles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Agent
+	for rows.Next() {
+		var i Agent
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Handle,
+			&i.DisplayName,
+			&i.OwnerUserID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentsByIDs = `-- name: AgentsByIDs :many
 SELECT id, kind, handle, display_name, owner_user_id, created_at FROM agents WHERE id = ANY($1::text[])
 `
@@ -28,6 +59,40 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]Agent, error
 			&i.Handle,
 			&i.DisplayName,
 			&i.OwnerUserID,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usersByHandles = `-- name: UsersByHandles :many
+SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE handle = ANY($1::text[])
+`
+
+func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User, error) {
+	rows, err := q.db.Query(ctx, usersByHandles, handles)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []User
+	for rows.Next() {
+		var i User
+		if err := rows.Scan(
+			&i.ID,
+			&i.Handle,
+			&i.Email,
+			&i.DisplayName,
+			&i.AvatarUrl,
+			&i.Role,
+			&i.Provider,
+			&i.Subject,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

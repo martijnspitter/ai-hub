@@ -212,7 +212,7 @@ func (s *Service) Agent(ctx context.Context, id string) (store.Agent, error) {
 	return a, err
 }
 
-var _ auth.Profiles = (*Service)(nil)
+var _ auth.Directory = (*Service)(nil)
 
 // Profiles resolves user and agent ids to how they are shown. Unknown ids are left out.
 func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.Profile, error) {
@@ -247,4 +247,63 @@ func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.P
 		}
 	}
 	return out, nil
+}
+
+// ProfilesByHandle resolves handles (anna, anna/agent) to profiles, keyed by handle. Unknown handles are left out.
+func (s *Service) ProfilesByHandle(ctx context.Context, handles []string) (map[string]auth.Profile, error) {
+	out := make(map[string]auth.Profile, len(handles))
+	var users, agents []string
+	for _, h := range handles {
+		if strings.Contains(h, "/") {
+			agents = append(agents, h)
+		} else {
+			users = append(users, h)
+		}
+	}
+	if len(users) > 0 {
+		rows, err := s.q.UsersByHandles(ctx, users)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range rows {
+			out[u.Handle] = auth.Profile{Kind: string(auth.KindUser), ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName}
+		}
+	}
+	if len(agents) > 0 {
+		rows, err := s.q.AgentsByHandles(ctx, agents)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range rows {
+			out[a.Handle] = auth.Profile{Kind: string(auth.KindAgent), ID: a.ID, Handle: a.Handle, DisplayName: a.DisplayName}
+		}
+	}
+	return out, nil
+}
+
+// Unit returns a person and their personal agent for either of them (ADR-0005); any other actor is a unit of one.
+func (s *Service) Unit(ctx context.Context, actorID string) ([]string, error) {
+	switch {
+	case kernel.HasPrefix(actorID, "usr"):
+		agent, err := s.q.PersonalAgentOf(ctx, &actorID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return []string{actorID}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		return []string{actorID, agent.ID}, nil
+	case kernel.HasPrefix(actorID, "agt"):
+		agent, err := s.q.AgentByID(ctx, actorID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return []string{actorID}, nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		if agent.Kind == "personal" && agent.OwnerUserID != nil {
+			return []string{*agent.OwnerUserID, actorID}, nil
+		}
+	}
+	return []string{actorID}, nil
 }
