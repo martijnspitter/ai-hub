@@ -80,5 +80,17 @@ type Profiles interface {
 	Profiles(ctx context.Context, ids []string) (map[string]Profile, error)
 }
 
+// Directory looks people and agents up by handle and knows who forms a unit. The identity module implements
+// it; other modules depend on this interface instead of identity's tables (ADR-0015).
+type Directory interface {
+	Profiles
+	// ProfilesByHandle resolves handles ("anna", "anna/agent"; no @) to profiles, keyed by handle.
+	// Unknown handles are left out.
+	ProfilesByHandle(ctx context.Context, handles []string) (map[string]Profile, error)
+	// Unit returns the actor ids that form actorID's unit: a person and their personal agent (ADR-0005).
+	// Any other actor is a unit of one.
+	Unit(ctx context.Context, actorID string) ([]string, error)
+}
+
 // SystemProfile is how events authored by the hub itself are shown.
 var SystemProfile = Profile{Kind: "system", ID: eventstore.SystemActor, Handle: "hub", DisplayName: "Hub"}

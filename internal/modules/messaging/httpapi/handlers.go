@@ -9,7 +9,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 )
 
-// Messaging serves the channel, thread and message operations.
+// Messaging serves the channel, direct conversation, thread and message operations.
 type Messaging struct {
 	svc *app.Service
 }
@@ -137,10 +137,11 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 
 // GetThread implements get_thread.
 func (h *Messaging) GetThread(ctx context.Context, req api.GetThreadRequestObject) (api.GetThreadResponseObject, error) {
-	if _, err := auth.Require(ctx); err != nil {
+	a, err := auth.Require(ctx)
+	if err != nil {
 		return nil, err
 	}
-	t, msgs, next, err := h.svc.Thread(ctx, req.ThreadId, str(req.Params.After), limitOf(req.Params.Limit))
+	t, msgs, next, err := h.svc.Thread(ctx, a, req.ThreadId, str(req.Params.After), limitOf(req.Params.Limit))
 	if err != nil {
 		return nil, err
 	}
@@ -167,8 +168,105 @@ func (h *Messaging) ReplyToThread(ctx context.Context, req api.ReplyToThreadRequ
 	return api.ReplyToThread201JSONResponse(toMessage(m)), nil
 }
 
+// ListDirectConversations implements list_direct_conversations.
+func (h *Messaging) ListDirectConversations(ctx context.Context, req api.ListDirectConversationsRequestObject) (api.ListDirectConversationsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	views, next, err := h.svc.ListDirect(ctx, a, str(req.Params.After), limitOf(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListDirectConversations200JSONResponse{Data: make([]api.DirectConversation, len(views))}
+	for i, v := range views {
+		out.Data[i] = toDirectConversation(v)
+	}
+	if next != "" {
+		out.NextCursor = &next
+	}
+	return out, nil
+}
+
+// CreateDirectConversation implements create_direct_conversation.
+func (h *Messaging) CreateDirectConversation(ctx context.Context, req api.CreateDirectConversationRequestObject) (api.CreateDirectConversationResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, created, err := h.svc.StartDirect(ctx, a, req.Params.IdempotencyKey, req.Body.Participants)
+	if err != nil {
+		return nil, err
+	}
+	if created {
+		return api.CreateDirectConversation201JSONResponse(toDirectConversation(v)), nil
+	}
+	return api.CreateDirectConversation200JSONResponse(toDirectConversation(v)), nil
+}
+
+// GetDirectConversation implements get_direct_conversation.
+func (h *Messaging) GetDirectConversation(ctx context.Context, req api.GetDirectConversationRequestObject) (api.GetDirectConversationResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.Direct(ctx, a, req.ConversationId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetDirectConversation200JSONResponse(toDirectConversation(v)), nil
+}
+
+// ListDirectConversationThreads implements list_direct_conversation_threads.
+func (h *Messaging) ListDirectConversationThreads(ctx context.Context, req api.ListDirectConversationThreadsRequestObject) (api.ListDirectConversationThreadsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	views, next, err := h.svc.ListDirectThreads(ctx, a, req.ConversationId, str(req.Params.After), limitOf(req.Params.Limit))
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListDirectConversationThreads200JSONResponse{Data: make([]api.Thread, len(views))}
+	for i, v := range views {
+		out.Data[i] = toThread(v)
+	}
+	if next != "" {
+		out.NextCursor = &next
+	}
+	return out, nil
+}
+
+// PostDirectMessage implements post_direct_message.
+func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMessageRequestObject) (api.PostDirectMessageResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body)
+	if err != nil {
+		return nil, err
+	}
+	return api.PostDirectMessage201JSONResponse(toMessage(m)), nil
+}
+
 func toActor(p auth.Profile) api.Actor {
 	return api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+}
+
+func toActors(ps []auth.Profile) []api.Actor {
+	out := make([]api.Actor, len(ps))
+	for i, p := range ps {
+		out[i] = toActor(p)
+	}
+	return out
+}
+
+func toDirectConversation(v app.DirectView) api.DirectConversation {
+	return api.DirectConversation{
+		Id: v.Space.ID, Participants: toActors(v.Participants), CreatedBy: toActor(v.CreatedBy),
+		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt,
+	}
 }
 
 func toChannel(v app.ChannelView) api.Channel {
@@ -183,6 +281,10 @@ func toMessage(v app.MessageView) api.Message {
 		Id: v.Message.ID, ThreadId: v.Message.ThreadID, ChannelId: v.Message.SpaceID, Author: toActor(v.Author),
 		Body: v.Message.Body, CreatedAt: v.Message.CreatedAt,
 	}
+	if len(v.Mentions) > 0 {
+		mentions := toActors(v.Mentions)
+		m.Mentions = &mentions
+	}
 	if v.Via.Harness != "" || v.Via.Label != "" {
 		m.Via = &api.Via{}
 		if v.Via.Harness != "" {
@@ -196,8 +298,13 @@ func toMessage(v app.MessageView) api.Message {
 }
 
 func toThread(v app.ThreadView) api.Thread {
-	return api.Thread{
-		Id: v.Thread.ID, ChannelId: v.Thread.SpaceID, ChannelName: v.ChannelName, Root: toMessage(v.Root),
+	t := api.Thread{
+		Id: v.Thread.ID, Kind: api.ThreadKind(v.Kind), ChannelId: v.Thread.SpaceID, ChannelName: v.ChannelName, Root: toMessage(v.Root),
 		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt,
 	}
+	if v.Kind == string(api.ThreadKindDirect) {
+		participants := toActors(v.Participants)
+		t.Participants = &participants
+	}
+	return t
 }

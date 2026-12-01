@@ -59,6 +59,24 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for ThreadKind.
+const (
+	ThreadKindChannel ThreadKind = "channel"
+	ThreadKindDirect  ThreadKind = "direct"
+)
+
+// Valid indicates whether the value is a known member of the ThreadKind enum.
+func (e ThreadKind) Valid() bool {
+	switch e {
+	case ThreadKindChannel:
+		return true
+	case ThreadKindDirect:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenResponseTokenType.
 const (
 	Bearer TokenResponseTokenType = "bearer"
@@ -182,6 +200,42 @@ func (e PostMessageParamsHubActAs) Valid() bool {
 	}
 }
 
+// Defines values for CreateDirectConversationParamsHubActAs.
+const (
+	CreateDirectConversationParamsHubActAsAgent CreateDirectConversationParamsHubActAs = "agent"
+	CreateDirectConversationParamsHubActAsUser  CreateDirectConversationParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the CreateDirectConversationParamsHubActAs enum.
+func (e CreateDirectConversationParamsHubActAs) Valid() bool {
+	switch e {
+	case CreateDirectConversationParamsHubActAsAgent:
+		return true
+	case CreateDirectConversationParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostDirectMessageParamsHubActAs.
+const (
+	PostDirectMessageParamsHubActAsAgent PostDirectMessageParamsHubActAs = "agent"
+	PostDirectMessageParamsHubActAsUser  PostDirectMessageParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the PostDirectMessageParamsHubActAs enum.
+func (e PostDirectMessageParamsHubActAs) Valid() bool {
+	switch e {
+	case PostDirectMessageParamsHubActAsAgent:
+		return true
+	case PostDirectMessageParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetMeParamsHubActAs.
 const (
 	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
@@ -282,6 +336,12 @@ type CreateChannelRequest struct {
 	Topic *string `json:"topic,omitempty"`
 }
 
+// CreateDirectConversationRequest defines model for CreateDirectConversationRequest.
+type CreateDirectConversationRequest struct {
+	// Participants Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself.
+	Participants []string `json:"participants"`
+}
+
 // DevTokenRequest defines model for DevTokenRequest.
 type DevTokenRequest struct {
 	// DisplayName Used when the person is new; defaults to the part of the email before the @.
@@ -290,6 +350,23 @@ type DevTokenRequest struct {
 
 	// TokenName Where the token is used, e.g. "hub CLI on anna-mbp".
 	TokenName *string `json:"token_name,omitempty"`
+}
+
+// DirectConversation defines model for DirectConversation.
+type DirectConversation struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	CreatedBy Actor `json:"created_by"`
+
+	// Id `spc_…`
+	Id string `json:"id"`
+
+	// LastActivityAt When the last message was posted, if any.
+	LastActivityAt *time.Time `json:"last_activity_at,omitempty"`
+
+	// Participants People and agents in the conversation. Each one's unit (person + personal agent) can see it.
+	Participants []Actor `json:"participants"`
 }
 
 // FieldError defines model for FieldError.
@@ -324,13 +401,19 @@ type Message struct {
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Author Actor `json:"author"`
 
-	// Body Markdown.
-	Body      string    `json:"body"`
+	// Body Markdown, as written. Mentions stay `@handle` in the text; see `mentions`.
+	Body string `json:"body"`
+
+	// ChannelId The space (`spc_…`) the message is in, a channel or a direct conversation.
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
 
 	// Id `msg_…`
 	Id string `json:"id"`
+
+	// Mentions The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
+	// Handles that match nobody stay plain text.
+	Mentions *[]Actor `json:"mentions,omitempty"`
 
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
@@ -389,15 +472,27 @@ type ServerInfo struct {
 
 // Thread defines model for Thread.
 type Thread struct {
-	ChannelId   string `json:"channel_id"`
+	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
+	ChannelId string `json:"channel_id"`
+
+	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
 
 	// Id The root message's id.
-	Id             string    `json:"id"`
-	LastActivityAt time.Time `json:"last_activity_at"`
-	ReplyCount     int       `json:"reply_count"`
-	Root           Message   `json:"root"`
+	Id string `json:"id"`
+
+	// Kind Whether the thread is in a channel or a direct conversation.
+	Kind           ThreadKind `json:"kind"`
+	LastActivityAt time.Time  `json:"last_activity_at"`
+
+	// Participants Direct conversations only. Who is in the conversation.
+	Participants *[]Actor `json:"participants,omitempty"`
+	ReplyCount   int      `json:"reply_count"`
+	Root         Message  `json:"root"`
 }
+
+// ThreadKind Whether the thread is in a channel or a direct conversation.
+type ThreadKind string
 
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
@@ -447,6 +542,9 @@ type After = string
 
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
+
+// ConversationId defines model for ConversationId.
+type ConversationId = string
 
 // Harness defines model for Harness.
 type Harness = string
@@ -553,6 +651,60 @@ type ListThreadsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListDirectConversationsParams defines parameters for ListDirectConversations.
+type ListDirectConversationsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateDirectConversationParams defines parameters for CreateDirectConversation.
+type CreateDirectConversationParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *CreateDirectConversationParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// CreateDirectConversationParamsHubActAs defines parameters for CreateDirectConversation.
+type CreateDirectConversationParamsHubActAs string
+
+// PostDirectMessageParams defines parameters for PostDirectMessage.
+type PostDirectMessageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *PostDirectMessageParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// PostDirectMessageParamsHubActAs defines parameters for PostDirectMessage.
+type PostDirectMessageParamsHubActAs string
+
+// ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
+type ListDirectConversationThreadsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetMeParams defines parameters for GetMe.
 type GetMeParams struct {
 	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
@@ -613,6 +765,12 @@ type CreateChannelJSONRequestBody = CreateChannelRequest
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
 
+// CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
+type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
+
+// PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
+type PostDirectMessageJSONRequestBody = PostMessageRequest
+
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
 
@@ -651,6 +809,21 @@ type ServerInterface interface {
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(w http.ResponseWriter, r *http.Request, channel ChannelRef, params ListThreadsParams)
+	// ListDirectConversations List my direct conversations
+	// (GET /conversations)
+	ListDirectConversations(w http.ResponseWriter, r *http.Request, params ListDirectConversationsParams)
+	// CreateDirectConversation Start or continue a direct conversation
+	// (POST /conversations)
+	CreateDirectConversation(w http.ResponseWriter, r *http.Request, params CreateDirectConversationParams)
+	// GetDirectConversation Get a direct conversation
+	// (GET /conversations/{conversation_id})
+	GetDirectConversation(w http.ResponseWriter, r *http.Request, conversationId ConversationId)
+	// PostDirectMessage Start a thread in a direct conversation
+	// (POST /conversations/{conversation_id}/messages)
+	PostDirectMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params PostDirectMessageParams)
+	// ListDirectConversationThreads List a direct conversation's threads
+	// (GET /conversations/{conversation_id}/threads)
+	ListDirectConversationThreads(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListDirectConversationThreadsParams)
 	// GetServerInfo Describe this hub
 	// (GET /info)
 	GetServerInfo(w http.ResponseWriter, r *http.Request)
@@ -1310,6 +1483,346 @@ func (siw *ServerInterfaceWrapper) ListThreads(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// ListDirectConversations operation middleware
+func (siw *ServerInterfaceWrapper) ListDirectConversations(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDirectConversationsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDirectConversations(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDirectConversation operation middleware
+func (siw *ServerInterfaceWrapper) CreateDirectConversation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateDirectConversationParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Act-As" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
+		var HubActAs CreateDirectConversationParamsHubActAs
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
+			return
+		}
+
+		params.HubActAs = &HubActAs
+
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDirectConversation(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetDirectConversation operation middleware
+func (siw *ServerInterfaceWrapper) GetDirectConversation(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetDirectConversation(w, r, conversationId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PostDirectMessage operation middleware
+func (siw *ServerInterfaceWrapper) PostDirectMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params PostDirectMessageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Act-As" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
+		var HubActAs PostDirectMessageParamsHubActAs
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
+			return
+		}
+
+		params.HubActAs = &HubActAs
+
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PostDirectMessage(w, r, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListDirectConversationThreads operation middleware
+func (siw *ServerInterfaceWrapper) ListDirectConversationThreads(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "conversation_id" -------------
+	var conversationId ConversationId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "conversation_id", r.PathValue("conversation_id"), &conversationId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "conversation_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListDirectConversationThreadsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListDirectConversationThreads(w, r, conversationId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetServerInfo operation middleware
 func (siw *ServerInterfaceWrapper) GetServerInfo(w http.ResponseWriter, r *http.Request) {
 
@@ -1766,6 +2279,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/messages", wrapper.PostMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations", wrapper.ListDirectConversations)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations", wrapper.CreateDirectConversation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}", wrapper.GetDirectConversation)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}/threads", wrapper.ListDirectConversationThreads)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations/{conversation_id}/messages", wrapper.PostDirectMessage)
 
 	return m
 }
@@ -2211,6 +2729,229 @@ func (response ListThreadsdefaultApplicationProblemPlusJSONResponse) VisitListTh
 	return err
 }
 
+type ListDirectConversationsRequestObject struct {
+	Params ListDirectConversationsParams
+}
+
+type ListDirectConversationsResponseObject interface {
+	VisitListDirectConversationsResponse(w http.ResponseWriter) error
+}
+
+type ListDirectConversations200JSONResponse struct {
+	Data []DirectConversation `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListDirectConversations200JSONResponse) VisitListDirectConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDirectConversationsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDirectConversationsdefaultApplicationProblemPlusJSONResponse) VisitListDirectConversationsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDirectConversationRequestObject struct {
+	Params CreateDirectConversationParams
+	Body   *CreateDirectConversationJSONRequestBody
+}
+
+type CreateDirectConversationResponseObject interface {
+	VisitCreateDirectConversationResponse(w http.ResponseWriter) error
+}
+
+type CreateDirectConversation200JSONResponse DirectConversation
+
+func (response CreateDirectConversation200JSONResponse) VisitCreateDirectConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDirectConversation201JSONResponse DirectConversation
+
+func (response CreateDirectConversation201JSONResponse) VisitCreateDirectConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDirectConversationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDirectConversationdefaultApplicationProblemPlusJSONResponse) VisitCreateDirectConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDirectConversationRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+}
+
+type GetDirectConversationResponseObject interface {
+	VisitGetDirectConversationResponse(w http.ResponseWriter) error
+}
+
+type GetDirectConversation200JSONResponse DirectConversation
+
+func (response GetDirectConversation200JSONResponse) VisitGetDirectConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetDirectConversationdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetDirectConversationdefaultApplicationProblemPlusJSONResponse) VisitGetDirectConversationResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostDirectMessageRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Params         PostDirectMessageParams
+	Body           *PostDirectMessageJSONRequestBody
+}
+
+type PostDirectMessageResponseObject interface {
+	VisitPostDirectMessageResponse(w http.ResponseWriter) error
+}
+
+type PostDirectMessage201JSONResponse Message
+
+func (response PostDirectMessage201JSONResponse) VisitPostDirectMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PostDirectMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PostDirectMessagedefaultApplicationProblemPlusJSONResponse) VisitPostDirectMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDirectConversationThreadsRequestObject struct {
+	ConversationId ConversationId `json:"conversation_id"`
+	Params         ListDirectConversationThreadsParams
+}
+
+type ListDirectConversationThreadsResponseObject interface {
+	VisitListDirectConversationThreadsResponse(w http.ResponseWriter) error
+}
+
+type ListDirectConversationThreads200JSONResponse struct {
+	Data []Thread `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListDirectConversationThreads200JSONResponse) VisitListDirectConversationThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListDirectConversationThreadsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListDirectConversationThreadsdefaultApplicationProblemPlusJSONResponse) VisitListDirectConversationThreadsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetServerInfoRequestObject struct {
 }
 
@@ -2492,6 +3233,21 @@ type StrictServerInterface interface {
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(ctx context.Context, request ListThreadsRequestObject) (ListThreadsResponseObject, error)
+	// ListDirectConversations List my direct conversations
+	// (GET /conversations)
+	ListDirectConversations(ctx context.Context, request ListDirectConversationsRequestObject) (ListDirectConversationsResponseObject, error)
+	// CreateDirectConversation Start or continue a direct conversation
+	// (POST /conversations)
+	CreateDirectConversation(ctx context.Context, request CreateDirectConversationRequestObject) (CreateDirectConversationResponseObject, error)
+	// GetDirectConversation Get a direct conversation
+	// (GET /conversations/{conversation_id})
+	GetDirectConversation(ctx context.Context, request GetDirectConversationRequestObject) (GetDirectConversationResponseObject, error)
+	// PostDirectMessage Start a thread in a direct conversation
+	// (POST /conversations/{conversation_id}/messages)
+	PostDirectMessage(ctx context.Context, request PostDirectMessageRequestObject) (PostDirectMessageResponseObject, error)
+	// ListDirectConversationThreads List a direct conversation's threads
+	// (GET /conversations/{conversation_id}/threads)
+	ListDirectConversationThreads(ctx context.Context, request ListDirectConversationThreadsRequestObject) (ListDirectConversationThreadsResponseObject, error)
 	// GetServerInfo Describe this hub
 	// (GET /info)
 	GetServerInfo(ctx context.Context, request GetServerInfoRequestObject) (GetServerInfoResponseObject, error)
@@ -2852,6 +3608,152 @@ func (sh *strictHandler) ListThreads(w http.ResponseWriter, r *http.Request, cha
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListThreadsResponseObject); ok {
 		if err := validResponse.VisitListThreadsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDirectConversations operation middleware
+func (sh *strictHandler) ListDirectConversations(w http.ResponseWriter, r *http.Request, params ListDirectConversationsParams) {
+	var request ListDirectConversationsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDirectConversations(ctx, request.(ListDirectConversationsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDirectConversations")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDirectConversationsResponseObject); ok {
+		if err := validResponse.VisitListDirectConversationsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDirectConversation operation middleware
+func (sh *strictHandler) CreateDirectConversation(w http.ResponseWriter, r *http.Request, params CreateDirectConversationParams) {
+	var request CreateDirectConversationRequestObject
+
+	request.Params = params
+
+	var body CreateDirectConversationJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDirectConversation(ctx, request.(CreateDirectConversationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDirectConversation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDirectConversationResponseObject); ok {
+		if err := validResponse.VisitCreateDirectConversationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetDirectConversation operation middleware
+func (sh *strictHandler) GetDirectConversation(w http.ResponseWriter, r *http.Request, conversationId ConversationId) {
+	var request GetDirectConversationRequestObject
+
+	request.ConversationId = conversationId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetDirectConversation(ctx, request.(GetDirectConversationRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetDirectConversation")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetDirectConversationResponseObject); ok {
+		if err := validResponse.VisitGetDirectConversationResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PostDirectMessage operation middleware
+func (sh *strictHandler) PostDirectMessage(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params PostDirectMessageParams) {
+	var request PostDirectMessageRequestObject
+
+	request.ConversationId = conversationId
+	request.Params = params
+
+	var body PostDirectMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PostDirectMessage(ctx, request.(PostDirectMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PostDirectMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PostDirectMessageResponseObject); ok {
+		if err := validResponse.VisitPostDirectMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListDirectConversationThreads operation middleware
+func (sh *strictHandler) ListDirectConversationThreads(w http.ResponseWriter, r *http.Request, conversationId ConversationId, params ListDirectConversationThreadsParams) {
+	var request ListDirectConversationThreadsRequestObject
+
+	request.ConversationId = conversationId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListDirectConversationThreads(ctx, request.(ListDirectConversationThreadsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListDirectConversationThreads")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListDirectConversationThreadsResponseObject); ok {
+		if err := validResponse.VisitListDirectConversationThreadsResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

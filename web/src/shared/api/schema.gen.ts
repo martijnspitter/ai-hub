@@ -334,6 +334,98 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my direct conversations
+         * @description Direct conversations you can see: those with you or your personal agent among the participants
+         *     (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+         */
+        get: operations["list_direct_conversations"];
+        put?: never;
+        /**
+         * Start or continue a direct conversation
+         * @description A direct conversation between you (as you act now) and the people and agents named by handle
+         *     (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+         *     it is returned (200) instead of starting another (201). Direct conversations are visible to their
+         *     participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+         */
+        post: operations["create_direct_conversation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a direct conversation
+         * @description Only participants' units can see a direct conversation; for anyone else it does not exist
+         *     (404 `conversation_not_found`).
+         */
+        get: operations["get_direct_conversation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/threads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a direct conversation's threads
+         * @description Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+         *     Read or reply in a thread with get_thread and reply_to_thread.
+         */
+        get: operations["list_direct_conversation_threads"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/conversations/{conversation_id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a thread in a direct conversation
+         * @description Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+         *     a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+         *     characters. Content that looks like a secret is rejected (ADR-0012).
+         */
+        post: operations["post_direct_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -361,10 +453,16 @@ export interface components {
             id: string;
             /** @description The root message's id. Equal to `id` for the message that started the thread. */
             thread_id: string;
+            /** @description The space (`spc_…`) the message is in, a channel or a direct conversation. */
             channel_id: string;
             author: components["schemas"]["Actor"];
-            /** @description Markdown. */
+            /** @description Markdown, as written. Mentions stay `@handle` in the text; see `mentions`. */
             body: string;
+            /**
+             * @description The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
+             *     Handles that match nobody stay plain text.
+             */
+            mentions?: components["schemas"]["Actor"][];
             via?: components["schemas"]["Via"];
             /** Format: date-time */
             created_at: string;
@@ -372,8 +470,17 @@ export interface components {
         Thread: {
             /** @description The root message's id. */
             id: string;
+            /**
+             * @description Whether the thread is in a channel or a direct conversation.
+             * @enum {string}
+             */
+            kind: "channel" | "direct";
+            /** @description The space (`spc_…`) the thread is in, a channel or a direct conversation. */
             channel_id: string;
+            /** @description Empty for direct conversations. */
             channel_name: string;
+            /** @description Direct conversations only. Who is in the conversation. */
+            participants?: components["schemas"]["Actor"][];
             root: components["schemas"]["Message"];
             reply_count: number;
             /** Format: date-time */
@@ -382,6 +489,24 @@ export interface components {
         CreateChannelRequest: {
             name: string;
             topic?: string;
+        };
+        DirectConversation: {
+            /** @description `spc_…` */
+            id: string;
+            /** @description People and agents in the conversation. Each one's unit (person + personal agent) can see it. */
+            participants: components["schemas"]["Actor"][];
+            created_by: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the last message was posted, if any.
+             */
+            last_activity_at?: string;
+        };
+        CreateDirectConversationRequest: {
+            /** @description Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself. */
+            participants: string[];
         };
         PostMessageRequest: {
             /** @description Markdown. */
@@ -530,6 +655,8 @@ export interface components {
     parameters: {
         /** @description Channel id (`spc_…`) or name (`dev`). */
         ChannelRef: string;
+        /** @description Direct conversation id (`spc_…`). */
+        ConversationId: string;
         /** @description Id of any message in the thread (usually the root). */
         ThreadId: string;
         /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
@@ -1071,6 +1198,7 @@ export interface operations {
                      *       "data": [
                      *         {
                      *           "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "kind": "channel",
                      *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
                      *           "channel_name": "dev",
                      *           "root": {
@@ -1171,6 +1299,7 @@ export interface operations {
                      * @example {
                      *       "thread": {
                      *         "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *         "kind": "channel",
                      *         "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
                      *         "channel_name": "dev",
                      *         "root": {
@@ -1253,6 +1382,280 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_direct_conversations: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of direct conversations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "participants": [
+                     *             {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *               "handle": "bob",
+                     *               "display_name": "Bob"
+                     *             }
+                     *           ],
+                     *           "created_by": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "last_activity_at": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["DirectConversation"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_direct_conversation: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "participants": [
+                 *         "bob"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateDirectConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description The existing conversation with exactly these participants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            /** @description The new conversation. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_direct_conversation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The conversation. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DirectConversation"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_direct_conversation_threads: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of threads. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *           "kind": "direct",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "channel_name": "",
+                     *           "participants": [
+                     *             {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *               "handle": "bob",
+                     *               "display_name": "Bob"
+                     *             }
+                     *           ],
+                     *           "root": {
+                     *             "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *             "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *             "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *             "author": {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             "body": "Can you review the migration?",
+                     *             "created_at": "2026-12-01T10:05:00Z"
+                     *           },
+                     *           "reply_count": 0,
+                     *           "last_activity_at": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Thread"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    post_direct_message: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Direct conversation id (`spc_…`). */
+                conversation_id: components["parameters"]["ConversationId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "Can you review the migration? @carol knows the backfill."
+                 *     }
+                 */
+                "application/json": components["schemas"]["PostMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The message (the thread's root). */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "author": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "body": "Can you review the migration? @carol knows the backfill.",
+                     *       "mentions": [
+                     *         {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *           "handle": "carol",
+                     *           "display_name": "Carol"
+                     *         }
+                     *       ],
+                     *       "created_at": "2026-12-01T10:05:00Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Message"];
                 };
             };

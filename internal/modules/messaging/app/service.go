@@ -1,4 +1,4 @@
-// Package app implements the messaging use cases: channels, threads and messages.
+// Package app implements the messaging use cases: channels, direct conversations, threads and messages.
 package app
 
 import (
@@ -7,6 +7,7 @@ import (
 	"errors"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -21,14 +22,14 @@ import (
 
 // Service is the messaging module's application service.
 type Service struct {
-	events   *eventstore.Store
-	q        *store.Queries
-	profiles auth.Profiles
+	events    *eventstore.Store
+	q         *store.Queries
+	directory auth.Directory
 }
 
-// New creates the service. profiles resolves authors (implemented by the identity module).
-func New(events *eventstore.Store, pool *pgxpool.Pool, profiles auth.Profiles) *Service {
-	return &Service{events: events, q: store.New(pool), profiles: profiles}
+// New creates the service. directory resolves authors, mentions and units (implemented by the identity module).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory) *Service {
+	return &Service{events: events, q: store.New(pool), directory: directory}
 }
 
 // ChannelView is a channel as one actor sees it.
@@ -39,23 +40,36 @@ type ChannelView struct {
 	CreatedBy   auth.Profile
 }
 
-// MessageView is a message with its author resolved.
+// MessageView is a message with its author and mentions resolved.
 type MessageView struct {
-	Message store.Message
-	Author  auth.Profile
-	Via     eventstore.Via
+	Message  store.Message
+	Author   auth.Profile
+	Mentions []auth.Profile
+	Via      eventstore.Via
 }
 
 // ThreadView is a thread with its root message.
 type ThreadView struct {
-	Thread      store.Thread
-	ChannelName string
-	Root        MessageView
+	Thread       store.Thread
+	Kind         string // "channel" or "direct"
+	ChannelName  string
+	Participants []auth.Profile // direct conversations only
+	Root         MessageView
 }
 
-// ErrThreadNotFound is returned for unknown threads or messages.
-var ErrThreadNotFound = kernel.NotFound("thread_not_found", "no thread or message with this id",
-	"List a channel's threads with GET /v1/channels/{channel}/threads (hub read <channel>).")
+// DirectView is a direct conversation with its participants resolved.
+type DirectView struct {
+	Space        store.Space
+	Participants []auth.Profile
+	CreatedBy    auth.Profile
+}
+
+const (
+	kindChannel = "channel"
+	kindDirect  = "direct"
+	// orgScope marks events everyone in the org may see: channels (ADR-0007).
+	orgScope = "org"
+)
 
 var errInvalidCursor = kernel.Invalid("invalid_cursor", "the cursor is not valid", "Pass next_cursor from the previous page unchanged.")
 
@@ -74,7 +88,7 @@ func resolveChannel(ctx context.Context, q *store.Queries, ref string) (store.Sp
 		}
 		sp, err = q.ChannelByName(ctx, &name)
 	}
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && sp.Kind != "channel") {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && sp.Kind != kindChannel) {
 		return store.Space{}, domain.ErrChannelNotFound
 	}
 	return sp, err
@@ -85,8 +99,38 @@ func channelState(ctx context.Context, q *store.Queries, sp store.Space, actorID
 	return domain.Channel{Exists: true, ID: sp.ID, ActorMember: member}, err
 }
 
-// toEvents gives each event its aggregate subject; channels are visible to the whole org (ADR-0007).
-func toEvents(events []kernel.Event) []eventstore.NewEvent {
+// resolveDirect finds a direct conversation by id.
+func resolveDirect(ctx context.Context, q *store.Queries, id string) (store.Space, error) {
+	sp, err := q.SpaceByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && sp.Kind != kindDirect) {
+		return store.Space{}, domain.ErrConversationNotFound
+	}
+	return sp, err
+}
+
+func directState(ctx context.Context, q *store.Queries, sp store.Space) (domain.Direct, error) {
+	rows, err := q.Participants(ctx, []string{sp.ID})
+	if err != nil {
+		return domain.Direct{}, err
+	}
+	d := domain.Direct{Exists: true, ID: sp.ID, Participants: make([]string, len(rows))}
+	for i, r := range rows {
+		d.Participants[i] = r.ActorID
+	}
+	return d, nil
+}
+
+// scopeOf is who may see a space's events: channels the whole org, direct conversations only those who can
+// see the conversation (ADR-0007), answered by CanSeeScope.
+func scopeOf(sp store.Space) string {
+	if sp.Kind == kindDirect {
+		return "space:" + sp.ID
+	}
+	return orgScope
+}
+
+// toEvents gives each event its aggregate subject and the scope of the space it happens in.
+func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 	out := make([]eventstore.NewEvent, len(events))
 	for i, e := range events {
 		var subject string
@@ -97,19 +141,45 @@ func toEvents(events []kernel.Event) []eventstore.NewEvent {
 			subject = "space:" + ev.SpaceID
 		case domain.MemberLeft:
 			subject = "space:" + ev.SpaceID
+		case domain.DirectConversationCreated:
+			subject = "space:" + ev.SpaceID
+		case domain.ParticipantAdded:
+			subject = "space:" + ev.SpaceID
 		case domain.MessagePosted:
 			subject = "thread:" + ev.ThreadID
 		}
-		out[i] = eventstore.NewEvent{Subject: subject, Scope: "org", Data: e}
+		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
 	}
 	return out
 }
 
-func decision(events []kernel.Event, err error, result string) (eventstore.Decision[string], error) {
+func decision(scope string, events []kernel.Event, err error, result string) (eventstore.Decision[string], error) {
 	if err != nil {
 		return eventstore.Decision[string]{}, err
 	}
-	return eventstore.Decision[string]{Events: toEvents(events), Result: result}, nil
+	return eventstore.Decision[string]{Events: toEvents(scope, events), Result: result}, nil
+}
+
+// unit is the acting actor's unit: they and their personal agent (ADR-0005).
+func (s *Service) unit(ctx context.Context, a auth.Actor) ([]string, error) {
+	return s.directory.Unit(ctx, a.ID)
+}
+
+// mentions resolves the handles mentioned in body to actor ids; unknown handles stay plain text.
+func (s *Service) mentions(ctx context.Context, body string) ([]string, error) {
+	handles := domain.MentionedHandles(body)
+	if len(handles) == 0 {
+		return nil, nil
+	}
+	found, err := s.directory.ProfilesByHandle(ctx, handles)
+	if err != nil {
+		return nil, err
+	}
+	resolved := make(map[string]string, len(found))
+	for h, p := range found {
+		resolved[h] = p.ID
+	}
+	return domain.ResolveMentions(handles, resolved), nil
 }
 
 // CreateChannel creates a channel and joins the actor to it.
@@ -127,7 +197,7 @@ func (s *Service) CreateChannel(ctx context.Context, a auth.Actor, idemKey, name
 			taken = err == nil
 		}
 		events, err := domain.CreateChannel(taken, id, name, topic, a.ID)
-		return decision(events, err, id)
+		return decision(orgScope, events, err, id)
 	})
 	if db.IsUniqueViolation(err) {
 		return ChannelView{}, kernel.Conflict("channel_name_taken", "a channel with this name was just created", "Join it, or pick another name.")
@@ -161,7 +231,7 @@ func (s *Service) membership(ctx context.Context, a auth.Actor, op, idemKey, ref
 				return eventstore.Decision[string]{}, err
 			}
 			events, err := decide(c, a.ID)
-			return decision(events, err, sp.ID)
+			return decision(orgScope, events, err, sp.ID)
 		})
 	if err != nil {
 		return ChannelView{}, err
@@ -172,6 +242,10 @@ func (s *Service) membership(ctx context.Context, a auth.Actor, op, idemKey, ref
 // Post starts a thread in a channel.
 func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string) (MessageView, error) {
 	id := kernel.NewID("msg")
+	mentions, err := s.mentions(ctx, body)
+	if err != nil {
+		return MessageView{}, err
+	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, eventstore.HashRequest(ref, body)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
@@ -183,8 +257,8 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.Post(c, a.ID, id, body)
-			return decision(events, err, id)
+			events, err := domain.Post(c, a.ID, id, body, mentions)
+			return decision(orgScope, events, err, id)
 		})
 	if err != nil {
 		return MessageView{}, err
@@ -192,15 +266,24 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 	return s.Message(ctx, out.Result)
 }
 
-// Reply adds a message to the thread that ref (any message in it) belongs to.
+// Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
+// conversation the actor can see.
 func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string) (MessageView, error) {
 	id := kernel.NewID("msg")
+	mentions, err := s.mentions(ctx, body)
+	if err != nil {
+		return MessageView{}, err
+	}
+	unit, err := s.unit(ctx, a)
+	if err != nil {
+		return MessageView{}, err
+	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("reply_to_thread", idemKey, eventstore.HashRequest(ref, body)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
 			m, err := q.MessageByID(ctx, ref)
 			if errors.Is(err, pgx.ErrNoRows) {
-				return eventstore.Decision[string]{}, ErrThreadNotFound
+				return eventstore.Decision[string]{}, domain.ErrThreadNotFound
 			}
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -209,12 +292,21 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
+			var events []kernel.Event
+			if sp.Kind == kindDirect {
+				d, err := directState(ctx, q, sp)
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				events, err = domain.ReplyDirect(d, unit, m.ThreadID, a.ID, id, body, mentions)
+				return decision(scopeOf(sp), events, err, id)
+			}
 			c, err := channelState(ctx, q, sp, a.ID)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.Reply(c, m.ThreadID, a.ID, id, body)
-			return decision(events, err, id)
+			events, err = domain.Reply(c, m.ThreadID, a.ID, id, body, mentions)
+			return decision(scopeOf(sp), events, err, id)
 		})
 	if err != nil {
 		return MessageView{}, err
@@ -276,8 +368,22 @@ func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int)
 	if err != nil {
 		return nil, "", err
 	}
+	return s.threads(ctx, sp, nil, after, limit)
+}
+
+// ListDirectThreads returns a direct conversation's threads, like ListThreads, if the actor can see it.
+func (s *Service) ListDirectThreads(ctx context.Context, a auth.Actor, id, after string, limit int) ([]ThreadView, string, error) {
+	v, err := s.Direct(ctx, a, id)
+	if err != nil {
+		return nil, "", err
+	}
+	return s.threads(ctx, v.Space, v.Participants, after, limit)
+}
+
+func (s *Service) threads(ctx context.Context, sp store.Space, participants []auth.Profile, after string, limit int) ([]ThreadView, string, error) {
 	before := int64(math.MaxInt64)
 	if after != "" {
+		var err error
 		if before, err = strconv.ParseInt(after, 10, 64); err != nil {
 			return nil, "", errInvalidCursor
 		}
@@ -301,19 +407,35 @@ func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int)
 	}
 	out := make([]ThreadView, len(rows))
 	for i, r := range rows {
-		out[i] = ThreadView{Thread: r.Thread, ChannelName: deref(r.ChannelName), Root: roots[i]}
+		out[i] = ThreadView{Thread: r.Thread, Kind: sp.Kind, ChannelName: deref(r.ChannelName), Participants: participants, Root: roots[i]}
 	}
 	return out, next, nil
 }
 
 // Thread returns the thread ref (any message in it) belongs to, and its messages after the cursor (a seq).
-func (s *Service) Thread(ctx context.Context, ref, after string, limit int) (ThreadView, []MessageView, string, error) {
+// Threads in direct conversations the actor can't see don't exist for them.
+func (s *Service) Thread(ctx context.Context, a auth.Actor, ref, after string, limit int) (ThreadView, []MessageView, string, error) {
 	m, err := s.q.MessageByID(ctx, ref)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ThreadView{}, nil, "", ErrThreadNotFound
+		return ThreadView{}, nil, "", domain.ErrThreadNotFound
 	}
 	if err != nil {
 		return ThreadView{}, nil, "", err
+	}
+	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
+	if err != nil {
+		return ThreadView{}, nil, "", err
+	}
+	var participants []auth.Profile
+	if sp.Kind == kindDirect {
+		v, err := s.Direct(ctx, a, sp.ID)
+		if errors.Is(err, domain.ErrConversationNotFound) {
+			return ThreadView{}, nil, "", domain.ErrThreadNotFound
+		}
+		if err != nil {
+			return ThreadView{}, nil, "", err
+		}
+		participants = v.Participants
 	}
 	var afterSeq int64
 	if after != "" {
@@ -338,14 +460,15 @@ func (s *Service) Thread(ctx context.Context, ref, after string, limit int) (Thr
 	if err != nil {
 		return ThreadView{}, nil, "", err
 	}
-	return ThreadView{Thread: row.Thread, ChannelName: deref(row.ChannelName), Root: views[0]}, views[1:], next, nil
+	t := ThreadView{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}
+	return t, views[1:], next, nil
 }
 
 // Message returns one message.
 func (s *Service) Message(ctx context.Context, id string) (MessageView, error) {
 	m, err := s.q.MessageByID(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return MessageView{}, ErrThreadNotFound
+		return MessageView{}, domain.ErrThreadNotFound
 	}
 	if err != nil {
 		return MessageView{}, err
@@ -358,9 +481,9 @@ func (s *Service) Message(ctx context.Context, id string) (MessageView, error) {
 }
 
 func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]MessageView, error) {
-	ids := make([]string, len(msgs))
-	for i, m := range msgs {
-		ids[i] = m.AuthorID
+	var ids []string
+	for _, m := range msgs {
+		ids = append(append(ids, m.AuthorID), m.Mentions...)
 	}
 	profiles, err := s.resolve(ctx, ids)
 	if err != nil {
@@ -370,14 +493,217 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 	for i, m := range msgs {
 		var via eventstore.Via
 		_ = json.Unmarshal(m.Via, &via)
-		out[i] = MessageView{Message: m, Author: profiles[m.AuthorID], Via: via}
+		out[i] = MessageView{Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Via: via}
 	}
 	return out, nil
 }
 
+// StartDirect starts a direct conversation between the actor and the people and agents named by handles,
+// or returns the one with exactly these participants (created is then false).
+func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string, handles []string) (view DirectView, created bool, err error) {
+	normalized := make([]string, len(handles))
+	for i, h := range handles {
+		normalized[i] = domain.NormalizeHandle(h)
+	}
+	found, err := s.directory.ProfilesByHandle(ctx, normalized)
+	if err != nil {
+		return DirectView{}, false, err
+	}
+	resolved := make(map[string]string, len(found))
+	for h, p := range found {
+		resolved[h] = p.ID
+	}
+	participants, err := domain.Participants(a.ID, normalized, resolved)
+	if err != nil {
+		return DirectView{}, false, err
+	}
+	type started struct {
+		ID      string `json:"id"`
+		Created bool   `json:"created"`
+	}
+	id := kernel.NewID("spc")
+	cmd := a.Command("create_direct_conversation", idemKey, eventstore.HashRequest(normalized))
+	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[started], error) {
+		existing := domain.Direct{}
+		found, err := store.New(tx).DirectWithParticipants(ctx, store.DirectWithParticipantsParams{MemberID: a.ID, Participants: participants})
+		switch {
+		case err == nil:
+			existing = domain.Direct{Exists: true, ID: found, Participants: participants}
+		case !errors.Is(err, pgx.ErrNoRows):
+			return eventstore.Decision[started]{}, err
+		}
+		events, err := domain.StartDirect(existing, id, a.ID, participants)
+		if err != nil {
+			return eventstore.Decision[started]{}, err
+		}
+		if existing.Exists {
+			return eventstore.Decision[started]{Result: started{ID: existing.ID}}, nil
+		}
+		return eventstore.Decision[started]{Events: toEvents("space:"+id, events), Result: started{ID: id, Created: true}}, nil
+	})
+	if err != nil {
+		return DirectView{}, false, err
+	}
+	view, err = s.Direct(ctx, a, out.Result.ID)
+	return view, out.Result.Created, err
+}
+
+// PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
+// participant adds them (ADR-0007).
+func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string) (MessageView, error) {
+	id := kernel.NewID("msg")
+	mentions, err := s.mentions(ctx, body)
+	if err != nil {
+		return MessageView{}, err
+	}
+	unit, err := s.unit(ctx, a)
+	if err != nil {
+		return MessageView{}, err
+	}
+	out, err := eventstore.Execute(ctx, s.events, a.Command("post_direct_message", idemKey, eventstore.HashRequest(conversationID, body)),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			q := store.New(tx)
+			sp, err := resolveDirect(ctx, q, conversationID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			d, err := directState(ctx, q, sp)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := domain.PostDirect(d, unit, a.ID, id, body, mentions)
+			return decision(scopeOf(sp), events, err, id)
+		})
+	if err != nil {
+		return MessageView{}, err
+	}
+	return s.Message(ctx, out.Result)
+}
+
+// Direct returns a direct conversation if the actor can see it, and conversation_not_found otherwise.
+func (s *Service) Direct(ctx context.Context, a auth.Actor, id string) (DirectView, error) {
+	sp, err := resolveDirect(ctx, s.q, id)
+	if err != nil {
+		return DirectView{}, err
+	}
+	d, err := directState(ctx, s.q, sp)
+	if err != nil {
+		return DirectView{}, err
+	}
+	unit, err := s.unit(ctx, a)
+	if err != nil {
+		return DirectView{}, err
+	}
+	if !d.VisibleTo(unit) {
+		return DirectView{}, domain.ErrConversationNotFound
+	}
+	views, err := s.directViews(ctx, []store.Space{sp})
+	if err != nil {
+		return DirectView{}, err
+	}
+	return views[0], nil
+}
+
+// ListDirect returns the direct conversations the actor can see, most recent activity first.
+// The cursor is an activity seq.
+func (s *Service) ListDirect(ctx context.Context, a auth.Actor, after string, limit int) ([]DirectView, string, error) {
+	before := int64(math.MaxInt64)
+	if after != "" {
+		var err error
+		if before, err = strconv.ParseInt(after, 10, 64); err != nil {
+			return nil, "", errInvalidCursor
+		}
+	}
+	unit, err := s.unit(ctx, a)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := s.q.ListDirect(ctx, store.ListDirectParams{BeforeSeq: before, Unit: unit, MaxRows: int32(limit + 1)})
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = strconv.FormatInt(rows[len(rows)-1].LastSeq, 10)
+	}
+	views, err := s.directViews(ctx, rows)
+	return views, next, err
+}
+
+func (s *Service) directViews(ctx context.Context, spaces []store.Space) ([]DirectView, error) {
+	spaceIDs := make([]string, len(spaces))
+	actorIDs := make([]string, 0, len(spaces))
+	for i, sp := range spaces {
+		spaceIDs[i] = sp.ID
+		actorIDs = append(actorIDs, sp.CreatedBy)
+	}
+	rows, err := s.q.Participants(ctx, spaceIDs)
+	if err != nil {
+		return nil, err
+	}
+	bySpace := make(map[string][]string, len(spaces))
+	for _, r := range rows {
+		bySpace[r.SpaceID] = append(bySpace[r.SpaceID], r.ActorID)
+		actorIDs = append(actorIDs, r.ActorID)
+	}
+	profiles, err := s.resolve(ctx, actorIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]DirectView, len(spaces))
+	for i, sp := range spaces {
+		out[i] = DirectView{Space: sp, Participants: pick(profiles, bySpace[sp.ID]), CreatedBy: profiles[sp.CreatedBy]}
+	}
+	return out, nil
+}
+
+// CanSeeScope reports whether a may see events with this scope; the event stream (#9) filters with it.
+// "org" events are for everyone; "space:<id>" events for whoever can see that space: everyone for a
+// channel, the participants' units for a direct conversation (ADR-0005, ADR-0007). Other scopes are not visible.
+func (s *Service) CanSeeScope(ctx context.Context, a auth.Actor, scope string) (bool, error) {
+	if scope == orgScope {
+		return true, nil
+	}
+	id, ok := strings.CutPrefix(scope, "space:")
+	if !ok {
+		return false, nil
+	}
+	sp, err := s.q.SpaceByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if sp.Kind == kindChannel {
+		return true, nil
+	}
+	d, err := directState(ctx, s.q, sp)
+	if err != nil {
+		return false, err
+	}
+	unit, err := s.unit(ctx, a)
+	if err != nil {
+		return false, err
+	}
+	return d.VisibleTo(unit), nil
+}
+
+func pick(profiles map[string]auth.Profile, ids []string) []auth.Profile {
+	if len(ids) == 0 {
+		return nil
+	}
+	out := make([]auth.Profile, len(ids))
+	for i, id := range ids {
+		out[i] = profiles[id]
+	}
+	return out
+}
+
 // resolve looks profiles up and fills gaps (e.g. a deleted actor) with the bare id.
 func (s *Service) resolve(ctx context.Context, ids []string) (map[string]auth.Profile, error) {
-	profiles, err := s.profiles.Profiles(ctx, ids)
+	profiles, err := s.directory.Profiles(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
