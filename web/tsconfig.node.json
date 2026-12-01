@@ -4,5 +4,5 @@
 		"lib": ["ES2023"],
 		"types": ["node"]
 	},
-	"include": ["e2e", "vite.config.ts", "playwright.config.ts"]
+	"include": ["e2e", "lint", "vite.config.ts", "playwright.config.ts"]
 }

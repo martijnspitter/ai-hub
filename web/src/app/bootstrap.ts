@@ -1,0 +1,53 @@
+// Composition root: the one place that knows every adapter, middleware and feature. Wiring order matters: the store
+// first (the bus and the event stream dispatch into it), then core registrations, then features.
+import {
+	createSseEventStreamAdapter,
+	EventStreamAdapterToken,
+} from "@/core/adapters/event-stream.adapter";
+import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import { CommandBus, CommandBusToken, type Middleware } from "@/core/commands/command-bus";
+import { Container } from "@/core/di/container";
+import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
+import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
+import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
+import { selectCursor } from "@/core/store/sync.slice";
+import { channelEventTypes } from "@/features/channels";
+import { registerNoticesFeature } from "@/features/notices";
+import { registerServerInfoFeature } from "@/features/server-info";
+import { createAppRouter } from "./router";
+import { createAppStore } from "./store";
+
+export function bootstrapApp() {
+	const store = createAppStore();
+
+	const middleware: Middleware[] = [
+		createIdempotencyMiddleware(),
+		createProblemMiddleware(store.dispatch),
+	];
+	if (import.meta.env.DEV) {
+		middleware.unshift(createCommandLogMiddleware((entry) => console.debug("[command]", entry)));
+	}
+	const bus = new CommandBus(store.dispatch, middleware);
+
+	const container = new Container()
+		.registerValue(CommandBusToken, bus)
+		.register(HubApiClientToken, () => createHubApiClient({}))
+		.register(EventStreamAdapterToken, () =>
+			createSseEventStreamAdapter({ dispatch: store.dispatch, eventTypes: [...channelEventTypes] }),
+		)
+		.register(StorageAdapterToken, () => createStorageAdapter());
+
+	registerServerInfoFeature(container, bus);
+	registerNoticesFeature(container, bus);
+
+	return {
+		store,
+		container,
+		router: createAppRouter(),
+		/** Connects the live event stream; call once after the first render is scheduled. */
+		startEventStream() {
+			container.resolve(EventStreamAdapterToken).start(selectCursor(store.getState()));
+		},
+	};
+}

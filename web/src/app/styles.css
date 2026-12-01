@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+/*
+ * AI Hub design tokens: our own theme (ADR-0003). Components use the semantic names (bg-surface, text-ink,
+ * bg-accent, …), never raw palette colours, so a theme change happens here only.
+ */
+@theme {
+	--font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+	--font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+	--color-canvas: oklch(0.975 0.004 250);
+	--color-surface: oklch(1 0 0);
+	--color-surface-sunken: oklch(0.955 0.006 250);
+	--color-line: oklch(0.9 0.01 250);
+	--color-ink: oklch(0.24 0.02 260);
+	--color-ink-muted: oklch(0.5 0.02 260);
+
+	--color-accent: oklch(0.52 0.15 185);
+	--color-accent-strong: oklch(0.44 0.13 185);
+	--color-accent-soft: oklch(0.94 0.04 185);
+	--color-accent-ink: oklch(0.99 0 0);
+	--color-focus: oklch(0.6 0.16 185);
+
+	--color-success: oklch(0.5 0.13 150);
+	--color-success-soft: oklch(0.95 0.05 150);
+	--color-warning: oklch(0.55 0.13 70);
+	--color-warning-soft: oklch(0.96 0.06 85);
+	--color-danger: oklch(0.52 0.19 25);
+	--color-danger-soft: oklch(0.95 0.03 25);
+
+	--radius-control: 0.5rem;
+	--radius-panel: 0.75rem;
+	--shadow-panel: 0 1px 2px oklch(0.24 0.02 260 / 0.06);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-canvas: oklch(0.17 0.01 260);
+		--color-surface: oklch(0.21 0.012 260);
+		--color-surface-sunken: oklch(0.25 0.014 260);
+		--color-line: oklch(0.32 0.015 260);
+		--color-ink: oklch(0.94 0.008 250);
+		--color-ink-muted: oklch(0.7 0.015 250);
+
+		--color-accent: oklch(0.7 0.13 185);
+		--color-accent-strong: oklch(0.8 0.11 185);
+		--color-accent-soft: oklch(0.3 0.05 185);
+		--color-accent-ink: oklch(0.17 0.01 260);
+
+		--color-success: oklch(0.75 0.13 150);
+		--color-success-soft: oklch(0.3 0.05 150);
+		--color-warning: oklch(0.8 0.12 85);
+		--color-warning-soft: oklch(0.32 0.05 85);
+		--color-danger: oklch(0.72 0.15 25);
+		--color-danger-soft: oklch(0.32 0.06 25);
+	}
+}
+
+@layer base {
+	html {
+		color-scheme: light dark;
+	}
+
+	body {
+		@apply bg-canvas font-sans text-ink antialiased;
+	}
+}

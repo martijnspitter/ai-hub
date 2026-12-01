@@ -24,6 +24,7 @@ Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit
 | a module (domain/app/store/httpapi), adding a module | [`internal/modules/AGENTS.md`](internal/modules/AGENTS.md) |
 | the write path, events, projectors, reactors | [`internal/platform/eventstore/AGENTS.md`](internal/platform/eventstore/AGENTS.md) |
 | the `hub` CLI | [`internal/cli/AGENTS.md`](internal/cli/AGENTS.md) |
+| the web app (layers, boundaries, i18n, design system) | [`web/AGENTS.md`](web/AGENTS.md) |
 
 How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/0023-how-agent-guidance-is-organised.md).
 

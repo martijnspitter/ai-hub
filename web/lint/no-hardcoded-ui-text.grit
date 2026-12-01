@@ -1,0 +1,40 @@
+// No hardcoded user-facing text (ADR-0019). Biome's noJsxLiterals catches JSX text (<p>Save</p>); this plugin
+// catches string and template literals in JSX children ({"Save"}, {ok && "Saved"}) and in attributes people read or
+// hear (aria-label, title, placeholder, alt, label). Literals passed to a call (translate("key"), cx("…")) or
+// compared with ===/!== (status === "loading") are not text, so they pass.
+language js
+
+or {
+	JsxAttribute(name=$name, initializer=JsxAttributeInitializerClause(value=$value)) where {
+		$name <: r"^(?:aria-label|aria-description|aria-placeholder|aria-roledescription|aria-valuetext|title|placeholder|alt|label)$",
+		$value <: or {
+			JsxString(),
+			JsxExpressionAttributeValue(expression=$expression) where {
+				$expression <: contains or {
+					JsStringLiteralExpression(),
+					JsTemplateExpression()
+				} as $text where {
+					not $text <: within JsCallArguments(),
+					not $text <: within or {
+						`$_ === $_`,
+						`$_ !== $_`
+					}
+				}
+			}
+		},
+		register_diagnostic(span=$value, message="Hardcoded user-facing text: use translate(key) (ADR-0019).")
+	},
+	JsxExpressionChild(expression=$expression) where {
+		$expression <: contains or {
+			JsStringLiteralExpression(),
+			JsTemplateExpression()
+		} as $text where {
+			not $text <: within JsCallArguments(),
+			not $text <: within or {
+				`$_ === $_`,
+				`$_ !== $_`
+			}
+		},
+		register_diagnostic(span=$text, message="Hardcoded user-facing text: use translate(key) (ADR-0019).")
+	}
+}

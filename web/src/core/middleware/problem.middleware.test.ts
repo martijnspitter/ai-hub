@@ -1,0 +1,60 @@
+import type { UnknownAction } from "@reduxjs/toolkit";
+import { describe, expect, it } from "vitest";
+import { HubApiProblem, HubUnreachable } from "../adapters/hub-api.adapter";
+import { defineCommand } from "../commands/command";
+import { CommandBus } from "../commands/command-bus";
+import { noticeRaised } from "../store/notices.slice";
+import { createProblemMiddleware, HUB_UNREACHABLE } from "./problem.middleware";
+
+const PostThing = defineCommand<void, void>("post_thing", "remote");
+
+describe("problem middleware", () => {
+	function busThrowing(error: unknown) {
+		const dispatched: UnknownAction[] = [];
+		const bus = new CommandBus(() => {}, [
+			createProblemMiddleware((action) => dispatched.push(action)),
+		]).register(PostThing, () => {
+			throw error;
+		});
+		return { bus, dispatched };
+	}
+
+	it("maps problem+json to a failure and raises one notice", async () => {
+		const { bus, dispatched } = busThrowing(
+			new HubApiProblem({
+				type: "about:blank",
+				title: "Conflict",
+				status: 409,
+				code: "channel_name_taken",
+				hint: "Pick another name.",
+			}),
+		);
+
+		const result = await bus.execute(PostThing());
+
+		const failure = {
+			code: "channel_name_taken",
+			title: "Conflict",
+			status: 409,
+			hint: "Pick another name.",
+		};
+		expect(result).toEqual({ ok: false, failure });
+		expect(dispatched).toHaveLength(1);
+		expect(dispatched[0]).toMatchObject({ type: noticeRaised.type, payload: { failure } });
+	});
+
+	it("maps an unreachable hub to the hub_unreachable failure", async () => {
+		const { bus } = busThrowing(new HubUnreachable(new TypeError("Failed to fetch")));
+
+		const result = await bus.execute(PostThing());
+
+		expect(result).toMatchObject({ ok: false, failure: { code: HUB_UNREACHABLE } });
+	});
+
+	it("rethrows programming errors", async () => {
+		const { bus, dispatched } = busThrowing(new TypeError("x is undefined"));
+
+		await expect(bus.execute(PostThing())).rejects.toThrow("x is undefined");
+		expect(dispatched).toHaveLength(0);
+	});
+});

@@ -1,8 +1,24 @@
-// Placeholder shell. The real app shell (router, DI, command bus, i18n) lands in #15.
-export function App() {
+import { RouterProvider } from "@tanstack/react-router";
+import { Provider } from "react-redux";
+import type { Container } from "@/core/di/container";
+import { ContainerProvider } from "@/core/di/use-injected";
+import type { AppRouter } from "./router";
+import type { AppStore } from "./store";
+
+export function App({
+	store,
+	container,
+	router,
+}: {
+	store: AppStore;
+	container: Container;
+	router: AppRouter;
+}) {
 	return (
-		<main>
-			<h1>AI Hub</h1>
-		</main>
+		<Provider store={store}>
+			<ContainerProvider container={container}>
+				<RouterProvider router={router} />
+			</ContainerProvider>
+		</Provider>
 	);
 }
