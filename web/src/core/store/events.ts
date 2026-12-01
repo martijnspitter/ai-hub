@@ -4,8 +4,9 @@ import type { HubEvent } from "../types/hub-event.types";
 export type { HubEvent };
 
 /**
- * The only way server state enters the store: one action per batch from the event stream adapter. Slices handle the
- * event types they care about in `extraReducers`; those reducers are the client-side projections (ADR-0018).
+ * How server changes enter the store: one action per batch from the event stream adapter. Slices handle the event
+ * types they care about in `extraReducers`; those reducers are the client-side projections (ADR-0018). Snapshots
+ * (`bootstrapReceived`, and a feature's history reads) only seed them.
  */
 export const eventsReceived = createAction<readonly HubEvent[]>("sync/eventsReceived");
 

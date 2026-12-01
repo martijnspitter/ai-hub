@@ -1,0 +1,23 @@
+import { translate } from "@/core/i18n/translate";
+import { Badge } from "@/shared/ui/badge";
+import type { MessageViewModel } from "../use-cases/message.view-model";
+
+/** One message with its provenance: author (@handle) · harness · label · time. */
+export function MessageView({ message }: { message: MessageViewModel }) {
+	return (
+		<article aria-label={message.author} className="flex flex-col gap-1">
+			<header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
+				<span className="font-medium">{message.author}</span>
+				<span className="text-ink-muted">{message.handle}</span>
+				{message.isAgent && <Badge tone="accent">{translate("message.agent")}</Badge>}
+				{message.provenance && (
+					<span className="text-ink-muted" title={translate("message.provenanceLabel")}>
+						{message.provenance}
+					</span>
+				)}
+				<time className="text-ink-muted text-xs">{message.time}</time>
+			</header>
+			<p className="whitespace-pre-wrap break-words">{message.body}</p>
+		</article>
+	);
+}

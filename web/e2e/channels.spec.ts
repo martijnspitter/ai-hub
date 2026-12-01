@@ -1,9 +1,16 @@
-// Server state arrives only through the event stream: SSE adapter → eventsReceived(batch) → channels event reducer.
+// Live server changes arrive through the event stream: SSE adapter → eventsReceived(batch) → channels event reducer.
 import { expect, test } from "@playwright/test";
-import { channelCreated, hubEvent, mockEventStream, mockServerInfo } from "./hub-mocks";
+import {
+	channelCreated,
+	hubEvent,
+	mockEventStream,
+	mockServerInfo,
+	mockSession,
+} from "./hub-mocks";
 
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
+	await mockSession(page);
 });
 
 test("channels created on the event stream appear in the list, sorted", async ({ page }) => {

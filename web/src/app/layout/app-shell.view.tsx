@@ -2,6 +2,7 @@ import { Link, Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { NoticesView } from "@/features/notices";
 import { ServerInfoView } from "@/features/server-info";
+import { AccountView } from "@/features/session";
 import { Badge } from "@/shared/ui/badge";
 import { useAppShell } from "./use-app-shell.use-case";
 
@@ -36,7 +37,8 @@ export function AppShellView() {
 						))}
 					</ul>
 				</nav>
-				<div className="mt-auto">
+				<div className="mt-auto flex flex-col gap-4">
+					<AccountView />
 					<ServerInfoView />
 				</div>
 			</aside>

@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { eventsReceived, type HubEvent } from "@/core/store/events";
+import { signedOut } from "@/core/store/session";
+import type { Message } from "../types/channel.types";
+import { messagesReducer, selectThreadMessages } from "./messages.slice";
+import { threadLoaded } from "./snapshots";
+
+const bob = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" } as const;
+
+function message(id: string, at: string, body = "Hi"): Message {
+	return {
+		id,
+		threadId: "msg_root",
+		channelId: "spc_dev",
+		author: bob,
+		body,
+		via: null,
+		createdAt: at,
+	};
+}
+
+let seq = 0;
+function posted(id: string, threadId: string, at: string, body: string): HubEvent {
+	seq++;
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.posted",
+		occurred_at: at,
+		actor: bob,
+		subject: `thread:${threadId}`,
+		payload: { message_id: id, thread_id: threadId, space_id: "spc_dev", author_id: bob.id, body },
+	};
+}
+
+const root = message("msg_root", "2026-12-01T10:00:00Z", "Root");
+const loaded = (...messages: Message[]) =>
+	threadLoaded({
+		thread: {
+			id: "msg_root",
+			channelId: "spc_dev",
+			root,
+			replyCount: messages.length - 1,
+			lastActivityAt: "2026-12-01T10:05:00Z",
+		},
+		messages,
+	});
+
+const inThread = (state: ReturnType<typeof messagesReducer>, threadId = "msg_root") =>
+	selectThreadMessages({ messages: state }, threadId).map((m) => m.body);
+
+describe("messages slice", () => {
+	it("seeds a thread from get_thread and appends message.posted replies, oldest first", () => {
+		let state = messagesReducer(
+			undefined,
+			loaded(root, message("msg_1", "2026-12-01T10:05:00Z", "First reply")),
+		);
+		state = messagesReducer(
+			state,
+			eventsReceived([
+				posted("msg_2", "msg_root", "2026-12-01T10:06:00Z", "Live reply"),
+				posted("msg_other", "msg_elsewhere", "2026-12-01T10:07:00Z", "Elsewhere"),
+			]),
+		);
+
+		expect(inThread(state)).toEqual(["Root", "First reply", "Live reply"]);
+		expect(inThread(state, "msg_elsewhere")).toEqual(["Elsewhere"]);
+	});
+
+	it("keeps a message that arrived before an older snapshot, and never duplicates", () => {
+		let state = messagesReducer(
+			undefined,
+			eventsReceived([posted("msg_2", "msg_root", "2026-12-01T10:06:00Z", "Live reply")]),
+		);
+		state = messagesReducer(state, loaded(root));
+		state = messagesReducer(
+			state,
+			eventsReceived([posted("msg_2", "msg_root", "2026-12-01T10:06:00Z", "Live reply")]),
+		);
+
+		expect(inThread(state)).toEqual(["Root", "Live reply"]);
+	});
+
+	it("forgets everything on sign-out", () => {
+		expect(
+			inThread(messagesReducer(messagesReducer(undefined, loaded(root)), signedOut())),
+		).toEqual([]);
+	});
+});

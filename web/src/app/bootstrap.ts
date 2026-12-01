@@ -11,10 +11,10 @@ import { Container } from "@/core/di/container";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
-import { selectCursor } from "@/core/store/sync.slice";
-import { channelEventTypes } from "@/features/channels";
+import { channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import { registerNoticesFeature } from "@/features/notices";
 import { registerServerInfoFeature } from "@/features/server-info";
+import { registerSessionFeature } from "@/features/session";
 import { createAppRouter } from "./router";
 import { createAppStore } from "./store";
 
@@ -40,14 +40,9 @@ export function bootstrapApp() {
 
 	registerServerInfoFeature(container, bus);
 	registerNoticesFeature(container, bus);
+	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
+	registerSessionFeature(container, bus);
+	registerChannelsFeature(container, bus);
 
-	return {
-		store,
-		container,
-		router: createAppRouter(),
-		/** Connects the live event stream; call once after the first render is scheduled. */
-		startEventStream() {
-			container.resolve(EventStreamAdapterToken).start(selectCursor(store.getState()));
-		},
-	};
+	return { store, container, router: createAppRouter() };
 }

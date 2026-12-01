@@ -2,6 +2,7 @@ import { RouterProvider } from "@tanstack/react-router";
 import { Provider } from "react-redux";
 import type { Container } from "@/core/di/container";
 import { ContainerProvider } from "@/core/di/use-injected";
+import { SessionGateView } from "@/features/session";
 import type { AppRouter } from "./router";
 import type { AppStore } from "./store";
 
@@ -17,7 +18,9 @@ export function App({
 	return (
 		<Provider store={store}>
 			<ContainerProvider container={container}>
-				<RouterProvider router={router} />
+				<SessionGateView>
+					<RouterProvider router={router} />
+				</SessionGateView>
 			</ContainerProvider>
 		</Provider>
 	);

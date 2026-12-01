@@ -140,6 +140,20 @@ describe("SSE event stream adapter", () => {
 		expect(dispatched).toEqual([connectionChanged("reconnecting"), connectionChanged("closed")]);
 	});
 
+	it("starts again from a new cursor after stop (signing out and in again)", () => {
+		const { adapter, sources } = setup();
+		adapter.start(41);
+		adapter.stop();
+
+		adapter.start(57);
+
+		expect(sources.map((source) => source.url)).toEqual([
+			"/v1/events?after=41",
+			"/v1/events?after=57",
+		]);
+		expect(sources[1]?.closed).toBe(false);
+	});
+
 	it("flushes pending events and closes the source on stop", () => {
 		const { adapter, dispatched, source, sources } = setup();
 		adapter.start(null);

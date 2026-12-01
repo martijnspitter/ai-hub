@@ -1,0 +1,5 @@
+// Public surface of the session feature. Other features and the app shell import only from here.
+export { registerSessionFeature } from "./session.feature";
+export { type SessionRootState, sessionReducer } from "./store/session.slice";
+export { AccountView } from "./views/account.view";
+export { SessionGateView } from "./views/session-gate.view";

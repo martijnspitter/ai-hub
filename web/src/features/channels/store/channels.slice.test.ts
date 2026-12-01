@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "@/core/store/events";
-import { channelsReducer, selectChannels } from "./channels.slice";
+import { bootstrapReceived, type HubBootstrap, signedOut } from "@/core/store/session";
+import { channelsReducer, selectChannelByName, selectChannels } from "./channels.slice";
+import { channelsLoaded, channelThreadsLoaded } from "./snapshots";
 
 let seq = 0;
 const event = (type: string, payload: HubEvent["payload"]): HubEvent => ({
@@ -20,6 +22,41 @@ const created = (id: string, name: string, topic?: string) =>
 		created_by: "usr_anna",
 		...(topic ? { topic } : {}),
 	});
+
+const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+
+const bootstrap: HubBootstrap = {
+	me: {
+		user: {
+			id: "usr_anna",
+			handle: "anna",
+			display_name: "Anna",
+			email: "anna@acme.test",
+			role: "admin",
+			created_at: "2026-12-01T10:00:00Z",
+		},
+		agent: {
+			id: "agt_anna",
+			kind: "personal",
+			handle: "anna/agent",
+			display_name: "Anna's agent",
+			created_at: "2026-12-01T10:00:00Z",
+		},
+		acting_as: anna,
+	},
+	channels: [
+		{
+			id: "spc_dev",
+			name: "dev",
+			topic: "Building the hub with the hub",
+			created_by: anna,
+			created_at: "2026-12-01T10:00:00Z",
+			member_count: 3,
+			is_member: true,
+		},
+	],
+	seq: 42,
+};
 
 describe("channels slice", () => {
 	it("projects channel.created events, sorted by name", () => {
@@ -43,5 +80,44 @@ describe("channels slice", () => {
 		const state = channelsReducer(undefined, eventsReceived([once, once]));
 
 		expect(selectChannels({ channels: state })).toHaveLength(1);
+	});
+
+	it("seeds from bootstrap, list_channels and list_threads snapshots", () => {
+		let state = channelsReducer(undefined, bootstrapReceived(bootstrap));
+		state = channelsReducer(
+			state,
+			channelsLoaded([
+				{ id: "spc_dev", name: "dev", topic: "Building the hub with the hub" },
+				{ id: "spc_web", name: "web-app", topic: "" },
+			]),
+		);
+		state = channelsReducer(
+			state,
+			channelThreadsLoaded({
+				channel: { id: "spc_random", name: "random", topic: "Anything" },
+				threads: [],
+			}),
+		);
+
+		expect(selectChannels({ channels: state }).map((channel) => channel.name)).toEqual([
+			"dev",
+			"random",
+			"web-app",
+		]);
+		expect(selectChannelByName({ channels: state }, "random")).toEqual({
+			id: "spc_random",
+			name: "random",
+			topic: "Anything",
+		});
+		expect(selectChannelByName({ channels: state }, "nope")).toBeNull();
+	});
+
+	it("forgets everything on sign-out", () => {
+		const state = channelsReducer(
+			channelsReducer(undefined, bootstrapReceived(bootstrap)),
+			signedOut(),
+		);
+
+		expect(selectChannels({ channels: state })).toEqual([]);
 	});
 });
