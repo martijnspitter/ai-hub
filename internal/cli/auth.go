@@ -28,11 +28,11 @@ func newLoginCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
 		Short: "Sign in to a hub and store an API token for this machine",
 		Long: `Sign in to a hub and store an API token for this machine.
 
-Signing in with Google (any hub that isn't in dev mode, or --google): hub login shows a code and a URL (and opens
+Signing in with Google (whenever the hub doesn't offer dev login, or with --google): hub login shows a code and a URL (and opens
 the URL in your browser unless --no-browser). Approve the sign-in there, signed in to Google, and this machine gets
 a token. Google's client secrets stay on the hub.
 
-Dev login (hubs in dev mode only): the email (default: git config user.email) is all it takes.`,
+Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGIN=true): the email (default: git config user.email) is all it takes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := newSession(opts)
@@ -55,8 +55,23 @@ Dev login (hubs in dev mode only): the email (default: git config user.email) is
 				host, _ := os.Hostname()
 				tokenName = "hub CLI on " + host
 			}
+			// Dev login only when the hub offers it (dev mode without Google, or HUB_DEV_LOGIN=true) and
+			// --google isn't set; otherwise Google's device flow.
+			providers, err := anon.ListLoginProvidersWithResponse(cmd.Context())
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if providers.JSON200 == nil {
+				return problemError(providers.ApplicationproblemJSONDefault, providers.StatusCode())
+			}
+			devOffered := false
+			for _, p := range providers.JSON200.Data {
+				if p.Id == "dev" {
+					devOffered = true
+				}
+			}
 			var tok *client.TokenResponse
-			if info.JSON200.Dev && !withGoogle {
+			if devOffered && !withGoogle {
 				tok, err = devLogin(cmd.Context(), anon, s.server, email, name, tokenName)
 			} else {
 				// With --json, stdout is for the result: the instructions go to stderr.

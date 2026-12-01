@@ -23,6 +23,7 @@ import (
 type Identity struct {
 	svc          *app.Service
 	dev          bool
+	devLogin     bool
 	publicURL    string
 	google       app.LoginProvider
 	googleDevice app.DeviceLoginProvider
@@ -38,19 +39,21 @@ type Config struct {
 	Google app.LoginProvider
 	// GoogleDevice signs people in on the CLI (device flow); nil disables it.
 	GoogleDevice app.DeviceLoginProvider
+	// DevLogin enables dev login (email only, dev mode only): see config.DevLoginEnabled.
+	DevLogin bool
 }
 
 // New creates the handlers.
 func New(svc *app.Service, cfg Config) *Identity {
 	return &Identity{
-		svc: svc, dev: cfg.Dev, publicURL: strings.TrimRight(cfg.PublicURL, "/"), google: cfg.Google, googleDevice: cfg.GoogleDevice,
+		svc: svc, dev: cfg.Dev, devLogin: cfg.DevLogin, publicURL: strings.TrimRight(cfg.PublicURL, "/"), google: cfg.Google, googleDevice: cfg.GoogleDevice,
 	}
 }
 
 // ListLoginProviders implements list_login_providers.
 func (h *Identity) ListLoginProviders(context.Context, api.ListLoginProvidersRequestObject) (api.ListLoginProvidersResponseObject, error) {
 	providers := []api.LoginProvider{}
-	if h.dev {
+	if h.devLogin {
 		providers = append(providers, api.LoginProvider{Id: domain.ProviderDev, Name: "Dev login"})
 	}
 	if h.google != nil {
@@ -59,8 +62,8 @@ func (h *Identity) ListLoginProviders(context.Context, api.ListLoginProvidersReq
 	return api.ListLoginProviders200JSONResponse{Data: providers}, nil
 }
 
-var errDevLoginDisabled = kernel.NotFound("dev_login_disabled", "dev login is only available in dev mode",
-	"Sign in with a configured login provider (GET /v1/auth/providers).")
+var errDevLoginDisabled = kernel.NotFound("dev_login_disabled", "dev login is not available on this hub",
+	"Sign in with a configured login provider (GET /v1/auth/providers). In dev mode with Google configured, set HUB_DEV_LOGIN=true to enable dev login too.")
 
 // CreateDevToken implements create_dev_token.
 func (h *Identity) CreateDevToken(ctx context.Context, req api.CreateDevTokenRequestObject) (api.CreateDevTokenResponseObject, error) {
@@ -73,7 +76,7 @@ func (h *Identity) CreateDevToken(ctx context.Context, req api.CreateDevTokenReq
 
 // devSignIn signs in with dev login (creating the person on first use) and issues a token named tokenName.
 func (h *Identity) devSignIn(ctx context.Context, email, displayName, tokenName string) (string, time.Time, api.Me, error) {
-	if !h.dev {
+	if !h.devLogin {
 		return "", time.Time{}, api.Me{}, errDevLoginDisabled
 	}
 	email = domain.NormalizeEmail(email)
