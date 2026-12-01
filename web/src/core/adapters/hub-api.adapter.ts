@@ -27,12 +27,19 @@ export class HubUnreachable extends Error {
 	}
 }
 
+/**
+ * Sent on every request. The session cookie authenticates the web app, and the hub rejects unsafe requests that carry
+ * it without this header (CSRF protection, `cookieAuth` in api/openapi.yaml).
+ */
+export const csrfHeaders = { "Hub-CSRF": "1" } as const;
+
 export function createHubApiClient(options: {
 	baseUrl?: string;
 	fetch?: (request: Request) => Promise<Response>;
 }): HubApiClient {
 	return createClient<paths>({
 		baseUrl: options.baseUrl ?? "/v1",
+		headers: csrfHeaders,
 		...(options.fetch ? { fetch: options.fetch } : {}),
 	});
 }
@@ -51,6 +58,19 @@ export async function unwrap<T>(call: Promise<FetchResult<T>>): Promise<T> {
 		throw new HubApiProblem(toProblem(result.error, result.response));
 	}
 	return result.data;
+}
+
+/** Like `unwrap`, for operations that answer 204 No Content. */
+export async function unwrapNoContent(call: Promise<FetchResult<unknown>>): Promise<void> {
+	let result: FetchResult<unknown>;
+	try {
+		result = await call;
+	} catch (cause) {
+		throw new HubUnreachable(cause);
+	}
+	if (!result.response.ok) {
+		throw new HubApiProblem(toProblem(result.error, result.response));
+	}
 }
 
 function toProblem(error: unknown, response: Response): Problem {

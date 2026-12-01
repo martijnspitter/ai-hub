@@ -3,8 +3,10 @@ package httpapi
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
@@ -40,24 +42,34 @@ var errDevLoginDisabled = kernel.NotFound("dev_login_disabled", "dev login is on
 
 // CreateDevToken implements create_dev_token.
 func (h *Identity) CreateDevToken(ctx context.Context, req api.CreateDevTokenRequestObject) (api.CreateDevTokenResponseObject, error) {
-	if !h.dev {
-		return nil, errDevLoginDisabled
+	token, expires, me, err := h.devSignIn(ctx, string(req.Body.Email), deref(req.Body.DisplayName), deref(req.Body.TokenName))
+	if err != nil {
+		return nil, err
 	}
-	email := strings.ToLower(strings.TrimSpace(string(req.Body.Email)))
-	id := domain.ProviderIdentity{Provider: "dev", Subject: email, Email: email, DisplayName: deref(req.Body.DisplayName)}
+	return api.CreateDevToken201JSONResponse{Token: token, TokenType: api.Bearer, ExpiresAt: expires, Me: me}, nil
+}
+
+// devSignIn signs in with dev login (creating the person on first use) and issues a token named tokenName.
+func (h *Identity) devSignIn(ctx context.Context, email, displayName, tokenName string) (string, time.Time, api.Me, error) {
+	if !h.dev {
+		return "", time.Time{}, api.Me{}, errDevLoginDisabled
+	}
+	email = strings.ToLower(strings.TrimSpace(email))
+	id := domain.ProviderIdentity{Provider: "dev", Subject: email, Email: email, DisplayName: displayName}
 	user, err := h.svc.SignIn(ctx, id)
 	if err != nil {
-		return nil, err
+		return "", time.Time{}, api.Me{}, err
 	}
-	token, expires, err := h.svc.IssueToken(ctx, user.ID, deref(req.Body.TokenName))
+	token, expires, err := h.svc.IssueToken(ctx, user.ID, tokenName)
 	if err != nil {
-		return nil, err
+		return "", time.Time{}, api.Me{}, err
 	}
-	me, err := h.svc.Me(ctx, auth.Actor{Kind: auth.KindUser, ID: user.ID, UserID: user.ID})
+	actor := auth.Actor{Kind: auth.KindUser, ID: user.ID, UserID: user.ID}
+	me, err := h.svc.Me(ctx, actor)
 	if err != nil {
-		return nil, err
+		return "", time.Time{}, api.Me{}, err
 	}
-	return api.CreateDevToken201JSONResponse{Token: token, TokenType: api.Bearer, ExpiresAt: expires, Me: toMe(me, auth.Actor{Kind: auth.KindUser, ID: user.ID})}, nil
+	return token, expires, toMe(me, actor), nil
 }
 
 // RevokeCurrentToken implements revoke_current_token.
@@ -120,30 +132,54 @@ func (h *Identity) GetAgent(ctx context.Context, req api.GetAgentRequestObject) 
 	return api.GetAgent200JSONResponse(toAgent(a)), nil
 }
 
-// Authenticate is HTTP middleware that resolves "Authorization: Bearer" into the request's actor.
-// Requests without credentials pass through unauthenticated; bad credentials fail with 401.
+// Authenticate is HTTP middleware that resolves the request's actor from "Authorization: Bearer" or, for the web
+// app, the session cookie (cookieAuth). Requests without credentials pass through unauthenticated; a bad bearer token
+// fails with 401. An invalid or expired session cookie counts as signed out, so a browser can still sign in again.
+// Unsafe requests that carry the cookie need the CSRF header (csrfHeader); bearer requests ignore the cookie.
 func Authenticate(svc *app.Service, fail func(http.ResponseWriter, *http.Request, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			header := r.Header.Get("Authorization")
-			if header == "" {
+			token, fromCookie, err := credentials(r)
+			if err != nil {
+				fail(w, r, err)
+				return
+			}
+			if token == "" {
 				next.ServeHTTP(w, r)
 				return
 			}
-			scheme, token, ok := strings.Cut(header, " ")
-			if !ok || !strings.EqualFold(scheme, "Bearer") {
-				fail(w, r, app.ErrInvalidToken)
-				return
-			}
-			a, err := svc.Authenticate(r.Context(), strings.TrimSpace(token),
+			a, err := svc.Authenticate(r.Context(), token,
 				r.Header.Get("Hub-Act-As"), r.Header.Get("Hub-Harness"), r.Header.Get("Hub-Session-Label"))
-			if err != nil {
+			switch {
+			case fromCookie && errors.Is(err, app.ErrInvalidToken):
+				next.ServeHTTP(w, r)
+				return
+			case err != nil:
 				fail(w, r, err)
 				return
 			}
 			next.ServeHTTP(w, r.WithContext(auth.WithActor(r.Context(), a)))
 		})
 	}
+}
+
+// credentials returns the request's token: the bearer token, else the session cookie (checked for the CSRF header).
+func credentials(r *http.Request) (token string, fromCookie bool, err error) {
+	if header := r.Header.Get("Authorization"); header != "" {
+		scheme, token, ok := strings.Cut(header, " ")
+		if !ok || !strings.EqualFold(scheme, "Bearer") {
+			return "", false, app.ErrInvalidToken
+		}
+		return strings.TrimSpace(token), false, nil
+	}
+	cookie, err := r.Cookie(SessionCookie)
+	if err != nil || cookie.Value == "" {
+		return "", false, nil
+	}
+	if !safeMethod(r.Method) && r.Header.Get(csrfHeader) == "" {
+		return "", false, errCSRFHeaderMissing
+	}
+	return cookie.Value, true, nil
 }
 
 func toUser(u store.User) api.User {

@@ -25,6 +25,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/internal/platform/secretguard"
+	"github.com/martijnspitter/ai-hub/web"
 )
 
 // Server is a fully wired hub server.
@@ -94,6 +95,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Inbox: inboxhttp.New(inbox, messagingHandlers.MessagesByID),
 	}
 	mountAPI(h, logger, handlers, identity, publicOperations(doc))
+	h.Handle("/", webApp(web.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 

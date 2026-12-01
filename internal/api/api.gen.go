@@ -512,6 +512,13 @@ type CreateDirectConversationRequest struct {
 	Participants []string `json:"participants"`
 }
 
+// DevSessionRequest defines model for DevSessionRequest.
+type DevSessionRequest struct {
+	// DisplayName Used when the person is new; defaults to the part of the email before the @.
+	DisplayName *string             `json:"display_name,omitempty"`
+	Email       openapi_types.Email `json:"email"`
+}
+
 // DevTokenRequest defines model for DevTokenRequest.
 type DevTokenRequest struct {
 	// DisplayName Used when the person is new; defaults to the part of the email before the @.
@@ -704,6 +711,13 @@ type ServerInfo struct {
 	Version string `json:"version"`
 }
 
+// Session defines model for Session.
+type Session struct {
+	// ExpiresAt When the session cookie expires.
+	ExpiresAt time.Time `json:"expires_at"`
+	Me        Me        `json:"me"`
+}
+
 // Thread defines model for Thread.
 type Thread struct {
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
@@ -797,6 +811,12 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// DeleteSessionParams defines parameters for DeleteSession.
+type DeleteSessionParams struct {
+	// HubSession The web session to end.
+	HubSession *string `form:"hub_session,omitempty" json:"hub_session,omitempty"`
+}
 
 // GetBootstrapParams defines parameters for GetBootstrap.
 type GetBootstrapParams struct {
@@ -1113,6 +1133,9 @@ type ListUsersParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
+type CreateDevSessionJSONRequestBody = DevSessionRequest
+
 // CreateDevTokenJSONRequestBody defines body for CreateDevToken for application/json ContentType.
 type CreateDevTokenJSONRequestBody = DevTokenRequest
 
@@ -1136,12 +1159,18 @@ type ServerInterface interface {
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// CreateDevSession Sign in to the web app with dev login
+	// (POST /auth/dev/session)
+	CreateDevSession(w http.ResponseWriter, r *http.Request)
 	// CreateDevToken Sign in with dev login and get an API token
 	// (POST /auth/dev/token)
 	CreateDevToken(w http.ResponseWriter, r *http.Request)
 	// ListLoginProviders List the ways to sign in
 	// (GET /auth/providers)
 	ListLoginProviders(w http.ResponseWriter, r *http.Request)
+	// DeleteSession Sign out of the web app
+	// (DELETE /auth/session)
+	DeleteSession(w http.ResponseWriter, r *http.Request, params DeleteSessionParams)
 	// RevokeCurrentToken Sign out by revoking the token used for this request
 	// (DELETE /auth/token)
 	RevokeCurrentToken(w http.ResponseWriter, r *http.Request)
@@ -1257,6 +1286,20 @@ func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Reque
 	handler.ServeHTTP(w, r)
 }
 
+// CreateDevSession operation middleware
+func (siw *ServerInterfaceWrapper) CreateDevSession(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDevSession(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateDevToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateDevToken(w http.ResponseWriter, r *http.Request) {
 
@@ -1276,6 +1319,41 @@ func (siw *ServerInterfaceWrapper) ListLoginProviders(w http.ResponseWriter, r *
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListLoginProviders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DeleteSession operation middleware
+func (siw *ServerInterfaceWrapper) DeleteSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DeleteSessionParams
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("hub_session"); err == nil {
+			var value string
+			err = runtime.BindStyledParameterWithOptions("simple", "hub_session", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hub_session", Err: err})
+				return
+			}
+			params.HubSession = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DeleteSession(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3309,6 +3387,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.ListLoginProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/dev/token", wrapper.CreateDevToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/token", wrapper.RevokeCurrentToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/dev/session", wrapper.CreateDevSession)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/session", wrapper.DeleteSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}", wrapper.GetAgent)
@@ -3367,6 +3447,61 @@ type GetAgentdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAgentdefaultApplicationProblemPlusJSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDevSessionRequestObject struct {
+	Body *CreateDevSessionJSONRequestBody
+}
+
+type CreateDevSessionResponseObject interface {
+	VisitCreateDevSessionResponse(w http.ResponseWriter) error
+}
+
+type CreateDevSession201ResponseHeaders struct {
+	SetCookie *string
+}
+
+type CreateDevSession201JSONResponse struct {
+	Body    Session
+	Headers CreateDevSession201ResponseHeaders
+}
+
+func (response CreateDevSession201JSONResponse) VisitCreateDevSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDevSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDevSessiondefaultApplicationProblemPlusJSONResponse) VisitCreateDevSessionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -3446,6 +3581,53 @@ type ListLoginProvidersdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListLoginProvidersdefaultApplicationProblemPlusJSONResponse) VisitListLoginProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DeleteSessionRequestObject struct {
+	Params DeleteSessionParams
+}
+
+type DeleteSessionResponseObject interface {
+	VisitDeleteSessionResponse(w http.ResponseWriter) error
+}
+
+type DeleteSession204ResponseHeaders struct {
+	SetCookie *string
+}
+
+type DeleteSession204Response struct {
+	Headers DeleteSession204ResponseHeaders
+}
+
+func (response DeleteSession204Response) VisitDeleteSessionResponse(w http.ResponseWriter) error {
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(204)
+	return nil
+}
+
+type DeleteSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DeleteSessiondefaultApplicationProblemPlusJSONResponse) VisitDeleteSessionResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -4570,12 +4752,18 @@ type StrictServerInterface interface {
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// CreateDevSession Sign in to the web app with dev login
+	// (POST /auth/dev/session)
+	CreateDevSession(ctx context.Context, request CreateDevSessionRequestObject) (CreateDevSessionResponseObject, error)
 	// CreateDevToken Sign in with dev login and get an API token
 	// (POST /auth/dev/token)
 	CreateDevToken(ctx context.Context, request CreateDevTokenRequestObject) (CreateDevTokenResponseObject, error)
 	// ListLoginProviders List the ways to sign in
 	// (GET /auth/providers)
 	ListLoginProviders(ctx context.Context, request ListLoginProvidersRequestObject) (ListLoginProvidersResponseObject, error)
+	// DeleteSession Sign out of the web app
+	// (DELETE /auth/session)
+	DeleteSession(ctx context.Context, request DeleteSessionRequestObject) (DeleteSessionResponseObject, error)
 	// RevokeCurrentToken Sign out by revoking the token used for this request
 	// (DELETE /auth/token)
 	RevokeCurrentToken(ctx context.Context, request RevokeCurrentTokenRequestObject) (RevokeCurrentTokenResponseObject, error)
@@ -4724,6 +4912,37 @@ func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentI
 	}
 }
 
+// CreateDevSession operation middleware
+func (sh *strictHandler) CreateDevSession(w http.ResponseWriter, r *http.Request) {
+	var request CreateDevSessionRequestObject
+
+	var body CreateDevSessionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDevSession(ctx, request.(CreateDevSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDevSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDevSessionResponseObject); ok {
+		if err := validResponse.VisitCreateDevSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // CreateDevToken operation middleware
 func (sh *strictHandler) CreateDevToken(w http.ResponseWriter, r *http.Request) {
 	var request CreateDevTokenRequestObject
@@ -4772,6 +4991,32 @@ func (sh *strictHandler) ListLoginProviders(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListLoginProvidersResponseObject); ok {
 		if err := validResponse.VisitListLoginProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DeleteSession operation middleware
+func (sh *strictHandler) DeleteSession(w http.ResponseWriter, r *http.Request, params DeleteSessionParams) {
+	var request DeleteSessionRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DeleteSession(ctx, request.(DeleteSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DeleteSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DeleteSessionResponseObject); ok {
+		if err := validResponse.VisitDeleteSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

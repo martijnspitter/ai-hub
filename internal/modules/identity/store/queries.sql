@@ -42,3 +42,6 @@ UPDATE api_tokens SET last_used_at = now() WHERE id = $1;
 
 -- name: RevokeToken :exec
 UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: RevokeTokenByHash :exec
+UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;

@@ -16,5 +16,3 @@ createRoot(root).render(
 		<App store={app.store} container={app.container} router={app.router} />
 	</StrictMode>,
 );
-
-app.startEventStream();

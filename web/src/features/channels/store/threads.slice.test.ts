@@ -1,0 +1,158 @@
+import { describe, expect, it } from "vitest";
+import { eventsReceived, type HubEvent } from "@/core/store/events";
+import { signedOut } from "@/core/store/session";
+import type { Message, ThreadSummary } from "../types/channel.types";
+import { channelThreadsLoaded, threadLoaded } from "./snapshots";
+import { selectThread, selectThreadsInChannel, threadsReducer } from "./threads.slice";
+
+const agent = {
+	type: "agent",
+	id: "agt_anna",
+	handle: "anna/agent",
+	display_name: "Anna's agent",
+} as const;
+
+let seq = 0;
+function posted(
+	messageId: string,
+	threadId: string,
+	at: string,
+	spaceId = "spc_dev",
+	body = "Hello",
+): HubEvent {
+	seq++;
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.posted",
+		occurred_at: at,
+		actor: agent,
+		via: { harness: "pi", label: "#26 web" },
+		subject: `thread:${threadId}`,
+		payload: {
+			message_id: messageId,
+			thread_id: threadId,
+			space_id: spaceId,
+			author_id: agent.id,
+			body,
+		},
+	};
+}
+
+function message(id: string, at: string): Message {
+	return {
+		id,
+		threadId: id,
+		channelId: "spc_dev",
+		author: agent,
+		body: "Root",
+		via: null,
+		createdAt: at,
+	};
+}
+
+function summary(id: string, replyCount: number, lastActivityAt: string): ThreadSummary {
+	return {
+		id,
+		channelId: "spc_dev",
+		root: message(id, "2026-12-01T10:00:00Z"),
+		replyCount,
+		lastActivityAt,
+	};
+}
+
+const loaded = (...threads: ThreadSummary[]) =>
+	channelThreadsLoaded({ channel: { id: "spc_dev", name: "dev", topic: "" }, threads });
+
+const inDev = (state: ReturnType<typeof threadsReducer>) =>
+	selectThreadsInChannel({ threads: state }, "spc_dev");
+
+describe("threads slice", () => {
+	it("lists a channel's threads latest activity first", () => {
+		const state = threadsReducer(
+			undefined,
+			loaded(
+				summary("msg_a", 0, "2026-12-01T10:00:00Z"),
+				summary("msg_b", 2, "2026-12-01T10:20:00Z"),
+			),
+		);
+
+		expect(inDev(state).map((thread) => thread.id)).toEqual(["msg_b", "msg_a"]);
+		expect(selectThreadsInChannel({ threads: state }, "spc_other")).toEqual([]);
+	});
+
+	it("adds new threads and counts replies from message.posted, moving them to the top", () => {
+		let state = threadsReducer(
+			undefined,
+			loaded(
+				summary("msg_a", 1, "2026-12-01T10:10:00Z"),
+				summary("msg_b", 0, "2026-12-01T10:20:00Z"),
+			),
+		);
+		state = threadsReducer(
+			state,
+			eventsReceived([
+				posted("msg_c", "msg_c", "2026-12-01T10:30:00.000001Z", "spc_dev", "New thread"),
+				posted("msg_r", "msg_a", "2026-12-01T10:30:00.000002Z"),
+			]),
+		);
+
+		expect(inDev(state).map((thread) => [thread.id, thread.replyCount])).toEqual([
+			["msg_a", 2],
+			["msg_c", 0],
+			["msg_b", 0],
+		]);
+		expect(selectThread({ threads: state }, "msg_c")?.root).toEqual({
+			id: "msg_c",
+			threadId: "msg_c",
+			channelId: "spc_dev",
+			author: agent,
+			body: "New thread",
+			via: { harness: "pi", label: "#26 web" },
+			createdAt: "2026-12-01T10:30:00.000001Z",
+		});
+	});
+
+	it("counts a reply once, even when delivered twice or already in the snapshot", () => {
+		const reply = posted("msg_r", "msg_a", "2026-12-01T10:10:00Z");
+		let state = threadsReducer(undefined, loaded(summary("msg_a", 1, "2026-12-01T10:10:00Z")));
+		state = threadsReducer(state, eventsReceived([reply]));
+		state = threadsReducer(
+			state,
+			eventsReceived([posted("msg_s", "msg_a", "2026-12-01T10:11:00Z")]),
+		);
+		state = threadsReducer(
+			state,
+			eventsReceived([posted("msg_s", "msg_a", "2026-12-01T10:11:00Z")]),
+		);
+
+		expect(selectThread({ threads: state }, "msg_a")?.replyCount).toBe(2);
+	});
+
+	it("ignores replies to threads it doesn't know, and keeps events newer than a late snapshot", () => {
+		let state = threadsReducer(
+			undefined,
+			eventsReceived([posted("msg_r", "msg_unknown", "2026-12-01T10:00:00Z")]),
+		);
+		expect(selectThread({ threads: state }, "msg_unknown")).toBeNull();
+
+		state = threadsReducer(
+			state,
+			threadLoaded({ thread: summary("msg_a", 3, "2026-12-01T10:30:00Z"), messages: [] }),
+		);
+		state = threadsReducer(state, loaded(summary("msg_a", 2, "2026-12-01T10:20:00Z")));
+		expect(selectThread({ threads: state }, "msg_a")?.replyCount).toBe(3);
+
+		state = threadsReducer(state, loaded(summary("msg_a", 4, "2026-12-01T10:40:00Z")));
+		expect(selectThread({ threads: state }, "msg_a")?.replyCount).toBe(4);
+	});
+
+	it("forgets everything on sign-out", () => {
+		const state = threadsReducer(
+			threadsReducer(undefined, loaded(summary("msg_a", 0, "2026-12-01T10:00:00Z"))),
+			signedOut(),
+		);
+
+		expect(inDev(state)).toEqual([]);
+	});
+});

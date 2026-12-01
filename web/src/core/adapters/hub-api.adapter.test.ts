@@ -5,6 +5,7 @@ import {
 	HubUnreachable,
 	type Problem,
 	unwrap,
+	unwrapNoContent,
 } from "./hub-api.adapter";
 
 const notFound: Problem = {
@@ -55,6 +56,36 @@ describe("hub API adapter", () => {
 			status: 502,
 			title: "Bad Gateway",
 		});
+	});
+
+	it("sends the CSRF header the session cookie requires", async () => {
+		const seen: Request[] = [];
+		const client = createHubApiClient({
+			baseUrl: "http://hub.test/v1",
+			fetch: async (request) => {
+				seen.push(request);
+				return new Response(null, { status: 204 });
+			},
+		});
+
+		await client.DELETE("/auth/session");
+
+		expect(seen[0]?.headers.get("Hub-CSRF")).toBe("1");
+	});
+
+	it("accepts 204 No Content and still throws problems for operations without a body", async () => {
+		const ok = clientAnswering(() => new Response(null, { status: 204 }));
+		await expect(unwrapNoContent(ok.DELETE("/auth/session"))).resolves.toBeUndefined();
+
+		const failing = clientAnswering(
+			() =>
+				new Response(JSON.stringify({ ...notFound, status: 403, code: "csrf_header_missing" }), {
+					status: 403,
+					headers: { "Content-Type": "application/problem+json" },
+				}),
+		);
+		const error = await unwrapNoContent(failing.DELETE("/auth/session")).catch((e: unknown) => e);
+		expect((error as HubApiProblem).problem.code).toBe("csrf_header_missing");
 	});
 
 	it("throws HubUnreachable when fetch fails", async () => {

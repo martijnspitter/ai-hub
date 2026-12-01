@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived } from "./events";
+import { bootstrapReceived, signedOut } from "./session";
 
 /** The state of the live event stream connection. */
 export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
@@ -21,13 +22,22 @@ const syncSlice = createSlice({
 		},
 	},
 	extraReducers: (builder) => {
-		builder.addCase(eventsReceived, (state, action) => {
-			for (const event of action.payload) {
-				if (state.cursor === null || event.seq > state.cursor) {
-					state.cursor = event.seq;
+		builder
+			.addCase(bootstrapReceived, (state, action) => {
+				if (state.cursor === null || action.payload.seq > state.cursor) {
+					state.cursor = action.payload.seq;
 				}
-			}
-		});
+			})
+			.addCase(eventsReceived, (state, action) => {
+				for (const event of action.payload) {
+					if (state.cursor === null || event.seq > state.cursor) {
+						state.cursor = event.seq;
+					}
+				}
+			})
+			.addCase(signedOut, (state) => {
+				state.cursor = null;
+			});
 	},
 });
 

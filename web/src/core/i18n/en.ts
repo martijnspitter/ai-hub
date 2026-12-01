@@ -2,6 +2,22 @@
 export const en = {
 	"app.name": "AI Hub",
 
+	"common.retry": "Try again",
+	"actor.handle": "@{handle}",
+
+	"session.loading": "Connecting to the hub…",
+	"session.failed": "Couldn't reach the hub.",
+	"session.title": "Sign in",
+	"session.devDescription":
+		"This hub runs in dev mode: sign in with any email, no password needed.",
+	"session.email": "Email",
+	"session.displayName": "Display name",
+	"session.displayNameHint": "Optional. Used the first time you sign in.",
+	"session.signIn": "Sign in",
+	"session.signingIn": "Signing in…",
+	"session.account": "Account",
+	"session.signOut": "Sign out",
+
 	"nav.label": "Levels",
 	"nav.me": "Me & my agent",
 	"nav.direct": "Direct",
@@ -41,8 +57,29 @@ export const en = {
 	"channels.empty": "No channels yet. New channels appear here as soon as someone creates one.",
 	"channels.name": "#{name}",
 
+	"threads.title": "Threads",
+	"threads.loading": "Loading threads…",
+	"threads.failed": "Couldn't load this channel.",
+	"threads.empty": "No threads yet. New threads appear here as soon as someone posts.",
+	"threads.replies.none": "No replies",
+	"threads.replies.one": "1 reply",
+	"threads.replies.other": "{count} replies",
+	"threads.lastActivity": "Last activity {time}",
+
+	"thread.title": "Thread in #{channel}",
+	"thread.loading": "Loading thread…",
+	"thread.failed": "Couldn't load this thread.",
+	"thread.messages": "Messages",
+
+	"message.agent": "agent",
+	"message.provenance": "{harness} · {label}",
+	"message.provenanceLabel": "Harness and session label",
+
 	"notices.label": "Notices",
 	"notices.dismiss": "Dismiss",
 
 	"problem.hub_unreachable": "Can't reach the hub. Check that it's running and try again.",
+	"problem.dev_login_disabled": "Dev login is off: this hub doesn't run in dev mode.",
+	"problem.channel_not_found": "There's no channel with that name.",
+	"problem.thread_not_found": "That thread doesn't exist, or you can't see it.",
 } as const;

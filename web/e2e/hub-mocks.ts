@@ -1,11 +1,16 @@
 // Hub API mocks for Playwright, typed from the generated spec types so they can't drift from api/openapi.yaml.
 // The app runs against `vite preview`; every /v1 request in a test is answered here.
-import type { Page } from "@playwright/test";
-import type { HubEvent } from "../src/core/types/hub-event.types";
+import type { Page, Request } from "@playwright/test";
+import type { HubBootstrap, HubEvent } from "../src/core/types/hub-event.types";
 import type { components } from "../src/shared/api/schema.gen";
 
 type ServerInfo = components["schemas"]["ServerInfo"];
 type Problem = components["schemas"]["Problem"];
+type Actor = components["schemas"]["Actor"];
+type Channel = components["schemas"]["Channel"];
+type Thread = components["schemas"]["Thread"];
+type Message = components["schemas"]["Message"];
+type Session = components["schemas"]["Session"];
 
 /** The `get_server_info` example from api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -46,17 +51,208 @@ export async function mockEventStream(page: Page, events: readonly HubEvent[] = 
 		route.fulfill({
 			status: 200,
 			headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
-			body: [
-				"retry: 600000\n\n: heartbeat\n\n",
-				...events.map(
-					(event) => `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
-				),
-			].join(""),
+			body: sseBody(events, 600000),
 		}),
 	);
 }
 
-const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+/**
+ * A stream the test publishes to while the page is open, as the hub does when someone posts via the API. Playwright
+ * can only answer a request as a whole, so each response carries what was published since the last one and asks the
+ * browser to reconnect quickly (`retry`), like a long poll.
+ */
+export async function mockLiveEventStream(page: Page) {
+	let pending: HubEvent[] = [];
+	const requests: Request[] = [];
+	await page.route("**/v1/events*", (route) => {
+		requests.push(route.request());
+		const events = pending;
+		pending = [];
+		return route.fulfill({
+			status: 200,
+			headers: { "Content-Type": "text/event-stream", "Cache-Control": "no-cache" },
+			body: sseBody(events, 100),
+		});
+	});
+	return {
+		requests,
+		publish(...events: HubEvent[]) {
+			pending.push(...events);
+		},
+	};
+}
+
+function sseBody(events: readonly HubEvent[], retryMs: number) {
+	return [
+		`retry: ${retryMs}\n\n: heartbeat\n\n`,
+		...events.map(
+			(event) => `id: ${event.seq}\nevent: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+		),
+	].join("");
+}
+
+export const anna: Actor = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" };
+export const annasAgent: Actor = {
+	type: "agent",
+	id: "agt_anna",
+	handle: "anna/agent",
+	display_name: "Anna's agent",
+};
+export const bob: Actor = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" };
+
+/** The `get_bootstrap` example: Anna, signed in, in no channels yet. */
+export const bootstrapExample: HubBootstrap = {
+	me: {
+		user: {
+			id: anna.id,
+			handle: anna.handle,
+			display_name: anna.display_name,
+			email: "anna@acme.test",
+			role: "admin",
+			created_at: "2026-12-01T10:00:00Z",
+		},
+		agent: {
+			id: annasAgent.id,
+			kind: "personal",
+			handle: annasAgent.handle,
+			display_name: annasAgent.display_name,
+			owner_user_id: anna.id,
+			created_at: "2026-12-01T10:00:00Z",
+		},
+		acting_as: anna,
+	},
+	channels: [],
+	seq: 0,
+	inbox_pending: 0,
+};
+
+const unauthenticated: Problem = {
+	type: "about:blank",
+	title: "Unauthorized",
+	status: 401,
+	code: "unauthenticated",
+	hint: "Run `hub login`, or send an API token as Authorization: Bearer <token>.",
+};
+
+export type BootstrapResponse = HubBootstrap | "signedOut";
+
+/**
+ * Answers `GET /v1/bootstrap` with the given responses in order (the last one repeats); `signedOut` is the 401 a
+ * browser without a session gets. Also answers `GET /v1/channels` with no channels unless a test mocks it itself.
+ */
+export async function mockSession(page: Page, ...responses: BootstrapResponse[]) {
+	const queue = responses.length > 0 ? [...responses] : [bootstrapExample];
+	await page.route("**/v1/bootstrap", (route) => {
+		const next = (queue.length > 1 ? queue.shift() : queue[0]) ?? bootstrapExample;
+		if (next === "signedOut") {
+			return route.fulfill({
+				status: 401,
+				contentType: "application/problem+json",
+				body: JSON.stringify(unauthenticated),
+			});
+		}
+		return route.fulfill({ json: next });
+	});
+	await mockChannels(page, []);
+}
+
+/** Answers `POST /v1/auth/dev/session` (dev login) and records the requests. */
+export async function mockDevLogin(page: Page, response: Session | { problem: Problem }) {
+	const requests: Request[] = [];
+	await page.route("**/v1/auth/dev/session", (route) => {
+		requests.push(route.request());
+		if ("problem" in response) {
+			return route.fulfill({
+				status: response.problem.status,
+				contentType: "application/problem+json",
+				body: JSON.stringify(response.problem),
+			});
+		}
+		return route.fulfill({ status: 201, json: response });
+	});
+	return requests;
+}
+
+/** Answers `DELETE /v1/auth/session` (sign out) and records the requests. */
+export async function mockSignOut(page: Page) {
+	const requests: Request[] = [];
+	await page.route("**/v1/auth/session", (route) => {
+		requests.push(route.request());
+		return route.fulfill({ status: 204 });
+	});
+	return requests;
+}
+
+export function channel(name: string, topic = ""): Channel {
+	return {
+		id: `spc_${name}`,
+		name,
+		topic,
+		created_by: anna,
+		created_at: "2026-12-01T10:00:00Z",
+		member_count: 1,
+		is_member: true,
+	};
+}
+
+/** Answers `GET /v1/channels` (list_channels). Later mocks win, so tests can override mockSession's empty list. */
+export async function mockChannels(page: Page, channels: readonly Channel[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/channels",
+		(route) => route.fulfill({ json: { data: channels, next_cursor: null } }),
+	);
+}
+
+/** Answers `GET /v1/channels/{name}` and `GET /v1/channels/{name}/threads`. */
+export async function mockChannelThreads(page: Page, found: Channel, threads: readonly Thread[]) {
+	await page.route(
+		(url) => url.pathname === `/v1/channels/${found.name}`,
+		(route) => route.fulfill({ json: found }),
+	);
+	await page.route(
+		(url) => url.pathname === `/v1/channels/${found.name}/threads`,
+		(route) => route.fulfill({ json: { data: threads, next_cursor: null } }),
+	);
+}
+
+/** Answers `GET /v1/threads/{id}` with the thread and its messages. */
+export async function mockThread(page: Page, thread: Thread, messages: readonly Message[]) {
+	await page.route(
+		(url) => url.pathname === `/v1/threads/${thread.id}`,
+		(route) => route.fulfill({ json: { thread, messages, next_cursor: null } }),
+	);
+}
+
+export function message(
+	id: string,
+	threadId: string,
+	author: Actor,
+	body: string,
+	createdAt: string,
+	via?: Message["via"],
+): Message {
+	return {
+		id,
+		thread_id: threadId,
+		channel_id: "spc_dev",
+		author,
+		body,
+		created_at: createdAt,
+		...(via ? { via } : {}),
+	};
+}
+
+export function thread(root: Message, replyCount: number, lastActivityAt: string): Thread {
+	return {
+		id: root.id,
+		kind: "channel",
+		channel_id: root.channel_id,
+		channel_name: "dev",
+		root,
+		reply_count: replyCount,
+		last_activity_at: lastActivityAt,
+	};
+}
 
 export function hubEvent(
 	seq: number,
@@ -84,4 +280,24 @@ export function channelCreated(seq: number, name: string, topic?: string): HubEv
 		created_by: anna.id,
 		...(topic ? { topic } : {}),
 	});
+}
+
+/** The `message.posted` event for a message, as the hub delivers it (the actor is the author). */
+export function messagePosted(seq: number, posted: Message): HubEvent {
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.posted",
+		occurred_at: posted.created_at,
+		actor: posted.author,
+		...(posted.via ? { via: posted.via } : {}),
+		subject: `thread:${posted.thread_id}`,
+		payload: {
+			message_id: posted.id,
+			thread_id: posted.thread_id,
+			space_id: posted.channel_id,
+			author_id: posted.author.id,
+			body: posted.body,
+		},
+	};
 }

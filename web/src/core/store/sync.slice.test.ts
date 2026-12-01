@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "./events";
+import { bootstrapReceived, signedOut } from "./session";
 import { connectionChanged, syncReducer } from "./sync.slice";
 
 const event = (seq: number): HubEvent => ({
@@ -23,6 +24,40 @@ describe("sync slice", () => {
 
 		state = syncReducer(state, eventsReceived([event(2)]));
 		expect(state.cursor).toBe(5);
+	});
+
+	it("starts from the bootstrap seq and forgets the cursor on sign-out", () => {
+		const bootstrap = (seq: number) =>
+			bootstrapReceived({
+				me: {
+					user: {
+						id: "usr_anna",
+						handle: "anna",
+						display_name: "Anna",
+						email: "anna@acme.test",
+						role: "admin",
+						created_at: "2026-12-01T10:00:00Z",
+					},
+					agent: {
+						id: "agt_anna",
+						kind: "personal",
+						handle: "anna/agent",
+						display_name: "Anna's agent",
+						created_at: "2026-12-01T10:00:00Z",
+					},
+					acting_as: { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" },
+				},
+				channels: [],
+				seq,
+				inbox_pending: 0,
+			});
+		let state = syncReducer(undefined, bootstrap(42));
+		expect(state.cursor).toBe(42);
+
+		state = syncReducer(syncReducer(state, eventsReceived([event(44)])), bootstrap(43));
+		expect(state.cursor).toBe(44);
+
+		expect(syncReducer(state, signedOut()).cursor).toBeNull();
 	});
 
 	it("tracks the connection status", () => {

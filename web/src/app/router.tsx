@@ -1,6 +1,6 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
-import { ChannelListView } from "@/features/channels";
+import { ChannelListView, ChannelView, ThreadView } from "@/features/channels";
 import { AppShellView } from "./layout/app-shell.view";
 import { LevelPlaceholderView } from "./layout/level-placeholder.view";
 import { NotFoundView } from "./layout/not-found.view";
@@ -40,6 +40,24 @@ const channelsRoute = createRoute({
 	component: ChannelListView,
 });
 
+const channelRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/channels/$channel",
+	component: function ChannelRoute() {
+		const { channel } = channelRoute.useParams();
+		return <ChannelView channel={channel} />;
+	},
+});
+
+const threadRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/channels/$channel/threads/$threadId",
+	component: function ThreadRoute() {
+		const { channel, threadId } = threadRoute.useParams();
+		return <ThreadView key={threadId} channel={channel} threadId={threadId} />;
+	},
+});
+
 const teamsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/teams",
@@ -70,6 +88,8 @@ const routeTree = rootRoute.addChildren([
 	directRoute,
 	teamsRoute,
 	channelsRoute,
+	channelRoute,
+	threadRoute,
 	overviewRoute,
 	inboxRoute,
 ]);

@@ -1,0 +1,90 @@
+import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
+import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { signedOut } from "@/core/store/session";
+import { compareTimestamps } from "@/shared/lib/timestamps";
+import type { MessagePostedPayload, ThreadSummary } from "../types/channel.types";
+import { MESSAGE_POSTED, messageFromEvent } from "./channel-events";
+import { channelThreadsLoaded, threadLoaded } from "./snapshots";
+
+const threads = createEntityAdapter<ThreadSummary>({
+	// Latest activity first, like `list_threads`.
+	sortComparer: (a, b) =>
+		compareTimestamps(b.lastActivityAt, a.lastActivityAt) || b.id.localeCompare(a.id),
+});
+
+type ThreadsState = ReturnType<typeof threads.getInitialState>;
+
+/** Takes a snapshot unless events already brought the thread further (the snapshot is then older). */
+function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
+	const known = state.entities[snapshot.id];
+	if (!known || compareTimestamps(snapshot.lastActivityAt, known.lastActivityAt) >= 0) {
+		threads.setOne(state, snapshot);
+	}
+}
+
+// Thread summaries per channel: seeded by `list_threads` / `get_thread`, kept live by `message.posted`.
+const threadsSlice = createSlice({
+	name: "threads",
+	initialState: threads.getInitialState(),
+	reducers: {},
+	extraReducers: (builder) => {
+		builder
+			.addCase(channelThreadsLoaded, (state, action) => {
+				for (const thread of action.payload.threads) {
+					mergeSnapshot(state, thread);
+				}
+			})
+			.addCase(threadLoaded, (state, action) => {
+				mergeSnapshot(state, action.payload.thread);
+			})
+			.addCase(eventsReceived, (state, action) => {
+				for (const event of action.payload) {
+					if (!isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
+						continue;
+					}
+					const { message_id, thread_id } = event.payload;
+					if (message_id === thread_id) {
+						if (!state.entities[thread_id]) {
+							const root = messageFromEvent(event);
+							threads.addOne(state, {
+								id: thread_id,
+								channelId: root.channelId,
+								root,
+								replyCount: 0,
+								lastActivityAt: root.createdAt,
+							});
+						}
+						continue;
+					}
+					// A reply counts once: a snapshot's last activity already includes replies up to then.
+					const thread = state.entities[thread_id];
+					if (thread && compareTimestamps(event.occurred_at, thread.lastActivityAt) > 0) {
+						threads.updateOne(state, {
+							id: thread_id,
+							changes: { replyCount: thread.replyCount + 1, lastActivityAt: event.occurred_at },
+						});
+					}
+				}
+			})
+			.addCase(signedOut, (state) => {
+				threads.removeAll(state);
+			});
+	},
+});
+
+export const threadsReducer = threadsSlice.reducer;
+
+export interface ThreadsRootState {
+	readonly threads: ThreadsState;
+}
+
+const selectors = threads.getSelectors((state: ThreadsRootState) => state.threads);
+
+export const selectThread = (state: ThreadsRootState, threadId: string) =>
+	selectors.selectById(state, threadId) ?? null;
+
+/** A channel's threads, latest activity first. */
+export const selectThreadsInChannel = createSelector(
+	[selectors.selectAll, (_state: ThreadsRootState, channelId: string | null) => channelId],
+	(all, channelId) => all.filter((thread) => thread.channelId === channelId),
+);

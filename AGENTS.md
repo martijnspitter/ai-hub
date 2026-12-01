@@ -102,7 +102,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
   | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
-  | `make build` | web build + `bin/hub` |
+  | `make build` | web build + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
   | `make dev` | Postgres in Docker + `hub serve --dev` from source on http://127.0.0.1:8080 |
   | `make dev-web` | web dev server |

@@ -106,6 +106,51 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/dev/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in to the web app with dev login
+         * @description Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+         *     creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+         *     `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+         *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+         *     Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+         */
+        post: operations["create_dev_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out of the web app
+         * @description Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+         *     expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+         */
+        delete: operations["delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me": {
         parameters: {
             query?: never;
@@ -463,7 +508,8 @@ export interface paths {
          *
          *     Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
          *     To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
-         *     `seq` you received. Browsers' `EventSource` does this for you.
+         *     `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+         *     authenticates with the session cookie (`cookieAuth`).
          */
         get: operations["stream_events"];
         put?: never;
@@ -719,6 +765,20 @@ export interface components {
             display_name?: string;
             /** @description Where the token is used, e.g. "hub CLI on anna-mbp". */
             token_name?: string;
+        };
+        DevSessionRequest: {
+            /** Format: email */
+            email: string;
+            /** @description Used when the person is new; defaults to the part of the email before the @. */
+            display_name?: string;
+        };
+        Session: {
+            /**
+             * Format: date-time
+             * @description When the session cookie expires.
+             */
+            expires_at: string;
+            me: components["schemas"]["Me"];
         };
         TokenResponse: {
             /** @description Shown once. Send as `Authorization: Bearer <token>`. */
@@ -1070,6 +1130,98 @@ export interface operations {
             /** @description Revoked. */
             204: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_dev_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "anna@acme.test",
+                 *       "display_name": "Anna"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DevSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in; the session cookie is set. */
+            201: {
+                headers: {
+                    /**
+                     * @description The `hub_session` cookie.
+                     * @example hub_session=<redacted>; Path=/v1; Expires=Mon, 01 Mar 2027 10:00:00 GMT; HttpOnly; SameSite=Lax
+                     */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "expires_at": "2027-03-01T10:00:00Z",
+                     *       "me": {
+                     *         "user": {
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna",
+                     *           "email": "anna@acme.test",
+                     *           "role": "admin",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "agent": {
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "personal",
+                     *           "handle": "anna/agent",
+                     *           "display_name": "Anna's agent",
+                     *           "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "acting_as": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Session"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    delete_session: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: {
+                /** @description The web session to end. */
+                hub_session?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Signed out; the session cookie is cleared. */
+            204: {
+                headers: {
+                    /**
+                     * @description Clears the `hub_session` cookie.
+                     * @example hub_session=; Path=/v1; Max-Age=0; HttpOnly; SameSite=Lax
+                     */
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;

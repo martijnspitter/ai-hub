@@ -1,7 +1,49 @@
+import type { components } from "@/shared/api/schema.gen";
+
+/** Who wrote a message (`{type, id, handle, display_name}`, embedded so it never needs a lookup). */
+export type Actor = components["schemas"]["Actor"];
+
+/** How a message was made (provenance): the agent harness and session label. */
+export type Via = components["schemas"]["Via"];
+
 export interface Channel {
 	readonly id: string;
 	readonly name: string;
 	readonly topic: string;
+}
+
+export interface Message {
+	readonly id: string;
+	/** The root message's id; equal to `id` for the message that starts the thread. */
+	readonly threadId: string;
+	/** The space the message is in (a channel or a direct conversation). */
+	readonly channelId: string;
+	readonly author: Actor;
+	/** Markdown, as written. */
+	readonly body: string;
+	readonly via: Via | null;
+	readonly createdAt: string;
+}
+
+export interface ThreadSummary {
+	/** The root message's id. */
+	readonly id: string;
+	readonly channelId: string;
+	readonly root: Message;
+	readonly replyCount: number;
+	readonly lastActivityAt: string;
+}
+
+/** A thread and all its messages, oldest first. */
+export interface ThreadWithMessages {
+	readonly thread: ThreadSummary;
+	readonly messages: readonly Message[];
+}
+
+/** A channel and a page of its threads, latest activity first. */
+export interface ChannelWithThreads {
+	readonly channel: Channel;
+	readonly threads: readonly ThreadSummary[];
 }
 
 /** Payload of the `channel.created` event (internal/modules/messaging/domain.ChannelCreated). */
@@ -10,4 +52,14 @@ export interface ChannelCreatedPayload {
 	readonly name: string;
 	readonly topic?: string;
 	readonly created_by: string;
+}
+
+/** Payload of the `message.posted` event (internal/modules/messaging/domain.MessagePosted). */
+export interface MessagePostedPayload {
+	readonly message_id: string;
+	readonly thread_id: string;
+	readonly space_id: string;
+	readonly author_id: string;
+	readonly body: string;
+	readonly mentions?: readonly string[];
 }

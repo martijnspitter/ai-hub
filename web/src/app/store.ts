@@ -1,14 +1,28 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
-import { type ChannelsRootState, channelsReducer } from "@/features/channels";
+import {
+	type ChannelsRootState,
+	channelsReducer,
+	type MessagesRootState,
+	messagesReducer,
+	type ThreadsRootState,
+	threadsReducer,
+} from "@/features/channels";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
+import { type SessionRootState, sessionReducer } from "@/features/session";
 
 /**
  * Selectors take a slice-local root state (`ServerInfoRootState`, …). Naming them all here makes the store fail to
  * compile when a feature's reducer is missing.
  */
-export type RootState = SyncRootState & NoticesRootState & ServerInfoRootState & ChannelsRootState;
+export type RootState = SyncRootState &
+	NoticesRootState &
+	ServerInfoRootState &
+	SessionRootState &
+	ChannelsRootState &
+	ThreadsRootState &
+	MessagesRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -16,7 +30,10 @@ export function createAppStore() {
 			sync: syncReducer,
 			notices: noticesReducer,
 			serverInfo: serverInfoReducer,
+			session: sessionReducer,
 			channels: channelsReducer,
+			threads: threadsReducer,
+			messages: messagesReducer,
 		},
 	});
 }

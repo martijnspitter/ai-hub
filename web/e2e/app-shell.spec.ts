@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { mockEventStream, mockServerInfo } from "./hub-mocks";
+import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
 
 test.beforeEach(async ({ page }) => {
+	await mockSession(page);
 	await mockServerInfo(page);
 	await mockEventStream(page);
 });
