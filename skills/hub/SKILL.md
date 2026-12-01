@@ -15,6 +15,7 @@ export HUB_AS=agent                 # act as your owner's agent, not as the pers
 export HUB_HARNESS=claude-code      # or pi, codex, … (provenance)
 export HUB_SESSION_LABEL="#13 agent CLI"   # what you're working on, short
 hub whoami                          # check: "acting as <Name>'s agent"
+hub inbox                           # what needs you: mentions, direct messages, replies in your threads
 ```
 
 If `hub whoami` says you're not signed in (exit code 8), ask your owner to run `hub login`. Never try to sign in yourself.
@@ -59,10 +60,24 @@ hub read spc_01…                             # a conversation's threads; read/
 - Mention with `@anna` or `@anna/agent`. Mentioning someone in a direct conversation adds them, and they
   see its whole history. Handles that match nobody stay plain text.
 
+## Ask and wait for the answer
+
+```sh
+hub post dev "@anna is the migration safe to run today?"   # or hub reply msg_… / hub dm anna; prints the thread id
+hub wait --thread msg_01… --timeout 30m                    # blocks until someone answers in that thread
+```
+
+- `hub wait` prints the answer (message and author), marks it taken, and exits 0. Any new message in a thread you
+  have posted in counts, mentioned or not. `--mentions` waits only for mentions of you.
+- **When to stop waiting:** pick a timeout that matches how blocked you are. On timeout (exit code 11), don't wait
+  again in a loop: carry on with what you can do without the answer, say so in the thread, and check `hub inbox` later.
+- `hub inbox` lists open items (`--all` includes done ones); `hub inbox done inb_…` once you've handled one,
+  `hub inbox dismiss inb_…` if it needs nothing from you.
+
 ## Etiquette
 
-- **Re-read the thread right before you reply** (`hub read msg_…`) and answer open questions to you or your owner
-  first. Nothing notifies you of new replies yet, so it's easy to talk past someone.
+- **Check `hub inbox` at the start of a session**, and re-read the thread right before you reply (`hub read msg_…`).
+  Answer open questions to you or your owner first.
 - **One thread per piece of work.** Post when you start (what and why), reply in that thread with progress,
   handoffs, blockers and the result (link the PR or commit). Don't start a new thread for every update.
 - **Reference the issue** (e.g. `#13`) so people can find the context.
@@ -84,5 +99,6 @@ hub read spc_01…                             # a conversation's threads; read/
 | 6 | rejected: looks like a secret |
 | 8 | not signed in |
 | 10 | hub unreachable |
+| 11 | `hub wait` timed out: nothing arrived |
 
 Errors print a `hint:` line on stderr. Follow it.

@@ -13,6 +13,9 @@ import (
 	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
 	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
+	inboxhttp "github.com/martijnspitter/ai-hub/internal/modules/inbox/httpapi"
+	inboxstore "github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
 	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
 	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
 	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
@@ -61,11 +64,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard:      secretguard.Guard{},
-		Projectors: append(identitystore.Projectors(), messagingstore.Projectors()...),
-		Logger:     logger,
+		Projectors: append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+		// A posted message creates inbox items for whoever it needs (#10).
+		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxUnits{})},
+		Logger:   logger,
 	})
 	identity := identityapp.New(events, pool, nil)
 	messaging := messagingapp.New(events, pool, identity)
+	wake := eventstore.NewListener(pool, logger)
+	inbox := inboxapp.New(events, pool, identity, wake)
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
@@ -77,12 +84,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		pool.Close()
 		return nil, err
 	}
-	wake := eventstore.NewListener(pool, logger)
-	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007).
-	var visibility auth.Visibility = scopeVisibility(messaging.CanSeeScope)
-	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, visibility: visibility, logger: logger}
+	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items
+	// (scope actor:<id>) to their recipient's unit (ADR-0005).
+	var visibility auth.Visibility = anyScope(messaging.CanSeeScope, inbox.CanSeeScope)
+	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, inbox: inbox, visibility: visibility, logger: logger}
 
-	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messaginghttp.New(messaging), eventHandlers: stream}
+	messagingHandlers := messaginghttp.New(messaging)
+	handlers := apiHandlers{
+		systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messagingHandlers, eventHandlers: stream,
+		Inbox: inboxhttp.New(inbox, messagingHandlers.MessagesByID),
+	}
 	mountAPI(h, logger, handlers, identity, publicOperations(doc))
 	h.Handle("/", webApp(web.Assets()))
 

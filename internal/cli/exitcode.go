@@ -15,6 +15,7 @@ const (
 	ExitUnauthenticated = 8  // not signed in, or the token is invalid
 	ExitUnavailable     = 10 // the hub can't be reached
 	ExitNotImplemented  = 9  // command exists but is not built yet
+	ExitTimeout         = 11 // waited (hub wait) and nothing arrived in time
 )
 
 // exitError carries an exit code and a hint for the caller.

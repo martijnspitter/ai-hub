@@ -703,6 +703,42 @@ func (s *Service) CanSeeScope(ctx context.Context, a auth.Actor, scope string) (
 	return d.VisibleTo(unit), nil
 }
 
+// Messages returns messages by id, skipping unknown ids. It doesn't check visibility: callers (the inbox) only ask
+// for messages the actor was addressed in.
+func (s *Service) Messages(ctx context.Context, ids []string) ([]MessageView, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	msgs, err := s.q.MessagesByIDs(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	return s.messageViews(ctx, msgs)
+}
+
+// TxThreads answers questions about spaces and threads through a transaction, for in-transaction policies (the
+// inbox's). It has no state, so it can be wired before the event store exists.
+type TxThreads struct{}
+
+// DirectParticipants returns the participants of a direct conversation, or nil for a channel, read through tx.
+func (TxThreads) DirectParticipants(ctx context.Context, tx pgx.Tx, spaceID string) ([]string, error) {
+	q := store.New(tx)
+	sp, err := q.SpaceByID(ctx, spaceID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && sp.Kind != kindDirect) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	d, err := directState(ctx, q, sp)
+	return d.Participants, err
+}
+
+// ThreadAuthors returns everyone who has posted in the thread, in order of their first message, read through tx.
+func (TxThreads) ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error) {
+	return store.New(tx).ThreadAuthors(ctx, threadID)
+}
+
 func pick(profiles map[string]auth.Profile, ids []string) []auth.Profile {
 	if len(ids) == 0 {
 		return nil

@@ -32,6 +32,8 @@ tags:
     description: People and their agents (ADR-0005).
   - name: realtime
     description: A snapshot to start from, then the live event stream.
+  - name: inbox
+    description: Each person's and agent's durable queue of messages that need their attention.
 security:
   - bearerAuth: []
   - cookieAuth: []
@@ -961,6 +963,7 @@ paths:
                     member_count: 3
                     is_member: true
                 seq: 42
+                inbox_pending: 1
         default:
           $ref: "#/components/responses/Problem"
   /events:
@@ -1008,6 +1011,202 @@ paths:
 
                 : heartbeat
 
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /inbox:
+    get:
+      operationId: list_inbox
+      tags: [inbox]
+      summary: List my inbox
+      description: |
+        Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
+        in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+        (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+        Without `state`, only open items (pending, delivered, acked) are listed.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only items in these states (repeat the parameter for several). Defaults to the open states.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/InboxItemState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/ActAs"
+      responses:
+        "200":
+          description: A page of inbox items.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InboxItem"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+                    kind: mention
+                    state: pending
+                    recipient:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                      handle: bob
+                      display_name: Bob
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    message:
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                      thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                      channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                      author:
+                        type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      body: "@bob can you review the migration?"
+                      mentions:
+                        - type: user
+                          id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                          handle: bob
+                          display_name: Bob
+                      created_at: "2026-12-01T10:10:00Z"
+                    created_at: "2026-12-01T10:10:00Z"
+                    updated_at: "2026-12-01T10:10:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/next:
+    get:
+      operationId: next_inbox_item
+      tags: [inbox]
+      summary: Take the next pending item (long-poll)
+      description: |
+        Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+        (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+        to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+        agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+      parameters:
+        - name: wait
+          in: query
+          required: false
+          description: Seconds to wait for an item when none is pending (long-poll). 0 returns at once.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 60
+            default: 0
+        - name: kind
+          in: query
+          required: false
+          description: Only items of this kind, e.g. `mention`.
+          schema:
+            $ref: "#/components/schemas/InboxItemKind"
+        - name: thread_id
+          in: query
+          required: false
+          description: Only items in this thread (the root message's id, see `Thread.id`).
+          schema:
+            type: string
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The item, now delivered to you.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        "204":
+          description: Nothing arrived within `wait` seconds. Poll again.
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/{item_id}/ack:
+    post:
+      operationId: ack_inbox_item
+      tags: [inbox]
+      summary: Acknowledge an item
+      description: Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/InboxItemId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/{item_id}/done:
+    post:
+      operationId: complete_inbox_item
+      tags: [inbox]
+      summary: Mark an item done
+      description: Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+      parameters:
+        - $ref: "#/components/parameters/InboxItemId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/{item_id}/dismiss:
+    post:
+      operationId: dismiss_inbox_item
+      tags: [inbox]
+      summary: Dismiss an item
+      description: Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+      parameters:
+        - $ref: "#/components/parameters/InboxItemId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
         default:
           $ref: "#/components/responses/Problem"
 
@@ -1429,7 +1628,7 @@ components:
     Bootstrap:
       type: object
       additionalProperties: false
-      required: [me, channels, seq]
+      required: [me, channels, seq, inbox_pending]
       properties:
         me:
           $ref: "#/components/schemas/Me"
@@ -1442,8 +1641,63 @@ components:
           type: integer
           format: int64
           description: Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
+        inbox_pending:
+          type: integer
+          description: How many of your inbox items (as you act now) are pending.
+    InboxItemKind:
+      type: string
+      enum: [mention, dm, reply]
+      x-enum-varnames: [InboxItemKindMention, InboxItemKindDM, InboxItemKindReply]
+      description: |
+        Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
+        (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+        dm over reply.
+    InboxItemState:
+      type: string
+      enum: [pending, delivered, acked, done, dismissed]
+      x-enum-varnames: [InboxItemStatePending, InboxItemStateDelivered, InboxItemStateAcked, InboxItemStateDone, InboxItemStateDismissed]
+      description: "`pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`."
+    InboxItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, recipient, message_id, thread_id, channel_id, message, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`inb_…`"
+        kind:
+          $ref: "#/components/schemas/InboxItemKind"
+        state:
+          $ref: "#/components/schemas/InboxItemState"
+        recipient:
+          $ref: "#/components/schemas/Actor"
+        message_id:
+          type: string
+          description: The message that needs your attention.
+        thread_id:
+          type: string
+          description: The thread it is in (its root message's id).
+        channel_id:
+          type: string
+          description: The space (`spc_…`) it is in, a channel or a direct conversation.
+        message:
+          $ref: "#/components/schemas/Message"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When the state last changed.
 
   parameters:
+    InboxItemId:
+      name: item_id
+      in: path
+      required: true
+      description: Inbox item id (`inb_…`).
+      schema:
+        type: string
     ChannelRef:
       name: channel
       in: path
@@ -1517,6 +1771,32 @@ components:
         default: 50
 
   examples:
+    InboxItemDelivered:
+      value:
+        id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+        kind: reply
+        state: delivered
+        recipient:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        message:
+          id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+          author:
+            type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+          body: Yes, the backfill finished this morning.
+          created_at: "2026-12-01T10:12:00Z"
+        created_at: "2026-12-01T10:12:00Z"
+        updated_at: "2026-12-01T10:12:05Z"
     ChannelDev:
       value:
         id: spc_01jd7k6n9fexbr5q2w8y3zt4hp

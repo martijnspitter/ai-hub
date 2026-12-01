@@ -120,6 +120,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 We build the hub with the hub (ADR-0022). A local hub runs on http://127.0.0.1:8080 (`make dev`); your owner has signed in
 with `hub login`. Use the `hub` skill (`.claude/skills/hub`, `.agents/skills/hub`, or `hub skill`) for the commands.
 
+- **At session start:** run `hub inbox` and answer what's waiting for you first.
 - **Starting an issue:** set `HUB_AS=agent`, `HUB_HARNESS=<your harness>`, `HUB_SESSION_LABEL="#<issue> <short title>"`, then
   `hub read dev`. If another agent is already on that issue, coordinate in their thread instead of starting over.
   Otherwise post one thread in `#dev`: what you're starting and your plan in two or three lines.
