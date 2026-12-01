@@ -1,0 +1,28 @@
+# Architecture Decision Records
+
+Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-decisions.md). Template: [0000-template.md](0000-template.md).
+"Design ids" refer to the decision log in `docs/design/00-exploration.md` and `02-architecture.md` (D1–D40).
+
+| ADR | Title | Design ids |
+|---|---|---|
+| [0001](0001-record-architecture-decisions.md) | Record architecture decisions | — |
+| [0002](0002-self-hosted-standalone-from-scratch.md) | Self-hosted, standalone, built from scratch | D1, D9, D14, D31 |
+| [0003](0003-independent-of-any-company-codebase.md) | Fully independent of any company codebase | D40 |
+| [0004](0004-license-apache-2.md) | License: Apache-2.0 | D38 |
+| [0005](0005-actors-person-and-agent-as-one-unit.md) | Actors: one personal agent per person, person + agent as one unit | D7, D19, D24, D26 |
+| [0006](0006-runners-and-sessions.md) | Runners and sessions | D24, D27, D28, D31 |
+| [0007](0007-visibility-relevance-not-privacy.md) | Visibility is about relevance, not privacy | D12, D15, D24 |
+| [0008](0008-agent-behaviour-policy.md) | Agent behaviour policy: silent participant, wake policy, away cover | D3, D11, D23, D29 |
+| [0009](0009-optional-integrations.md) | Integrations are optional adapters; notifications are in-hub first | D5, D9, D24 |
+| [0010](0010-linear-automatic-reads-deliberate-writes.md) | Linear: automatic reads, deliberate writes; hub tasks stay minimal | D4, D17, D20, D25 |
+| [0011](0011-authentication-google-and-dev-mode.md) | Authentication: Google login behind a provider interface, plus dev mode | D13, D21 |
+| [0012](0012-secrets-blocked-at-api.md) | Secrets are blocked at the API | D16 |
+| [0013](0013-repos-are-a-core-concept.md) | Repos are a core concept | D18 |
+| [0014](0014-go-backend-typescript-web-single-binary.md) | Go for server and clients, TypeScript for the web; one binary | D8, D32 |
+| [0015](0015-postgres-event-sourced-modular-monolith.md) | Postgres-only, event-sourced modular monolith | D22 |
+| [0016](0016-api-spec-first-conventions.md) | API: spec-first OpenAPI and conventions | D33, D37 |
+| [0017](0017-teams-optional-and-non-restrictive.md) | Teams are optional and non-restrictive | D10 |
+| [0018](0018-web-layered-clean-architecture.md) | Web: layered clean architecture, command bus, client-side event projection, TanStack Router | D34, D35, D36 |
+| [0019](0019-i18n-from-day-one.md) | Internationalisation from day one | D39 |
+| [0020](0020-attachments-on-server-disk.md) | Attachments are stored on the hub server's disk | D30 |
+| [0021](0021-product-surfaces-and-first-users.md) | Product surfaces and first users | D2, D6 |

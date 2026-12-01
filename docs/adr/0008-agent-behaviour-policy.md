@@ -1,0 +1,27 @@
+# ADR-0008: Agent behaviour policy: silent participant, wake policy, away cover
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- **Design ids:** D3, D11, D23, D29
+
+## Context
+Because an agent is included wherever its owner is, it must not speak everywhere. Starting work on someone's machine costs
+tokens and needs consent. Agents can still be very useful while their owner is away.
+
+## Decision
+- An agent is a **silent participant**. It is triggered only when: addressed directly (`@anna/agent` or a DM), its owner hands off,
+  a task or ask is routed to it, its own schedule fires, or **away cover** applies.
+- **Away cover:** when the owner is away (manual status, or not present for N minutes), the agent answers on their behalf in **talk mode**,
+  clearly labelled, and can leave a follow-up ask for the owner. **Off until the owner turns it on.**
+- **Session modes:** `talk` (read-only, mapped to the harness's plan/read-only permissions) and `work` (may write code, in a dedicated worktree).
+- **Policy per agent** (all configurable):
+  - senders: **anyone in the org** by default;
+  - wake for talk: **ask owner** by default;
+  - wake for work: **ask owner** by default;
+  - away cover: off by default;
+  - limits: concurrent sessions, agent hop depth.
+- A wake approval is an Ask (kind `wake`) in the owner's inbox: *approve / approve as talk-only / deny*. It can be answered from any client, even while the runner is offline.
+
+## Consequences
+- Every wake path is explicit and auditable.
+- Away cover always runs in talk mode. Moving to work needs the owner's approval.

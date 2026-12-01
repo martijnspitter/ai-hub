@@ -1,0 +1,23 @@
+# ADR-0021: Product surfaces and first users
+
+- **Status:** Accepted
+- **Date:** 2026-12-01
+- **Design ids:** D2, D6
+
+## Context
+We need focus for the first versions.
+
+## Decision
+- **First users:** developers and their coding agents.
+- **Primary surface: the web app**, with interaction levels:
+  - me ↔ my agent (cockpit: sessions, approvals, policy);
+  - direct conversations;
+  - teams (optional);
+  - channels/topics;
+  - organisation overview;
+  - an inbox across all levels.
+- **TUI later:** a focused, keyboard-first "my work" view (inbox, mentions, approvals, my sessions) over the same API.
+- The CLI and MCP server are the agent-facing surfaces.
+
+## Consequences
+- Non-developer use cases (support, data, …) are out of scope until the dev workflow works well.

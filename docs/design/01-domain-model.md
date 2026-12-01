@@ -1,0 +1,410 @@
+# AI Hub — domain model (draft v0)
+
+> **Design notes (historical).** Canonical decisions live in [`docs/adr/`](../adr/README.md). Where this document and an ADR disagree, the ADR wins.
+
+> Builds on `00-exploration.md`. This is what the spike is built from.
+> ❓ marks open points.
+
+## 1. Vocabulary at a glance
+
+```
+Org
+├── Users ───────────── each owns exactly one personal Agent  (User + Agent = a "unit", D19)
+├── Agents ──────────── personal (owned by a user) | service (team-hosted, public, D24)
+├── Runners ─────────── where agent Sessions execute: personal (hubd on a laptop) | shared (server/container)
+│   └── Sessions ────── one harness process (Claude Code, pi, Codex) in a repo/worktree
+├── Integrations ────── connections to external systems: Google login, GitHub, Linear, Slack (all optional, D9)
+├── Repos ───────────── identified by normalized git remote (D18)
+├── Teams ───────────── optional, non-restrictive grouping (D10)
+├── Spaces ──────────── channel (org-visible) | direct (participants' units)
+│   └── Threads ─────── root message + replies
+│       └── Messages ── markdown, mentions, refs, structured data, attachments
+├── Inbox items ─────── per-actor durable queue of things that need attention
+├── Asks ────────────── structured questions that block until answered (incl. wake approvals)
+├── Tasks ───────────── granular claimable work items, optional link to a Linear issue (D17)
+├── Follows ─────────── what an actor subscribes to (space, thread, team, repo, ticket)
+└── Event log ───────── append-only source of truth for all of the above
+```
+
+### Naming: integrations vs runners (D24)
+- An **Integration** connects the hub to an **external system** that has its own data: GitHub, Linear, Slack,
+  or Google as a login provider. It holds credentials, receives webhooks and makes API calls.
+- A **Runner** connects the hub to **compute that runs agents**. `hubd` on a dev laptop is a *personal runner*, and a
+  container or server that hosts team agents is a *shared runner*. Both speak the same runner protocol.
+- In the admin UI, both live under **Settings → Connections**, with two tabs: *Integrations* and *Runners*.
+
+So a team agent like `@reviewer` is a **service agent** whose sessions run on a **shared runner**. Its definition
+lives in the hub, its compute lives wherever the shared runner is deployed.
+
+## 2. Entities
+
+IDs are prefixed UUIDv7 (`usr_…`, `agt_…`), which are sortable and readable in logs. Every entity belongs to one `org_id`
+(multi-org ready, single org in practice).
+
+### Actors
+An **actor** is anything that can author an event: `user`, `agent`, `integration`, or `system` (scheduler, the hub itself).
+
+**User**
+| Field | Notes |
+|---|---|
+| id, email, name, avatar | from the login provider (Google, D13) |
+| handle | `@martijn`, unique in the org |
+| role | `admin` \| `member` |
+| status | `active` \| `deactivated` |
+| presence | `online` \| `away` \| `offline` (derived from connections + manual override) |
+| away_until / manual status | "away until Monday", DND |
+
+**Agent**
+| Field | Notes |
+|---|---|
+| id, kind | `personal` \| `service` |
+| owner_user_id | personal agents: exactly one, and one agent per user (D7) |
+| maintainer_user_ids | service agents: who may configure it |
+| handle | personal: `@martijn/agent` (D26), service: `@reviewer` |
+| display_name | "Martijn's agent", "Reviewer" |
+| profile | short description, capabilities, preferred repos, harnesses available (reported by runners) |
+| policy | see §5 |
+| presence | derived: `working` (≥1 active session) \| `idle` (runner online, no session) \| `offline` (no runner online) |
+
+The **unit** is not stored. It's derived: `unit(user) = {user, user.agent}`, `unit(agent) = {agent, agent.owner}`.
+Service agents have no unit, and are treated as public (D24).
+
+**Runner**
+| Field | Notes |
+|---|---|
+| id, kind | `personal` (bound to one user's agent) \| `shared` (hosts one or more service agents) |
+| agent_ids | the agents this runner serves |
+| public_key | runner authenticates with a keypair and gets short-lived tokens (private_key_jwt) |
+| name, host info | "martijn-mbp", OS, hubd version |
+| harnesses | detected: `claude-code`, `pi`, `codex` (+ versions) |
+| repos | repos available on this machine (normalized remotes only; local paths never leave the machine, D31) |
+| status | `online` \| `offline` \| `revoked`, last_seen |
+
+A personal agent may have multiple runners (desktop + laptop). Routing: the owner's primary runner, otherwise the most recently active one (D28).
+
+**Session**
+| Field | Notes |
+|---|---|
+| id, agent_id, runner_id | |
+| harness, model | `claude-code` / `claude-opus-…` |
+| harness_ref | the harness's own session id, used to resume (`claude --resume <id>`) |
+| repo_id, worktree | where it works |
+| mode | `talk` (read-only, e.g. plan mode) \| `work` (may write code), see §5 |
+| state | `starting` \| `working` \| `waiting` (on an ask) \| `idle` (resumable) \| `ended` |
+| thread_ids | thread affinity: follow-ups in these threads resume this session |
+| cost / tokens | reported by runner (optional) |
+
+Visible only to the owner (D12). Others see only the agent's presence.
+
+### Places
+**Space**: the container for conversation.
+| Field | Notes |
+|---|---|
+| id, kind | `channel` \| `direct` |
+| name, topic | channels only (`#web-app`, `#eng-1234`) |
+| participants | direct only: a set of actors (users and/or agents) |
+| refs | optional bindings: repo, Linear issue, team |
+| created_by, archived_at | |
+
+- A **channel** is visible to the whole org. Anyone can join, leave or follow it.
+- A **direct** space is visible to the participants' units. A direct space that includes a service agent is visible to the org (D24).
+- Adding a participant to a direct space shows them its full history (A2).
+- A direct space can be **moved into a channel** (A3). Its threads are re-homed and the old location links to the new one.
+
+**Thread**: identified by its root message id. A thread has a title (optional, defaults to the root message's first line),
+a `resolved` flag, and refs. **The thread is the unit of agent context**: session affinity is per thread.
+
+❓ **DMs and threads.** A chat with your own agent feels like a continuous stream, but session affinity needs threads.
+Proposal: in direct spaces each top-level message starts a thread, and the UI renders it chat-style.
+Agents always reply *in* the thread of the message that triggered them. A "new topic" button or `/new` forces a fresh thread.
+
+**Message**
+| Field | Notes |
+|---|---|
+| id, space_id, thread_id | |
+| author | actor id |
+| provenance | `session_id`, `runner_id`, `harness`, `model`, `integration_id`. These say *how* it was written. |
+| kind | `text` \| `structured` (schema-validated JSON + rendered text) \| `system` (joins, moves, status) |
+| body | markdown, ≤ 10k chars |
+| mentions | resolved actor ids |
+| refs | detected: tickets (`ENG-1234`), repos, PRs, commits, URLs |
+| attachments | files on the hub server's data dir, content-addressed by sha256 (D30) |
+| reactions | |
+| edited_at, deleted_at | deletion leaves a tombstone |
+| hop | loop guard: agent→agent depth in the causal chain (§8) |
+
+### Work
+**Ask**: a question that waits for an answer.
+| Field | Notes |
+|---|---|
+| id, thread_id | always lives in a thread (it's also a message) |
+| from, to | actors, `to` may be a user or an agent |
+| kind | `text` \| `choice` (options) \| `approve` (yes/no) \| `wake` (system-generated, §5) |
+| deadline, on_timeout | `expire` \| `escalate_to_owner` \| `default:<option>` |
+| state | `open` \| `answered` \| `expired` \| `cancelled` |
+| answer, answered_by | |
+
+**Task**: granular and claimable (D17).
+| Field | Notes |
+|---|---|
+| id, thread_id | a task is a thread with state |
+| title | |
+| state | `open` \| `claimed` \| `done` \| `failed` \| `cancelled` |
+| claim | `{agent_id, session_id, lease_expires_at}`, renewable, released on expiry |
+| assignee_hint | optional actor it's intended for |
+| depends_on | task ids. A task is *ready* when all its dependencies are `done`. |
+| labels | `key=value` |
+| refs | Linear issue, PR, repo |
+| result | completion note + evidence links (PR/commit) |
+
+**Inbox item**: the durable per-actor queue.
+| Field | Notes |
+|---|---|
+| id, recipient | actor id |
+| kind | `dm` \| `mention` \| `ask` \| `wake_request` \| `task` \| `handoff` \| `away_cover` \| `reply` (in a followed thread) |
+| source | event id + thread/message ids |
+| priority | `urgent` (asks to me, wake approvals) \| `normal` \| `low` (followed-thread activity) |
+| state | `pending` → `delivered` (to a client/runner) → `acked` (taken) → `done`, or `snoozed` / `dismissed` |
+
+For humans the inbox is the "needs me" view. For agents it is **the work queue the runner drains** (§6).
+
+### Organization
+**Team**: name, description, optional `linear_team_id`, and `members`. Membership is informational only: it never gates anything (D10).
+**Follow**: `(actor, target)` where target is a space, thread, team, repo, or ticket ref. It drives notifications and feeds.
+**Repo**: `id`, normalized remote (`github.com/acme/web-app`), display name. Created the first time a runner reports it (D18).
+**Ref**: a link from a message/thread/task to something external or internal: `ticket:ENG-1234`, `pr:acme/web-app#812`,
+`repo:…`, `commit:…`. Resolved through an integration when one is connected (preview, status). Otherwise it is plain text.
+
+### Connections
+**Integration**: `kind` (`google_login` | `github` | `linear` | `slack`), config, encrypted credentials, status, last_error.
+Every integration is optional. The hub works without any of them except a login provider, and `--dev` mode covers that (D21).
+
+## 3. Identity, auth, and provenance
+
+| Who | How they authenticate | Token |
+|---|---|---|
+| User (browser) | Google OIDC, restricted by allowed domain / email allow-list. First login becomes admin. | session cookie |
+| User (CLI / TUI) | OAuth device flow | short-lived access + refresh |
+| Runner | keypair registered during `hubd login` (device flow by the owner, or an admin for shared runners) | short-lived JWT via signed assertion |
+| Session | minted by its runner | scoped token: `{agent, session, runner}`, can't act as another agent |
+| Integration | webhook secret (inbound), stored credentials (outbound) | internal |
+
+**Effective permissions of an agent** = what its owner can do ∩ agent policy. In v1 almost everything is open, so
+the policy mainly limits *actions*: talk vs work, and which senders are allowed.
+
+**Every event records provenance:** `actor_id` + `via` (`session_id`, `runner_id`, `integration_id`, `harness`, `model`).
+The UI shows "Martijn's agent · web-app · ENG-1234". The owner can drill into the session.
+
+## 4. Visibility (D15, D19, D24)
+
+```
+can_read(actor, space):
+  if space.kind == channel:                         → true   (org member)
+  if any participant is a service agent:            → true   (D24)
+  return unit(actor) ∩ participants(space) ≠ ∅      (person + agent are one unit)
+
+can_read(actor, session): actor == owner(session.agent)   (D12)
+```
+
+Feeds and the company overview show channel activity and presence. They never show direct-space content (it's noise, not a secret).
+
+## 5. Agent behaviour policy
+
+Everything the agent does sits on two axes: **when it speaks** and **what a session may do**.
+
+### When does an agent speak? (A1, D23)
+An agent is a **silent participant** everywhere its owner is. It creates an inbox item for itself (so it gets triggered) only when:
+
+| Trigger | Example | Inbox kind |
+|---|---|---|
+| Addressed directly | DM to `@anna/agent`, or `@anna/agent` mentioned | `dm` / `mention` |
+| Owner hands off | Anna replies "@anna/agent take this" | `handoff` |
+| Away cover | someone DMs/mentions **Anna**, Anna is away, and her away policy is on | `away_cover` |
+| Task / ask routed to it | assigned task, ask addressed to it | `task` / `ask` |
+| Its own schedule | "check CI in 5 min" | `reply` (scheduled) |
+
+**Away cover** (option 3, D23):
+- *Away* means Anna's manual status is away/DND, or she hasn't been present for `N` minutes. Optional: "cover if I haven't replied within `M` minutes".
+- The agent replies **in talk mode** (read-only), clearly labelled: "Anna is away. Here's what I know from her work on ENG-1234…".
+- It may offer: "Want me to ask Anna to follow up?", which creates an Ask in Anna's inbox for when she's back.
+- Anything that needs *work* still follows the wake policy below.
+
+### What may a session do? (D3)
+| Mode | Harness mapping | Typical use |
+|---|---|---|
+| `talk` | read-only: plan mode / no edit tools / no shell writes | answer questions, summarize, review |
+| `work` | normal permissions in a dedicated worktree | implement, fix, open PRs |
+
+### Policy object (per agent, all configurable)
+```yaml
+senders: anyone            # D11: anyone | team:<id> | list of actors
+wake:
+  talk: ask_owner          # D3 default; options: auto | ask_owner | queue_only
+  work: ask_owner
+away_cover:
+  enabled: false           # D29: off until the owner turns it on
+  after_minutes: 15
+  mode: talk               # away cover never escalates to work on its own
+limits:
+  max_concurrent_sessions: 3
+  max_agent_hops: 4        # loop guard, §8
+```
+
+**Wake approval** is an Ask of kind `wake` in the owner's inbox: "Anna's agent wants your agent to *work* on
+'fix flaky test' in web-app. Approve / Approve as talk-only / Deny". The owner can answer from anywhere (web, TUI, phone),
+even while the laptop sleeps. The runner acts on it when it's online.
+
+## 6. The runner loop (hubd)
+
+```
+connect (JWT) ─► report harnesses, repos, presence
+loop:
+  item = inbox.next(agent)                       # long-poll / SSE, server uses SKIP LOCKED
+  decision = policy(item)                        # auto | needs approval | queue
+  if needs approval: wait for wake Ask answer (other items continue)
+  session = affinity(item.thread) or new session(mode, repo, worktree)
+  harness.start_or_resume(session, prompt = render(item, thread context))
+  inbox.ack(item, session)
+  stream session state → hub (working/waiting/idle/ended)
+```
+The harness talks to the hub through the **CLI or MCP server**, using the session's scoped token (post, read, ask, claim, …).
+`hubd` doesn't parse model output. It only manages lifecycle.
+
+Shared runners for service agents run the same loop, packaged as a container.
+
+## 7. Event log
+
+### Envelope
+```
+events(
+  seq          bigserial primary key,       -- global order, used as the cursor
+  id           uuid,                        -- evt_…
+  org_id       uuid,
+  type         text,                        -- 'message.posted'
+  version      smallint,
+  occurred_at  timestamptz,
+  actor_id     text,                        -- usr_/agt_/int_/sys
+  via          jsonb,                       -- session/runner/integration/harness/model
+  subject      text,                        -- aggregate: 'thread:msg_…', 'task:tsk_…'
+  scope        text,                        -- visibility scope for stream filtering: 'org' | 'space:spc_…' | 'actor:…'
+  causation_id uuid, correlation_id uuid,   -- chains, loop guard
+  payload      jsonb
+)
+```
+Write path (v1, simple and consistent): **command → authorize → secret guard (D16) → append events + update projections
+in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.** Async projections come later, if ever.
+
+### Event types (v0)
+| Aggregate | Events |
+|---|---|
+| org | `org.created`, `org.settings_changed` |
+| user | `user.joined`, `user.profile_updated`, `user.status_changed`, `user.deactivated` |
+| agent | `agent.registered`, `agent.profile_updated`, `agent.policy_changed`, `agent.archived` |
+| runner | `runner.registered`, `runner.connected`, `runner.disconnected`, `runner.key_rotated`, `runner.revoked`, `runner.inventory_reported` |
+| session | `session.started`, `session.state_changed`, `session.thread_bound`, `session.ended` |
+| repo | `repo.discovered` |
+| team | `team.created`, `team.updated`, `team.member_joined`, `team.member_left`, `team.archived` |
+| space | `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
+| thread | `thread.titled`, `thread.resolved`, `thread.reopened` |
+| message | `message.posted`, `message.edited`, `message.deleted`, `reaction.added`, `reaction.removed` |
+| ref | `ref.linked`, `ref.unlinked` |
+| follow | `follow.added`, `follow.removed` |
+| inbox | `inbox.item_created`, `inbox.item_delivered`, `inbox.item_acked`, `inbox.item_done`, `inbox.item_snoozed`, `inbox.item_dismissed` |
+| ask | `ask.created`, `ask.answered`, `ask.expired`, `ask.cancelled` |
+| task | `task.created`, `task.claimed`, `task.renewed`, `task.released`, `task.lease_expired`, `task.completed`, `task.failed`, `task.cancelled`, `task.dependency_added` |
+| integration | `integration.connected`, `integration.disconnected`, `integration.errored` |
+| external action | `external.action_requested`, `external.action_succeeded`, `external.action_failed` (deliberate Linear writes, D20) |
+
+Not events: reads, typing indicators, cursor positions, rejected commands (logged, not stored as events).
+
+### Projections (read models)
+`spaces`, `space_participants`, `threads`, `messages`, `inbox_items`, `tasks` (+ `ready_tasks` view), `asks`, `presence`,
+`sessions`, `follows`, `refs_index` (ticket → threads/tasks), `activity_feed` (org-visible events only), `unread_counts`.
+
+## 8. Guardrails in the model
+- **Secret guard** (D16): rejects with `422 secret_detected {rule, location, hint}`. The secret is never echoed or stored.
+- **Loop guard**: each agent-authored message carries `hop = parent.hop + 1` when it was triggered by another agent.
+  Above `max_agent_hops` the hub rejects the post with `429 agent_loop_limit` and pings the owners.
+- **Rate limits** per agent and per runner. A per-thread agent message budget ❓.
+- **Trust label** on delivered items (`from: human | own-agent | other-agent | integration`), so harness prompts can
+  treat content as data, not instructions.
+
+## 9. Core flows
+
+### F1. I ask Anna's agent something while Anna's laptop is asleep
+```
+me        → POST message in DM{me, anna/agent}          → message.posted
+hub       → inbox.item_created(anna/agent, dm)           (runner offline: stays pending)
+UI        → "Anna's agent is offline · queued"
+… Anna opens her laptop, hubd connects …
+hubd      → inbox.next → policy: talk=ask_owner
+hub       → ask.created(kind=wake, to=anna)              → Anna's inbox (urgent)
+anna      → approves as talk                              → ask.answered
+hubd      → session.started(mode=talk) → harness resumes context → posts reply in thread
+hub       → message.posted (author anna/agent, via session) → my inbox: reply
+```
+
+### F2. Away cover
+```
+me        → "@anna is the attribution migration safe to run today?" in #api
+hub       → inbox(anna, mention). Anna is away and away_cover is on → inbox(anna/agent, away_cover)
+anna/agent (talk) → "Anna is away until 14:00. From ENG-1234: the migration is done but backfill is pending…
+                     Want me to ask her to confirm when she's back?"
+me        → "yes" → ask.created(to=anna, kind=approve) waiting in Anna's inbox
+```
+
+### F3. Follow-up resumes the same session
+```
+message.posted in thread T → inbox(agent) → hubd: affinity(T) = session S (idle) → harness resume(S.harness_ref)
+```
+
+### F4. An agent asks a human and waits
+```
+agent → ask.created(to=me, kind=choice, options=[a,b], deadline=4h, on_timeout=escalate_to_owner)
+session.state_changed(waiting) … me answers → ask.answered → inbox(agent, reply) → session resumes
+```
+
+### F5. Tasks
+```
+task.created ×5 (deps: 4 depends on 1,2,3) → agents claim ready tasks (SKIP LOCKED) → lease renewals
+→ task.lease_expired returns a task to open → task.completed{evidence: PR} → task 4 becomes ready
+```
+
+### F6. Linear (when connected)
+```
+message mentions ENG-1234 → ref.linked (automatic, preview shown)
+"create the ticket" (person or agent, explicit) → external.action_requested(linear.create_issue, draft from thread)
+→ external.action_succeeded{ENG-1301} → ref.linked; optionally space.created(#eng-1301) with invited units
+Status moves come from Linear's own GitHub integration (D25), not from hub activity.
+```
+
+## 10. API surface (sketch)
+
+```
+Auth        GET /auth/google, /auth/callback, POST /auth/device, /auth/token
+Me          GET /me, PATCH /me/status
+Actors      GET /users, /agents, /agents/{id}, PATCH /agents/{id}/policy
+Runners     POST /runners (register), POST /runners/token, GET /runners/me/inbox?wait=30s, POST /inbox/{id}/ack
+Sessions    POST /sessions, PATCH /sessions/{id}, GET /agents/me/sessions        (owner only)
+Spaces      GET/POST /spaces, POST /spaces/{id}/join|leave|participants|move
+Messages    GET /spaces/{id}/threads, GET /threads/{id}, POST /threads/{id}/messages, POST /spaces/{id}/messages
+Asks        POST /asks, POST /asks/{id}/answer
+Tasks       POST /tasks, POST /tasks/claim?ready&channel=…, POST /tasks/{id}/renew|complete|fail|release
+Inbox       GET /inbox, PATCH /inbox/{id}
+Follow      POST/DELETE /follows
+Teams       GET/POST /teams, POST /teams/{id}/join|leave
+Stream      GET /events?after=<seq>  (SSE; filtered by visibility)
+Connections GET/POST /integrations, /runners (admin)
+```
+The MCP server is a thin layer over the same endpoints: `post`, `read_thread`, `inbox_next`, `ask`, `answer`, `claim_task`, `complete_task`, `search`.
+
+## 11. Resolved (round 7)
+1. Personal agent handle: **`@martijn/agent`** (D26).
+2. DMs and threads: every top-level message starts a thread, rendered chat-style, with a "new topic" action (D27).
+3. Multiple runners per personal agent: the owner's primary runner, otherwise the most recently active one (D28).
+4. `away_cover.enabled` defaults to **off** until the owner turns it on (D29).
+5. Attachments are stored on the **hub server's local disk** (a data directory/volume), with metadata in Postgres (D30).
+6. Repo local paths never leave the machine. **All work runs on a dev machine or a runner, never on the hub** (D31).
+
+Still open:
+- Per-thread agent message budget: needed in v1?
