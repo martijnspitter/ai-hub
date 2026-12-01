@@ -33,12 +33,7 @@ export const en = {
 	"nav.inbox": "Inbox",
 	"nav.later": "later",
 
-	"level.me.title": "Me & my agent",
-	"level.me.description":
-		"Your private conversation with your agent, its sessions and the approvals it needs will live here.",
 	"level.direct.title": "Direct conversations",
-	"level.direct.description":
-		"Direct conversations with people and their agents, one to one or in a group, will live here.",
 	"level.later.description": "This level arrives in a later slice.",
 
 	"notFound.title": "There's nothing here.",
@@ -63,16 +58,10 @@ export const en = {
 	"channels.empty": "No channels yet. New channels appear here as soon as someone creates one.",
 	"channels.name": "#{name}",
 
-	"threads.title": "Threads",
-	"threads.loading": "Loading threads…",
-	"threads.failed": "Couldn't load this channel.",
-	"threads.empty": "No threads yet. New threads appear here as soon as someone posts.",
-	"threads.replies.none": "No replies",
 	"threads.replies.one": "1 reply",
 	"threads.replies.other": "{count} replies",
 	"threads.lastActivity": "Last activity {time}",
 
-	"thread.title": "Thread in #{channel}",
 	"thread.loading": "Loading thread…",
 	"thread.failed": "Couldn't load this thread.",
 	"thread.messages": "Messages",
