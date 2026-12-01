@@ -11,7 +11,7 @@ DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 .PHONY: help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
 
 help: ## Show targets
-	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
 
 setup: ## Install dependencies (pnpm, Playwright browser, Go modules) and git hooks
 	git config core.hooksPath .githooks

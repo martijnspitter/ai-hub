@@ -73,7 +73,7 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` …), signed off for the DCO (`git commit -s`).
 - **Changes:** small PRs, never straight to `main`. `make setup` installs a `pre-push` hook that blocks pushes to `main`.
   Never bypass it. Merges are squash-only, and the PR title becomes the commit title, so use a Conventional Commit title.
-  The intended GitHub ruleset (`.github/rulesets/protect-main.json`: PR required, green `go` + `web` checks, linear history,
+  The intended GitHub ruleset (`.github/rulesets/protect-main.json`: PR required, green `go-lint`, `go-test`, `api` and `web` checks, linear history,
   no force push or deletion) is applied with `make protect-main` once the plan allows it.
 - **Tooling:** use **only** the `make` targets below. Don't call `go tool`, `golangci-lint`, `pnpm`, `vite`, `vitest`, `biome`,
   `tsc` or `playwright` directly. If no target covers what you need, ask, and add a target rather than a one-off command.
