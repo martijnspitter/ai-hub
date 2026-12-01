@@ -8,12 +8,13 @@ DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down
+.PHONY: help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
-setup: ## Install dependencies (pnpm, Playwright browser, Go modules)
+setup: ## Install dependencies (pnpm, Playwright browser, Go modules) and git hooks
+	git config core.hooksPath .githooks
 	pnpm install --frozen-lockfile
 	$(PNPM) exec playwright install chromium
 	go mod download
@@ -79,3 +80,6 @@ up: ## Build and start hub + Postgres in Docker (dev mode), wait until healthy
 
 down: ## Stop the Docker stack (keeps data)
 	$(COMPOSE) down
+
+protect-main: ## Apply the main-branch ruleset on GitHub (needs GitHub Pro or a public repo)
+	gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/protect-main.json
