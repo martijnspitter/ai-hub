@@ -13,6 +13,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/internal/platform/secretguard"
 )
 
 // Server is a fully wired hub server.
@@ -56,7 +57,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	mountAPI(h, logger, apiHandlers{systemHandlers: system})
 
 	// Modules register their projectors, policies and reactors here as they land.
-	events := eventstore.New(pool, eventstore.Options{Logger: logger})
+	events := eventstore.New(pool, eventstore.Options{Guard: secretguard.Guard{}, Logger: logger})
 	wake := eventstore.NewListener(pool, logger)
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
