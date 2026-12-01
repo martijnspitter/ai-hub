@@ -322,15 +322,6 @@ func (s *Service) Unit(ctx context.Context, actorID string) ([]string, error) {
 	return unit(ctx, s.q, actorID)
 }
 
-// TxUnits answers Unit through a transaction, for in-transaction policies (the inbox's), which must not take a second
-// connection while they hold the append lock. It has no state, so it can be wired before the event store exists.
-type TxUnits struct{}
-
-// Unit is Service.Unit, read through tx.
-func (TxUnits) Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error) {
-	return unit(ctx, store.New(tx), actorID)
-}
-
 func unit(ctx context.Context, q *store.Queries, actorID string) ([]string, error) {
 	switch {
 	case kernel.HasPrefix(actorID, "usr"):

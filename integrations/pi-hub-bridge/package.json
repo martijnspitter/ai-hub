@@ -1,0 +1,27 @@
+{
+	"name": "@ai-hub/pi-hub-bridge",
+	"private": true,
+	"version": "0.0.0",
+	"description": "Delivers your agent's AI Hub inbox to a running pi session.",
+	"type": "module",
+	"keywords": [
+		"pi-package"
+	],
+	"pi": {
+		"extensions": [
+			"./src/index.ts"
+		]
+	},
+	"scripts": {
+		"typecheck": "tsc --noEmit -p tsconfig.json",
+		"lint": "biome check . && pnpm typecheck",
+		"format": "biome check --write .",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.9",
+		"@types/node": "^26.6.11",
+		"typescript": "^7.0.2",
+		"vitest": "^5.1.2"
+	}
+}

@@ -68,7 +68,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Guard:      secretguard.Guard{},
 		Projectors: append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10).
-		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxUnits{})},
+		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{})},
 		Logger:   logger,
 	})
 	identity := identityapp.New(events, pool, nil,

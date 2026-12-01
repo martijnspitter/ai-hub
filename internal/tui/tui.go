@@ -1,4 +1,5 @@
-// Package tui is `hub tui`: a keyboard-first terminal view of channels, threads and your inbox for people.
+// Package tui is `hub tui`: a keyboard-first terminal chat with people and agents: direct conversations,
+// channels and your inbox.
 // It talks to the hub only through the generated client (internal/client).
 package tui
 

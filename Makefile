@@ -3,6 +3,7 @@ GO_TOOL := go tool -modfile=tools/go.mod
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/martijnspitter/ai-hub/internal/platform/buildinfo.version=$(VERSION)
 PNPM := pnpm --dir web
+PI_BRIDGE := pnpm --dir integrations/pi-hub-bridge
 GO_TAGS ?=
 COMPOSE := docker compose -f deploy/docker-compose.yml
 DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
@@ -32,13 +33,15 @@ lint-go:
 
 lint-web:
 	$(PNPM) lint
+	$(PI_BRIDGE) lint
 
 lint-api:
-	pnpm exec redocly lint
+	pnpm exec redocly lint hub
 
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
 	$(PNPM) format
+	$(PI_BRIDGE) format
 
 test: test-go test-web ## Unit and integration tests (Go integration tests need Docker)
 
@@ -47,13 +50,14 @@ test-go:
 
 test-web:
 	$(PNPM) test
+	$(PI_BRIDGE) test
 
 e2e: ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := internal/api internal/client web/src/shared/api internal/modules
+GEN_PATHS := internal/api internal/client web/src/shared/api internal/modules integrations/pi-hub-bridge/src/api
 
-gen: ## Regenerate Go server, Go client and TS types from api/openapi.yaml, and sqlc stores
+gen: ## Regenerate Go server, Go client and TS types (web, pi bridge) from api/openapi.yaml, and sqlc stores
 	$(GO_TOOL) sqlc generate
 	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.server.yaml api/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.client.yaml api/openapi.yaml

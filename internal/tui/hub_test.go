@@ -95,6 +95,26 @@ func post(t *testing.T, api client.ClientWithResponsesInterface, channel, body s
 	return *resp.JSON201
 }
 
+// startDirect starts (or continues) a direct conversation and posts a first message in it.
+func startDirect(t *testing.T, api client.ClientWithResponsesInterface, body string, handles ...string) client.Message {
+	t.Helper()
+	dm, err := api.CreateDirectConversationWithResponse(t.Context(), &client.CreateDirectConversationParams{IdempotencyKey: newIdempotencyKey()},
+		client.CreateDirectConversationRequest{Participants: handles})
+	if err != nil || dm.JSON201 == nil && dm.JSON200 == nil {
+		t.Fatalf("direct conversation: %v %s", err, dm.Body)
+	}
+	conv := dm.JSON201
+	if conv == nil {
+		conv = dm.JSON200
+	}
+	resp, err := api.PostDirectMessageWithResponse(t.Context(), conv.Id, &client.PostDirectMessageParams{IdempotencyKey: newIdempotencyKey()},
+		client.PostMessageRequest{Body: body})
+	if err != nil || resp.JSON201 == nil {
+		t.Fatalf("direct message: %v %s", err, resp.Body)
+	}
+	return *resp.JSON201
+}
+
 func reply(t *testing.T, api client.ClientWithResponsesInterface, thread, body string) client.Message {
 	t.Helper()
 	resp, err := api.ReplyToThreadWithResponse(t.Context(), thread, &client.ReplyToThreadParams{IdempotencyKey: newIdempotencyKey()},
@@ -143,7 +163,7 @@ func (d *driver) run(cmd tea.Cmd) {
 	}
 }
 
-// press sends keys: "tab", "enter", "esc", "ctrl+s", or a single character.
+// press sends keys: "tab", "enter", "shift+enter", "esc", "backspace", or a single character.
 func (d *driver) press(keys ...string) {
 	d.t.Helper()
 	for _, k := range keys {
@@ -151,14 +171,10 @@ func (d *driver) press(keys ...string) {
 	}
 }
 
-// typeText types text key by key; "\n" presses enter.
+// typeText types text key by key.
 func (d *driver) typeText(s string) {
 	d.t.Helper()
 	for _, r := range s {
-		if r == '\n' {
-			d.send(keyPress("enter"))
-			continue
-		}
 		d.send(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 }
@@ -171,14 +187,20 @@ func keyPress(k string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyTab, Mod: tea.ModShift}
 	case "enter":
 		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "shift+enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModShift}
+	case "alt+enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter, Mod: tea.ModAlt}
+	case "ctrl+j":
+		return tea.KeyPressMsg{Code: 'j', Mod: tea.ModCtrl}
+	case "backspace":
+		return tea.KeyPressMsg{Code: tea.KeyBackspace}
 	case "esc":
 		return tea.KeyPressMsg{Code: tea.KeyEscape}
 	case "down":
 		return tea.KeyPressMsg{Code: tea.KeyDown}
 	case "up":
 		return tea.KeyPressMsg{Code: tea.KeyUp}
-	case "ctrl+s":
-		return tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl}
 	case "ctrl+c":
 		return tea.KeyPressMsg{Code: 'c', Mod: tea.ModCtrl}
 	}

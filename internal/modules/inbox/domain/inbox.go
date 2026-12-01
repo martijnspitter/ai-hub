@@ -91,7 +91,6 @@ func (ItemDismissed) EventType() string { return TypeItemDismissed }
 // Posted is what the inbox needs to know about a posted message to decide whose attention it needs.
 type Posted struct {
 	AuthorID      string
-	AuthorUnit    []string // the author and their personal agent or owner (ADR-0005)
 	Mentions      []string // mentioned actor ids, in order
 	Direct        bool     // whether the message is in a direct conversation
 	Participants  []string // the direct conversation's participants
@@ -107,7 +106,8 @@ type Recipient struct {
 // Recipients decides who gets an item for a posted message: one item per recipient, never the author, with
 // precedence mention > dm > reply:
 //   - mention: every mentioned actor;
-//   - dm: every participant of a direct conversation, except the author's unit (a person isn't pinged by their own agent);
+//   - dm: every participant of a direct conversation except the author, so a person and their own agent ping each
+//     other (talking to your agent is a direct conversation with it);
 //   - reply: everyone who has already posted in the thread, so an answer reaches whoever asked.
 //
 // Only the actor addressed gets an item: a message to a person never pings their agent, nor the other way round
@@ -125,9 +125,7 @@ func Recipients(p Posted) []Recipient {
 	}
 	if p.Direct {
 		for _, id := range p.Participants {
-			if !slices.Contains(p.AuthorUnit, id) {
-				add(id, KindDM)
-			}
+			add(id, KindDM)
 		}
 	}
 	for _, id := range p.ThreadAuthors {

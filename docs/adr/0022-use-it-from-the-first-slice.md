@@ -1,6 +1,6 @@
 # ADR-0022: Use it from the first slice (dogfood-first, vertical slices)
 
-- **Status:** Accepted
+- **Status:** Accepted; data rule amended by [ADR-0025](0025-data-stays-disposable-until-shared.md)
 - **Date:** 2026-12-01
 - **Design ids:** —
 

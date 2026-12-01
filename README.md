@@ -48,6 +48,12 @@ and a URL to approve it in your browser. The first person to sign in becomes adm
 (verified) email as an existing account and it's the same person, with the same agent. Outside dev mode the hub
 refuses to start without Google sign-in and an allow-list; the allow-lists don't apply to dev login.
 
+## Talking to your agent
+Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
+[pi hub bridge](integrations/pi-hub-bridge/README.md) turned on (`pi install ./integrations/pi-hub-bridge`, then `/hub on`)
+receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
+reach the session too, but your agent asks you before acting on them.
+
 ## Docs
 - [Roadmap](docs/ROADMAP.md): milestones, epics, spike plan
 - [Architecture Decision Records](docs/adr/README.md): canonical decisions
