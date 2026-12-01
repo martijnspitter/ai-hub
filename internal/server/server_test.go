@@ -18,7 +18,7 @@ import (
 func TestServeAgainstRealPostgres(t *testing.T) {
 	cfg := config.Defaults()
 	cfg.Dev = true
-	cfg.Database.URL = testpg.Start(t)
+	cfg.Database.URL = testpg.Database(t)
 	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 
 	ctx, cancel := context.WithCancel(context.Background())

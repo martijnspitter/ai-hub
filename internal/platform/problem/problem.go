@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
 
 // ContentType is the media type of problem responses.
@@ -42,11 +44,29 @@ type Error interface {
 	Problem() Details
 }
 
-// FromError maps err to a problem. Unknown errors become a generic 500 that leaks nothing.
+var kindStatus = map[kernel.Kind]int{
+	kernel.KindInvalid:         http.StatusUnprocessableEntity,
+	kernel.KindNotFound:        http.StatusNotFound,
+	kernel.KindConflict:        http.StatusConflict,
+	kernel.KindForbidden:       http.StatusForbidden,
+	kernel.KindUnauthenticated: http.StatusUnauthorized,
+	kernel.KindPrecondition:    http.StatusPreconditionFailed,
+}
+
+// FromError maps err to a problem: typed domain errors (kernel.Error) keep their code and hint;
+// unknown errors become a generic 500 that leaks nothing.
 func FromError(err error) Details {
 	var pe Error
 	if errors.As(err, &pe) {
 		return pe.Problem()
+	}
+	var ke *kernel.Error
+	if errors.As(err, &ke) {
+		status, ok := kindStatus[ke.Kind]
+		if !ok {
+			status = http.StatusUnprocessableEntity
+		}
+		return New(status, ke.Code, ke.Message, ke.Hint)
 	}
 	return New(http.StatusInternalServerError, "internal", "",
 		"Retry the request. If it keeps failing, report the request id.")

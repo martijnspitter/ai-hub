@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
 
 type conflictErr struct{}
@@ -42,5 +44,22 @@ func TestWrite(t *testing.T) {
 	}
 	if got.RequestID != "req-1" || got.Type != "about:blank" || got.Title != "Not Found" {
 		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestFromErrorMapsKernelErrors(t *testing.T) {
+	cases := map[*kernel.Error]int{
+		kernel.Invalid("bad", "m", "h"):            http.StatusUnprocessableEntity,
+		kernel.NotFound("gone", "m", "h"):          http.StatusNotFound,
+		kernel.Conflict("taken", "m", "h"):         http.StatusConflict,
+		kernel.Forbidden("nope", "m", "h"):         http.StatusForbidden,
+		kernel.Unauthenticated("who", "m", "h"):    http.StatusUnauthorized,
+		kernel.PreconditionFailed("old", "m", "h"): http.StatusPreconditionFailed,
+	}
+	for ke, status := range cases {
+		p := FromError(fmt.Errorf("wrapped: %w", ke))
+		if p.Status != status || p.Code != ke.Code || p.Detail != "m" || p.Hint != "h" {
+			t.Errorf("%s: got %+v", ke.Code, p)
+		}
 	}
 }
