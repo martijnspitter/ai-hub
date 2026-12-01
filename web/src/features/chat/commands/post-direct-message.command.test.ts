@@ -4,7 +4,10 @@ import { HubApiProblem } from "@/core/adapters/hub-api.adapter";
 import { withIdempotencyKey } from "@/core/commands/command";
 import { fakeChatAdapter } from "../adapters/chat.adapter.fake";
 import { messageSending } from "../store/pending-messages.slice";
-import { createPostDirectMessageHandler, PostDirectMessageCommand } from "./post-direct-message.command";
+import {
+	createPostDirectMessageHandler,
+	PostDirectMessageCommand,
+} from "./post-direct-message.command";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
 const input = { spaceId: "spc_dm", threadId: null, body: "Hello **there**", author: anna } as const;
@@ -12,15 +15,21 @@ const command = withIdempotencyKey(PostDirectMessageCommand(input), "key-1");
 
 function run(post: (target: string, body: string, key: string) => Promise<string>) {
 	const dispatched: UnknownAction[] = [];
-	const result = createPostDirectMessageHandler(fakeChatAdapter({ postDirectMessage: post }))(command, {
-		dispatch: (action) => dispatched.push(action),
-	});
+	const result = createPostDirectMessageHandler(fakeChatAdapter({ postDirectMessage: post }))(
+		command,
+		{
+			dispatch: (action) => dispatched.push(action),
+		},
+	);
 	return { result, dispatched };
 }
 
 describe("PostDirectMessageCommand handler", () => {
 	it("is the remote post_direct_message command", () => {
-		expect(PostDirectMessageCommand(input)).toMatchObject({ type: "post_direct_message", kind: "remote" });
+		expect(PostDirectMessageCommand(input)).toMatchObject({
+			type: "post_direct_message",
+			kind: "remote",
+		});
 	});
 
 	it("shows the message at once (one dispatch) and resolves to the posted id", async () => {

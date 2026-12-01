@@ -29,7 +29,9 @@ export function InboxView() {
 									<Button asChild variant="primary">
 										<TargetLink target={item.target} />
 									</Button>
-									<Button onClick={() => handlers.onDone(item.id)}>{translate("inbox.done")}</Button>
+									<Button onClick={() => handlers.onDone(item.id)}>
+										{translate("inbox.done")}
+									</Button>
 								</footer>
 							</Card>
 						</li>

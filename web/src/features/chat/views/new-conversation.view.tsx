@@ -25,18 +25,18 @@ export function NewConversationView() {
 								onPick={handlers.onPick}
 							/>
 							<input
-							type="text"
-							role="combobox"
-							aria-expanded={viewModel.suggestions.length > 0}
-							aria-controls={viewModel.listboxId}
-							aria-autocomplete="list"
-							aria-activedescendant={viewModel.activeId}
-							placeholder={translate("chat.new.placeholder")}
-							value={viewModel.text}
-							onChange={handlers.onChange}
-							onSelect={handlers.onSelect}
-							onKeyDown={handlers.onKeyDown}
-							className="rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus"
+								type="text"
+								role="combobox"
+								aria-expanded={viewModel.suggestions.length > 0}
+								aria-controls={viewModel.listboxId}
+								aria-autocomplete="list"
+								aria-activedescendant={viewModel.activeId}
+								placeholder={translate("chat.new.placeholder")}
+								value={viewModel.text}
+								onChange={handlers.onChange}
+								onSelect={handlers.onSelect}
+								onKeyDown={handlers.onKeyDown}
+								className="rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus"
 							/>
 						</div>
 						<span className="text-ink-muted text-xs">{translate("chat.new.hint")}</span>

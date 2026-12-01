@@ -32,9 +32,11 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 						{viewModel.status === "loading" && viewModel.isEmpty && (
 							<p className="text-ink-muted">{translate("chat.loading")}</p>
 						)}
-						{viewModel.status === "ready" && viewModel.isEmpty && viewModel.pending.length === 0 && (
-							<p className="text-ink-muted">{translate("chat.empty")}</p>
-						)}
+						{viewModel.status === "ready" &&
+							viewModel.isEmpty &&
+							viewModel.pending.length === 0 && (
+								<p className="text-ink-muted">{translate("chat.empty")}</p>
+							)}
 						<ol aria-label={translate("chat.messages")} className="flex flex-col gap-3">
 							{viewModel.timeline.map((item) => (
 								<li
@@ -59,7 +61,10 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 								</li>
 							))}
 							{viewModel.pending.map((message) => (
-								<li key={message.clientId} className="rounded-panel border border-line bg-surface p-3">
+								<li
+									key={message.clientId}
+									className="rounded-panel border border-line bg-surface p-3"
+								>
 									<PendingMessageView
 										message={message}
 										onRetry={handlers.onRetrySend}

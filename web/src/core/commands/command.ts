@@ -74,7 +74,9 @@ export function withIdempotencyKey<C extends AnyCommand>(command: C, idempotency
 export function idempotencyKeyOf(command: AnyCommand): string {
 	const key = command.meta.idempotencyKey;
 	if (key === undefined) {
-		throw new Error(`${command.type}: no idempotency key (is the idempotency middleware installed?)`);
+		throw new Error(
+			`${command.type}: no idempotency key (is the idempotency middleware installed?)`,
+		);
 	}
 	return key;
 }

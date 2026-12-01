@@ -24,6 +24,8 @@ export class InboxService implements IInboxService {
 	}
 
 	async complete(itemIds: readonly string[]): Promise<void> {
-		await Promise.all(itemIds.map((itemId) => this.#bus.execute(CompleteInboxItemCommand({ itemId }))));
+		await Promise.all(
+			itemIds.map((itemId) => this.#bus.execute(CompleteInboxItemCommand({ itemId }))),
+		);
 	}
 }

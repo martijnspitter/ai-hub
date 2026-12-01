@@ -12,5 +12,7 @@ export function useChatChannelsRepository(): readonly Channel[] {
 }
 
 export function useChatChannelRepository(name: string | null): Channel | null {
-	return useSelector((state: ChannelsRootState) => (name ? selectChannelByName(state, name) : null));
+	return useSelector((state: ChannelsRootState) =>
+		name ? selectChannelByName(state, name) : null,
+	);
 }

@@ -1,11 +1,11 @@
 import { useSelector } from "react-redux";
 import {
+	type ConversationsRootState,
 	selectActors,
 	selectConversation,
 	selectConversations,
 	selectConversationsLoaded,
 	selectSelfConversation,
-	type ConversationsRootState,
 } from "../store/conversations.slice";
 import type { Actor, DirectConversation } from "../types/chat.types";
 
@@ -27,5 +27,7 @@ export function useConversationsRepository(): ConversationsRecord {
 }
 
 export function useConversationRepository(id: string | null): DirectConversation | null {
-	return useSelector((state: ConversationsRootState) => (id ? selectConversation(state, id) : null));
+	return useSelector((state: ConversationsRootState) =>
+		id ? selectConversation(state, id) : null,
+	);
 }

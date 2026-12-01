@@ -7,7 +7,10 @@ import type { SendInput } from "../types/chat.types";
  * operationId `post_direct_message`: starts a thread in a direct conversation. Shows the message at once (optimistic,
  * keyed by the idempotency key) and resolves to the posted message's id; the message itself arrives as `message.posted`.
  */
-export const PostDirectMessageCommand = defineCommand<SendInput, string>("post_direct_message", "remote");
+export const PostDirectMessageCommand = defineCommand<SendInput, string>(
+	"post_direct_message",
+	"remote",
+);
 
 export function createPostDirectMessageHandler(
 	adapter: IChatAdapter,

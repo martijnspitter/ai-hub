@@ -7,7 +7,12 @@ import { messageSending } from "../store/pending-messages.slice";
 import { createPostMessageHandler, PostMessageCommand } from "./post-message.command";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
-const input = { spaceId: "spc_dev", threadId: null, body: "Hello **there**", author: anna } as const;
+const input = {
+	spaceId: "spc_dev",
+	threadId: null,
+	body: "Hello **there**",
+	author: anna,
+} as const;
 const command = withIdempotencyKey(PostMessageCommand(input), "key-1");
 
 function run(post: (target: string, body: string, key: string) => Promise<string>) {

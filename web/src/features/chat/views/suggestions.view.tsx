@@ -21,17 +21,18 @@ export function SuggestionsView({
 		return null;
 	}
 	return (
-		<ul
+		<div
 			id={id}
 			role="listbox"
 			aria-label={label}
 			className="absolute bottom-full left-0 z-10 mb-1 flex w-72 flex-col rounded-panel border border-line bg-surface p-1 shadow-panel"
 		>
 			{suggestions.map((suggestion) => (
-				<li
+				<div
 					key={suggestion.id}
 					id={suggestion.id}
 					role="option"
+					tabIndex={-1}
 					aria-selected={suggestion.active}
 					className={
 						suggestion.active
@@ -45,8 +46,8 @@ export function SuggestionsView({
 				>
 					<span className="font-medium">{`@${suggestion.handle}`}</span>
 					<span className="truncate text-ink-muted text-xs">{suggestion.label}</span>
-				</li>
+				</div>
 			))}
-		</ul>
+		</div>
 	);
 }

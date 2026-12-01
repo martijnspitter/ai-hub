@@ -23,7 +23,9 @@ export function ChatNavView() {
 		<nav aria-label={translate("chat.nav")} className="flex flex-col gap-4">
 			<section className="flex flex-col gap-0.5">
 				<header className="flex items-center justify-between px-3">
-					<h2 className="font-medium text-ink-muted text-xs uppercase">{translate("nav.direct")}</h2>
+					<h2 className="font-medium text-ink-muted text-xs uppercase">
+						{translate("nav.direct")}
+					</h2>
 					<Link
 						to="/direct"
 						className="text-accent-strong text-xs hover:underline"
@@ -56,7 +58,9 @@ export function ChatNavView() {
 			</section>
 			<section className="flex flex-col gap-0.5">
 				<header className="flex items-center justify-between px-3">
-					<h2 className="font-medium text-ink-muted text-xs uppercase">{translate("nav.channels")}</h2>
+					<h2 className="font-medium text-ink-muted text-xs uppercase">
+						{translate("nav.channels")}
+					</h2>
 					<Link to="/channels" className="text-accent-strong text-xs hover:underline">
 						{translate("chat.browse")}
 					</Link>

@@ -62,7 +62,12 @@ const components: Components = {
 			<span {...props} />
 		),
 	a: ({ node: _node, ...props }) => (
-		<a {...props} target="_blank" rel="noopener noreferrer" className="text-accent-strong underline" />
+		<a
+			{...props}
+			target="_blank"
+			rel="noopener noreferrer"
+			className="text-accent-strong underline"
+		/>
 	),
 	pre: ({ node: _node, ...props }) => (
 		<pre {...props} className="overflow-x-auto rounded-control bg-surface-sunken p-3 text-sm" />

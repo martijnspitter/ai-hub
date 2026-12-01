@@ -92,7 +92,9 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			subtitle = channel?.topic ?? "";
 			break;
 		case "direct":
-			title = conversation ? conversationLabel(conversation, actors, me) : translate("chat.loading");
+			title = conversation
+				? conversationLabel(conversation, actors, me)
+				: translate("chat.loading");
 			subtitle = conversation ? participantHandles(conversation, actors) : "";
 			break;
 		case "self":
@@ -101,7 +103,9 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 	}
 
 	const timeline = [...threads]
-		.sort((a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id))
+		.sort(
+			(a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id),
+		)
 		.map((summary) => toTimelineItem(summary, threadId));
 	const waiting =
 		space.kind === "self" && !conversationsLoaded

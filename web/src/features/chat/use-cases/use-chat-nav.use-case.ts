@@ -25,7 +25,7 @@ export function useChatNav() {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const me = useChatMeRepository();
-	const { conversations, self, actors } = useConversationsRepository();
+	const { conversations, self, actors, loaded } = useConversationsRepository();
 	const channels = useChatChannelsRepository();
 	const unread = useUnreadRepository();
 
@@ -36,8 +36,10 @@ export function useChatNav() {
 		.filter((id) => !actors[id])
 		.join(",");
 	useEffect(() => {
-		void service.loadConversations();
-	}, [service, unknown]);
+		if (!loaded || unknown !== "") {
+			void service.loadConversations();
+		}
+	}, [service, loaded, unknown]);
 
 	const count = (spaceId: string | undefined) => (spaceId ? (unread[spaceId]?.length ?? 0) : 0);
 	return {

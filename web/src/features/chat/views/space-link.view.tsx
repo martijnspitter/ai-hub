@@ -26,7 +26,12 @@ export function SpaceLinkView({ link, threadId, activeClassName, ...props }: Spa
 				params={{ channel: link.channel, threadId }}
 			/>
 		) : (
-			<Link {...props} activeProps={activeProps} to="/channels/$channel" params={{ channel: link.channel }} />
+			<Link
+				{...props}
+				activeProps={activeProps}
+				to="/channels/$channel"
+				params={{ channel: link.channel }}
+			/>
 		);
 	}
 	if (link.kind === "direct") {

@@ -20,7 +20,11 @@ import type { Actor } from "../types/chat.types";
 export type SendTarget =
 	| { readonly kind: "channel"; readonly channelId: string }
 	| { readonly kind: "direct"; readonly conversationId: string }
-	| { readonly kind: "self"; readonly conversationId: string | null; readonly partnerHandle: string };
+	| {
+			readonly kind: "self";
+			readonly conversationId: string | null;
+			readonly partnerHandle: string;
+	  };
 
 export interface SendRequest {
 	readonly target: SendTarget;

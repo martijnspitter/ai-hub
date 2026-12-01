@@ -1,6 +1,6 @@
 import { translate } from "@/core/i18n/translate";
-import { Button } from "@/shared/ui/button";
 import { cx } from "@/shared/lib/cx";
+import { Button } from "@/shared/ui/button";
 import { Markdown } from "@/shared/ui/markdown";
 import type { PendingMessageViewModel } from "../use-cases/message.view-model";
 
@@ -29,10 +29,11 @@ export function PendingMessageView({
 			</header>
 			<Markdown body={message.body} />
 			{message.failed && (
-				<div role="alert" className="flex flex-col gap-2 rounded-control bg-danger-soft p-2 text-sm">
-					{message.code && (
-						<code className="font-mono text-danger text-xs">{message.code}</code>
-					)}
+				<div
+					role="alert"
+					className="flex flex-col gap-2 rounded-control bg-danger-soft p-2 text-sm"
+				>
+					{message.code && <code className="font-mono text-danger text-xs">{message.code}</code>}
 					{message.hint && <span className="text-ink-muted">{message.hint}</span>}
 					<div className="flex gap-2">
 						<Button onClick={() => onRetry(message.clientId)}>{translate("chat.retry")}</Button>

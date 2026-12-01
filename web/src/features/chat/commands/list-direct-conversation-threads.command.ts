@@ -13,7 +13,9 @@ export function createListDirectConversationThreadsHandler(
 ): CommandHandler<ReturnType<typeof ListDirectConversationThreadsCommand>> {
 	return async (command, { dispatch }) => {
 		dispatch(
-			spaceThreadsLoaded(await adapter.listDirectConversationThreads(command.payload.conversationId)),
+			spaceThreadsLoaded(
+				await adapter.listDirectConversationThreads(command.payload.conversationId),
+			),
 		);
 	};
 }

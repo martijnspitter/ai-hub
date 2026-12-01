@@ -17,7 +17,10 @@ export interface InboxRecord {
 type State = InboxRootState & MessagesRootState & ChannelsRootState;
 
 /** Your open inbox items, newest first, each with its message (embedded, or from the messages projection). */
-export function useInboxRepository(): { readonly items: readonly InboxRecord[]; readonly loaded: boolean } {
+export function useInboxRepository(): {
+	readonly items: readonly InboxRecord[];
+	readonly loaded: boolean;
+} {
 	const items = useSelector(selectInboxItems);
 	const loaded = useSelector(selectInboxLoaded);
 	const records = useSelector(

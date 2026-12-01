@@ -81,9 +81,7 @@ export interface PendingMessagesRootState {
 	readonly pendingMessages: ReturnType<typeof pendingMessagesReducer>;
 }
 
-const selectors = pending.getSelectors(
-	(state: PendingMessagesRootState) => state.pendingMessages,
-);
+const selectors = pending.getSelectors((state: PendingMessagesRootState) => state.pendingMessages);
 
 export const selectPendingMessages = selectors.selectAll;
 export const selectPendingMessage = (state: PendingMessagesRootState, clientId: string) =>

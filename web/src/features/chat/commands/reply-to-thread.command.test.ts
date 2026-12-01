@@ -7,7 +7,12 @@ import { messageSending } from "../store/pending-messages.slice";
 import { createReplyToThreadHandler, ReplyToThreadCommand } from "./reply-to-thread.command";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
-const input = { spaceId: "spc_dev", threadId: "msg_root", body: "Hello **there**", author: anna } as const;
+const input = {
+	spaceId: "spc_dev",
+	threadId: "msg_root",
+	body: "Hello **there**",
+	author: anna,
+} as const;
 const command = withIdempotencyKey(ReplyToThreadCommand(input), "key-1");
 
 function run(post: (target: string, body: string, key: string) => Promise<string>) {

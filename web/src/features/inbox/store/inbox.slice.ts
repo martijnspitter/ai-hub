@@ -88,7 +88,11 @@ const inboxSlice = createSlice({
 							changes: { state: event.type === INBOX_ITEM_ACKED ? "acked" : "delivered" },
 						});
 					} else if (event.type === INBOX_ITEM_DONE || event.type === INBOX_ITEM_DISMISSED) {
-						if (!state.loaded && state.bootstrapPending > 0 && !state.items.entities[payload.item_id ?? ""]) {
+						if (
+							!state.loaded &&
+							state.bootstrapPending > 0 &&
+							!state.items.entities[payload.item_id ?? ""]
+						) {
 							state.bootstrapPending -= 1;
 						}
 						items.removeOne(state.items, payload.item_id ?? "");

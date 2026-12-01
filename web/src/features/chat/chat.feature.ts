@@ -25,7 +25,10 @@ import {
 	PostDirectMessageCommand,
 } from "./commands/post-direct-message.command";
 import { createPostMessageHandler, PostMessageCommand } from "./commands/post-message.command";
-import { createReplyToThreadHandler, ReplyToThreadCommand } from "./commands/reply-to-thread.command";
+import {
+	createReplyToThreadHandler,
+	ReplyToThreadCommand,
+} from "./commands/reply-to-thread.command";
 import {
 	SettlePendingMessageCommand,
 	settlePendingMessageHandler,
