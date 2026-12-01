@@ -8,7 +8,7 @@ DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
+.PHONY: install help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -63,6 +63,10 @@ build: build-web build-go ## Build web assets and the hub binary into bin/
 
 build-web:
 	$(PNPM) build
+
+install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
+	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
+	@command -v hub >/dev/null 2>&1 || echo "note: add $$(go env GOBIN || echo $$(go env GOPATH)/bin) to your PATH to run hub"
 
 build-go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub

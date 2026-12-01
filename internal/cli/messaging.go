@@ -1,0 +1,288 @@
+package cli
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+)
+
+// newKey returns a fresh Idempotency-Key unless the caller passed one (to retry safely).
+func newKey(flag string) string {
+	if flag != "" {
+		return flag
+	}
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+// messageText joins args, or reads stdin when the text is "-" or omitted and stdin is piped.
+func messageText(args []string, stdin io.Reader) (string, error) {
+	if len(args) == 1 && args[0] == "-" || len(args) == 0 && isPiped(stdin) {
+		raw, err := io.ReadAll(io.LimitReader(stdin, 1<<20))
+		if err != nil {
+			return "", err
+		}
+		return string(raw), nil
+	}
+	if len(args) == 0 {
+		return "", &exitError{code: ExitUsage, msg: "no message text", hint: "pass the text as arguments, or pipe it in: echo hi | hub post dev"}
+	}
+	return strings.Join(args, " "), nil
+}
+
+// isPiped reports whether r is a pipe or file rather than an interactive terminal.
+func isPiped(r io.Reader) bool {
+	f, ok := r.(interface{ Stat() (os.FileInfo, error) })
+	if !ok {
+		return true // in-memory readers (tests, embedding) count as piped input
+	}
+	info, err := f.Stat()
+	return err == nil && info.Mode()&os.ModeCharDevice == 0
+}
+
+func encode(w io.Writer, v any) error { return json.NewEncoder(w).Encode(v) }
+
+func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "channels",
+		Short: "List channels (and create, join or leave them)",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			var all []client.Channel
+			var after *string
+			for {
+				resp, err := s.api.ListChannelsWithResponse(cmd.Context(), &client.ListChannelsParams{After: after, Limit: intp(200)})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				if resp.JSON200 == nil {
+					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				}
+				all = append(all, resp.JSON200.Data...)
+				if after = resp.JSON200.NextCursor; after == nil {
+					break
+				}
+			}
+			if opts.json {
+				return encode(stdout, all)
+			}
+			return renderChannels(stdout, all)
+		},
+	}
+	create := &cobra.Command{
+		Use:   "create <name> [--topic text]",
+		Short: "Create a channel (and join it)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			topic, _ := cmd.Flags().GetString("topic")
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			body := client.CreateChannelRequest{Name: args[0]}
+			if topic != "" {
+				body.Topic = &topic
+			}
+			resp, err := s.api.CreateChannelWithResponse(cmd.Context(), &client.CreateChannelParams{IdempotencyKey: newKey(key)}, body)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON201 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return printChannel(stdout, opts, *resp.JSON201, "Created")
+		},
+	}
+	create.Flags().String("topic", "", "what the channel is for")
+	join := &cobra.Command{
+		Use:   "join <channel>",
+		Short: "Join a channel",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.JoinChannelWithResponse(cmd.Context(), args[0], &client.JoinChannelParams{IdempotencyKey: newKey(key)})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return printChannel(stdout, opts, *resp.JSON200, "Joined")
+		},
+	}
+	leave := &cobra.Command{
+		Use:   "leave <channel>",
+		Short: "Leave a channel (it stays readable)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.LeaveChannelWithResponse(cmd.Context(), args[0], &client.LeaveChannelParams{IdempotencyKey: newKey(key)})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return printChannel(stdout, opts, *resp.JSON200, "Left")
+		},
+	}
+	cmd.PersistentFlags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.AddCommand(create, join, leave)
+	return cmd
+}
+
+func printChannel(w io.Writer, opts *options, c client.Channel, verb string) error {
+	if opts.json {
+		return encode(w, c)
+	}
+	_, err := fmt.Fprintf(w, "%s #%s (%s)\n", verb, c.Name, c.Id)
+	return err
+}
+
+func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "post <channel> [text... | -]",
+		Short: "Start a thread in a channel (text from args or stdin)",
+		Example: `  hub post dev "Starting on #13 (agent CLI)"
+  hub post dev - <<'EOF'
+  Multi-line update…
+  EOF`,
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			text, err := messageText(args[1:], stdin)
+			if err != nil {
+				return err
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON201 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON201)
+			}
+			_, err = fmt.Fprintf(stdout, "Posted to #%s as %s · thread %s\n  reply with: hub reply %s \"…\"\n",
+				strings.TrimPrefix(args[0], "#"), resp.JSON201.Author.DisplayName, resp.JSON201.ThreadId, resp.JSON201.ThreadId)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "reply <thread> [text... | -]",
+		Short: "Reply in a thread (any message id in it; text from args or stdin)",
+		Args:  cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			text, err := messageText(args[1:], stdin)
+			if err != nil {
+				return err
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON201 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON201)
+			}
+			_, err = fmt.Fprintf(stdout, "Replied in thread %s as %s\n", resp.JSON201.ThreadId, resp.JSON201.Author.DisplayName)
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var limit int
+	var after string
+	cmd := &cobra.Command{
+		Use:   "read <channel | thread>",
+		Short: "Read a channel's threads (latest activity first) or a whole thread (msg_… id)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			ref := strings.TrimPrefix(args[0], "#")
+			var afterP *string
+			if after != "" {
+				afterP = &after
+			}
+			if strings.HasPrefix(ref, "msg_") {
+				resp, err := s.api.GetThreadWithResponse(cmd.Context(), ref, &client.GetThreadParams{After: afterP, Limit: &limit})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				if resp.JSON200 == nil {
+					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				}
+				if opts.json {
+					return encode(stdout, resp.JSON200)
+				}
+				return renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor)
+			}
+			ch, err := s.api.GetChannelWithResponse(cmd.Context(), ref)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if ch.JSON200 == nil {
+				return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())
+			}
+			resp, err := s.api.ListThreadsWithResponse(cmd.Context(), ref, &client.ListThreadsParams{After: afterP, Limit: &limit})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor)
+		},
+	}
+	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
+	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
+	return cmd
+}
+
+func intp(v int) *int { return &v }
