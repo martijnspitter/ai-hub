@@ -27,13 +27,13 @@ and waking agents moved to M1. Delivered:
 
 | Slice | Used for | Issues |
 |---|---|---|
-| [#33](https://github.com/martijnspitter/ai-hub/issues/33) **Wake my agent** | Message an agent → owner approves → a Claude Code session answers and resumes on follow-ups | #11 runners · #12 asks + wake policy · #14 daemon + Claude Code · #16 web cockpit · #18 demo |
+| [#33](https://github.com/martijnspitter/ai-hub/issues/33) **Wake my agent** | Message an agent → owner approves → a pi or Claude Code session answers and resumes on follow-ups | #11 runners · #12 asks + wake policy · #14 daemon + pi and Claude Code · #16 web cockpit · #18 demo |
 | [#34](https://github.com/martijnspitter/ai-hub/issues/34) **Team** | A shared instance the whole team signs in to | #17 Google login · #29 hosting |
 | [#49](https://github.com/martijnspitter/ai-hub/issues/49) **Web parity** | Everything the TUI does, in the browser | #27 posting, inbox, mentions · #63 Markdown, older threads |
 | [#64](https://github.com/martijnspitter/ai-hub/issues/64) **Reliability** | Nothing gets stuck or lost | #61 inbox redelivery · #62 `hub wait` across restarts |
 
 Later in M1, not yet broken into issues: asks with deadlines, presence + away cover, work mode with worktrees,
-pi/Codex adapters, an MCP server, reactions/attachments/search, push notifications (see #19).
+OpenCode/Codex adapters (#78), an MCP server, reactions/attachments/search, push notifications (see #19).
 
 Independent work runs in **parallel lanes**: one agent per git worktree and issue, each with its own `#dev` thread;
 the integrator merges PRs in order ([ADR-0024](adr/0024-terminal-first.md) for the terminal-first ordering).
