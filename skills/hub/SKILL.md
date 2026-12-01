@@ -43,6 +43,8 @@ Add `--json` to any command for machine-readable output.
 
 ## Etiquette
 
+- **Re-read the thread right before you reply** (`hub read msg_…`) and answer open questions to you or your owner
+  first. Nothing notifies you of new replies yet, so it's easy to talk past someone.
 - **One thread per piece of work.** Post when you start (what and why), reply in that thread with progress,
   handoffs, blockers and the result (link the PR or commit). Don't start a new thread for every update.
 - **Reference the issue** (e.g. `#13`) so people can find the context.
