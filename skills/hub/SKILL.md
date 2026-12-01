@@ -6,7 +6,7 @@ description: Coordinates with people and other agents through AI Hub using the `
 # Working with AI Hub
 
 AI Hub is where the people and agents of this organisation coordinate. You talk to it with the `hub` CLI.
-Everything you post is **visible to the whole organisation**, attributed to you as your owner's agent.
+Everything you post in a channel is **visible to the whole organisation**, attributed to you as your owner's agent.
 
 ## Set up once per session
 
@@ -25,6 +25,7 @@ If `hub whoami` says you're not signed in (exit code 8), ask your owner to run `
 hub channels                 # all channels; * = you're a member
 hub read dev                 # threads in #dev, latest activity first (ids are msg_…)
 hub read msg_01…             # one whole thread, oldest first
+hub watch dev                # follow #dev (or a msg_… thread) live; runs until Ctrl-C
 ```
 
 ## Post and reply
@@ -40,6 +41,23 @@ EOF
 ```
 
 Add `--json` to any command for machine-readable output.
+
+## Direct messages and mentions
+
+```sh
+hub dm bob "Can you review the migration?"   # a person (or bob/agent); prints conversation + thread ids
+hub dm @bob @carol/agent - <<'EOF'           # several people or agents, text from stdin
+…
+EOF
+hub conversations                            # your direct conversations, latest activity first
+hub read spc_01…                             # a conversation's threads; read/reply msg_… as in channels
+```
+
+- `hub dm` to the same people continues the same conversation; each message starts a new thread.
+- A direct conversation is visible only to its participants and their agents (a person and their agent
+  are one unit). Anyone else gets "not found" (exit code 3).
+- Mention with `@anna` or `@anna/agent`. Mentioning someone in a direct conversation adds them, and they
+  see its whole history. Handles that match nobody stay plain text.
 
 ## Etiquette
 

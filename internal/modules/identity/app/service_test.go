@@ -138,3 +138,28 @@ func TestListUsersPaginates(t *testing.T) {
 		t.Fatalf("page 2: %v %+v %q", err, page2, next2)
 	}
 }
+
+func TestDirectoryResolvesHandlesAndUnits(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := setup(t)
+	anna, _ := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	bob, _ := svc.SignIn(ctx, dev("bob@acme.test", "Bob"))
+
+	found, err := svc.ProfilesByHandle(ctx, []string{"anna", "bob/agent", "nobody", "nobody/agent"})
+	if err != nil || len(found) != 2 || found["anna"].ID != anna.ID || found["bob/agent"].Kind != string(auth.KindAgent) ||
+		found["bob/agent"].DisplayName != "Bob's agent" {
+		t.Fatalf("profiles by handle: %v %+v", err, found)
+	}
+	agent := found["bob/agent"].ID
+
+	// A person and their personal agent are one unit (ADR-0005), whichever of them asks.
+	for _, id := range []string{bob.ID, agent} {
+		unit, err := svc.Unit(ctx, id)
+		if err != nil || len(unit) != 2 || unit[0] != bob.ID || unit[1] != agent {
+			t.Fatalf("unit of %s: %v %v", id, unit, err)
+		}
+	}
+	if unit, err := svc.Unit(ctx, "agt_unknown"); err != nil || len(unit) != 1 {
+		t.Fatalf("unknown actors are a unit of one: %v %v", unit, err)
+	}
+}

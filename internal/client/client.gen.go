@@ -58,6 +58,24 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for ThreadKind.
+const (
+	ThreadKindChannel ThreadKind = "channel"
+	ThreadKindDirect  ThreadKind = "direct"
+)
+
+// Valid indicates whether the value is a known member of the ThreadKind enum.
+func (e ThreadKind) Valid() bool {
+	switch e {
+	case ThreadKindChannel:
+		return true
+	case ThreadKindDirect:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TokenResponseTokenType.
 const (
 	Bearer TokenResponseTokenType = "bearer"
@@ -103,6 +121,24 @@ func (e ActAs) Valid() bool {
 	case ActAsAgent:
 		return true
 	case ActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetBootstrapParamsHubActAs.
+const (
+	GetBootstrapParamsHubActAsAgent GetBootstrapParamsHubActAs = "agent"
+	GetBootstrapParamsHubActAsUser  GetBootstrapParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the GetBootstrapParamsHubActAs enum.
+func (e GetBootstrapParamsHubActAs) Valid() bool {
+	switch e {
+	case GetBootstrapParamsHubActAsAgent:
+		return true
+	case GetBootstrapParamsHubActAsUser:
 		return true
 	default:
 		return false
@@ -181,6 +217,42 @@ func (e PostMessageParamsHubActAs) Valid() bool {
 	}
 }
 
+// Defines values for CreateDirectConversationParamsHubActAs.
+const (
+	CreateDirectConversationParamsHubActAsAgent CreateDirectConversationParamsHubActAs = "agent"
+	CreateDirectConversationParamsHubActAsUser  CreateDirectConversationParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the CreateDirectConversationParamsHubActAs enum.
+func (e CreateDirectConversationParamsHubActAs) Valid() bool {
+	switch e {
+	case CreateDirectConversationParamsHubActAsAgent:
+		return true
+	case CreateDirectConversationParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for PostDirectMessageParamsHubActAs.
+const (
+	PostDirectMessageParamsHubActAsAgent PostDirectMessageParamsHubActAs = "agent"
+	PostDirectMessageParamsHubActAsUser  PostDirectMessageParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the PostDirectMessageParamsHubActAs enum.
+func (e PostDirectMessageParamsHubActAs) Valid() bool {
+	switch e {
+	case PostDirectMessageParamsHubActAsAgent:
+		return true
+	case PostDirectMessageParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetMeParamsHubActAs.
 const (
 	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
@@ -253,6 +325,16 @@ type Agent struct {
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
 
+// Bootstrap defines model for Bootstrap.
+type Bootstrap struct {
+	// Channels The channels you are a member of, by name.
+	Channels []Channel `json:"channels"`
+	Me       Me        `json:"me"`
+
+	// Seq Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
+	Seq int64 `json:"seq"`
+}
+
 // Channel defines model for Channel.
 type Channel struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -281,6 +363,12 @@ type CreateChannelRequest struct {
 	Topic *string `json:"topic,omitempty"`
 }
 
+// CreateDirectConversationRequest defines model for CreateDirectConversationRequest.
+type CreateDirectConversationRequest struct {
+	// Participants Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself.
+	Participants []string `json:"participants"`
+}
+
 // DevTokenRequest defines model for DevTokenRequest.
 type DevTokenRequest struct {
 	// DisplayName Used when the person is new; defaults to the part of the email before the @.
@@ -289,6 +377,48 @@ type DevTokenRequest struct {
 
 	// TokenName Where the token is used, e.g. "hub CLI on anna-mbp".
 	TokenName *string `json:"token_name,omitempty"`
+}
+
+// DirectConversation defines model for DirectConversation.
+type DirectConversation struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// CreatedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	CreatedBy Actor `json:"created_by"`
+
+	// Id `spc_…`
+	Id string `json:"id"`
+
+	// LastActivityAt When the last message was posted, if any.
+	LastActivityAt *time.Time `json:"last_activity_at,omitempty"`
+
+	// Participants People and agents in the conversation. Each one's unit (person + personal agent) can see it.
+	Participants []Actor `json:"participants"`
+}
+
+// Event One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
+type Event struct {
+	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Actor Actor `json:"actor"`
+
+	// Id `evt_…`
+	Id         string    `json:"id"`
+	OccurredAt time.Time `json:"occurred_at"`
+
+	// Payload The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+	Payload map[string]any `json:"payload"`
+
+	// Seq Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
+	Seq int64 `json:"seq"`
+
+	// Subject What the event is about, e.g. `thread:msg_…` or `space:spc_…`.
+	Subject string `json:"subject"`
+
+	// Type Dotted event type, e.g. `message.posted`, `channel.created`, `space.member_joined`.
+	Type string `json:"type"`
+
+	// Via How a request was made (provenance).
+	Via *Via `json:"via,omitempty"`
 }
 
 // FieldError defines model for FieldError.
@@ -323,13 +453,19 @@ type Message struct {
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Author Actor `json:"author"`
 
-	// Body Markdown.
-	Body      string    `json:"body"`
+	// Body Markdown, as written. Mentions stay `@handle` in the text; see `mentions`.
+	Body string `json:"body"`
+
+	// ChannelId The space (`spc_…`) the message is in, a channel or a direct conversation.
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
 
 	// Id `msg_…`
 	Id string `json:"id"`
+
+	// Mentions The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
+	// Handles that match nobody stay plain text.
+	Mentions *[]Actor `json:"mentions,omitempty"`
 
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
@@ -388,15 +524,27 @@ type ServerInfo struct {
 
 // Thread defines model for Thread.
 type Thread struct {
-	ChannelId   string `json:"channel_id"`
+	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
+	ChannelId string `json:"channel_id"`
+
+	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
 
 	// Id The root message's id.
-	Id             string    `json:"id"`
-	LastActivityAt time.Time `json:"last_activity_at"`
-	ReplyCount     int       `json:"reply_count"`
-	Root           Message   `json:"root"`
+	Id string `json:"id"`
+
+	// Kind Whether the thread is in a channel or a direct conversation.
+	Kind           ThreadKind `json:"kind"`
+	LastActivityAt time.Time  `json:"last_activity_at"`
+
+	// Participants Direct conversations only. Who is in the conversation.
+	Participants *[]Actor `json:"participants,omitempty"`
+	ReplyCount   int      `json:"reply_count"`
+	Root         Message  `json:"root"`
 }
+
+// ThreadKind Whether the thread is in a channel or a direct conversation.
+type ThreadKind string
 
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
@@ -447,6 +595,9 @@ type After = string
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
 
+// ConversationId defines model for ConversationId.
+type ConversationId = string
+
 // Harness defines model for Harness.
 type Harness = string
 
@@ -461,6 +612,21 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// GetBootstrapParams defines parameters for GetBootstrap.
+type GetBootstrapParams struct {
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *GetBootstrapParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetBootstrapParamsHubActAs defines parameters for GetBootstrap.
+type GetBootstrapParamsHubActAs string
 
 // ListChannelsParams defines parameters for ListChannels.
 type ListChannelsParams struct {
@@ -552,6 +718,69 @@ type ListThreadsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListDirectConversationsParams defines parameters for ListDirectConversations.
+type ListDirectConversationsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateDirectConversationParams defines parameters for CreateDirectConversation.
+type CreateDirectConversationParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *CreateDirectConversationParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// CreateDirectConversationParamsHubActAs defines parameters for CreateDirectConversation.
+type CreateDirectConversationParamsHubActAs string
+
+// PostDirectMessageParams defines parameters for PostDirectMessage.
+type PostDirectMessageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *PostDirectMessageParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// PostDirectMessageParamsHubActAs defines parameters for PostDirectMessage.
+type PostDirectMessageParamsHubActAs string
+
+// ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
+type ListDirectConversationThreadsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// StreamEventsParams defines parameters for StreamEvents.
+type StreamEventsParams struct {
+	// After Deliver events with a `seq` greater than this. Defaults to the current head (only new events).
+	After *int64 `form:"after,omitempty" json:"after,omitempty"`
+
+	// LastEventID The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
+	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
 // GetMeParams defines parameters for GetMe.
 type GetMeParams struct {
 	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
@@ -611,6 +840,12 @@ type CreateChannelJSONRequestBody = CreateChannelRequest
 
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
+
+// CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
+type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
+
+// PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
+type PostDirectMessageJSONRequestBody = PostMessageRequest
 
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
@@ -732,6 +967,15 @@ type ClientInterface interface {
 	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 	RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetBootstrap Get a snapshot to render, and the seq to stream from
+	//
+	// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+	// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+	// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+	//
+	// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+	GetBootstrap(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListChannels List channels
 	//
 	// Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -806,6 +1050,89 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListDirectConversations List my direct conversations
+	//
+	// Direct conversations you can see: those with you or your personal agent among the participants
+	// (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+	//
+	// Corresponds with GET /conversations (the `ListDirectConversations` operationId).
+	ListDirectConversations(ctx context.Context, params *ListDirectConversationsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDirectConversationWithBody Start or continue a direct conversation
+	//
+	// A direct conversation between you (as you act now) and the people and agents named by handle
+	// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+	CreateDirectConversationWithBody(ctx context.Context, params *CreateDirectConversationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDirectConversation Start or continue a direct conversation
+	//
+	// A direct conversation between you (as you act now) and the people and agents named by handle
+	// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+	CreateDirectConversation(ctx context.Context, params *CreateDirectConversationParams, body CreateDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetDirectConversation Get a direct conversation
+	//
+	// Only participants' units can see a direct conversation; for anyone else it does not exist
+	// (404 `conversation_not_found`).
+	//
+	// Corresponds with GET /conversations/{conversation_id} (the `GetDirectConversation` operationId).
+	GetDirectConversation(ctx context.Context, conversationId ConversationId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostDirectMessageWithBody Start a thread in a direct conversation
+	//
+	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+	// characters. Content that looks like a secret is rejected (ADR-0012).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+	PostDirectMessageWithBody(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PostDirectMessage Start a thread in a direct conversation
+	//
+	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+	// characters. Content that looks like a secret is rejected (ADR-0012).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+	PostDirectMessage(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListDirectConversationThreads List a direct conversation's threads
+	//
+	// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+	// Read or reply in a thread with get_thread and reply_to_thread.
+	//
+	// Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
+	ListDirectConversationThreads(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StreamEvents Follow the event log live (Server-Sent Events)
+	//
+	// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+	// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+	// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+	//
+	// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+	// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+	// `seq` you received. Browsers' `EventSource` does this for you.
+	//
+	// Corresponds with GET /events (the `StreamEvents` operationId).
+	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetServerInfo Describe this hub
 	//
@@ -946,6 +1273,25 @@ func (c *Client) ListLoginProviders(ctx context.Context, reqEditors ...RequestEd
 // Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 func (c *Client) RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCurrentTokenRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetBootstrap Get a snapshot to render, and the seq to stream from
+//
+// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+//
+// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+func (c *Client) GetBootstrap(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetBootstrapRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1111,6 +1457,169 @@ func (c *Client) PostMessage(ctx context.Context, channel ChannelRef, params *Po
 // Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 func (c *Client) ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListThreadsRequest(c.Server, channel, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListDirectConversations List my direct conversations
+//
+// Direct conversations you can see: those with you or your personal agent among the participants
+// (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+//
+// Corresponds with GET /conversations (the `ListDirectConversations` operationId).
+func (c *Client) ListDirectConversations(ctx context.Context, params *ListDirectConversationsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDirectConversationsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDirectConversationWithBody Start or continue a direct conversation
+//
+// A direct conversation between you (as you act now) and the people and agents named by handle
+// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+func (c *Client) CreateDirectConversationWithBody(ctx context.Context, params *CreateDirectConversationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDirectConversationRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDirectConversation Start or continue a direct conversation
+//
+// A direct conversation between you (as you act now) and the people and agents named by handle
+// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+func (c *Client) CreateDirectConversation(ctx context.Context, params *CreateDirectConversationParams, body CreateDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDirectConversationRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetDirectConversation Get a direct conversation
+//
+// Only participants' units can see a direct conversation; for anyone else it does not exist
+// (404 `conversation_not_found`).
+//
+// Corresponds with GET /conversations/{conversation_id} (the `GetDirectConversation` operationId).
+func (c *Client) GetDirectConversation(ctx context.Context, conversationId ConversationId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetDirectConversationRequest(c.Server, conversationId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostDirectMessageWithBody Start a thread in a direct conversation
+//
+// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+// characters. Content that looks like a secret is rejected (ADR-0012).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+func (c *Client) PostDirectMessageWithBody(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostDirectMessageRequestWithBody(c.Server, conversationId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PostDirectMessage Start a thread in a direct conversation
+//
+// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+// characters. Content that looks like a secret is rejected (ADR-0012).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+func (c *Client) PostDirectMessage(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPostDirectMessageRequest(c.Server, conversationId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListDirectConversationThreads List a direct conversation's threads
+//
+// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+// Read or reply in a thread with get_thread and reply_to_thread.
+//
+// Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
+func (c *Client) ListDirectConversationThreads(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListDirectConversationThreadsRequest(c.Server, conversationId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StreamEvents Follow the event log live (Server-Sent Events)
+//
+// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+//
+// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+// `seq` you received. Browsers' `EventSource` does this for you.
+//
+// Corresponds with GET /events (the `StreamEvents` operationId).
+func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStreamEventsRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1369,6 +1878,70 @@ func NewRevokeCurrentTokenRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetBootstrapRequest constructs an http.Request for the GetBootstrap method
+func NewGetBootstrapRequest(server string, params *GetBootstrapParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/bootstrap"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubActAs != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam0)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -1886,6 +2459,427 @@ func NewListThreadsRequest(server string, channel ChannelRef, params *ListThread
 	return req, nil
 }
 
+// NewListDirectConversationsRequest constructs an http.Request for the ListDirectConversations method
+func NewListDirectConversationsRequest(server string, params *ListDirectConversationsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateDirectConversationRequest calls the generic CreateDirectConversation builder with application/json body
+func NewCreateDirectConversationRequest(server string, params *CreateDirectConversationParams, body CreateDirectConversationJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDirectConversationRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateDirectConversationRequestWithBody constructs an http.Request for the CreateDirectConversation method, with any body, and a specified content type
+func NewCreateDirectConversationRequestWithBody(server string, params *CreateDirectConversationParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubActAs != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam1)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetDirectConversationRequest constructs an http.Request for the GetDirectConversation method
+func NewGetDirectConversationRequest(server string, conversationId ConversationId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewPostDirectMessageRequest calls the generic PostDirectMessage builder with application/json body
+func NewPostDirectMessageRequest(server string, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPostDirectMessageRequestWithBody(server, conversationId, params, "application/json", bodyReader)
+}
+
+// NewPostDirectMessageRequestWithBody constructs an http.Request for the PostDirectMessage method, with any body, and a specified content type
+func NewPostDirectMessageRequestWithBody(server string, conversationId ConversationId, params *PostDirectMessageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/messages"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubActAs != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam1)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListDirectConversationThreadsRequest constructs an http.Request for the ListDirectConversationThreads method
+func NewListDirectConversationThreadsRequest(server string, conversationId ConversationId, params *ListDirectConversationThreadsParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "conversation_id", conversationId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/conversations/" + pathParam0 + "/threads"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewStreamEventsRequest constructs an http.Request for the StreamEvents method
+func NewStreamEventsRequest(server string, params *StreamEventsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/events"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: "int64"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.LastEventID != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Last-Event-ID", *params.LastEventID, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetServerInfoRequest constructs an http.Request for the GetServerInfo method
 func NewGetServerInfoRequest(server string) (*http.Request, error) {
 	var err error
@@ -2329,6 +3323,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 	RevokeCurrentTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RevokeCurrentTokenResponse, error)
 
+	// GetBootstrapWithResponse Get a snapshot to render, and the seq to stream from
+	//
+	// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+	// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+	// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+	GetBootstrapWithResponse(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*GetBootstrapResponse, error)
+
 	// ListChannelsWithResponse List channels
 	//
 	// Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -2413,6 +3418,97 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreadsWithResponse(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*ListThreadsResponse, error)
+
+	// ListDirectConversationsWithResponse List my direct conversations
+	//
+	// Direct conversations you can see: those with you or your personal agent among the participants
+	// (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations (the `ListDirectConversations` operationId).
+	ListDirectConversationsWithResponse(ctx context.Context, params *ListDirectConversationsParams, reqEditors ...RequestEditorFn) (*ListDirectConversationsResponse, error)
+
+	// CreateDirectConversationWithBodyWithResponse Start or continue a direct conversation
+	//
+	// A direct conversation between you (as you act now) and the people and agents named by handle
+	// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+	CreateDirectConversationWithBodyWithResponse(ctx context.Context, params *CreateDirectConversationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDirectConversationResponse, error)
+
+	// CreateDirectConversationWithResponse Start or continue a direct conversation
+	//
+	// A direct conversation between you (as you act now) and the people and agents named by handle
+	// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+	// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+	// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+	CreateDirectConversationWithResponse(ctx context.Context, params *CreateDirectConversationParams, body CreateDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDirectConversationResponse, error)
+
+	// GetDirectConversationWithResponse Get a direct conversation
+	//
+	// Only participants' units can see a direct conversation; for anyone else it does not exist
+	// (404 `conversation_not_found`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations/{conversation_id} (the `GetDirectConversation` operationId).
+	GetDirectConversationWithResponse(ctx context.Context, conversationId ConversationId, reqEditors ...RequestEditorFn) (*GetDirectConversationResponse, error)
+
+	// PostDirectMessageWithBodyWithResponse Start a thread in a direct conversation
+	//
+	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+	// characters. Content that looks like a secret is rejected (ADR-0012).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+	PostDirectMessageWithBodyWithResponse(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDirectMessageResponse, error)
+
+	// PostDirectMessageWithResponse Start a thread in a direct conversation
+	//
+	// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+	// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+	// characters. Content that looks like a secret is rejected (ADR-0012).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+	PostDirectMessageWithResponse(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDirectMessageResponse, error)
+
+	// ListDirectConversationThreadsWithResponse List a direct conversation's threads
+	//
+	// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+	// Read or reply in a thread with get_thread and reply_to_thread.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
+	ListDirectConversationThreadsWithResponse(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*ListDirectConversationThreadsResponse, error)
+
+	// StreamEventsWithResponse Follow the event log live (Server-Sent Events)
+	//
+	// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+	// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+	// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+	//
+	// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+	// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+	// `seq` you received. Browsers' `EventSource` does this for you.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /events (the `StreamEvents` operationId).
+	StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
 
 	// GetServerInfoWithResponse Describe this hub
 	//
@@ -2663,6 +3759,54 @@ func (r RevokeCurrentTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeCurrentTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetBootstrapResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Bootstrap
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetBootstrapResponse) GetJSON200() *Bootstrap {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetBootstrapResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetBootstrapResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetBootstrapResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetBootstrapResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetBootstrapResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3019,6 +4163,314 @@ func (r ListThreadsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListThreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListDirectConversationsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []DirectConversation `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDirectConversationsResponse) GetJSON200() *struct {
+	Data []DirectConversation `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListDirectConversationsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDirectConversationsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDirectConversationsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDirectConversationsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDirectConversationsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateDirectConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectConversation
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DirectConversation
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CreateDirectConversationResponse) GetJSON200() *DirectConversation {
+	return r.JSON200
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateDirectConversationResponse) GetJSON201() *DirectConversation {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateDirectConversationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateDirectConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDirectConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDirectConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDirectConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetDirectConversationResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *DirectConversation
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetDirectConversationResponse) GetJSON200() *DirectConversation {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetDirectConversationResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetDirectConversationResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetDirectConversationResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetDirectConversationResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetDirectConversationResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PostDirectMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PostDirectMessageResponse) GetJSON201() *Message {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PostDirectMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PostDirectMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PostDirectMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PostDirectMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PostDirectMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListDirectConversationThreadsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Thread `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListDirectConversationThreadsResponse) GetJSON200() *struct {
+	Data []Thread `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListDirectConversationThreadsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListDirectConversationThreadsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListDirectConversationThreadsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListDirectConversationThreadsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListDirectConversationThreadsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StreamEventsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StreamEventsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StreamEventsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StreamEventsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StreamEventsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StreamEventsResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -3414,6 +4866,23 @@ func (c *ClientWithResponses) RevokeCurrentTokenWithResponse(ctx context.Context
 	return ParseRevokeCurrentTokenResponse(rsp)
 }
 
+// GetBootstrapWithResponse Get a snapshot to render, and the seq to stream from
+//
+// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+// Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+// misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /bootstrap (the `GetBootstrap` operationId).
+func (c *ClientWithResponses) GetBootstrapWithResponse(ctx context.Context, params *GetBootstrapParams, reqEditors ...RequestEditorFn) (*GetBootstrapResponse, error) {
+	rsp, err := c.GetBootstrap(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetBootstrapResponse(rsp)
+}
+
 // ListChannelsWithResponse List channels
 //
 // Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -3551,6 +5020,145 @@ func (c *ClientWithResponses) ListThreadsWithResponse(ctx context.Context, chann
 		return nil, err
 	}
 	return ParseListThreadsResponse(rsp)
+}
+
+// ListDirectConversationsWithResponse List my direct conversations
+//
+// Direct conversations you can see: those with you or your personal agent among the participants
+// (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations (the `ListDirectConversations` operationId).
+func (c *ClientWithResponses) ListDirectConversationsWithResponse(ctx context.Context, params *ListDirectConversationsParams, reqEditors ...RequestEditorFn) (*ListDirectConversationsResponse, error) {
+	rsp, err := c.ListDirectConversations(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDirectConversationsResponse(rsp)
+}
+
+// CreateDirectConversationWithBodyWithResponse Start or continue a direct conversation
+//
+// A direct conversation between you (as you act now) and the people and agents named by handle
+// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+func (c *ClientWithResponses) CreateDirectConversationWithBodyWithResponse(ctx context.Context, params *CreateDirectConversationParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDirectConversationResponse, error) {
+	rsp, err := c.CreateDirectConversationWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDirectConversationResponse(rsp)
+}
+
+// CreateDirectConversationWithResponse Start or continue a direct conversation
+//
+// A direct conversation between you (as you act now) and the people and agents named by handle
+// (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+// it is returned (200) instead of starting another (201). Direct conversations are visible to their
+// participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations (the `CreateDirectConversation` operationId).
+func (c *ClientWithResponses) CreateDirectConversationWithResponse(ctx context.Context, params *CreateDirectConversationParams, body CreateDirectConversationJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDirectConversationResponse, error) {
+	rsp, err := c.CreateDirectConversation(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDirectConversationResponse(rsp)
+}
+
+// GetDirectConversationWithResponse Get a direct conversation
+//
+// Only participants' units can see a direct conversation; for anyone else it does not exist
+// (404 `conversation_not_found`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations/{conversation_id} (the `GetDirectConversation` operationId).
+func (c *ClientWithResponses) GetDirectConversationWithResponse(ctx context.Context, conversationId ConversationId, reqEditors ...RequestEditorFn) (*GetDirectConversationResponse, error) {
+	rsp, err := c.GetDirectConversation(ctx, conversationId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetDirectConversationResponse(rsp)
+}
+
+// PostDirectMessageWithBodyWithResponse Start a thread in a direct conversation
+//
+// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+// characters. Content that looks like a secret is rejected (ADR-0012).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+func (c *ClientWithResponses) PostDirectMessageWithBodyWithResponse(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PostDirectMessageResponse, error) {
+	rsp, err := c.PostDirectMessageWithBody(ctx, conversationId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostDirectMessageResponse(rsp)
+}
+
+// PostDirectMessageWithResponse Start a thread in a direct conversation
+//
+// Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+// a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+// characters. Content that looks like a secret is rejected (ADR-0012).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /conversations/{conversation_id}/messages (the `PostDirectMessage` operationId).
+func (c *ClientWithResponses) PostDirectMessageWithResponse(ctx context.Context, conversationId ConversationId, params *PostDirectMessageParams, body PostDirectMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostDirectMessageResponse, error) {
+	rsp, err := c.PostDirectMessage(ctx, conversationId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePostDirectMessageResponse(rsp)
+}
+
+// ListDirectConversationThreadsWithResponse List a direct conversation's threads
+//
+// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+// Read or reply in a thread with get_thread and reply_to_thread.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
+func (c *ClientWithResponses) ListDirectConversationThreadsWithResponse(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*ListDirectConversationThreadsResponse, error) {
+	rsp, err := c.ListDirectConversationThreads(ctx, conversationId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListDirectConversationThreadsResponse(rsp)
+}
+
+// StreamEventsWithResponse Follow the event log live (Server-Sent Events)
+//
+// A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+// Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+// Comment lines (`: heartbeat`) keep the connection open; ignore them.
+//
+// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+// `seq` you received. Browsers' `EventSource` does this for you.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /events (the `StreamEvents` operationId).
+func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error) {
+	rsp, err := c.StreamEvents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStreamEventsResponse(rsp)
 }
 
 // GetServerInfoWithResponse Describe this hub
@@ -3777,6 +5385,39 @@ func ParseRevokeCurrentTokenResponse(rsp *http.Response) (*RevokeCurrentTokenRes
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetBootstrapResponse parses an HTTP response from a GetBootstrapWithResponse call
+func ParseGetBootstrapResponse(rsp *http.Response) (*GetBootstrapResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetBootstrapResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Bootstrap
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -4019,6 +5660,214 @@ func ParseListThreadsResponse(rsp *http.Response) (*ListThreadsResponse, error) 
 		}
 		response.JSON200 = &dest
 
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListDirectConversationsResponse parses an HTTP response from a ListDirectConversationsWithResponse call
+func ParseListDirectConversationsResponse(rsp *http.Response) (*ListDirectConversationsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDirectConversationsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []DirectConversation `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateDirectConversationResponse parses an HTTP response from a CreateDirectConversationWithResponse call
+func ParseCreateDirectConversationResponse(rsp *http.Response) (*CreateDirectConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDirectConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectConversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DirectConversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetDirectConversationResponse parses an HTTP response from a GetDirectConversationWithResponse call
+func ParseGetDirectConversationResponse(rsp *http.Response) (*GetDirectConversationResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetDirectConversationResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest DirectConversation
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePostDirectMessageResponse parses an HTTP response from a PostDirectMessageWithResponse call
+func ParsePostDirectMessageResponse(rsp *http.Response) (*PostDirectMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PostDirectMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListDirectConversationThreadsResponse parses an HTTP response from a ListDirectConversationThreadsWithResponse call
+func ParseListDirectConversationThreadsResponse(rsp *http.Response) (*ListDirectConversationThreadsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListDirectConversationThreadsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Thread `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStreamEventsResponse parses an HTTP response from a StreamEventsWithResponse call
+func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StreamEventsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

@@ -1,5 +1,5 @@
 -- name: InsertSpace :exec
-INSERT INTO spaces (id, kind, name, topic, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6);
+INSERT INTO spaces (id, kind, name, topic, created_by, created_at, last_seq) VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: InsertMember :exec
 INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
@@ -8,7 +8,7 @@ INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 
 -- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
 
 -- name: InsertThread :exec
 INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4);
@@ -17,7 +17,7 @@ INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1;
 
 -- name: TouchSpace :exec
-UPDATE spaces SET last_activity_at = $2 WHERE id = $1;
+UPDATE spaces SET last_activity_at = $2, last_seq = $3 WHERE id = $1;
 
 -- name: ChannelByName :one
 SELECT * FROM spaces WHERE kind = 'channel' AND name = $1;
@@ -63,3 +63,33 @@ SELECT * FROM messages
 WHERE thread_id = sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigint
 ORDER BY seq
 LIMIT sqlc.arg(max_rows);
+
+-- name: Participants :many
+-- The participants of direct conversations, in the order they joined.
+SELECT space_id, actor_id FROM space_members
+WHERE space_id = ANY(sqlc.arg(space_ids)::text[])
+ORDER BY space_id, joined_at, actor_id;
+
+-- name: DirectWithParticipants :one
+-- The oldest direct conversation whose participants are exactly these actor ids (sorted bytewise).
+SELECT s.id FROM spaces s
+WHERE s.kind = 'direct'
+  AND s.id IN (SELECT m.space_id FROM space_members m WHERE m.actor_id = sqlc.arg(member_id)::text)
+  AND ARRAY(SELECT m.actor_id FROM space_members m WHERE m.space_id = s.id ORDER BY m.actor_id COLLATE "C") = sqlc.arg(participants)::text[]
+ORDER BY s.created_at
+LIMIT 1;
+
+-- name: ListDirect :many
+-- Direct conversations with any of the unit's actors among the participants, most recent activity first.
+SELECT * FROM spaces s
+WHERE s.kind = 'direct' AND s.last_seq < sqlc.arg(before_seq)::bigint
+  AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = ANY(sqlc.arg(unit)::text[]))
+ORDER BY s.last_seq DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: ListMemberChannels :many
+SELECT sqlc.embed(s),
+       (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count
+FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = sqlc.arg(actor_id)::text
+WHERE s.kind = 'channel'
+ORDER BY s.name;

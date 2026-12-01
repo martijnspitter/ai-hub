@@ -10,7 +10,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 )
 
-// Projector keeps spaces, members, threads and messages in step with the log (in the command's transaction).
+// Projector keeps spaces, members (a direct conversation's participants), threads and messages in step with the log (in the command's transaction).
 type Projector struct{}
 
 var _ eventstore.Projector = Projector{}
@@ -27,7 +27,27 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "channel", Name: &ev.Name, Topic: ev.Topic, CreatedBy: ev.CreatedBy, CreatedAt: e.OccurredAt})
+		return q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "channel", Name: &ev.Name, Topic: ev.Topic, CreatedBy: ev.CreatedBy, CreatedAt: e.OccurredAt, LastSeq: e.Seq})
+	case domain.TypeDirectConversationCreated:
+		var ev domain.DirectConversationCreated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		if err := q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "direct", CreatedBy: ev.CreatedBy, CreatedAt: e.OccurredAt, LastSeq: e.Seq}); err != nil {
+			return err
+		}
+		for _, id := range ev.Participants {
+			if err := q.InsertMember(ctx, InsertMemberParams{SpaceID: ev.SpaceID, ActorID: id, JoinedAt: e.OccurredAt}); err != nil {
+				return err
+			}
+		}
+		return nil
+	case domain.TypeParticipantAdded:
+		var ev domain.ParticipantAdded
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertMember(ctx, InsertMemberParams{SpaceID: ev.SpaceID, ActorID: ev.ActorID, JoinedAt: e.OccurredAt})
 	case domain.TypeMemberJoined:
 		var ev domain.MemberJoined
 		if err := e.Decode(&ev); err != nil {
@@ -49,9 +69,13 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err != nil {
 			return err
 		}
+		mentions := ev.Mentions
+		if mentions == nil {
+			mentions = []string{}
+		}
 		if err := q.InsertMessage(ctx, InsertMessageParams{
 			ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
-			Body: ev.Body, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq,
+			Body: ev.Body, Mentions: mentions, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq,
 		}); err != nil {
 			return err
 		}
@@ -63,7 +87,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err != nil {
 			return err
 		}
-		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt})
+		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt, LastSeq: e.Seq})
 	}
 	return nil
 }
