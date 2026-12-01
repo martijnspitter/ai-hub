@@ -66,9 +66,11 @@ type (
 		message   client.Message
 		newThread bool
 	}
-	sendFailedMsg struct{ err error }
-	failedMsg     struct{ err error }
-	changeMsg     Change
+	inboxLoadedMsg struct{ items []client.InboxItem }
+	itemDoneMsg    struct{ item client.InboxItem }
+	sendFailedMsg  struct{ err error }
+	failedMsg      struct{ err error }
+	changeMsg      Change
 )
 
 func loadChannels(ctx context.Context, api client.ClientWithResponsesInterface) tea.Cmd {
@@ -164,6 +166,35 @@ func postReply(ctx context.Context, api client.ClientWithResponsesInterface, thr
 			return sendFailedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
 		}
 		return sentMsg{message: *resp.JSON201}
+	}
+}
+
+// loadInbox loads the caller's open inbox items, newest first (like `hub inbox`).
+func loadInbox(ctx context.Context, api client.ClientWithResponsesInterface) tea.Cmd {
+	return func() tea.Msg {
+		limit := pageSize
+		resp, err := api.ListInboxWithResponse(ctx, &client.ListInboxParams{Limit: &limit})
+		if err != nil {
+			return failedMsg{unreachable(err)}
+		}
+		if resp.JSON200 == nil {
+			return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
+		}
+		return inboxLoadedMsg{items: resp.JSON200.Data}
+	}
+}
+
+// completeItem marks an inbox item done.
+func completeItem(ctx context.Context, api client.ClientWithResponsesInterface, id string) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := api.CompleteInboxItemWithResponse(ctx, id, &client.CompleteInboxItemParams{IdempotencyKey: newIdempotencyKey()})
+		if err != nil {
+			return failedMsg{unreachable(err)}
+		}
+		if resp.JSON200 == nil {
+			return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
+		}
+		return itemDoneMsg{item: *resp.JSON200}
 	}
 }
 

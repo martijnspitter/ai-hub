@@ -1,5 +1,7 @@
 package tui
 
+import "github.com/martijnspitter/ai-hub/internal/client"
+
 // User-facing strings of the TUI, kept in one place so they can be translated later (ADR-0019).
 const (
 	textTitle           = "AI Hub"
@@ -29,7 +31,19 @@ const (
 	textStatusHelp      = "? help · q quit"
 	textHelpTitle       = "Keys"
 	textHint            = "hint: "
+	textInbox           = "Inbox (%d)"
+	textInboxCount      = "inbox %d (i)"
+	textInboxEmpty      = "Inbox zero: nothing needs you. Press i or esc to go back."
+	textMarkedDone      = "Marked done"
+	textDirect          = "Direct conversation"
 )
+
+// kindLabels say why an inbox item is there.
+var kindLabels = map[client.InboxItemKind]string{
+	client.InboxItemKindMention: "mention",
+	client.InboxItemKindDM:      "direct message",
+	client.InboxItemKindReply:   "reply",
+}
 
 // helpLines is the key help shown with `?`.
 var helpLines = [][2]string{
@@ -39,6 +53,8 @@ var helpLines = [][2]string{
 	{"esc", "back to the previous pane"},
 	{"n", "new thread in the selected channel"},
 	{"r", "reply in the open thread"},
+	{"i", "inbox: what needs you (enter opens the thread)"},
+	{"d", "mark the selected inbox item done"},
 	{"ctrl+s", "send (while writing)"},
 	{"esc", "cancel (while writing)"},
 	{"?", "toggle this help"},

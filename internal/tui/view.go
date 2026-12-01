@@ -40,9 +40,16 @@ func (m Model) render() string {
 	}
 	l := m.layout()
 	rows := []string{m.header()}
-	if m.help {
+	switch {
+	case m.help:
 		rows = append(rows, box(textHelpTitle, m.helpLines(), m.width, l.paneH, true))
-	} else {
+	case m.inboxView:
+		listW := l.chW + l.thW
+		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top,
+			box(fmt.Sprintf(textInbox, len(m.inbox)), m.inboxLines(listW-2, l.paneH-3), listW, l.paneH, m.focus != paneThread),
+			box(m.threadTitle(), m.threadViewLines(l.viewW-2, l.paneH-3), l.viewW, l.paneH, m.focus == paneThread),
+		))
+	default:
 		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top,
 			box(textChannels, m.channelLines(l.chW-2, l.paneH-3), l.chW, l.paneH, m.focus == paneChannels),
 			box(m.threadsTitle(), m.threadListLines(l.thW-2, l.paneH-3), l.thW, l.paneH, m.focus == paneThreads),
@@ -73,7 +80,35 @@ func (m Model) layout() layout {
 func (m Model) header() string {
 	who := fmt.Sprintf("%s (@%s)", m.me.ActingAs.DisplayName, m.me.ActingAs.Handle)
 	line := styleTitle.Render(textTitle) + styleDim.Render(" · "+fmt.Sprintf(textActingAs, who)+" · "+m.server)
+	if n := len(m.inbox); n > 0 {
+		line += styleDim.Render(" · ") + styleCurrent.Render(fmt.Sprintf(textInboxCount, n))
+	}
 	return ansi.Truncate(line, m.width, "…")
+}
+
+// inboxLines lists the open inbox items, newest first: why, who and when, then the message's first line.
+func (m Model) inboxLines(width, height int) []string {
+	if !m.inboxLoaded {
+		return []string{styleDim.Render(textLoading)}
+	}
+	if len(m.inbox) == 0 {
+		return wrap(styleDim.Render(textInboxEmpty), width)
+	}
+	const perItem = 3 // why/who/when, preview, blank line
+	from := scrollTo(m.item, perItem, height)
+	var lines []string
+	for i := from; i < len(m.inbox) && len(lines) < height; i++ {
+		it := m.inbox[i]
+		top := kindLabels[it.Kind] + " · " + sanitize(it.Message.Author.DisplayName) + " · " + when(it.CreatedAt)
+		if it.State != client.InboxItemStatePending {
+			top += " · " + string(it.State)
+		}
+		lines = append(lines,
+			m.selectable(top, i == m.item, m.focus != paneThread, width),
+			"  "+styleDim.Render(preview(it.Message.Body)),
+			"")
+	}
+	return lines
 }
 
 func (m Model) channelLines(width, height int) []string {
@@ -130,6 +165,9 @@ func (m Model) threadListLines(width, height int) []string {
 func (m Model) threadTitle() string {
 	if m.open == nil {
 		return textThread
+	}
+	if m.open.Kind == client.ThreadKindDirect {
+		return textDirect + " · " + replies(m.open.ReplyCount)
 	}
 	return "#" + m.open.ChannelName + " · " + replies(m.open.ReplyCount)
 }
