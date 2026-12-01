@@ -49,6 +49,7 @@ describe("sync slice", () => {
 				},
 				channels: [],
 				seq,
+				inbox_pending: 0,
 			});
 		let state = syncReducer(undefined, bootstrap(42));
 		expect(state.cursor).toBe(42);

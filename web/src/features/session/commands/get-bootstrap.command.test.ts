@@ -27,6 +27,7 @@ const snapshot: HubBootstrap = {
 	},
 	channels: [],
 	seq: 42,
+	inbox_pending: 0,
 };
 
 function run(getBootstrap: ISessionAdapter["getBootstrap"]) {
