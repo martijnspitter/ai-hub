@@ -13,7 +13,9 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
   then starts the stream from its `seq`) and a feature's history reads (`channelThreadsLoaded`, `threadLoaded`). A
   snapshot can be older than an event that overtook it, so reducers merge (by id, newest activity wins) instead of
   replacing. Reads of non-event-sourced data (server info) store the response.
-- **Session:** `SessionGateView` renders the app only after `get_bootstrap` succeeds, else the dev login screen. Every
+- **Session:** `SessionGateView` renders the app only after `get_bootstrap` succeeds, else the login screen: "Sign in
+  with Google" (a plain link to `/v1/auth/google/start`; the hub redirects back with the cookie set, or with
+  `?login_error=<code>`, shown as a notice) and/or dev login, as `list_login_providers` says. Every
   projection slice resets on `signedOut`. The browser is authenticated by the `hub_session` cookie, and the API client
   sends `Hub-CSRF: 1` on every request (the hub rejects unsafe cookie requests without it; see `api/AGENTS.md`).
 - **At most one dispatch per handler.** The bus throws on a second one, and every `*.command.ts` needs a sibling

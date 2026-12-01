@@ -15,7 +15,7 @@ Change it first; never hand-write routes or clients.
 
 ## Browser sessions and CSRF (`cookieAuth`)
 The web app authenticates with the `hub_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/v1`, `Secure` outside dev
-mode), set by `create_dev_session` and cleared by `delete_session`. It holds an API token from the same hashed token
+mode), set by `create_dev_session` or `finish_google_login` and cleared by `delete_session`. It holds an API token from the same hashed token
 store as `hub login`; `internal/modules/identity/httpapi.Authenticate` resolves it. Rules:
 - **CSRF: a custom header.** An unsafe request (POST, PUT, PATCH, DELETE) that carries the cookie must send
   `Hub-CSRF: 1`, or it fails with 403 `csrf_header_missing`. Browsers only send custom headers cross-origin after a CORS
@@ -25,6 +25,11 @@ store as `hub login`; `internal/modules/identity/httpapi.Authenticate` resolves 
   again) still work. A bad bearer token still fails.
 - `delete_session` revokes only the cookie's token, never a bearer token.
 - Header-only CSRF needs no spec parameter: it's documented on the `cookieAuth` scheme, not on every operation.
+- Google sign-in is two GET redirects: `start_google_login` → Google → `finish_google_login`. The `hub_login_state`
+  cookie (`Path=/v1/auth/google`) binds the attempt to the browser (login CSRF); failures a person can act on redirect
+  to `/?login_error=<code>` instead of answering JSON. Generated response headers are single-valued, so a response
+  sets at most one cookie: the state cookie just expires. `hub login` uses the device flow instead
+  (`start_device_login`, `poll_device_login`), brokered by the hub so Google's client secrets never leave it.
 
 ## The event stream (`stream_events`, `GET /v1/events`)
 It goes through the generated router and strict handler like every operation (auth from the spec, generated

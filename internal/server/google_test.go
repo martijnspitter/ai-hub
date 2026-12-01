@@ -62,7 +62,7 @@ var anna = googletest.Account{Subject: "g-anna", Email: "anna@acme.test", EmailV
 
 // visit is a browser following one link, sending cookies: the response, not followed further. (The hub's cookies
 // are Secure outside dev mode, and Go's cookie jar keeps those off plain HTTP, so tests carry them by hand.)
-func visit(t *testing.T, link string, cookies ...*http.Cookie) *http.Response {
+func visit(t *testing.T, link string, cookies ...*http.Cookie) visited {
 	t.Helper()
 	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, link, nil)
@@ -77,11 +77,17 @@ func visit(t *testing.T, link string, cookies ...*http.Cookie) *http.Response {
 		t.Fatal(err)
 	}
 	_ = resp.Body.Close()
-	return resp
+	return visited{StatusCode: resp.StatusCode, Header: resp.Header}
+}
+
+// visited is what a browser gets back from one request.
+type visited struct {
+	StatusCode int
+	Header     http.Header
 }
 
 // cookieOf returns the cookie a response sets.
-func cookieOf(t *testing.T, resp *http.Response) *http.Cookie {
+func cookieOf(t *testing.T, resp visited) *http.Cookie {
 	t.Helper()
 	c, err := http.ParseSetCookie(resp.Header.Get("Set-Cookie"))
 	if err != nil {

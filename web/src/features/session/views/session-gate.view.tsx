@@ -3,7 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { NoticesView } from "@/features/notices";
 import { Button } from "@/shared/ui/button";
 import { useSessionGate } from "../use-cases/use-session-gate.use-case";
-import { DevLoginView } from "./dev-login.view";
+import { LoginView } from "./login.view";
 
 /** Renders the app only for a signed-in browser; otherwise the login screen. */
 export function SessionGateView({ children }: { children: ReactNode }) {
@@ -22,7 +22,7 @@ export function SessionGateView({ children }: { children: ReactNode }) {
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
-			{viewModel.status === "signedOut" && <DevLoginView />}
+			{viewModel.status === "signedOut" && <LoginView />}
 			<NoticesView />
 		</main>
 	);

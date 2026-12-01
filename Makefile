@@ -6,6 +6,8 @@ PNPM := pnpm --dir web
 GO_TAGS ?=
 COMPOSE := docker compose -f deploy/docker-compose.yml
 DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
+# Local secrets for `make dev` (e.g. Google sign-in, README): shell-style KEY=value lines, never committed.
+HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
@@ -74,7 +76,8 @@ install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
 build-go:
 	go build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
 
-dev: db ## Run hub serve --dev from source against Postgres in Docker
+dev: db ## Run hub serve --dev from source against Postgres in Docker (loads $(HUB_ENV_FILE) if it exists)
+	@if [ -f "$(HUB_ENV_FILE)" ]; then echo "loading $(HUB_ENV_FILE)"; set -a; . "$(HUB_ENV_FILE)"; set +a; fi; \
 	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" go run ./cmd/hub serve --dev
 
 dev-web: ## Run the web dev server

@@ -1,21 +1,16 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
-import { Card } from "@/shared/ui/card";
 import { useDevLogin } from "../use-cases/use-dev-login.use-case";
 
 const inputClass =
 	"rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 
+/** Dev login (dev mode only): an email and, for new people, a display name. Part of the login screen. */
 export function DevLoginView() {
 	const { viewModel, handlers } = useDevLogin();
 	return (
-		<Card aria-labelledby="dev-login-title" className="flex w-full max-w-sm flex-col gap-4">
-			<header className="flex flex-col gap-1">
-				<h1 id="dev-login-title" className="font-semibold text-xl">
-					{translate("session.title")}
-				</h1>
-				<p className="text-ink-muted text-sm">{translate("session.devDescription")}</p>
-			</header>
+		<div className="flex flex-col gap-3">
+			<p className="text-ink-muted text-sm">{translate("session.devDescription")}</p>
 			<form className="flex flex-col gap-3" onSubmit={handlers.onSubmit}>
 				<label className="flex flex-col gap-1 text-sm">
 					<span className="font-medium">{translate("session.email")}</span>
@@ -45,6 +40,6 @@ export function DevLoginView() {
 					{viewModel.submitting ? translate("session.signingIn") : translate("session.signIn")}
 				</Button>
 			</form>
-		</Card>
+		</div>
 	);
 }
