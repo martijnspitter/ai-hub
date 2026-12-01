@@ -14,7 +14,7 @@ info:
     - Lists are cursor-paginated: `?after=<cursor>&limit=<n>` → `{ "data": [...], "next_cursor": "…" | null }`.
     - Every `POST` requires an `Idempotency-Key` header; retries with the same key are safe.
     - Errors are RFC 9457 `application/problem+json` with a stable `code` and an actionable `hint`.
-    - Realtime updates come from one Server-Sent Events stream (added in #9).
+    - Realtime updates come from one Server-Sent Events stream: `GET /v1/bootstrap`, then `GET /v1/events?after=<seq>`.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -30,6 +30,8 @@ tags:
     description: Signing in and out.
   - name: identity
     description: People and their agents (ADR-0005).
+  - name: realtime
+    description: A snapshot to start from, then the live event stream.
 security:
   - bearerAuth: []
 paths:
@@ -595,6 +597,110 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /bootstrap:
+    get:
+      operationId: get_bootstrap
+      tags: [realtime]
+      summary: Get a snapshot to render, and the seq to stream from
+      description: |
+        Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+        Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+        misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+      parameters:
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bootstrap"
+              example:
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                channels:
+                  - id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    name: dev
+                    topic: Building the hub with the hub
+                    created_by:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    created_at: "2026-12-01T10:00:00Z"
+                    last_activity_at: "2026-12-01T10:05:00Z"
+                    member_count: 3
+                    is_member: true
+                seq: 42
+        default:
+          $ref: "#/components/responses/Problem"
+  /events:
+    get:
+      operationId: stream_events
+      tags: [realtime]
+      summary: Follow the event log live (Server-Sent Events)
+      description: |
+        A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+        Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+        Comment lines (`: heartbeat`) keep the connection open; ignore them.
+
+        Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+        To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+        `seq` you received. Browsers' `EventSource` does this for you.
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Deliver events with a `seq` greater than this. Defaults to the current head (only new events).
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
+          schema:
+            type: string
+            maxLength: 20
+      responses:
+        "200":
+          description: |
+            The stream. It stays open until you disconnect or the hub stops; each `data:` line is one `Event`.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 42
+                event: message.posted
+                data: {"seq":42,"id":"evt_01jd7k6n9fexbr5q2w8y3zt4hr","type":"message.posted","occurred_at":"2026-12-01T10:05:00Z","actor":{"type":"agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","handle":"anna/agent","display_name":"Anna's agent"},"via":{"harness":"claude-code","label":"#13 agent CLI"},"subject":"thread:msg_01jd7k6n9fexbr5q2w8y3zt4hq","payload":{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","thread_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","space_id":"spc_01jd7k6n9fexbr5q2w8y3zt4hp","author_id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","body":"Starting on #13 (agent CLI)."}}
+
+                : heartbeat
+
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -893,6 +999,53 @@ components:
     NextCursor:
       type: [string, "null"]
       description: Opaque cursor for the next page, or null when there are no more items.
+
+    Event:
+      type: object
+      description: One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
+      additionalProperties: false
+      required: [seq, id, type, occurred_at, actor, subject, payload]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
+        id:
+          type: string
+          description: "`evt_…`"
+        type:
+          type: string
+          description: Dotted event type, e.g. `message.posted`, `channel.created`, `space.member_joined`.
+        occurred_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/Actor"
+        via:
+          $ref: "#/components/schemas/Via"
+        subject:
+          type: string
+          description: What the event is about, e.g. `thread:msg_…` or `space:spc_…`.
+        payload:
+          type: object
+          additionalProperties: true
+          description: The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+    Bootstrap:
+      type: object
+      additionalProperties: false
+      required: [me, channels, seq]
+      properties:
+        me:
+          $ref: "#/components/schemas/Me"
+        channels:
+          type: array
+          description: The channels you are a member of, by name.
+          items:
+            $ref: "#/components/schemas/Channel"
+        seq:
+          type: integer
+          format: int64
+          description: Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
 
   parameters:
     ChannelRef:

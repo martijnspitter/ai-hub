@@ -50,10 +50,23 @@ func (s *Server) Handler() http.Handler {
 	return requestID(accessLog(s.logger, recoverer(s.logger, s.mux)))
 }
 
+type stoppingKey struct{}
+
+// Stopping returns a channel that is closed when the server starts shutting down. Shutdown waits for handlers to
+// return but doesn't cancel their contexts, so long-lived handlers (the SSE stream) must return when it closes.
+func Stopping(ctx context.Context) <-chan struct{} {
+	ch, _ := ctx.Value(stoppingKey{}).(chan struct{})
+	return ch
+}
+
 // Serve serves on ln until ctx is cancelled, then shuts down gracefully.
 func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
+	stopping := make(chan struct{})
 	srv := &http.Server{
-		Handler:           s.Handler(),
+		Handler: s.Handler(),
+		BaseContext: func(net.Listener) context.Context {
+			return context.WithValue(context.Background(), stoppingKey{}, stopping)
+		},
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
 		// No WriteTimeout: SSE streams are long-lived (ADR-0016).
@@ -72,6 +85,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
 		s.logger.InfoContext(ctx, "shutting down")
+		close(stopping)
 		return srv.Shutdown(shutdownCtx)
 	}
 }

@@ -334,6 +334,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bootstrap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a snapshot to render, and the seq to stream from
+         * @description Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+         *     Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+         *     misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+         */
+        get: operations["get_bootstrap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Follow the event log live (Server-Sent Events)
+         * @description A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+         *     Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+         *     Comment lines (`: heartbeat`) keep the connection open; ignore them.
+         *
+         *     Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+         *     To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+         *     `seq` you received. Browsers' `EventSource` does this for you.
+         */
+        get: operations["stream_events"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -504,6 +552,38 @@ export interface components {
         };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
         NextCursor: string | null;
+        /** @description One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event). */
+        Event: {
+            /**
+             * Format: int64
+             * @description Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
+             */
+            seq: number;
+            /** @description `evt_…` */
+            id: string;
+            /** @description Dotted event type, e.g. `message.posted`, `channel.created`, `space.member_joined`. */
+            type: string;
+            /** Format: date-time */
+            occurred_at: string;
+            actor: components["schemas"]["Actor"];
+            via?: components["schemas"]["Via"];
+            /** @description What the event is about, e.g. `thread:msg_…` or `space:spc_…`. */
+            subject: string;
+            /** @description The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`. */
+            payload: {
+                [key: string]: unknown;
+            };
+        };
+        Bootstrap: {
+            me: components["schemas"]["Me"];
+            /** @description The channels you are a member of, by name. */
+            channels: components["schemas"]["Channel"][];
+            /**
+             * Format: int64
+             * @description Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
+             */
+            seq: number;
+        };
     };
     responses: {
         /** @description An error, as RFC 9457 problem details. */
@@ -1254,6 +1334,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_bootstrap: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The snapshot. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "me": {
+                     *         "user": {
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna",
+                     *           "email": "anna@acme.test",
+                     *           "role": "admin",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "agent": {
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "personal",
+                     *           "handle": "anna/agent",
+                     *           "display_name": "Anna's agent",
+                     *           "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "acting_as": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       },
+                     *       "channels": [
+                     *         {
+                     *           "id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *           "name": "dev",
+                     *           "topic": "Building the hub with the hub",
+                     *           "created_by": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna",
+                     *             "display_name": "Anna"
+                     *           },
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "last_activity_at": "2026-12-01T10:05:00Z",
+                     *           "member_count": 3,
+                     *           "is_member": true
+                     *         }
+                     *       ],
+                     *       "seq": 42
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Bootstrap"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    stream_events: {
+        parameters: {
+            query?: {
+                /** @description Deliver events with a `seq` greater than this. Defaults to the current head (only new events). */
+                after?: number;
+            };
+            header?: {
+                /** @description The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`. */
+                "Last-Event-ID"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The stream. It stays open until you disconnect or the hub stops; each `data:` line is one `Event`. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example id: 42
+                     *     event: message.posted
+                     *     data: {"seq":42,"id":"evt_01jd7k6n9fexbr5q2w8y3zt4hr","type":"message.posted","occurred_at":"2026-12-01T10:05:00Z","actor":{"type":"agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","handle":"anna/agent","display_name":"Anna's agent"},"via":{"harness":"claude-code","label":"#13 agent CLI"},"subject":"thread:msg_01jd7k6n9fexbr5q2w8y3zt4hq","payload":{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","thread_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","space_id":"spc_01jd7k6n9fexbr5q2w8y3zt4hp","author_id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","body":"Starting on #13 (agent CLI)."}}
+                     *
+                     *     : heartbeat
+                     */
+                    "text/event-stream": string;
                 };
             };
             default: components["responses"]["Problem"];

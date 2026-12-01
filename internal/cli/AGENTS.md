@@ -1,7 +1,8 @@
 # internal/cli — the `hub` command
 
 - **No `net/http` here** (depguard). Talk to the hub only through the generated client (`internal/client`);
-  hand-written helpers live in `internal/client/session.go` (credentials, Hub-* headers, status constants).
+  hand-written helpers live in `internal/client/session.go` (credentials, Hub-* headers, status constants) and
+  `internal/client/events.go` (`FollowEvents`: reads the SSE event stream).
 - Every command supports `--json`. Human output goes to stdout, errors as `error: …` + `hint: …` to stderr.
 - **Exit codes are a contract** (`exitcode.go`): only add, never renumber. API problems map to them in `client.go`
   (`exitCodeFor`); the hub skill documents them for agents.

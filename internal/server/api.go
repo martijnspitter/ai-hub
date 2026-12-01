@@ -25,6 +25,7 @@ type apiHandlers struct {
 	*systemHandlers
 	*identityhttp.Identity
 	*messaginghttp.Messaging
+	*eventHandlers
 }
 
 var _ api.StrictServerInterface = apiHandlers{}
