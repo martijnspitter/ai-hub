@@ -107,7 +107,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 // loginConfig says how people sign in: dev login in dev mode, Google when configured (ADR-0011).
 func loginConfig(cfg config.Config, logger *slog.Logger) identityhttp.Config {
-	out := identityhttp.Config{Dev: cfg.Dev, PublicURL: cfg.HTTP.PublicURL}
+	out := identityhttp.Config{Dev: cfg.Dev, DevLogin: cfg.DevLoginEnabled(), PublicURL: cfg.HTTP.PublicURL}
 	g := cfg.Auth.Google
 	provider := google.New(google.Config{
 		ClientID: g.ClientID, ClientSecret: g.ClientSecret, DeviceClientID: g.DeviceClientID, DeviceClientSecret: g.DeviceClientSecret,

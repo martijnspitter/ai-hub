@@ -141,3 +141,46 @@ func TestGoogleAndAllowListsFromEnv(t *testing.T) {
 		t.Fatalf("allow-lists: %q %q", a.AllowedDomains, a.AllowedEmails)
 	}
 }
+
+func TestDevLoginDefaultsOffWhenGoogleIsConfigured(t *testing.T) {
+	google := map[string]string{"HUB_DATABASE_URL": "x", "HUB_GOOGLE_CLIENT_ID": "id", "HUB_GOOGLE_CLIENT_SECRET": "s"}
+	with := func(extra map[string]string) map[string]string {
+		m := map[string]string{}
+		for k, v := range google {
+			m[k] = v
+		}
+		for k, v := range extra {
+			m[k] = v
+		}
+		return m
+	}
+	cases := []struct {
+		name    string
+		env     map[string]string
+		dev     bool
+		want    bool
+		wantErr string
+	}{
+		{"dev without google", map[string]string{"HUB_DATABASE_URL": "x"}, true, true, ""},
+		{"dev with google", google, true, false, ""},
+		{"dev with google, forced on", with(map[string]string{"HUB_DEV_LOGIN": "true"}), true, true, ""},
+		{"dev without google, forced off", map[string]string{"HUB_DATABASE_URL": "x", "HUB_DEV_LOGIN": "false"}, true, false, "no way to sign in"},
+		{"not dev, forced on", with(map[string]string{"HUB_DEV_LOGIN": "true", "HUB_PUBLIC_URL": "https://hub.example.com", "HUB_ALLOWED_DOMAINS": "acme.test"}), false, false, "only works in dev mode"},
+		{"bad value", with(map[string]string{"HUB_DEV_LOGIN": "sometimes"}), true, false, "not a boolean"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Load(LoadOptions{LookupEnv: env(tc.env), Overrides: Overrides{Dev: ptr(tc.dev)}})
+			switch {
+			case tc.wantErr != "":
+				if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+					t.Fatalf("error = %v, want %q", err, tc.wantErr)
+				}
+			case err != nil:
+				t.Fatal(err)
+			case cfg.DevLoginEnabled() != tc.want:
+				t.Fatalf("DevLoginEnabled() = %v, want %v", cfg.DevLoginEnabled(), tc.want)
+			}
+		})
+	}
+}
