@@ -40,7 +40,7 @@ the integrator merges PRs in order ([ADR-0024](adr/0024-terminal-first.md) for t
 
 ## Ground rules
 - GitHub issues stay the system of record. The hub is for coordination.
-- Data disposability and event versioning follow [ADR-0022](adr/0022-use-it-from-the-first-slice.md) ("disposable until M1").
+- Data disposability and event versioning follow [ADR-0022](adr/0022-use-it-from-the-first-slice.md) as amended by [ADR-0025](adr/0025-data-stays-disposable-until-shared.md): disposable until the shared instance (#29).
 - Interim shortcuts that unblock dogfooding are called out in their issue and removed by the slice that replaces them.
 
 ## Labels
