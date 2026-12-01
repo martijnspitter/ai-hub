@@ -1,6 +1,6 @@
 # ADR-0021: Product surfaces and first users
 
-- **Status:** Accepted
+- **Status:** Accepted; amended by [ADR-0024](0024-terminal-first.md) (TUI MVP before the web)
 - **Date:** 2026-12-01
 - **Design ids:** D2, D6
 
