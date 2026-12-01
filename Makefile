@@ -8,7 +8,7 @@ DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check lint lint-go lint-web fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down
+.PHONY: help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -21,13 +21,16 @@ setup: ## Install dependencies (pnpm, Playwright browser, Go modules)
 
 check: lint test ## Everything CI runs, except e2e
 
-lint: lint-go lint-web ## Lint Go and web
+lint: lint-api lint-go lint-web ## Lint API description, Go and web
 
 lint-go:
 	$(GO_TOOL) golangci-lint run ./...
 
 lint-web:
 	$(PNPM) lint
+
+lint-api:
+	pnpm exec redocly lint
 
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
@@ -44,8 +47,15 @@ test-web:
 e2e: ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-gen: ## Regenerate code from api/openapi.yaml (#3)
-	@echo "nothing to generate yet (see #3)"
+GEN_PATHS := internal/api internal/client web/src/shared/api
+
+gen: ## Regenerate Go server, Go client and TS types from api/openapi.yaml
+	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.server.yaml api/openapi.yaml
+	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.client.yaml api/openapi.yaml
+	pnpm exec openapi-typescript
+
+gen-check: gen ## Fail if generated code is out of date (CI)
+	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }
 
 build: build-web build-go ## Build web assets and the hub binary into bin/
 

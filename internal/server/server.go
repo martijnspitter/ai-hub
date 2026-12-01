@@ -44,6 +44,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	h := httpserver.New(logger)
 	h.AddReadinessCheck("database", func(ctx context.Context) error { return pool.Ping(ctx) })
 
+	system, err := newSystemHandlers(instanceID, cfg.Dev)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	mountAPI(h, logger, apiHandlers{systemHandlers: system})
+
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, InstanceID: instanceID}, nil
 }
 

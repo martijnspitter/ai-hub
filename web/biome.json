@@ -8,7 +8,7 @@
 	},
 	"files": {
 		"ignoreUnknown": false,
-		"includes": ["**", "!dist", "!playwright-report", "!test-results"]
+		"includes": ["**", "!dist", "!playwright-report", "!test-results", "!**/*.gen.ts"]
 	},
 	"formatter": {
 		"enabled": true,

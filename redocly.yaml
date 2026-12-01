@@ -1,0 +1,53 @@
+# API description lint rules (ADR-0016). Run via `make lint-api`.
+apis:
+  hub:
+    root: api/openapi.yaml
+    x-openapi-ts:
+      output: web/src/shared/api/schema.gen.ts
+
+extends:
+  - recommended
+
+rules:
+  # We use a `default` problem response instead of listing every 4xx (enforced below).
+  operation-4xx-response: off
+  # Shared components (Actor, pagination, Idempotency-Key) are defined ahead of their first use.
+  no-unused-components: warn
+
+  rule/operation-id-snake-case:
+    subject:
+      type: Operation
+      property: operationId
+    message: operationId must be snake_case; it is also the command name in Go and the web (AGENTS.md rule 6).
+    assertions:
+      defined: true
+      casing: snake_case
+
+  rule/property-names-snake-case:
+    subject:
+      type: SchemaProperties
+    message: JSON property names must be snake_case (ADR-0016).
+    assertions:
+      casing: snake_case
+
+  rule/operation-has-problem-default:
+    subject:
+      type: Responses
+    message: Every operation needs a `default` problem response (ADR-0016).
+    assertions:
+      required: [default]
+
+  rule/operation-has-description:
+    subject:
+      type: Operation
+      property: description
+    message: Every operation needs a description; agents read the spec.
+    assertions:
+      defined: true
+
+  rule/media-type-has-example:
+    subject:
+      type: MediaType
+    message: Every request/response body needs an example; agents read the spec.
+    assertions:
+      requireAny: [example, examples]
