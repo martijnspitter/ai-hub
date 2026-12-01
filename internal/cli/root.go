@@ -20,8 +20,8 @@ type options struct {
 }
 
 // Run executes the CLI and returns the process exit code.
-func Run(args []string, stdout, stderr io.Writer) int {
-	root := newRootCmd(stdout, stderr)
+func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	root := newRootCmd(stdin, stdout, stderr)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -42,7 +42,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
+func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	opts := &options{}
 	root := &cobra.Command{
 		Use:           "hub",
@@ -59,6 +59,11 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 		newLoginCmd(opts, stdout),
 		newLogoutCmd(opts, stdout),
 		newWhoamiCmd(opts, stdout),
+		newChannelsCmd(opts, stdout),
+		newPostCmd(opts, stdin, stdout),
+		newReplyCmd(opts, stdin, stdout),
+		newReadCmd(opts, stdout),
+		newSkillCmd(stdout),
 		newServeCmd(stderr),
 		newHealthcheckCmd(),
 		newDaemonCmd(),

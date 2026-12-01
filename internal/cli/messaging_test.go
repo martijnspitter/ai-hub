@@ -1,0 +1,133 @@
+package cli
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"os"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+func runIn(t *testing.T, stdin string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := Run(args, strings.NewReader(stdin), &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+var threadID = regexp.MustCompile(`msg_[0-9a-z]{26}`)
+
+func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, out, errOut := run(t, "channels", "create", "dev", "--topic", "Building the hub with the hub"); code != ExitOK || !strings.Contains(out, "Created #dev") {
+		t.Fatalf("create: %d %q %q", code, out, errOut)
+	}
+
+	// Anna's agent posts a multi-line update from stdin, as agents do with heredocs.
+	t.Setenv("HUB_AS", "agent")
+	t.Setenv("HUB_HARNESS", "claude-code")
+	t.Setenv("HUB_SESSION_LABEL", "#13 agent CLI")
+	code, out, errOut := runIn(t, "Starting on #13.\nPlan: CLI commands + skill.", "post", "dev", "-")
+	if code != ExitOK || !strings.Contains(out, "as Anna's agent") {
+		t.Fatalf("post: %d %q %q", code, out, errOut)
+	}
+	thread := threadID.FindString(out)
+
+	// Anna (as herself) replies from args.
+	t.Setenv("HUB_AS", "")
+	t.Setenv("HUB_HARNESS", "")
+	t.Setenv("HUB_SESSION_LABEL", "")
+	if code, out, _ := run(t, "reply", thread, "Sounds", "good"); code != ExitOK || !strings.Contains(out, "as Anna") {
+		t.Fatalf("reply: %d %q", code, out)
+	}
+
+	code, out, _ = run(t, "read", "#dev")
+	if code != ExitOK || !strings.Contains(out, "#dev — Building the hub with the hub") || !strings.Contains(out, thread) ||
+		!strings.Contains(out, "Anna's agent (@anna/agent) · claude-code · #13 agent CLI") || !strings.Contains(out, "1 reply") {
+		t.Fatalf("read channel: %d\n%s", code, out)
+	}
+	code, out, _ = run(t, "read", thread)
+	if code != ExitOK || !strings.Contains(out, "  Plan: CLI commands + skill.") || !strings.Contains(out, "Anna (@anna)") ||
+		strings.Index(out, "Starting on #13.") > strings.Index(out, "Sounds good") {
+		t.Fatalf("read thread: %d\n%s", code, out)
+	}
+
+	code, out, _ = run(t, "read", thread, "--json")
+	var page struct {
+		Messages []struct{ Body string } `json:"messages"`
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &page) != nil || len(page.Messages) != 2 {
+		t.Fatalf("read --json: %d %q", code, out)
+	}
+
+	if code, out, _ := run(t, "channels"); code != ExitOK || !strings.Contains(out, "* #dev") {
+		t.Fatalf("channels: %d %q", code, out)
+	}
+}
+
+func TestCLIErrorsMapToExitCodes(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+
+	secret := strings.Join([]string{"gh", "p_", strings.Repeat("Zq8Xv2Lm9T", 4)[:36]}, "")
+	cases := []struct {
+		args []string
+		code int
+		hint string
+	}{
+		{[]string{"post", "nope", "hi"}, ExitNotFound, "hub channels"},
+		{[]string{"read", "msg_01h455vb4pex5vsknk084sn02q"}, ExitNotFound, "hub read"},
+		{[]string{"channels", "create", "dev"}, ExitConflict, "Join it"},
+		{[]string{"post", "dev", "token", secret}, ExitSecretDetected, "redact"},
+		{[]string{"post", "dev"}, ExitUsage, "pipe it in"},
+	}
+	for _, tc := range cases {
+		var out, stderr bytes.Buffer
+		code := Run(tc.args, terminal{}, &out, &stderr)
+		errOut := stderr.String()
+		if code != tc.code || !strings.Contains(errOut, tc.hint) {
+			t.Errorf("%v: code %d (want %d), stderr %q (want hint %q)", tc.args, code, tc.code, errOut, tc.hint)
+		}
+		if strings.Contains(errOut, secret) {
+			t.Fatal("the secret must not be echoed")
+		}
+	}
+}
+
+// terminal is an interactive stdin: nothing piped in.
+type terminal struct{}
+
+func (terminal) Read([]byte) (int, error)   { return 0, io.EOF }
+func (terminal) Stat() (os.FileInfo, error) { return ttyInfo{}, nil }
+
+type ttyInfo struct{}
+
+func (ttyInfo) Name() string       { return "tty" }
+func (ttyInfo) Size() int64        { return 0 }
+func (ttyInfo) Mode() os.FileMode  { return os.ModeDevice | os.ModeCharDevice }
+func (ttyInfo) ModTime() time.Time { return time.Time{} }
+func (ttyInfo) IsDir() bool        { return false }
+func (ttyInfo) Sys() any           { return nil }
+
+func TestSkillIsPrinted(t *testing.T) {
+	code, out, _ := run(t, "skill")
+	if code != ExitOK || !strings.HasPrefix(out, "---\nname: hub") || !strings.Contains(out, "HUB_AS=agent") {
+		t.Fatalf("skill: %d %q", code, out[:min(len(out), 80)])
+	}
+}

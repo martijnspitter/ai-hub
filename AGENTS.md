@@ -89,6 +89,7 @@ permanent agent identity, and the agent's sessions run on that person's machine 
   | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build + `bin/hub` |
+  | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
   | `make dev` | Postgres in Docker + `hub serve --dev` from source on http://127.0.0.1:8080 |
   | `make dev-web` | web dev server |
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
