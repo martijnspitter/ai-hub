@@ -27,3 +27,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0020](0020-attachments-on-server-disk.md) | Attachments are stored on the hub server's disk | D30 |
 | [0021](0021-product-surfaces-and-first-users.md) | Product surfaces and first users | D2, D6 |
 | [0022](0022-use-it-from-the-first-slice.md) | Use it from the first slice (dogfood-first, vertical slices) | — |
+| [0023](0023-how-agent-guidance-is-organised.md) | How agent guidance is organised (root, area guides, skills) | — |

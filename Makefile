@@ -8,7 +8,7 @@ DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 
 .DEFAULT_GOAL := help
 
-.PHONY: install help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
+.PHONY: db-reset install help setup check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -78,6 +78,10 @@ dev-web: ## Run the web dev server
 	$(PNPM) dev
 
 db: ## Start only Postgres (Docker), published on 127.0.0.1:55432
+	$(COMPOSE) up -d --wait postgres
+
+db-reset: ## DELETE all local hub data (dev database volume) and start fresh Postgres
+	$(COMPOSE) down -v
 	$(COMPOSE) up -d --wait postgres
 
 up: ## Build and start hub + Postgres in Docker (dev mode), wait until healthy
