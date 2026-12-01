@@ -1,0 +1,34 @@
+// Package tui is `hub tui`: a keyboard-first terminal view of channels and threads for people.
+// It talks to the hub only through the generated client (internal/client).
+package tui
+
+import (
+	"context"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+)
+
+// Options configure one TUI session.
+type Options struct {
+	API    client.ClientWithResponsesInterface
+	Server string    // shown in the header
+	Me     client.Me // who the caller acts as
+	// Updates tells the TUI when to refetch what is on screen. Nil means no live updates.
+	Updates Updates
+}
+
+// Run shows the TUI until the user quits or ctx is done.
+func Run(ctx context.Context, opts Options) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	p := tea.NewProgram(New(ctx, opts.API, opts.Server, opts.Me), tea.WithContext(ctx))
+	if opts.Updates != nil {
+		go func() {
+			_ = opts.Updates.Run(ctx, func(c Change) { p.Send(changeMsg(c)) })
+		}()
+	}
+	_, err := p.Run()
+	return err
+}
