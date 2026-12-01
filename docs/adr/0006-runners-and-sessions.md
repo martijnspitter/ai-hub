@@ -15,6 +15,12 @@ laptops sleep, and team agents need to be hosted somewhere.
   own resume id.
 - **Thread → session affinity:** a follow-up in a thread resumes that thread's session. A new thread starts a new session (subject to policy, ADR-0008).
   In direct spaces every top-level message starts a thread, rendered chat-style with a "new topic" action.
+  - The hub records which session a thread is bound to. A thread runs one turn at a time: a message that arrives during a
+    turn goes to the same session. A session is held by one process at a time; it is never resumed while open elsewhere.
+  - An interactive session (e.g. the pi bridge) handles only the threads bound to it: ones it started or replied in, or
+    ones handed to it explicitly. Other threads get their own session from the runner.
+  - Sessions don't share transcripts. Context from outside a thread comes from reading the hub (the thread's space) and
+    from agent memory. A thread may get a fresh session that rereads it (long idle, context too large, restart).
 - Concurrent sessions each get their own git worktree.
 - **Multiple runners for one agent:** the owner's primary runner takes the work, otherwise the most recently active one.
 - The runner manages lifecycle only. Harnesses talk to the hub through the CLI or MCP server with a session-scoped token.
