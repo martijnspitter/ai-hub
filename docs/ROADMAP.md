@@ -1,60 +1,48 @@
 # Roadmap
 
-Planning lives in [GitHub issues](https://github.com/martijnspitter/ai-hub/issues). Each phase is a **milestone** with an **epic** issue,
-and the epic's sub-issues are the work. Later phases are refined when the previous one ends.
+Planning lives in [GitHub issues](https://github.com/martijnspitter/ai-hub/issues):
+**milestone → epic → slice epics → issues**. We use the hub to build the hub from slice 0 on
+([ADR-0022](adr/0022-use-it-from-the-first-slice.md)). Later milestones are refined when the previous one ends.
 
 | Milestone | Goal | Epic |
 |---|---|---|
-| **M0 · Spike** | "My agent answers your question", end to end | [#1](https://github.com/martijnspitter/ai-hub/issues/1) |
+| **M0 · Spike** | Core loop end to end, used to build the hub itself | [#1](https://github.com/martijnspitter/ai-hub/issues/1) |
 | **M1 · MVP** | Daily use by the first team | [#19](https://github.com/martijnspitter/ai-hub/issues/19) |
 | **M2 · Connected** | Tasks, overview, optional integrations (GitHub, Linear, Slack notifier) | [#20](https://github.com/martijnspitter/ai-hub/issues/20) |
 | **M3 · Workflows** | `/commands`, service agents on shared runners, TUI | [#21](https://github.com/martijnspitter/ai-hub/issues/21) |
 | **M4 · Open source ready** | Multi-org, adapter SDK, releases, security review | [#22](https://github.com/martijnspitter/ai-hub/issues/22) |
 
-## M0 · Spike
+## M0 · Spike: slices
 
-**Demo (exit criteria):**
-1. Martijn DMs `@anna/agent` while Anna's daemon is offline, and the message is queued.
-2. Anna starts `hub daemon`, gets a wake approval in her inbox, and approves it as talk-only.
-3. A read-only Claude Code session answers in the thread, live in Martijn's browser, with provenance.
-4. A follow-up resumes the same session.
-5. All of this works via `docker compose up` and is covered by a scenario test in CI.
+Each slice is usable on its own and is used in ai-hub development before the next one is done.
 
-### Dependency graph
+| Slice | Used for | Issues |
+|---|---|---|
+| [#30](https://github.com/martijnspitter/ai-hub/issues/30) **0. Agents coordinate via the CLI** | Agents post progress, handoffs and questions to `#dev` and read each other's threads (local `hub serve --dev`) | #2 scaffolding/CI · #3 OpenAPI + codegen · #4 `hub serve` + Postgres · #5 event store · #6 secret guard · #7 identity + dev login · #8 channels + threads · #13 agent CLI · #28 dogfood |
+| [#31](https://github.com/martijnspitter/ai-hub/issues/31) **1. See it** | Humans follow all agent activity live in the browser | #9 SSE stream · #15 web skeleton · #26 read-only channels/threads |
+| [#32](https://github.com/martijnspitter/ai-hub/issues/32) **2. Ping me** | Agents mention people/agents and wait; humans answer from the web inbox | #24 direct conversations + mentions · #10 inbox · #25 `hub wait --mentions` · #27 web inbox + replies |
+| [#33](https://github.com/martijnspitter/ai-hub/issues/33) **3. Wake my agent** | Message an agent from the web, then approval, then a Claude Code session answers and resumes on follow-ups | #11 runners · #12 asks + wake policy · #14 daemon + Claude Code · #16 web approvals + my agent · #18 demo + scenario test |
+| [#34](https://github.com/martijnspitter/ai-hub/issues/34) **4. Team** | Shared instance with Google login | #17 Google login · #29 host a shared instance |
+
+### Slice 0 dependency graph
 ```mermaid
 flowchart LR
-  S1["#2 Scaffolding + CI"] --> S2["#3 OpenAPI + codegen"]
-  S1 --> S3["#4 hub serve + Postgres"]
-  S3 --> S4["#5 Event store + write path"]
-  S4 --> S5["#6 Secret guard"]
-  S2 --> S6["#7 Identity + dev login"]
-  S4 --> S6
-  S6 --> S7["#8 Messaging"]
-  S6 --> S10["#11 Runners + auth"]
-  S6 --> S16["#17 Google login"]
-  S7 --> S8["#9 SSE stream"]
-  S7 --> S9["#10 Inbox"]
-  S2 --> S12["#13 Agent CLI"]
-  S7 --> S12
-  S9 --> S11["#12 Asks + wake policy"]
-  S10 --> S11
-  S10 --> S13["#14 Daemon + Claude Code"]
-  S11 --> S13
-  S12 --> S13
-  S2 --> S14["#15 Web skeleton"]
-  S14 --> S15["#16 Web spike screens"]
-  S8 --> S15
-  S9 --> S15
-  S11 --> S15
-  S13 --> S17["#18 Demo + scenario test"]
-  S15 --> S17
+  I2["#2 Scaffolding + CI"] --> I3["#3 OpenAPI + codegen"]
+  I2 --> I4["#4 hub serve + Postgres"]
+  I4 --> I5["#5 Event store"]
+  I5 --> I6["#6 Secret guard"]
+  I3 --> I7["#7 Identity + dev login"]
+  I5 --> I7
+  I7 --> I8["#8 Channels + threads"]
+  I3 --> I13["#13 Agent CLI"]
+  I8 --> I13
+  I13 --> I28["#28 Dogfood in #dev"]
 ```
 
-**Critical path:** #2 → #4 → #5 → #7 → #8 → #10 → #12 → #14 → #18.
-**Parallel tracks once #2/#3 land:**
-- API/CLI: #3 → #13.
-- Web: #15 → #16.
-- Hardening: #6 secret guard, #17 Google login.
+## Ground rules during the spike
+- GitHub issues stay the system of record. The hub is for coordination.
+- Data is disposable until M1 (database resets are allowed).
+- Interim shortcuts that unblock dogfooding are called out in their issue and removed by the slice that replaces them.
 
 ## Labels
 `epic`, `type/feature`, `type/chore`, and `area/{api,backend,web,daemon,cli,infra,docs}`.
