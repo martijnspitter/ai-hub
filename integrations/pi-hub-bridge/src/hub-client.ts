@@ -128,7 +128,7 @@ export class HubClient {
 				401,
 				"not_signed_in",
 				`not signed in to ${this.server}`,
-				`run \`hub login\` (with HUB_SERVER=${this.server} if that's not your default hub), or set HUB_TOKEN`,
+				`Run \`hub login\` (with HUB_SERVER=${this.server} if that's not your default hub), or set HUB_TOKEN`,
 			);
 		}
 		const headers: Record<string, string> = {

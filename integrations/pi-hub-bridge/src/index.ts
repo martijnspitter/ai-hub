@@ -25,6 +25,7 @@ export default function piHubBridge(pi: PiExtensionApi): void {
 	let ctx: PiContext | undefined;
 	let bridge: HubBridge | undefined;
 	let previousState: BridgeState = "off";
+	let shownLine: string | undefined;
 
 	const sessionLabel = (): string =>
 		process.env.HUB_SESSION_LABEL ||
@@ -43,10 +44,14 @@ export default function piHubBridge(pi: PiExtensionApi): void {
 	};
 
 	const onStatus = (status: BridgeStatus): void => {
-		try {
-			ctx?.ui.setStatus(statusKey, statusLine(status));
-		} catch {
-			// Nothing to show it on.
+		const line = statusLine(status);
+		if (line !== shownLine) {
+			shownLine = line;
+			try {
+				ctx?.ui.setStatus(statusKey, line);
+			} catch {
+				// Nothing to show it on.
+			}
 		}
 		if (status.state !== previousState) {
 			if (problemStates.has(status.state) && !problemStates.has(previousState)) {
@@ -57,7 +62,9 @@ export default function piHubBridge(pi: PiExtensionApi): void {
 			}
 			if (status.state === "listening" && status.me) {
 				notify(
-					`Hub bridge on: delivering messages for @${status.me.acting_as.handle} from ${status.server}.`,
+					problemStates.has(previousState)
+						? `Hub bridge: connected again to ${status.server}.`
+						: `Hub bridge on: delivering messages for @${status.me.acting_as.handle} from ${status.server}.`,
 				);
 			}
 			previousState = status.state;

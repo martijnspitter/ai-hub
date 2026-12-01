@@ -171,7 +171,12 @@ describe("HubBridge", () => {
 		await eventually(() => expect(bridge.status.state).toBe("listening"));
 		expect(sleeps).toEqual([1000, 2000]);
 		expect(hub.connects).toBe(3);
-		expect(statuses.map((s) => s.state)).toContain("unreachable");
+		// One problem state across the retries, so the session is told once.
+		expect([...new Set(statuses.map((s) => s.state))]).toEqual([
+			"connecting",
+			"unreachable",
+			"listening",
+		]);
 		expect(bridge.status.problem).toBeUndefined();
 	});
 

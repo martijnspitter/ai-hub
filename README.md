@@ -12,6 +12,12 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 
 > **Status:** design phase. There's no code yet. See [`docs/`](docs/) and the GitHub issues.
 
+## Talking to your agent
+Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
+[pi hub bridge](integrations/pi-hub-bridge/README.md) turned on (`pi install ./integrations/pi-hub-bridge`, then `/hub on`)
+receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
+reach the session too, but your agent asks you before acting on them.
+
 ## Docs
 - [Roadmap](docs/ROADMAP.md): milestones, epics, spike plan
 - [Architecture Decision Records](docs/adr/README.md): canonical decisions

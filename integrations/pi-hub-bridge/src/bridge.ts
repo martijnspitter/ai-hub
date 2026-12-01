@@ -112,7 +112,8 @@ export class HubBridge {
 			try {
 				if (source === undefined || me === undefined) {
 					source = this.deps.connect();
-					this.update({ state: "connecting", server: source.server });
+					// While retrying, the state stays the problem's until the hub answers.
+					this.update({ server: source.server });
 					me = await source.getMe(signal);
 					this.update({ state: "listening", me, problem: undefined, retryInMs: undefined });
 				}
