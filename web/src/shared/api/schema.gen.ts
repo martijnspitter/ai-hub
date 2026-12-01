@@ -53,7 +53,8 @@ export interface paths {
         };
         /**
          * List the ways to sign in
-         * @description Public. In dev mode this is the dev login; Google arrives with
+         * @description Public. `dev` (dev login) in dev mode; `google` when the hub has a Google client configured (ADR-0011).
+         *     The web app starts Google sign-in at start_google_login; the CLI uses start_device_login.
          */
         get: operations["list_login_providers"];
         put?: never;
@@ -146,6 +147,104 @@ export interface paths {
          *     expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
          */
         delete: operations["delete_session"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Start signing in to the web app with Google
+         * @description Public. The web app's "Sign in with Google" link (ADR-0011). Redirects the browser to Google (OpenID Connect
+         *     authorization-code flow with PKCE, `state` and `nonce`, scopes `openid email profile`) and binds the attempt to
+         *     this browser with the short-lived `hub_login_state` cookie. Google sends the browser back to
+         *     finish_google_login. Returns 404 `google_login_disabled` when the hub has no Google client configured.
+         */
+        get: operations["start_google_login"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/google/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Finish signing in to the web app with Google
+         * @description Public. Google's redirect URI: register `<public URL>/v1/auth/google/callback` with the Google client.
+         *     Checks `state` against the `hub_login_state` cookie, exchanges the code (with the PKCE verifier), verifies the
+         *     ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
+         *     in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
+         *     cookie as create_dev_session and redirects into the web app. On failure it redirects to
+         *     `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+         *     app can explain it.
+         */
+        get: operations["finish_google_login"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start signing in on a device (the CLI) with Google
+         * @description Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+         *     leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+         *     `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+         *     has no Google device client configured.
+         *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+         */
+        post: operations["start_device_login"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/device/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check whether a device sign-in was approved, and get its API token
+         * @description Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+         *     `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+         *     finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+         *     declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+         *     `email_not_verified` when the account may not sign in.
+         *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+         */
+        post: operations["poll_device_login"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -789,6 +888,38 @@ export interface components {
             expires_at: string;
             me: components["schemas"]["Me"];
         };
+        DeviceLoginRequest: {
+            /** @description Where the token will be used, e.g. "hub CLI on anna-mbp". */
+            token_name?: string;
+        };
+        DeviceLogin: {
+            /** @description Secret handle for poll_device_login. Keep it on the device; never show it. */
+            device_code: string;
+            /** @description The code the person enters at `verification_url`. */
+            user_code: string;
+            /** @description Where the person approves the sign-in, signed in to Google in any browser. */
+            verification_url: string;
+            /**
+             * Format: date-time
+             * @description When the codes expire; start again after that.
+             */
+            expires_at: string;
+            /** @description Seconds to wait between polls. */
+            interval: number;
+        };
+        DeviceLoginPoll: {
+            /** @description From start_device_login. */
+            device_code: string;
+        };
+        DeviceLoginPending: {
+            /**
+             * @description `pending`: not approved yet. `slow_down`: polled too fast; use the new `interval`.
+             * @enum {string}
+             */
+            status: "pending" | "slow_down";
+            /** @description Seconds to wait before the next poll. */
+            interval: number;
+        };
         ServerInfo: {
             /** @description Version of the hub binary. */
             version: string;
@@ -1043,6 +1174,10 @@ export interface operations {
                      *         {
                      *           "id": "dev",
                      *           "name": "Dev login"
+                     *         },
+                     *         {
+                     *           "id": "google",
+                     *           "name": "Google"
                      *         }
                      *       ]
                      *     }
@@ -1225,6 +1360,189 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    start_google_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect to Google's sign-in page. */
+            302: {
+                headers: {
+                    /**
+                     * @description Google's authorization endpoint with this attempt's parameters.
+                     * @example https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=…&response_type=code&scope=openid+email+profile&state=…&nonce=…&code_challenge=…&code_challenge_method=S256
+                     */
+                    Location?: string;
+                    /**
+                     * @description The `hub_login_state` cookie (`HttpOnly`, `SameSite=Lax`, ten minutes).
+                     * @example hub_login_state=<redacted>; Path=/v1/auth/google; Max-Age=600; HttpOnly; SameSite=Lax
+                     */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finish_google_login: {
+        parameters: {
+            query?: {
+                /** @description Google's authorization code. */
+                code?: string;
+                /** @description The `state` sent by start_google_login. */
+                state?: string;
+                /** @description Set by Google when the sign-in did not complete, e.g. `access_denied`. */
+                error?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: {
+                /** @description The browser's sign-in attempt, set by start_google_login. */
+                hub_login_state?: string;
+            };
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Redirect into the web app; signed in, or with `?login_error=<code>`. */
+            302: {
+                headers: {
+                    /**
+                     * @description `/` when signed in, else `/?login_error=<code>`.
+                     * @example /
+                     */
+                    Location?: string;
+                    /**
+                     * @description The `hub_session` cookie, when signed in.
+                     * @example hub_session=<redacted>; Path=/v1; Expires=Mon, 01 Mar 2027 10:00:00 GMT; HttpOnly; SameSite=Lax; Secure
+                     */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    start_device_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token_name": "hub CLI on anna-mbp"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeviceLoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Started; show the code and URL to the person. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "device_code": "<redacted>",
+                     *       "user_code": "ABCD-EFGH",
+                     *       "verification_url": "https://www.google.com/device",
+                     *       "expires_at": "2026-12-01T10:30:00Z",
+                     *       "interval": 5
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DeviceLogin"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    poll_device_login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "device_code": "<redacted>"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DeviceLoginPoll"];
+            };
+        };
+        responses: {
+            /** @description Approved and signed in. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "hubt_<redacted>",
+                     *       "token_type": "bearer",
+                     *       "expires_at": "2027-03-01T10:00:00Z",
+                     *       "me": {
+                     *         "user": {
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna",
+                     *           "email": "anna@acme.test",
+                     *           "role": "admin",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "agent": {
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "personal",
+                     *           "handle": "anna/agent",
+                     *           "display_name": "Anna's agent",
+                     *           "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "acting_as": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            /** @description Not approved yet; poll again after `interval` seconds. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "status": "pending",
+                     *       "interval": 5
+                     *     }
+                     */
+                    "application/json": components["schemas"]["DeviceLoginPending"];
+                };
             };
             default: components["responses"]["Problem"];
         };

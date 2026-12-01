@@ -47,7 +47,7 @@ func (s *Server) Handle(pattern string, h http.Handler) {
 
 // Handler returns the mux wrapped in the standard middleware chain.
 func (s *Server) Handler() http.Handler {
-	return requestID(accessLog(s.logger, recoverer(s.logger, s.mux)))
+	return requestID(requestHost(accessLog(s.logger, recoverer(s.logger, s.mux))))
 }
 
 type stoppingKey struct{}

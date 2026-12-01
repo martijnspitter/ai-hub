@@ -60,6 +60,24 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for DeviceLoginPendingStatus.
+const (
+	Pending  DeviceLoginPendingStatus = "pending"
+	SlowDown DeviceLoginPendingStatus = "slow_down"
+)
+
+// Valid indicates whether the value is a known member of the DeviceLoginPendingStatus enum.
+func (e DeviceLoginPendingStatus) Valid() bool {
+	switch e {
+	case Pending:
+		return true
+	case SlowDown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxItemKind.
 const (
 	InboxItemKindDM      InboxItemKind = "dm"
@@ -529,6 +547,48 @@ type DevTokenRequest struct {
 	TokenName *string `json:"token_name,omitempty"`
 }
 
+// DeviceLogin defines model for DeviceLogin.
+type DeviceLogin struct {
+	// DeviceCode Secret handle for poll_device_login. Keep it on the device; never show it.
+	DeviceCode string `json:"device_code"`
+
+	// ExpiresAt When the codes expire; start again after that.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Interval Seconds to wait between polls.
+	Interval int `json:"interval"`
+
+	// UserCode The code the person enters at `verification_url`.
+	UserCode string `json:"user_code"`
+
+	// VerificationUrl Where the person approves the sign-in, signed in to Google in any browser.
+	VerificationUrl string `json:"verification_url"`
+}
+
+// DeviceLoginPending defines model for DeviceLoginPending.
+type DeviceLoginPending struct {
+	// Interval Seconds to wait before the next poll.
+	Interval int `json:"interval"`
+
+	// Status `pending`: not approved yet. `slow_down`: polled too fast; use the new `interval`.
+	Status DeviceLoginPendingStatus `json:"status"`
+}
+
+// DeviceLoginPendingStatus `pending`: not approved yet. `slow_down`: polled too fast; use the new `interval`.
+type DeviceLoginPendingStatus string
+
+// DeviceLoginPoll defines model for DeviceLoginPoll.
+type DeviceLoginPoll struct {
+	// DeviceCode From start_device_login.
+	DeviceCode string `json:"device_code"`
+}
+
+// DeviceLoginRequest defines model for DeviceLoginRequest.
+type DeviceLoginRequest struct {
+	// TokenName Where the token will be used, e.g. "hub CLI on anna-mbp".
+	TokenName *string `json:"token_name,omitempty"`
+}
+
 // DirectConversation defines model for DirectConversation.
 type DirectConversation struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -811,6 +871,21 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
+type FinishGoogleLoginParams struct {
+	// Code Google's authorization code.
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State The `state` sent by start_google_login.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error Set by Google when the sign-in did not complete, e.g. `access_denied`.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+
+	// HubLoginState The browser's sign-in attempt, set by start_google_login.
+	HubLoginState *string `form:"hub_login_state,omitempty" json:"hub_login_state,omitempty"`
+}
 
 // DeleteSessionParams defines parameters for DeleteSession.
 type DeleteSessionParams struct {
@@ -1139,6 +1214,12 @@ type CreateDevSessionJSONRequestBody = DevSessionRequest
 // CreateDevTokenJSONRequestBody defines body for CreateDevToken for application/json ContentType.
 type CreateDevTokenJSONRequestBody = DevTokenRequest
 
+// StartDeviceLoginJSONRequestBody defines body for StartDeviceLogin for application/json ContentType.
+type StartDeviceLoginJSONRequestBody = DeviceLoginRequest
+
+// PollDeviceLoginJSONRequestBody defines body for PollDeviceLogin for application/json ContentType.
+type PollDeviceLoginJSONRequestBody = DeviceLoginPoll
+
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = CreateChannelRequest
 
@@ -1165,6 +1246,18 @@ type ServerInterface interface {
 	// CreateDevToken Sign in with dev login and get an API token
 	// (POST /auth/dev/token)
 	CreateDevToken(w http.ResponseWriter, r *http.Request)
+	// StartDeviceLogin Start signing in on a device (the CLI) with Google
+	// (POST /auth/device)
+	StartDeviceLogin(w http.ResponseWriter, r *http.Request)
+	// PollDeviceLogin Check whether a device sign-in was approved, and get its API token
+	// (POST /auth/device/token)
+	PollDeviceLogin(w http.ResponseWriter, r *http.Request)
+	// FinishGoogleLogin Finish signing in to the web app with Google
+	// (GET /auth/google/callback)
+	FinishGoogleLogin(w http.ResponseWriter, r *http.Request, params FinishGoogleLoginParams)
+	// StartGoogleLogin Start signing in to the web app with Google
+	// (GET /auth/google/start)
+	StartGoogleLogin(w http.ResponseWriter, r *http.Request)
 	// ListLoginProviders List the ways to sign in
 	// (GET /auth/providers)
 	ListLoginProviders(w http.ResponseWriter, r *http.Request)
@@ -1305,6 +1398,122 @@ func (siw *ServerInterfaceWrapper) CreateDevToken(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.CreateDevToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartDeviceLogin operation middleware
+func (siw *ServerInterfaceWrapper) StartDeviceLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartDeviceLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// PollDeviceLogin operation middleware
+func (siw *ServerInterfaceWrapper) PollDeviceLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.PollDeviceLogin(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishGoogleLogin operation middleware
+func (siw *ServerInterfaceWrapper) FinishGoogleLogin(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishGoogleLoginParams
+
+	// ------------- Optional query parameter "code" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "code", r.URL.Query(), &params.Code, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "code"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "code", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "error" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "error", r.URL.Query(), &params.Error, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "error"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "error", Err: err})
+		}
+		return
+	}
+
+	{
+		var cookie *http.Cookie
+
+		if cookie, err = r.Cookie("hub_login_state"); err == nil {
+			var value string
+			err = runtime.BindStyledParameterWithOptions("simple", "hub_login_state", cookie.Value, &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationCookie, Explode: true, Required: false, Type: "string", Format: ""})
+			if err != nil {
+				siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "hub_login_state", Err: err})
+				return
+			}
+			params.HubLoginState = &value
+
+		}
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishGoogleLogin(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartGoogleLogin operation middleware
+func (siw *ServerInterfaceWrapper) StartGoogleLogin(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartGoogleLogin(w, r)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3389,6 +3598,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/token", wrapper.RevokeCurrentToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/dev/session", wrapper.CreateDevSession)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/session", wrapper.DeleteSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/google/start", wrapper.StartGoogleLogin)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/google/callback", wrapper.FinishGoogleLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device", wrapper.StartDeviceLogin)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/device/token", wrapper.PollDeviceLogin)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}", wrapper.GetAgent)
@@ -3541,6 +3754,211 @@ type CreateDevTokendefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response CreateDevTokendefaultApplicationProblemPlusJSONResponse) VisitCreateDevTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDeviceLoginRequestObject struct {
+	Body *StartDeviceLoginJSONRequestBody
+}
+
+type StartDeviceLoginResponseObject interface {
+	VisitStartDeviceLoginResponse(w http.ResponseWriter) error
+}
+
+type StartDeviceLogin201JSONResponse DeviceLogin
+
+func (response StartDeviceLogin201JSONResponse) VisitStartDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartDeviceLogindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartDeviceLogindefaultApplicationProblemPlusJSONResponse) VisitStartDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PollDeviceLoginRequestObject struct {
+	Body *PollDeviceLoginJSONRequestBody
+}
+
+type PollDeviceLoginResponseObject interface {
+	VisitPollDeviceLoginResponse(w http.ResponseWriter) error
+}
+
+type PollDeviceLogin201JSONResponse TokenResponse
+
+func (response PollDeviceLogin201JSONResponse) VisitPollDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PollDeviceLogin202JSONResponse DeviceLoginPending
+
+func (response PollDeviceLogin202JSONResponse) VisitPollDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(202)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type PollDeviceLogindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response PollDeviceLogindefaultApplicationProblemPlusJSONResponse) VisitPollDeviceLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishGoogleLoginRequestObject struct {
+	Params FinishGoogleLoginParams
+}
+
+type FinishGoogleLoginResponseObject interface {
+	VisitFinishGoogleLoginResponse(w http.ResponseWriter) error
+}
+
+type FinishGoogleLogin302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type FinishGoogleLogin302Response struct {
+	Headers FinishGoogleLogin302ResponseHeaders
+}
+
+func (response FinishGoogleLogin302Response) VisitFinishGoogleLoginResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type FinishGoogleLogindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FinishGoogleLogindefaultApplicationProblemPlusJSONResponse) VisitFinishGoogleLoginResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartGoogleLoginRequestObject struct {
+}
+
+type StartGoogleLoginResponseObject interface {
+	VisitStartGoogleLoginResponse(w http.ResponseWriter) error
+}
+
+type StartGoogleLogin302ResponseHeaders struct {
+	Location  *string
+	SetCookie *string
+}
+
+type StartGoogleLogin302Response struct {
+	Headers StartGoogleLogin302ResponseHeaders
+}
+
+func (response StartGoogleLogin302Response) VisitStartGoogleLoginResponse(w http.ResponseWriter) error {
+	if response.Headers.Location != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Location", *response.Headers.Location, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Location: %w", err)
+			}
+			w.Header().Set("Location", v)
+		}
+	}
+	if response.Headers.SetCookie != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Set-Cookie", *response.Headers.SetCookie, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Set-Cookie: %w", err)
+			}
+			w.Header().Set("Set-Cookie", v)
+		}
+	}
+	w.WriteHeader(302)
+	return nil
+}
+
+type StartGoogleLogindefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartGoogleLogindefaultApplicationProblemPlusJSONResponse) VisitStartGoogleLoginResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -4758,6 +5176,18 @@ type StrictServerInterface interface {
 	// CreateDevToken Sign in with dev login and get an API token
 	// (POST /auth/dev/token)
 	CreateDevToken(ctx context.Context, request CreateDevTokenRequestObject) (CreateDevTokenResponseObject, error)
+	// StartDeviceLogin Start signing in on a device (the CLI) with Google
+	// (POST /auth/device)
+	StartDeviceLogin(ctx context.Context, request StartDeviceLoginRequestObject) (StartDeviceLoginResponseObject, error)
+	// PollDeviceLogin Check whether a device sign-in was approved, and get its API token
+	// (POST /auth/device/token)
+	PollDeviceLogin(ctx context.Context, request PollDeviceLoginRequestObject) (PollDeviceLoginResponseObject, error)
+	// FinishGoogleLogin Finish signing in to the web app with Google
+	// (GET /auth/google/callback)
+	FinishGoogleLogin(ctx context.Context, request FinishGoogleLoginRequestObject) (FinishGoogleLoginResponseObject, error)
+	// StartGoogleLogin Start signing in to the web app with Google
+	// (GET /auth/google/start)
+	StartGoogleLogin(ctx context.Context, request StartGoogleLoginRequestObject) (StartGoogleLoginResponseObject, error)
 	// ListLoginProviders List the ways to sign in
 	// (GET /auth/providers)
 	ListLoginProviders(ctx context.Context, request ListLoginProvidersRequestObject) (ListLoginProvidersResponseObject, error)
@@ -4967,6 +5397,118 @@ func (sh *strictHandler) CreateDevToken(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateDevTokenResponseObject); ok {
 		if err := validResponse.VisitCreateDevTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartDeviceLogin operation middleware
+func (sh *strictHandler) StartDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	var request StartDeviceLoginRequestObject
+
+	var body StartDeviceLoginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartDeviceLogin(ctx, request.(StartDeviceLoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartDeviceLogin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartDeviceLoginResponseObject); ok {
+		if err := validResponse.VisitStartDeviceLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// PollDeviceLogin operation middleware
+func (sh *strictHandler) PollDeviceLogin(w http.ResponseWriter, r *http.Request) {
+	var request PollDeviceLoginRequestObject
+
+	var body PollDeviceLoginJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.PollDeviceLogin(ctx, request.(PollDeviceLoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "PollDeviceLogin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(PollDeviceLoginResponseObject); ok {
+		if err := validResponse.VisitPollDeviceLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishGoogleLogin operation middleware
+func (sh *strictHandler) FinishGoogleLogin(w http.ResponseWriter, r *http.Request, params FinishGoogleLoginParams) {
+	var request FinishGoogleLoginRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishGoogleLogin(ctx, request.(FinishGoogleLoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishGoogleLogin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishGoogleLoginResponseObject); ok {
+		if err := validResponse.VisitFinishGoogleLoginResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartGoogleLogin operation middleware
+func (sh *strictHandler) StartGoogleLogin(w http.ResponseWriter, r *http.Request) {
+	var request StartGoogleLoginRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartGoogleLogin(ctx, request.(StartGoogleLoginRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartGoogleLogin")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartGoogleLoginResponseObject); ok {
+		if err := validResponse.VisitStartGoogleLoginResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

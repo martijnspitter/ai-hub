@@ -13,6 +13,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -26,7 +27,35 @@ type Config struct {
 	HTTP             HTTP     `yaml:"http"`
 	Database         Database `yaml:"database"`
 	Log              Log      `yaml:"log"`
+	Auth             Auth     `yaml:"auth"`
 }
+
+// Auth configures how people sign in (ADR-0011). Dev login needs no configuration: it's on in dev mode only.
+type Auth struct {
+	Google Google `yaml:"google"`
+	// AllowedDomains admits people whose email domain or Google Workspace domain (`hd`) is listed, e.g. acme.test.
+	AllowedDomains []string `yaml:"allowed_domains"`
+	// AllowedEmails admits these people, whatever their domain. With both lists empty, any Google account may join
+	// (allowed in dev mode only).
+	AllowedEmails []string `yaml:"allowed_emails"`
+}
+
+// Google configures Google sign-in: a "Web application" OAuth client for the web app and a "TVs and Limited Input
+// devices" client for `hub login` (the device flow). Redirect URI: <public URL>/v1/auth/google/callback.
+type Google struct {
+	ClientID           string `yaml:"client_id"`
+	ClientSecret       string `yaml:"client_secret"`
+	DeviceClientID     string `yaml:"device_client_id"`
+	DeviceClientSecret string `yaml:"device_client_secret"`
+	// Issuer overrides Google's OpenID Connect issuer, for tests against a fake Google. Not documented on purpose.
+	Issuer string `yaml:"issuer"`
+}
+
+// WebEnabled reports whether Google sign-in for the web app is configured.
+func (g Google) WebEnabled() bool { return g.ClientID != "" && g.ClientSecret != "" }
+
+// DeviceEnabled reports whether Google sign-in for the CLI (device flow) is configured.
+func (g Google) DeviceEnabled() bool { return g.DeviceClientID != "" && g.DeviceClientSecret != "" }
 
 // HTTP configures the HTTP listener.
 type HTTP struct {
@@ -116,10 +145,25 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 		"HUB_DATABASE_URL": &cfg.Database.URL,
 		"HUB_LOG_LEVEL":    &cfg.Log.Level,
 		"HUB_LOG_FORMAT":   &cfg.Log.Format,
+
+		"HUB_GOOGLE_CLIENT_ID":            &cfg.Auth.Google.ClientID,
+		"HUB_GOOGLE_CLIENT_SECRET":        &cfg.Auth.Google.ClientSecret,
+		"HUB_GOOGLE_DEVICE_CLIENT_ID":     &cfg.Auth.Google.DeviceClientID,
+		"HUB_GOOGLE_DEVICE_CLIENT_SECRET": &cfg.Auth.Google.DeviceClientSecret,
+		"HUB_GOOGLE_ISSUER":               &cfg.Auth.Google.Issuer,
 	}
 	for key, dst := range strs {
 		if v, ok := lookup(key); ok {
 			*dst = v
+		}
+	}
+	lists := map[string]*[]string{
+		"HUB_ALLOWED_DOMAINS": &cfg.Auth.AllowedDomains,
+		"HUB_ALLOWED_EMAILS":  &cfg.Auth.AllowedEmails,
+	}
+	for key, dst := range lists {
+		if v, ok := lookup(key); ok {
+			*dst = splitList(v)
 		}
 	}
 	bools := map[string]*bool{
@@ -140,7 +184,18 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	return nil
 }
 
+// splitList splits a comma- or space-separated environment value.
+func splitList(v string) []string {
+	return strings.FieldsFunc(v, func(r rune) bool { return r == ',' || unicode.IsSpace(r) })
+}
+
 func (c *Config) resolveDerived() {
+	for i, d := range c.Auth.AllowedDomains {
+		c.Auth.AllowedDomains[i] = strings.TrimPrefix(strings.ToLower(strings.TrimSpace(d)), "@")
+	}
+	for i, e := range c.Auth.AllowedEmails {
+		c.Auth.AllowedEmails[i] = strings.ToLower(strings.TrimSpace(e))
+	}
 	if c.Log.Format == "" {
 		if c.Dev {
 			c.Log.Format = "text"
@@ -189,6 +244,8 @@ func (c Config) Validate() error {
 		}
 	}
 
+	p = append(p, c.Auth.problems(c.Dev)...)
+
 	switch c.Log.Level {
 	case "debug", "info", "warn", "error":
 	default:
@@ -204,6 +261,37 @@ func (c Config) Validate() error {
 		return &ValidationError{Problems: p}
 	}
 	return nil
+}
+
+func (a Auth) problems(dev bool) []string {
+	var p []string
+	g := a.Google
+	if (g.ClientID == "") != (g.ClientSecret == "") {
+		p = append(p, "Google sign-in needs both HUB_GOOGLE_CLIENT_ID and HUB_GOOGLE_CLIENT_SECRET (a \"Web application\" OAuth client)")
+	}
+	if (g.DeviceClientID == "") != (g.DeviceClientSecret == "") {
+		p = append(p, "Google sign-in for the CLI needs both HUB_GOOGLE_DEVICE_CLIENT_ID and HUB_GOOGLE_DEVICE_CLIENT_SECRET "+
+			"(a \"TVs and Limited Input devices\" OAuth client)")
+	}
+	if !dev && !g.WebEnabled() {
+		p = append(p, "no login provider: outside dev mode the hub needs Google sign-in "+
+			"(set HUB_GOOGLE_CLIENT_ID and HUB_GOOGLE_CLIENT_SECRET, see the README), or run with --dev")
+	}
+	if !dev && len(a.AllowedDomains) == 0 && len(a.AllowedEmails) == 0 {
+		p = append(p, "no allow-list: outside dev mode set HUB_ALLOWED_DOMAINS (e.g. acme.test) and/or HUB_ALLOWED_EMAILS, "+
+			"or any Google account could join this hub")
+	}
+	for _, d := range a.AllowedDomains {
+		if d == "" || strings.Contains(d, "@") || !strings.Contains(d, ".") {
+			p = append(p, fmt.Sprintf("allowed domain %q is not a domain (e.g. acme.test)", d))
+		}
+	}
+	for _, e := range a.AllowedEmails {
+		if local, domain, ok := strings.Cut(e, "@"); !ok || local == "" || !strings.Contains(domain, ".") {
+			p = append(p, fmt.Sprintf("allowed email %q is not an email address (e.g. anna@acme.test)", e))
+		}
+	}
+	return p
 }
 
 func isLoopback(host string) bool {
