@@ -1,16 +1,26 @@
 # syntax=docker/dockerfile:1
-# Builds the single hub binary into a minimal, non-root image.
-# The web UI gets embedded into the binary once it ships (#15/#26).
+# Builds the single hub binary, with the web app embedded (ADR-0014), into a minimal non-root image.
 
+# 1. Web app → web/dist
+FROM node:26-slim AS web
+WORKDIR /src
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+# Node 26 ships without corepack: install the pnpm version pinned in package.json.
+RUN npm install -g "$(node -p 'require("./package.json").packageManager')"
+COPY web/package.json web/
+RUN pnpm install --frozen-lockfile
+COPY web ./web
+RUN pnpm --dir web build
+
+# 2. Go binary with web/dist embedded (build tag webembed)
 FROM golang:1.27 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
-COPY cmd ./cmd
-COPY internal ./internal
-COPY migrations ./migrations
+COPY . .
+COPY --from=web /src/web/dist ./web/dist
 ARG VERSION=dev
-RUN CGO_ENABLED=0 go build -trimpath \
+RUN CGO_ENABLED=0 go build -trimpath -tags webembed \
       -ldflags "-s -w -X github.com/martijnspitter/ai-hub/internal/platform/buildinfo.version=${VERSION}" \
       -o /out/hub ./cmd/hub
 

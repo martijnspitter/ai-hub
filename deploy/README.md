@@ -2,7 +2,7 @@
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Minimal non-root image with the single `hub` binary (distroless). |
+| `Dockerfile` | Minimal non-root image with the single `hub` binary, web app embedded (distroless). Build with `make docker`. |
 | `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres, published on localhost only. |
 
 ```sh

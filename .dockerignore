@@ -1,9 +1,13 @@
+# Keep the build context small; never exclude files the binary embeds (api/, skills/**/*.md, migrations/, web/).
 .git
 .github
+.claude
+.agents
 bin
 dist
 docs
-node_modules
-web
 tools
-*.md
+**/node_modules
+web/dist
+web/playwright-report
+web/test-results

@@ -87,7 +87,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` …), signed off for the DCO (`git commit -s`).
 - **Changes:** small PRs, never straight to `main`. `make setup` installs a `pre-push` hook that blocks pushes to `main`.
   Never bypass it. Merges are squash-only, and the PR title becomes the commit title, so use a Conventional Commit title.
-  The intended GitHub ruleset (`.github/rulesets/protect-main.json`: PR required, green `go-lint`, `go-test`, `api` and `web` checks, linear history,
+  The intended GitHub ruleset (`.github/rulesets/protect-main.json`: PR required, green `go-lint`, `go-test`, `api`, `web` and `docker` checks, linear history,
   no force push or deletion) is applied with `make protect-main` once the plan allows it.
 - **Tooling:** use **only** the `make` targets below. Don't call `go tool`, `golangci-lint`, `pnpm`, `vite`, `vitest`, `biome`,
   `tsc` or `playwright` directly. If no target covers what you need, ask, and add a target rather than a one-off command.
@@ -108,6 +108,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make dev-web` | web dev server |
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
   | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |
+  | `make docker` | build the self-hosting image (`deploy/Dockerfile`, web app embedded) |
   | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
 
 - **Toolchain:** Go (version in `go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
