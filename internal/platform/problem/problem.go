@@ -66,7 +66,11 @@ func FromError(err error) Details {
 		if !ok {
 			status = http.StatusUnprocessableEntity
 		}
-		return New(status, ke.Code, ke.Message, ke.Hint)
+		d := New(status, ke.Code, ke.Message, ke.Hint)
+		for _, f := range ke.Fields {
+			d.Errors = append(d.Errors, FieldError{Field: f.Field, Code: f.Code, Detail: f.Detail})
+		}
+		return d
 	}
 	return New(http.StatusInternalServerError, "internal", "",
 		"Retry the request. If it keeps failing, report the request id.")

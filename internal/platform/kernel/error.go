@@ -20,6 +20,14 @@ type Error struct {
 	Code    string // snake_case, stable, e.g. "task_already_claimed"
 	Message string // what went wrong, safe to show
 	Hint    string // what the caller should do next
+	Fields  []FieldError
+}
+
+// FieldError points at the part of the input that caused an error.
+type FieldError struct {
+	Field  string // JSON pointer, e.g. "/body"
+	Code   string // snake_case
+	Detail string // safe to show; never echoes sensitive input
 }
 
 func (e *Error) Error() string { return fmt.Sprintf("%s: %s", e.Code, e.Message) }
