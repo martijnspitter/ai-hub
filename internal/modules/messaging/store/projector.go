@@ -1,0 +1,72 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/messaging/domain"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+)
+
+// Projector keeps spaces, members, threads and messages in step with the log (in the command's transaction).
+type Projector struct{}
+
+var _ eventstore.Projector = Projector{}
+
+// Name implements eventstore.Projector.
+func (Projector) Name() string { return "messaging" }
+
+// Project implements eventstore.Projector.
+func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	q := New(tx)
+	switch e.Type {
+	case domain.TypeChannelCreated:
+		var ev domain.ChannelCreated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "channel", Name: &ev.Name, Topic: ev.Topic, CreatedBy: ev.CreatedBy, CreatedAt: e.OccurredAt})
+	case domain.TypeMemberJoined:
+		var ev domain.MemberJoined
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertMember(ctx, InsertMemberParams{SpaceID: ev.SpaceID, ActorID: ev.ActorID, JoinedAt: e.OccurredAt})
+	case domain.TypeMemberLeft:
+		var ev domain.MemberLeft
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.DeleteMember(ctx, DeleteMemberParams{SpaceID: ev.SpaceID, ActorID: ev.ActorID})
+	case domain.TypeMessagePosted:
+		var ev domain.MessagePosted
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		via, err := json.Marshal(e.Via)
+		if err != nil {
+			return err
+		}
+		if err := q.InsertMessage(ctx, InsertMessageParams{
+			ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
+			Body: ev.Body, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq,
+		}); err != nil {
+			return err
+		}
+		if ev.ThreadID == ev.MessageID {
+			err = q.InsertThread(ctx, InsertThreadParams{ID: ev.ThreadID, SpaceID: ev.SpaceID, LastActivityAt: e.OccurredAt, LastSeq: e.Seq})
+		} else {
+			err = q.BumpThread(ctx, BumpThreadParams{ID: ev.ThreadID, LastActivityAt: e.OccurredAt, LastSeq: e.Seq})
+		}
+		if err != nil {
+			return err
+		}
+		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt})
+	}
+	return nil
+}
+
+// Projectors is everything this module projects.
+func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }

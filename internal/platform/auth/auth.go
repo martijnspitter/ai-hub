@@ -65,3 +65,20 @@ func Require(ctx context.Context) (Actor, error) {
 	}
 	return a, nil
 }
+
+// Profile is how an actor is shown: embedded in responses so clients never need a second lookup (ADR-0016).
+type Profile struct {
+	Kind        string // "user", "agent" or "system"
+	ID          string
+	Handle      string
+	DisplayName string
+}
+
+// Profiles resolves actor ids to profiles. The identity module implements it; other modules depend on
+// this interface instead of identity's tables (ADR-0015).
+type Profiles interface {
+	Profiles(ctx context.Context, ids []string) (map[string]Profile, error)
+}
+
+// SystemProfile is how events authored by the hub itself are shown.
+var SystemProfile = Profile{Kind: "system", ID: eventstore.SystemActor, Handle: "hub", DisplayName: "Hub"}
