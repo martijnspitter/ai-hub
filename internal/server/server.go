@@ -11,6 +11,8 @@ import (
 
 	apispec "github.com/martijnspitter/ai-hub/api"
 	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
+	identitydomain "github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/google"
 	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
 	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
 	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
@@ -66,10 +68,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Guard:      secretguard.Guard{},
 		Projectors: append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10).
-		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxUnits{})},
+		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{})},
 		Logger:   logger,
 	})
-	identity := identityapp.New(events, pool, nil)
+	identity := identityapp.New(events, pool, nil,
+		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}))
 	messaging := messagingapp.New(events, pool, identity)
 	wake := eventstore.NewListener(pool, logger)
 	inbox := inboxapp.New(events, pool, identity, wake)
@@ -91,7 +94,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	messagingHandlers := messaginghttp.New(messaging)
 	handlers := apiHandlers{
-		systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messagingHandlers, eventHandlers: stream,
+		systemHandlers: system, Identity: identityhttp.New(identity, loginConfig(cfg, logger)), Messaging: messagingHandlers, eventHandlers: stream,
 		Inbox: inboxhttp.New(inbox, messagingHandlers.MessagesByID),
 	}
 	mountAPI(h, logger, handlers, identity, publicOperations(doc))
@@ -100,6 +103,23 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, InstanceID: instanceID}, nil
+}
+
+// loginConfig says how people sign in: dev login in dev mode, Google when configured (ADR-0011).
+func loginConfig(cfg config.Config, logger *slog.Logger) identityhttp.Config {
+	out := identityhttp.Config{Dev: cfg.Dev, PublicURL: cfg.HTTP.PublicURL}
+	g := cfg.Auth.Google
+	provider := google.New(google.Config{
+		ClientID: g.ClientID, ClientSecret: g.ClientSecret, DeviceClientID: g.DeviceClientID, DeviceClientSecret: g.DeviceClientSecret,
+		Issuer: g.Issuer,
+	}, logger)
+	if g.WebEnabled() {
+		out.Google = provider
+	}
+	if g.DeviceEnabled() {
+		out.GoogleDevice = provider
+	}
+	return out
 }
 
 // Serve serves HTTP on ln until ctx is cancelled.

@@ -75,7 +75,7 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 	question := post(t, annasAgent, "dev", "@bob can you review the migration?")
 	reply(t, bob, question.Id, "Yes, the backfill finished.")
 	reply(t, carol, question.Id, "@bob/agent please double-check the indexes.")
-	// Anna's agent, in Anna's direct conversation with Bob: Bob is pinged, Anna (its own unit) isn't.
+	// Anna's agent, in Anna's direct conversation with Bob: every participant but the author is pinged, Anna too.
 	dm, _ := anna.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: key()},
 		client.CreateDirectConversationRequest{Participants: []string{"bob"}})
 	if dm.JSON201 == nil {
@@ -92,8 +92,9 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 	}{
 		// The asker gets the answers to her question (reply), whether or not they mention her.
 		"anna's agent": {annasAgent, []string{"reply:@bob/agent please double-check the indexes.", "reply:Yes, the backfill finished."}},
-		// Silent participant (ADR-0008): Anna is never pinged for her agent's thread or her agent's message to Bob.
-		"anna": {anna, nil},
+		// Anna is a participant of the direct conversation her agent wrote in; she isn't pinged for her agent's
+		// channel thread (silent participant, ADR-0008).
+		"anna": {anna, []string{"dm:Anna asks: lunch?"}},
 		"bob": {bob, []string{
 			"dm:Anna asks: lunch?", "reply:@bob/agent please double-check the indexes.", "mention:@bob can you review the migration?",
 		}},
@@ -131,8 +132,8 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 		}
 	}
 	post(t, anna, "dev", "done for today")
-	if got := created(annaStream, "done for today"); len(got) != 2 {
-		t.Errorf("anna should see her agent's two items being created, got %v", got)
+	if got := created(annaStream, "done for today"); len(got) != 3 {
+		t.Errorf("anna should see her agent's two items and her own being created, got %v", got)
 	}
 	if got := created(carolStream, "done for today"); len(got) != 0 {
 		t.Errorf("carol must not see other people's inbox items, got %v", got)

@@ -35,7 +35,7 @@ func setup(t *testing.T) (*app.Service, *pgxpool.Pool) {
 }
 
 func dev(email, name string) domain.ProviderIdentity {
-	return domain.ProviderIdentity{Provider: "dev", Subject: email, Email: email, DisplayName: name}
+	return domain.ProviderIdentity{Provider: "dev", Subject: email, Email: email, EmailVerified: true, DisplayName: name}
 }
 
 func code(err error) string {
@@ -83,8 +83,8 @@ func TestSignInCreatesEachPersonOnceWithExactlyOneAgent(t *testing.T) {
 	}
 
 	_, err = svc.SignIn(ctx, domain.ProviderIdentity{Provider: "google", Subject: "g-1", Email: "anna@acme.test"})
-	if code(err) != "email_in_use" {
-		t.Fatalf("same email via another provider: %v", err)
+	if code(err) != "email_not_verified" {
+		t.Fatalf("same email via another provider, unverified: %v", err)
 	}
 }
 

@@ -4,6 +4,8 @@ import type { ICommandBus } from "@/core/commands/command-bus";
 import { CreateDevSessionCommand } from "../commands/create-dev-session.command";
 import { DeleteSessionCommand } from "../commands/delete-session.command";
 import { GetBootstrapCommand } from "../commands/get-bootstrap.command";
+import { ListLoginProvidersCommand } from "../commands/list-login-providers.command";
+import { TakeLoginErrorCommand } from "../commands/take-login-error.command";
 import { SessionService } from "./session.service";
 
 function busAnswering(answer: (command: AnyCommand) => CommandResult<unknown>) {
@@ -53,6 +55,21 @@ describe("SessionService", () => {
 
 		expect(result).toEqual({ ok: false, failure });
 		expect(executed.map((command) => command.type)).toEqual(["create_dev_session"]);
+	});
+
+	it("loads the login options: the error the hub sent back, then the providers", async () => {
+		const providers = [{ id: "google", name: "Google" }];
+		const { bus, executed } = busAnswering((command) =>
+			command.type === "list_login_providers"
+				? { ok: true, value: providers }
+				: { ok: true, value: null },
+		);
+
+		await expect(new SessionService(bus).loadLoginOptions()).resolves.toEqual({
+			ok: true,
+			value: providers,
+		});
+		expect(executed).toEqual([TakeLoginErrorCommand(), ListLoginProvidersCommand()]);
 	});
 
 	it("signs out with DeleteSessionCommand", async () => {

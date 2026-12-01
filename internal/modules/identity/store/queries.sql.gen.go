@@ -59,6 +59,43 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const deleteExpiredDeviceLogins = `-- name: DeleteExpiredDeviceLogins :exec
+DELETE FROM device_logins WHERE expires_at < $1::timestamptz
+`
+
+func (q *Queries) DeleteExpiredDeviceLogins(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, deleteExpiredDeviceLogins, now)
+	return err
+}
+
+const deleteExpiredWebLogins = `-- name: DeleteExpiredWebLogins :exec
+DELETE FROM web_logins WHERE expires_at < $1::timestamptz
+`
+
+func (q *Queries) DeleteExpiredWebLogins(ctx context.Context, now time.Time) error {
+	_, err := q.db.Exec(ctx, deleteExpiredWebLogins, now)
+	return err
+}
+
+const deviceLoginByHash = `-- name: DeviceLoginByHash :one
+SELECT code_hash, provider, provider_device_code, token_name, poll_interval, next_poll_at, expires_at FROM device_logins WHERE code_hash = $1
+`
+
+func (q *Queries) DeviceLoginByHash(ctx context.Context, codeHash string) (DeviceLogin, error) {
+	row := q.db.QueryRow(ctx, deviceLoginByHash, codeHash)
+	var i DeviceLogin
+	err := row.Scan(
+		&i.CodeHash,
+		&i.Provider,
+		&i.ProviderDeviceCode,
+		&i.TokenName,
+		&i.PollInterval,
+		&i.NextPollAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const handlesLike = `-- name: HandlesLike :many
 SELECT handle FROM users WHERE handle = $1::text OR handle LIKE $1::text || '-%'
 `
@@ -110,6 +147,57 @@ func (q *Queries) InsertAgent(ctx context.Context, arg InsertAgentParams) error 
 	return err
 }
 
+const insertDeviceLogin = `-- name: InsertDeviceLogin :exec
+INSERT INTO device_logins (code_hash, provider, provider_device_code, token_name, poll_interval, next_poll_at, expires_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+`
+
+type InsertDeviceLoginParams struct {
+	CodeHash           string
+	Provider           string
+	ProviderDeviceCode string
+	TokenName          string
+	PollInterval       int32
+	NextPollAt         time.Time
+	ExpiresAt          time.Time
+}
+
+func (q *Queries) InsertDeviceLogin(ctx context.Context, arg InsertDeviceLoginParams) error {
+	_, err := q.db.Exec(ctx, insertDeviceLogin,
+		arg.CodeHash,
+		arg.Provider,
+		arg.ProviderDeviceCode,
+		arg.TokenName,
+		arg.PollInterval,
+		arg.NextPollAt,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const insertLoginIdentity = `-- name: InsertLoginIdentity :exec
+INSERT INTO login_identities (provider, subject, user_id, email, created_at) VALUES ($1, $2, $3, $4, $5)
+`
+
+type InsertLoginIdentityParams struct {
+	Provider  string
+	Subject   string
+	UserID    string
+	Email     string
+	CreatedAt time.Time
+}
+
+func (q *Queries) InsertLoginIdentity(ctx context.Context, arg InsertLoginIdentityParams) error {
+	_, err := q.db.Exec(ctx, insertLoginIdentity,
+		arg.Provider,
+		arg.Subject,
+		arg.UserID,
+		arg.Email,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const insertToken = `-- name: InsertToken :exec
 INSERT INTO api_tokens (id, user_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5)
 `
@@ -134,8 +222,8 @@ func (q *Queries) InsertToken(ctx context.Context, arg InsertTokenParams) error 
 }
 
 const insertUser = `-- name: InsertUser :exec
-INSERT INTO users (id, handle, email, display_name, avatar_url, role, provider, subject, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO users (id, handle, email, display_name, avatar_url, role, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertUserParams struct {
@@ -145,8 +233,6 @@ type InsertUserParams struct {
 	DisplayName string
 	AvatarUrl   string
 	Role        string
-	Provider    string
-	Subject     string
 	CreatedAt   time.Time
 }
 
@@ -158,15 +244,38 @@ func (q *Queries) InsertUser(ctx context.Context, arg InsertUserParams) error {
 		arg.DisplayName,
 		arg.AvatarUrl,
 		arg.Role,
-		arg.Provider,
-		arg.Subject,
 		arg.CreatedAt,
 	)
 	return err
 }
 
+const insertWebLogin = `-- name: InsertWebLogin :exec
+INSERT INTO web_logins (state, provider, nonce, code_verifier, redirect_uri, expires_at) VALUES ($1, $2, $3, $4, $5, $6)
+`
+
+type InsertWebLoginParams struct {
+	State        string
+	Provider     string
+	Nonce        string
+	CodeVerifier string
+	RedirectUri  string
+	ExpiresAt    time.Time
+}
+
+func (q *Queries) InsertWebLogin(ctx context.Context, arg InsertWebLoginParams) error {
+	_, err := q.db.Exec(ctx, insertWebLogin,
+		arg.State,
+		arg.Provider,
+		arg.Nonce,
+		arg.CodeVerifier,
+		arg.RedirectUri,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
 const listUsers = `-- name: ListUsers :many
-SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE id > $1::text ORDER BY id LIMIT $2
+SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE id > $1::text ORDER BY id LIMIT $2
 `
 
 type ListUsersParams struct {
@@ -190,8 +299,6 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.DisplayName,
 			&i.AvatarUrl,
 			&i.Role,
-			&i.Provider,
-			&i.Subject,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -240,6 +347,45 @@ func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) error
 	return err
 }
 
+const takeDeviceLogin = `-- name: TakeDeviceLogin :one
+DELETE FROM device_logins WHERE code_hash = $1 RETURNING code_hash, provider, provider_device_code, token_name, poll_interval, next_poll_at, expires_at
+`
+
+// Consumes a device sign-in, so its approval issues one token even if polls race.
+func (q *Queries) TakeDeviceLogin(ctx context.Context, codeHash string) (DeviceLogin, error) {
+	row := q.db.QueryRow(ctx, takeDeviceLogin, codeHash)
+	var i DeviceLogin
+	err := row.Scan(
+		&i.CodeHash,
+		&i.Provider,
+		&i.ProviderDeviceCode,
+		&i.TokenName,
+		&i.PollInterval,
+		&i.NextPollAt,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const takeWebLogin = `-- name: TakeWebLogin :one
+DELETE FROM web_logins WHERE state = $1 RETURNING state, provider, nonce, code_verifier, redirect_uri, expires_at
+`
+
+// Consumes a web sign-in: each state works once, and only until it expires.
+func (q *Queries) TakeWebLogin(ctx context.Context, state string) (WebLogin, error) {
+	row := q.db.QueryRow(ctx, takeWebLogin, state)
+	var i WebLogin
+	err := row.Scan(
+		&i.State,
+		&i.Provider,
+		&i.Nonce,
+		&i.CodeVerifier,
+		&i.RedirectUri,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const touchToken = `-- name: TouchToken :exec
 UPDATE api_tokens SET last_used_at = now() WHERE id = $1
 `
@@ -249,8 +395,23 @@ func (q *Queries) TouchToken(ctx context.Context, id string) error {
 	return err
 }
 
+const updateDeviceLoginPoll = `-- name: UpdateDeviceLoginPoll :exec
+UPDATE device_logins SET poll_interval = $2, next_poll_at = $3 WHERE code_hash = $1
+`
+
+type UpdateDeviceLoginPollParams struct {
+	CodeHash     string
+	PollInterval int32
+	NextPollAt   time.Time
+}
+
+func (q *Queries) UpdateDeviceLoginPoll(ctx context.Context, arg UpdateDeviceLoginPollParams) error {
+	_, err := q.db.Exec(ctx, updateDeviceLoginPoll, arg.CodeHash, arg.PollInterval, arg.NextPollAt)
+	return err
+}
+
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE email = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE email = $1
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -263,15 +424,13 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.Role,
-		&i.Provider,
-		&i.Subject,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
 const userByID = `-- name: UserByID :one
-SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE id = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE id = $1
 `
 
 func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
@@ -284,24 +443,23 @@ func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.Role,
-		&i.Provider,
-		&i.Subject,
 		&i.CreatedAt,
 	)
 	return i, err
 }
 
-const userByProviderSubject = `-- name: UserByProviderSubject :one
-SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE provider = $1 AND subject = $2
+const userByLogin = `-- name: UserByLogin :one
+SELECT users.id, users.handle, users.email, users.display_name, users.avatar_url, users.role, users.created_at FROM users JOIN login_identities l ON l.user_id = users.id WHERE l.provider = $1 AND l.subject = $2
 `
 
-type UserByProviderSubjectParams struct {
+type UserByLoginParams struct {
 	Provider string
 	Subject  string
 }
 
-func (q *Queries) UserByProviderSubject(ctx context.Context, arg UserByProviderSubjectParams) (User, error) {
-	row := q.db.QueryRow(ctx, userByProviderSubject, arg.Provider, arg.Subject)
+// The person behind a login identity.
+func (q *Queries) UserByLogin(ctx context.Context, arg UserByLoginParams) (User, error) {
+	row := q.db.QueryRow(ctx, userByLogin, arg.Provider, arg.Subject)
 	var i User
 	err := row.Scan(
 		&i.ID,
@@ -310,8 +468,6 @@ func (q *Queries) UserByProviderSubject(ctx context.Context, arg UserByProviderS
 		&i.DisplayName,
 		&i.AvatarUrl,
 		&i.Role,
-		&i.Provider,
-		&i.Subject,
 		&i.CreatedAt,
 	)
 	return i, err

@@ -72,7 +72,7 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]Agent, error
 }
 
 const usersByHandles = `-- name: UsersByHandles :many
-SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE handle = ANY($1::text[])
+SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE handle = ANY($1::text[])
 `
 
 func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User, error) {
@@ -91,8 +91,6 @@ func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User,
 			&i.DisplayName,
 			&i.AvatarUrl,
 			&i.Role,
-			&i.Provider,
-			&i.Subject,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err
@@ -106,7 +104,7 @@ func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User,
 }
 
 const usersByIDs = `-- name: UsersByIDs :many
-SELECT id, handle, email, display_name, avatar_url, role, provider, subject, created_at FROM users WHERE id = ANY($1::text[])
+SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) UsersByIDs(ctx context.Context, ids []string) ([]User, error) {
@@ -125,8 +123,6 @@ func (q *Queries) UsersByIDs(ctx context.Context, ids []string) ([]User, error) 
 			&i.DisplayName,
 			&i.AvatarUrl,
 			&i.Role,
-			&i.Provider,
-			&i.Subject,
 			&i.CreatedAt,
 		); err != nil {
 			return nil, err

@@ -14,6 +14,12 @@ export const en = {
 	"session.displayName": "Display name",
 	"session.displayNameHint": "Optional. Used the first time you sign in.",
 	"session.signIn": "Sign in",
+	"session.signInWithGoogle": "Sign in with Google",
+	"session.or": "or",
+	"session.loadingProviders": "Loading sign-in options…",
+	"session.providersFailed": "Couldn't load the sign-in options.",
+	"session.noProviders":
+		"This hub has no way to sign in configured. Ask its admin to set up Google sign-in.",
 	"session.signingIn": "Signing in…",
 	"session.account": "Account",
 	"session.signOut": "Sign out",
@@ -80,6 +86,17 @@ export const en = {
 
 	"problem.hub_unreachable": "Can't reach the hub. Check that it's running and try again.",
 	"problem.dev_login_disabled": "Dev login is off: this hub doesn't run in dev mode.",
+	"problem.sign_in_not_allowed":
+		"This account may not sign in to this hub. Use an account from an allowed domain, or ask an admin to add you.",
+	"problem.email_not_verified":
+		"Google hasn't verified this account's email address. Verify it, then sign in again.",
+	"problem.login_state_mismatch":
+		"This sign-in was started in another browser or tab. Start signing in again here.",
+	"problem.login_expired": "This sign-in took too long or was already used. Sign in again.",
+	"problem.google_sign_in_failed": "Google didn't confirm the sign-in. Try again.",
+	"problem.google_sign_in_cancelled": "The sign-in was cancelled at Google.",
+	"problem.google_login_disabled": "Google sign-in isn't set up on this hub.",
+	"problem.invalid_email": "That email address isn't valid.",
 	"problem.channel_not_found": "There's no channel with that name.",
 	"problem.thread_not_found": "That thread doesn't exist, or you can't see it.",
 } as const;

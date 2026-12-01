@@ -19,8 +19,11 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../docs/adr/
 - **Cross-module data goes through ports, never another module's tables.** Example: messaging needs author names, so it
   depends on `auth.Profiles`, which identity implements.
 - **In-transaction policies read other modules through `tx`**, via ports whose methods take the `pgx.Tx` (the inbox
-  policy uses `messagingapp.TxThreads` and `identityapp.TxUnits`). Never take a second pool connection while holding
+  policy uses `messagingapp.TxThreads`). Never take a second pool connection while holding
   the append lock: under load every connection can end up waiting for it.
+- **Inbox recipients are exact actor ids, never units** (`inbox/domain.Recipients`). Only the author is skipped, so a
+  person and their own agent ping each other in a direct conversation (that's how you talk to your agent), while a
+  message to a person never pings their agent unless it is addressed or a participant (silent participant, ADR-0008).
 - Domain errors are `kernel.Error` with a stable snake_case code **and a hint** telling the caller what to do next.
 - Events: dotted snake_case types (`message.posted`), snake_case JSON tags, a `subject` (`thread:<id>`) and a `scope`
   (`org` for channels). Never change an event's meaning; add a version instead.

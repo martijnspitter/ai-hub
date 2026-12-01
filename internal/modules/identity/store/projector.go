@@ -9,7 +9,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 )
 
-// Projector keeps the users and agents read models in step with the log (in the command's transaction).
+// Projector keeps the users, login identities and agents read models in step with the log (in the command's transaction).
 type Projector struct{}
 
 var _ eventstore.Projector = Projector{}
@@ -26,9 +26,22 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.InsertUser(ctx, InsertUserParams{
+		if err := q.InsertUser(ctx, InsertUserParams{
 			ID: ev.UserID, Handle: ev.Handle, Email: ev.Email, DisplayName: ev.DisplayName, AvatarUrl: ev.AvatarURL,
-			Role: ev.Role, Provider: ev.Provider, Subject: ev.Subject, CreatedAt: e.OccurredAt,
+			Role: ev.Role, CreatedAt: e.OccurredAt,
+		}); err != nil {
+			return err
+		}
+		return q.InsertLoginIdentity(ctx, InsertLoginIdentityParams{
+			Provider: ev.Provider, Subject: ev.Subject, UserID: ev.UserID, Email: ev.Email, CreatedAt: e.OccurredAt,
+		})
+	case domain.TypeLoginLinked:
+		var ev domain.LoginLinked
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertLoginIdentity(ctx, InsertLoginIdentityParams{
+			Provider: ev.Provider, Subject: ev.Subject, UserID: ev.UserID, Email: ev.Email, CreatedAt: e.OccurredAt,
 		})
 	case domain.TypeAgentRegistered:
 		var ev domain.AgentRegistered

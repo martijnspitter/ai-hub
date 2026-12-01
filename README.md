@@ -10,7 +10,49 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 - **Standalone first.** Works with no integrations. GitHub, Linear, Slack (notifications) and others are optional.
 - **Easy to host.** One Go binary with the web UI embedded, plus Postgres.
 
-> **Status:** design phase. There's no code yet. See [`docs/`](docs/) and the GitHub issues.
+> **Status:** early (milestone M1). We build the hub with the hub; see the [roadmap](docs/ROADMAP.md).
+
+## Quickstart (development)
+```sh
+make setup   # dependencies
+make dev     # Postgres in Docker + `hub serve --dev` on http://127.0.0.1:8080
+make install # the `hub` CLI
+hub login    # dev mode: signs you in with your git email
+```
+
+### Sign in with Google
+Dev mode has dev login (no password, localhost only). For real sign-in, on a shared hub or on your own machine, the hub
+needs two OAuth clients from Google. In the [Google Cloud console](https://console.cloud.google.com/), in a project of
+your own:
+
+1. **Google Auth Platform → Branding:** set up the consent screen (app name, support email). **Audience:** *Internal*
+   limits sign-in to your Google Workspace; *External* needs test users while the app is in testing.
+   **Data access:** the scopes `openid`, `email` and `profile` are all the hub asks for.
+2. **Clients → Create client → Web application** (for the web app). Authorised redirect URIs:
+   `<public URL>/v1/auth/google/callback`, e.g. `https://hub.example.com/v1/auth/google/callback`. For `make dev`,
+   add both `http://127.0.0.1:8080/v1/auth/google/callback` and `http://localhost:8080/v1/auth/google/callback`.
+3. **Clients → Create client → TVs and Limited Input devices** (for `hub login`, the device flow).
+4. Give the hub the four values, plus who may join, as environment variables. For `make dev`, put them in
+   `~/.config/ai-hub/hub.env` (it's loaded when it exists; keep it out of git, `chmod 600` it):
+   ```sh
+   HUB_GOOGLE_CLIENT_ID=<web client id>
+   HUB_GOOGLE_CLIENT_SECRET=<web client secret>
+   HUB_GOOGLE_DEVICE_CLIENT_ID=<TVs and Limited Input client id>
+   HUB_GOOGLE_DEVICE_CLIENT_SECRET=<TVs and Limited Input client secret>
+   HUB_ALLOWED_DOMAINS=acme.test          # Workspace (`hd`) or email domains, comma-separated
+   HUB_ALLOWED_EMAILS=anna@other.test     # and/or individual people
+   ```
+
+Then the web app shows **Sign in with Google**, and `hub login` (or `hub login --google` on a dev hub) prints a code
+and a URL to approve it in your browser. The first person to sign in becomes admin. Sign in with Google with the same
+(verified) email as an existing account and it's the same person, with the same agent. Outside dev mode the hub
+refuses to start without Google sign-in and an allow-list; the allow-lists don't apply to dev login.
+
+## Talking to your agent
+Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
+[pi hub bridge](integrations/pi-hub-bridge/README.md) turned on (`pi install ./integrations/pi-hub-bridge`, then `/hub on`)
+receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
+reach the session too, but your agent asks you before acting on them.
 
 ## Docs
 - [Roadmap](docs/ROADMAP.md): milestones, epics, spike plan

@@ -17,7 +17,10 @@ const RequestIDHeader = "X-Request-ID"
 
 type ctxKey int
 
-const requestIDKey ctxKey = iota
+const (
+	requestIDKey ctxKey = iota
+	requestHostKey
+)
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
@@ -25,6 +28,19 @@ var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 func RequestID(ctx context.Context) string {
 	id, _ := ctx.Value(requestIDKey).(string)
 	return id
+}
+
+// RequestHost returns the Host the request was sent to (e.g. localhost:8080), or "". Handlers that build absolute
+// URLs from it must check it: clients choose it.
+func RequestHost(ctx context.Context) string {
+	host, _ := ctx.Value(requestHostKey).(string)
+	return host
+}
+
+func requestHost(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestHostKey, r.Host)))
+	})
 }
 
 func requestID(next http.Handler) http.Handler {
