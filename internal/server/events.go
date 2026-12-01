@@ -13,6 +13,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/api"
 	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
+	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
 	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
 	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
@@ -37,6 +38,7 @@ type eventHandlers struct {
 	wake       *eventstore.Listener
 	identity   *identityapp.Service
 	messaging  *messagingapp.Service
+	inbox      *inboxapp.Service
 	visibility auth.Visibility // decides non-org scopes; nil means they are never delivered
 	logger     *slog.Logger
 }
@@ -67,7 +69,11 @@ func (h *eventHandlers) GetBootstrap(ctx context.Context, _ api.GetBootstrapRequ
 	for i, v := range views {
 		channels[i] = messaginghttp.ToChannel(v)
 	}
-	return api.GetBootstrap200JSONResponse{Me: identityhttp.ToMe(me, a), Channels: channels, Seq: seq}, nil
+	pending, err := h.inbox.PendingCount(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetBootstrap200JSONResponse{Me: identityhttp.ToMe(me, a), Channels: channels, Seq: seq, InboxPending: pending}, nil
 }
 
 // StreamEvents implements stream_events. The generated text/event-stream response copies an io.Reader and only
@@ -254,4 +260,18 @@ type scopeVisibility func(ctx context.Context, a auth.Actor, scope string) (bool
 // Visible implements auth.Visibility.
 func (f scopeVisibility) Visible(ctx context.Context, a auth.Actor, scope string) (bool, error) {
 	return f(ctx, a, scope)
+}
+
+// anyScope combines the modules' visibility hooks: an event is visible when any of them says so. Each hook answers
+// only for the scopes it owns (messaging: space:<id>, inbox: actor:<id>) and says no to the rest.
+func anyScope(hooks ...scopeVisibility) scopeVisibility {
+	return func(ctx context.Context, a auth.Actor, scope string) (bool, error) {
+		for _, h := range hooks {
+			ok, err := h(ctx, a, scope)
+			if err != nil || ok {
+				return ok, err
+			}
+		}
+		return false, nil
+	}
 }

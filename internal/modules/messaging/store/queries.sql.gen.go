@@ -444,6 +444,40 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 	return i, err
 }
 
+const messagesByIDs = `-- name: MessagesByIDs :many
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions FROM messages WHERE id = ANY($1::text[])
+`
+
+func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, error) {
+	rows, err := q.db.Query(ctx, messagesByIDs, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.AuthorID,
+			&i.Body,
+			&i.Via,
+			&i.CreatedAt,
+			&i.Seq,
+			&i.Mentions,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const messagesInThread = `-- name: MessagesInThread :many
 SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions FROM messages
 WHERE thread_id = $1::text AND seq > $2::bigint
@@ -537,6 +571,31 @@ func (q *Queries) SpaceByID(ctx context.Context, id string) (Space, error) {
 		&i.LastSeq,
 	)
 	return i, err
+}
+
+const threadAuthors = `-- name: ThreadAuthors :many
+SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY min(seq)
+`
+
+// Everyone who has posted in the thread, in order of their first message.
+func (q *Queries) ThreadAuthors(ctx context.Context, threadID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadAuthors, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var author_id string
+		if err := rows.Scan(&author_id); err != nil {
+			return nil, err
+		}
+		items = append(items, author_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const threadView = `-- name: ThreadView :one

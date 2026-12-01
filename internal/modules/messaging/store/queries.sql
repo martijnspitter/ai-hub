@@ -93,3 +93,10 @@ SELECT sqlc.embed(s),
 FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = sqlc.arg(actor_id)::text
 WHERE s.kind = 'channel'
 ORDER BY s.name;
+
+-- name: MessagesByIDs :many
+SELECT * FROM messages WHERE id = ANY(sqlc.arg(ids)::text[]);
+
+-- name: ThreadAuthors :many
+-- Everyone who has posted in the thread, in order of their first message.
+SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY min(seq);
