@@ -19,11 +19,6 @@ type Threads interface {
 	ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error)
 }
 
-// Units knows who forms a unit (ADR-0005), through the command's transaction. The identity module implements it.
-type Units interface {
-	Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error)
-}
-
 // typeMessagePosted is messaging's event; its payload is the contract the policy reads.
 const typeMessagePosted = "message.posted"
 
@@ -40,13 +35,12 @@ type messagePosted struct {
 // (domain.Recipients decides who).
 type Policy struct {
 	threads Threads
-	units   Units
 }
 
 var _ eventstore.Policy = Policy{}
 
 // NewPolicy creates the policy.
-func NewPolicy(threads Threads, units Units) Policy { return Policy{threads: threads, units: units} }
+func NewPolicy(threads Threads) Policy { return Policy{threads: threads} }
 
 // Name implements eventstore.Policy.
 func (Policy) Name() string { return "inbox" }
@@ -70,11 +64,6 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	}
 	posted := domain.Posted{
 		AuthorID: m.AuthorID, Mentions: m.Mentions, Direct: participants != nil, Participants: participants, ThreadAuthors: authors,
-	}
-	if posted.Direct {
-		if posted.AuthorUnit, err = p.units.Unit(ctx, tx, m.AuthorID); err != nil {
-			return nil, err
-		}
 	}
 	var out []eventstore.NewEvent
 	for _, r := range domain.Recipients(posted) {

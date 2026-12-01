@@ -26,6 +26,7 @@ Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit
 | the `hub` CLI | [`internal/cli/AGENTS.md`](internal/cli/AGENTS.md) |
 | the terminal UI (`hub tui`) | [`internal/tui/AGENTS.md`](internal/tui/AGENTS.md) |
 | the web app (layers, boundaries, i18n, design system) | [`web/AGENTS.md`](web/AGENTS.md) |
+| the pi extension that delivers hub messages to a pi session | [`integrations/pi-hub-bridge/README.md`](integrations/pi-hub-bridge/README.md) |
 
 How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/0023-how-agent-guidance-is-organised.md).
 
@@ -96,11 +97,11 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   |---|---|
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
-  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `integrations/pi-hub-bridge`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
-  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest |
+  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web and `integrations/pi-hub-bridge`) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
-  | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
+  | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`, `integrations/pi-hub-bridge/src/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |

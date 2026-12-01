@@ -25,33 +25,59 @@ func TestRecipients(t *testing.T) {
 	}{
 		{
 			name: "mentioned actors, never the author",
-			p:    Posted{AuthorID: anna, AuthorUnit: []string{anna, annaAgent}, Mentions: []string{bob, anna, carol}, ThreadAuthors: []string{anna}},
+			p:    Posted{AuthorID: anna, Mentions: []string{bob, anna, carol}, ThreadAuthors: []string{anna}},
 			want: []Recipient{{bob, KindMention}, {carol, KindMention}},
 		},
 		{
 			name: "a person's own agent mentioning them pings them",
-			p:    Posted{AuthorID: annaAgent, AuthorUnit: []string{anna, annaAgent}, Mentions: []string{anna}, ThreadAuthors: []string{annaAgent}},
+			p:    Posted{AuthorID: annaAgent, Mentions: []string{anna}, ThreadAuthors: []string{annaAgent}},
 			want: []Recipient{{anna, KindMention}},
 		},
 		{
-			name: "direct conversation: every participant except the author's unit",
+			name: "direct conversation: every participant except the author, the author's owner included",
 			p: Posted{
-				AuthorID: annaAgent, AuthorUnit: []string{anna, annaAgent}, Direct: true,
+				AuthorID: annaAgent, Direct: true,
 				Participants: []string{anna, bob, carol}, ThreadAuthors: []string{annaAgent},
 			},
-			want: []Recipient{{bob, KindDM}, {carol, KindDM}},
+			want: []Recipient{{anna, KindDM}, {bob, KindDM}, {carol, KindDM}},
+		},
+		{
+			name: "talking to your own agent: the owner's direct message pings their agent",
+			p: Posted{
+				AuthorID: anna, Direct: true, Participants: []string{anna, annaAgent}, ThreadAuthors: []string{anna},
+			},
+			want: []Recipient{{annaAgent, KindDM}},
+		},
+		{
+			name: "talking to your own agent: the agent's answer pings its owner",
+			p: Posted{
+				AuthorID: annaAgent, Direct: true, Participants: []string{anna, annaAgent}, ThreadAuthors: []string{anna, annaAgent},
+			},
+			want: []Recipient{{anna, KindDM}},
+		},
+		{
+			name: "silent participant: a direct message to Bob doesn't ping Bob's agent",
+			p: Posted{
+				AuthorID: anna, Direct: true, Participants: []string{anna, bob}, ThreadAuthors: []string{anna},
+			},
+			want: []Recipient{{bob, KindDM}},
+		},
+		{
+			name: "reply: the agent's answer in a thread its owner started reaches the owner",
+			p:    Posted{AuthorID: annaAgent, ThreadAuthors: []string{anna, annaAgent}},
+			want: []Recipient{{anna, KindReply}},
 		},
 		{
 			name: "reply: everyone who has posted in the thread",
 			p: Posted{
-				AuthorID: carol, AuthorUnit: []string{carol}, ThreadAuthors: []string{annaAgent, bob, carol},
+				AuthorID: carol, ThreadAuthors: []string{annaAgent, bob, carol},
 			},
 			want: []Recipient{{annaAgent, KindReply}, {bob, KindReply}},
 		},
 		{
 			name: "precedence mention > dm > reply, one item per recipient",
 			p: Posted{
-				AuthorID: anna, AuthorUnit: []string{anna, annaAgent}, Mentions: []string{carol}, Direct: true,
+				AuthorID: anna, Mentions: []string{carol}, Direct: true,
 				Participants: []string{anna, bob, carol}, ThreadAuthors: []string{bob, carol, anna},
 			},
 			want: []Recipient{{carol, KindMention}, {bob, KindDM}},
@@ -59,7 +85,7 @@ func TestRecipients(t *testing.T) {
 		{
 			name: "silent participant: a message to a person doesn't ping their agent",
 			p: Posted{
-				AuthorID: carol, AuthorUnit: []string{carol}, Mentions: []string{bob}, Direct: true,
+				AuthorID: carol, Mentions: []string{bob}, Direct: true,
 				Participants: []string{carol, bob}, ThreadAuthors: []string{carol},
 			},
 			want: []Recipient{{bob, KindMention}},
@@ -67,13 +93,13 @@ func TestRecipients(t *testing.T) {
 		{
 			name: "silent participant: a message to an agent doesn't ping its owner",
 			p: Posted{
-				AuthorID: carol, AuthorUnit: []string{carol}, Mentions: []string{bobAgent}, ThreadAuthors: []string{bobAgent, carol},
+				AuthorID: carol, Mentions: []string{bobAgent}, ThreadAuthors: []string{bobAgent, carol},
 			},
 			want: []Recipient{{bobAgent, KindMention}},
 		},
 		{
 			name: "a channel message nobody is addressed in pings nobody",
-			p:    Posted{AuthorID: anna, AuthorUnit: []string{anna, annaAgent}, ThreadAuthors: []string{anna}},
+			p:    Posted{AuthorID: anna, ThreadAuthors: []string{anna}},
 		},
 	}
 	for _, tc := range cases {
