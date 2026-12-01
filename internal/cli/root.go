@@ -49,6 +49,7 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "machine-readable JSON output")
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
+		newInfoCmd(opts, stdout),
 		newServeCmd(stderr),
 		newHealthcheckCmd(),
 		newDaemonCmd(),

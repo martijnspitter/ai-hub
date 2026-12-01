@@ -2,12 +2,14 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/internal/client"
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
 	"github.com/martijnspitter/ai-hub/internal/server"
@@ -47,6 +49,36 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("GET %s: status %d", path, resp.StatusCode)
 		}
+	}
+
+	// The spec-first API: generated Go client against the generated server.
+	c, err := client.NewClientWithResponses(base + "/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := c.GetServerInfoWithResponse(ctx)
+	if err != nil {
+		t.Fatalf("get_server_info: %v", err)
+	}
+	if info.JSON200 == nil || !info.JSON200.Dev || info.JSON200.InstanceId.String() != s.InstanceID || info.JSON200.ApiVersion == "" {
+		t.Fatalf("get_server_info: status %d, body %s", info.StatusCode(), info.Body)
+	}
+	spec, err := c.GetOpenapiSpecWithResponse(ctx)
+	if err != nil || spec.JSON200 == nil || (*spec.JSON200)["openapi"] != "3.1.0" {
+		t.Fatalf("get_openapi_spec: %v, status %d", err, spec.StatusCode())
+	}
+
+	// Unknown operations return a problem, not plain text.
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/nope", http.NoBody)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p client.Problem
+	_ = json.NewDecoder(resp.Body).Decode(&p)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Content-Type") != "application/problem+json" || p.Code != "not_found" || p.Hint == nil {
+		t.Fatalf("unknown route: status %d, content type %q, problem %+v", resp.StatusCode, resp.Header.Get("Content-Type"), p)
 	}
 
 	// Restarting against the same database is a no-op for migrations and keeps the instance id.

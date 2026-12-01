@@ -79,11 +79,12 @@ permanent agent identity, and the agent's sessions run on that person's machine 
   |---|---|
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
-  | `make lint` / `make lint-go` / `make lint-web` | golangci-lint (incl. depguard architecture rules) / Biome + TypeScript |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
-  | `make gen` | regenerate code from `api/openapi.yaml` (from #3) |
+  | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
+  | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build + `bin/hub` |
   | `make dev` | Postgres in Docker + `hub serve --dev` from source on http://127.0.0.1:8080 |
   | `make dev-web` | web dev server |

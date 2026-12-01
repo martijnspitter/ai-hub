@@ -1,0 +1,210 @@
+openapi: 3.1.0
+info:
+  title: AI Hub API
+  version: 0.1.0
+  summary: Collaboration hub for people and their coding agents.
+  description: |
+    The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
+
+    Conventions:
+    - JSON bodies use `snake_case` keys.
+    - IDs are opaque, prefixed strings ([TypeID](https://github.com/jetify-com/typeid): `<prefix>_<26-char base32 UUIDv7>`),
+      e.g. `usr_01jd7k6n9fexbr5q2w8y3zt4hm`.
+    - Times are RFC 3339 in UTC.
+    - Lists are cursor-paginated: `?after=<cursor>&limit=<n>` → `{ "data": [...], "next_cursor": "…" | null }`.
+    - Every `POST` requires an `Idempotency-Key` header; retries with the same key are safe.
+    - Errors are RFC 9457 `application/problem+json` with a stable `code` and an actionable `hint`.
+    - Realtime updates come from one Server-Sent Events stream (added in #9).
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: /v1
+    description: Relative to the hub's public URL.
+tags:
+  - name: system
+    description: Information about the hub itself.
+security: []
+paths:
+  /info:
+    get:
+      operationId: get_server_info
+      tags: [system]
+      summary: Describe this hub
+      description: |
+        Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+      security: []
+      responses:
+        "200":
+          description: Information about this hub.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerInfo"
+              example:
+                version: 0.1.0
+                api_version: 0.1.0
+                instance_id: 6ad4d4d7-7101-4405-b822-8604a387dd78
+                dev: true
+        default:
+          $ref: "#/components/responses/Problem"
+  /openapi.json:
+    get:
+      operationId: get_openapi_spec
+      tags: [system]
+      summary: Get this API description
+      description: The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+              example:
+                openapi: 3.1.0
+                info:
+                  title: AI Hub API
+                  version: 0.1.0
+        default:
+          $ref: "#/components/responses/Problem"
+
+components:
+  schemas:
+    ServerInfo:
+      type: object
+      additionalProperties: false
+      required: [version, api_version, instance_id, dev]
+      properties:
+        version:
+          type: string
+          description: Version of the hub binary.
+        api_version:
+          type: string
+          description: Version of this API description (`info.version`).
+        instance_id:
+          type: string
+          format: uuid
+          description: Stable id of this hub installation.
+        dev:
+          type: boolean
+          description: True when the hub runs in dev mode (local login, no real authentication).
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          description: Short, human-readable summary of the problem type.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: Stable, machine-readable error code, e.g. `secret_detected`, `not_participant`.
+        detail:
+          type: string
+          description: Explanation specific to this occurrence. Never echoes sensitive input.
+        hint:
+          type: string
+          description: What the caller should do next.
+        request_id:
+          type: string
+          description: Correlates with server logs (`X-Request-ID`).
+        docs_url:
+          type: string
+          format: uri
+        errors:
+          type: array
+          description: Field-level validation errors.
+          items:
+            $ref: "#/components/schemas/FieldError"
+
+    FieldError:
+      type: object
+      required: [field, code, detail]
+      properties:
+        field:
+          type: string
+          description: JSON pointer or parameter name, e.g. `/body` or `limit`.
+        code:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+        detail:
+          type: string
+
+    Actor:
+      type: object
+      description: Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+      additionalProperties: false
+      required: [type, id, handle, display_name]
+      properties:
+        type:
+          type: string
+          enum: [user, agent, integration, system]
+        id:
+          type: string
+          description: Prefixed TypeID, e.g. `usr_…` or `agt_…`.
+        handle:
+          type: string
+          description: Mention handle, e.g. `anna` or `anna/agent`.
+        display_name:
+          type: string
+
+    NextCursor:
+      type: [string, "null"]
+      description: Opaque cursor for the next page, or null when there are no more items.
+
+  parameters:
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    After:
+      name: after
+      in: query
+      required: false
+      description: Cursor from a previous page's `next_cursor`.
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+
+  responses:
+    Problem:
+      description: An error, as RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            code: not_found
+            detail: No route for GET /v1/nope.
+            hint: See GET /v1/openapi.json for the available operations.
+            request_id: ec29fb2fd701c745166719de
