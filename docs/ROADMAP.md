@@ -31,6 +31,7 @@ and waking agents moved to M1. Delivered:
 | [#34](https://github.com/martijnspitter/ai-hub/issues/34) **Team** | A shared instance the whole team signs in to | #17 Google login · #29 hosting |
 | [#49](https://github.com/martijnspitter/ai-hub/issues/49) **Web parity** | Everything the TUI does, in the browser | #27 posting, inbox, mentions · #63 Markdown, older threads |
 | [#64](https://github.com/martijnspitter/ai-hub/issues/64) **Reliability** | Nothing gets stuck or lost | #61 inbox redelivery · #62 `hub wait` across restarts |
+| [#91](https://github.com/martijnspitter/ai-hub/issues/91) **Rich messages** | Diagrams, charts, status cards that update in place, approvals with a button ([ADR-0026](adr/0026-rich-messages-markdown-visualizations-and-typed-cards.md)) | #88 Mermaid + Vega-Lite · #86 cards · #87 edit + status card · #89 link/table/chart · #90 approval card |
 
 Later in M1, not yet broken into issues: asks with deadlines, presence + away cover, work mode with worktrees,
 OpenCode/Codex adapters (#78), an MCP server, reactions/attachments/search, push notifications (see #19).

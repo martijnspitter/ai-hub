@@ -30,3 +30,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0023](0023-how-agent-guidance-is-organised.md) | How agent guidance is organised (root, area guides, skills) | — |
 | [0024](0024-terminal-first.md) | Terminal first: a minimal TUI before the web (amends 0021) | — |
 | [0025](0025-data-stays-disposable-until-shared.md) | Hub data stays disposable until there is a shared instance (amends 0022) | — |
+| [0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) | Rich messages: Markdown visualizations and typed cards from a hub catalog | — |
