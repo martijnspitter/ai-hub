@@ -7,36 +7,41 @@ test.beforeEach(async ({ page }) => {
 	await mockEventStream(page);
 });
 
-test("the shell opens on the me level and lists every level", async ({ page }) => {
+test("the shell opens on the chat with your own agent, conversations first", async ({ page }) => {
 	await page.goto("/");
 
 	await expect(page).toHaveURL(/\/me$/);
-	await expect(page.getByRole("heading", { level: 1, name: "Me & my agent" })).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
+	await expect(page.getByText("No messages yet. Say hello below.")).toBeVisible();
+	const conversations = page.getByRole("navigation", { name: "Conversations" });
+	await expect(conversations.getByRole("link", { name: "Anna's agent" })).toHaveAttribute(
+		"aria-current",
+		"page",
+	);
 	const levels = page.getByRole("navigation", { name: "Levels" }).getByRole("link");
-	await expect(levels).toHaveText([
-		"Me & my agent",
-		"Direct",
-		"Teamslater",
-		"Channels",
-		"Overviewlater",
-		"Inboxlater",
-	]);
+	await expect(levels).toHaveText(["Teamslater", "Overviewlater"]);
 });
 
 test("navigating between levels", async ({ page }) => {
 	await page.goto("/me");
-	const nav = page.getByRole("navigation", { name: "Levels" });
+	const conversations = page.getByRole("navigation", { name: "Conversations" });
 
-	await nav.getByRole("link", { name: "Direct" }).click();
+	await conversations.getByRole("link", { name: "New conversation" }).click();
 	await expect(page).toHaveURL(/\/direct$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Direct conversations" })).toBeVisible();
 
-	await nav.getByRole("link", { name: /Teams/ }).click();
+	await page
+		.getByRole("navigation", { name: "Levels" })
+		.getByRole("link", { name: /Teams/ })
+		.click();
 	await expect(page.getByText("This level arrives in a later slice.")).toBeVisible();
 
-	await nav.getByRole("link", { name: "Channels" }).click();
+	await conversations.getByRole("link", { name: "All" }).click();
 	await expect(page.getByRole("heading", { level: 1, name: "Channels" })).toBeVisible();
-	await expect(nav.getByRole("link", { name: "Channels" })).toHaveAttribute("aria-current", "page");
+
+	await page.getByRole("link", { name: "Inbox" }).click();
+	await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
 });
 
 test("unknown paths show a way back", async ({ page }) => {

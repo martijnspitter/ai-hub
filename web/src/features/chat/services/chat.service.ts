@@ -110,6 +110,8 @@ export class ChatService implements IChatService {
 					return started;
 				}
 				spaceId = started.value;
+				// The chat finds the new conversation (and shows the message on its way) once the list has it.
+				await this.loadConversations();
 			}
 		}
 		const input = { spaceId, body, author };

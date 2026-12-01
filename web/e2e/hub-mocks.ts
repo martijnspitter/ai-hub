@@ -11,6 +11,9 @@ type Channel = components["schemas"]["Channel"];
 type Thread = components["schemas"]["Thread"];
 type Message = components["schemas"]["Message"];
 type Session = components["schemas"]["Session"];
+type DirectConversation = components["schemas"]["DirectConversation"];
+type InboxItem = components["schemas"]["InboxItem"];
+type User = components["schemas"]["User"];
 type LoginProvider = components["schemas"]["LoginProvider"];
 
 /** The `get_server_info` example from api/openapi.yaml. */
@@ -157,6 +160,9 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 	});
 	await mockChannels(page, []);
 	await mockLoginProviders(page, [devLoginProvider]);
+	await mockConversations(page, []);
+	await mockInbox(page, []);
+	await mockUsers(page, [bootstrapExample.me.user]);
 }
 
 export const devLoginProvider: LoginProvider = { id: "dev", name: "Dev login" };
@@ -311,4 +317,145 @@ export function messagePosted(seq: number, posted: Message): HubEvent {
 			body: posted.body,
 		},
 	};
+}
+
+/** Answers `GET /v1/conversations` (list_direct_conversations). Later mocks win. */
+export async function mockConversations(page: Page, conversations: readonly DirectConversation[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/conversations",
+		(route) =>
+			route.request().method() === "GET"
+				? route.fulfill({ json: { data: conversations, next_cursor: null } })
+				: route.fallback(),
+	);
+}
+
+/** Answers `GET /v1/conversations/{id}/threads` (list_direct_conversation_threads). */
+export async function mockConversationThreads(
+	page: Page,
+	conversationId: string,
+	threads: readonly Thread[],
+) {
+	await page.route(
+		(url) => url.pathname === `/v1/conversations/${conversationId}/threads`,
+		(route) => route.fulfill({ json: { data: threads, next_cursor: null } }),
+	);
+}
+
+/** Answers `GET /v1/inbox` (list_inbox). Later mocks win. */
+export async function mockInbox(page: Page, items: readonly InboxItem[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/inbox",
+		(route) => route.fulfill({ json: { data: items, next_cursor: null } }),
+	);
+}
+
+/** Answers `GET /v1/users` (list_users). Later mocks win. */
+export async function mockUsers(page: Page, users: readonly User[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/users",
+		(route) => route.fulfill({ json: { data: users, next_cursor: null } }),
+	);
+}
+
+export function user(actor: Actor): User {
+	return {
+		id: actor.id,
+		handle: actor.handle,
+		display_name: actor.display_name,
+		email: `${actor.handle}@acme.test`,
+		role: "member",
+		created_at: "2026-12-01T10:00:00Z",
+	};
+}
+
+export function directConversation(
+	id: string,
+	participants: readonly Actor[],
+	lastActivityAt?: string,
+): DirectConversation {
+	return {
+		id,
+		participants: [...participants],
+		created_by: anna,
+		created_at: "2026-12-01T10:00:00Z",
+		...(lastActivityAt ? { last_activity_at: lastActivityAt } : {}),
+	};
+}
+
+/**
+ * Answers a POST that creates a message (`post_message`, `post_direct_message`, `reply_to_thread`) with `respond`,
+ * which gets the request body and the Idempotency-Key; records the requests.
+ */
+export async function mockPost(
+	page: Page,
+	path: string,
+	respond: (body: { body: string }, key: string) => Message | { problem: Problem },
+) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => url.pathname === path,
+		(route) => {
+			if (route.request().method() !== "POST") {
+				return route.fallback();
+			}
+			requests.push(route.request());
+			const answer = respond(
+				route.request().postDataJSON() as { body: string },
+				route.request().headers()["idempotency-key"] ?? "",
+			);
+			if ("problem" in answer) {
+				return route.fulfill({
+					status: answer.problem.status,
+					contentType: "application/problem+json",
+					body: JSON.stringify(answer.problem),
+				});
+			}
+			return route.fulfill({ status: 201, json: answer });
+		},
+	);
+	return requests;
+}
+
+/** Answers `POST /v1/inbox/{id}/done` (complete_inbox_item) and records the requests. */
+export async function mockCompleteInboxItem(page: Page) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => /^\/v1\/inbox\/[^/]+\/done$/.test(url.pathname),
+		(route) => {
+			requests.push(route.request());
+			return route.fulfill({ json: {} });
+		},
+	);
+	return requests;
+}
+
+/** An `inbox.*` event for one of Anna's items. */
+export function inboxEvent(seq: number, type: string, payload: HubEvent["payload"]): HubEvent {
+	return { ...hubEvent(seq, type, `inbox:${String(payload.item_id)}`, payload), actor: anna };
+}
+
+/** Answers `POST /v1/conversations` (create_direct_conversation) with this conversation; records the requests. */
+export async function mockCreateConversation(page: Page, conversation: DirectConversation) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/conversations",
+		(route) => {
+			if (route.request().method() !== "POST") {
+				return route.fallback();
+			}
+			requests.push(route.request());
+			return route.fulfill({ status: 201, json: conversation });
+		},
+	);
+	return requests;
+}
+
+/** The `direct_conversation.created` event for a conversation. */
+export function conversationCreated(seq: number, conversation: DirectConversation): HubEvent {
+	return hubEvent(seq, "direct_conversation.created", `space:${conversation.id}`, {
+		space_id: conversation.id,
+		participants: conversation.participants.map((participant) => participant.id).sort(),
+		created_by: conversation.created_by.id,
+	});
 }

@@ -34,15 +34,16 @@ describe("ChatService.send", () => {
 		expect(result).toEqual({ ok: true, value: "msg_1" });
 		expect(executed.map((command) => command.type)).toEqual([
 			"create_direct_conversation",
+			"list_direct_conversations",
 			"post_direct_message",
 			"settle_pending_message",
 		]);
 		expect(executed[0]?.payload).toEqual({ handles: ["anna/agent"] });
-		expect(executed[1]).toMatchObject({
+		expect(executed[2]).toMatchObject({
 			payload: { spaceId: "spc_self", threadId: null, body: "Hi" },
 			meta: { idempotencyKey: "key-1" },
 		});
-		expect(executed[2]?.payload).toEqual({
+		expect(executed[3]?.payload).toEqual({
 			clientId: "key-1",
 			result: { ok: true, messageId: "msg_1" },
 		});
