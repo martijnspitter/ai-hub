@@ -11,6 +11,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
 )
 
@@ -20,6 +21,9 @@ type Server struct {
 	logger *slog.Logger
 	pool   *pgxpool.Pool
 	http   *httpserver.Server
+	events *eventstore.Store
+	wake   *eventstore.Listener
+	runner *eventstore.Runner
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
@@ -51,7 +55,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	}
 	mountAPI(h, logger, apiHandlers{systemHandlers: system})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, InstanceID: instanceID}, nil
+	// Modules register their projectors, policies and reactors here as they land.
+	events := eventstore.New(pool, eventstore.Options{Logger: logger})
+	wake := eventstore.NewListener(pool, logger)
+	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
+
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, InstanceID: instanceID}, nil
 }
 
 // Serve serves HTTP on ln until ctx is cancelled.
@@ -62,6 +71,14 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		"dev", s.cfg.Dev,
 		"instance_id", s.InstanceID,
 	)
+	bg, stop := context.WithCancel(ctx)
+	defer stop()
+	go func() { _ = s.wake.Run(bg) }()
+	go func() {
+		if err := s.runner.Run(bg); err != nil {
+			s.logger.ErrorContext(bg, "reactors stopped", "error", err)
+		}
+	}()
 	return s.http.Serve(ctx, ln)
 }
 

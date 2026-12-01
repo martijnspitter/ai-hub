@@ -1,0 +1,333 @@
+package eventstore
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strconv"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+)
+
+const (
+	// appendLockKey serializes appends so seq order equals commit order:
+	// a reader following the cursor never skips an event committed later with a lower seq.
+	appendLockKey = 0x4855425f45565453 // "HUB_EVTS"
+	// NotifyChannel is the Postgres channel that carries the latest seq after each commit.
+	NotifyChannel = "hub_events"
+	// maxPolicyDepth bounds policy chains (a policy reacting to a policy's event, …).
+	maxPolicyDepth = 8
+)
+
+// Projector updates read models inside the command's transaction. It must be deterministic.
+type Projector interface {
+	Name() string
+	Project(ctx context.Context, tx pgx.Tx, e Recorded) error
+}
+
+// Policy reacts to an event inside the same transaction with follow-up events
+// (e.g. a mention creates an inbox item). Follow-ups are authored by SystemActor.
+type Policy interface {
+	Name() string
+	React(ctx context.Context, tx pgx.Tx, e Recorded) ([]NewEvent, error)
+}
+
+// Guard inspects events before they are stored. The secret guard (ADR-0012) implements it.
+type Guard interface {
+	Check(events []NewEvent) error
+}
+
+// Options configure a Store.
+type Options struct {
+	Projectors []Projector
+	Policies   []Policy
+	Guard      Guard
+	Clock      kernel.Clock
+	Logger     *slog.Logger
+}
+
+// Store is the event log plus the write path.
+type Store struct {
+	pool       *pgxpool.Pool
+	projectors []Projector
+	policies   []Policy
+	guard      Guard
+	clock      kernel.Clock
+	logger     *slog.Logger
+}
+
+// New creates a Store.
+func New(pool *pgxpool.Pool, opts Options) *Store {
+	s := &Store{pool: pool, projectors: opts.Projectors, policies: opts.Policies, guard: opts.Guard, clock: opts.Clock, logger: opts.Logger}
+	if s.clock == nil {
+		s.clock = kernel.SystemClock{}
+	}
+	if s.logger == nil {
+		s.logger = slog.New(slog.DiscardHandler)
+	}
+	return s
+}
+
+// Command describes who is doing what, for provenance and idempotency.
+type Command struct {
+	ActorID        string // usr_… / agt_…
+	Via            Via
+	Operation      string // the API operationId, e.g. "post_message"
+	IdempotencyKey string // from the Idempotency-Key header; empty means no replay protection
+	RequestHash    string // fingerprint of the request body; reusing a key for a different request is rejected
+	CorrelationID  string // optional; defaults to the first event's id
+}
+
+// Decision is what a command's decide function returns: events to append and a result for the caller.
+type Decision[R any] struct {
+	Events []NewEvent
+	Result R
+}
+
+// Outcome is the result of Execute.
+type Outcome[R any] struct {
+	Result   R
+	Events   []Recorded // empty on replay
+	LastSeq  int64      // seq of the last event written (or of the original request on replay)
+	Replayed bool       // true when the Idempotency-Key was seen before and the stored result is returned
+}
+
+type storedResponse struct {
+	Result  json.RawMessage `json:"result"`
+	LastSeq int64           `json:"last_seq"`
+}
+
+// Execute runs decide and appends its events in one transaction (see package doc).
+// decide may read through tx; it must not write. Domain errors (kernel.Error) roll everything back.
+func Execute[R any](ctx context.Context, s *Store, cmd Command, decide func(ctx context.Context, tx pgx.Tx) (Decision[R], error)) (Outcome[R], error) {
+	var out Outcome[R]
+	if cmd.ActorID == "" {
+		return out, errors.New("eventstore: command without actor")
+	}
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if cmd.IdempotencyKey != "" {
+			stored, err := claimIdempotencyKey(ctx, tx, cmd)
+			if err != nil {
+				return err
+			}
+			if stored != nil {
+				out.Replayed = true
+				out.LastSeq = stored.LastSeq
+				return json.Unmarshal(stored.Result, &out.Result)
+			}
+		}
+
+		d, err := decide(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, e := range d.Events {
+			if err := e.validate(); err != nil {
+				return err
+			}
+		}
+		if s.guard != nil {
+			if err := s.guard.Check(d.Events); err != nil {
+				return err
+			}
+		}
+		recs, err := s.appendAndProject(ctx, tx, cmd, d.Events)
+		if err != nil {
+			return err
+		}
+		out.Result = d.Result
+		out.Events = recs
+		if len(recs) > 0 {
+			out.LastSeq = recs[len(recs)-1].Seq
+			if _, err := tx.Exec(ctx, "SELECT pg_notify($1, $2)", NotifyChannel, strconv.FormatInt(out.LastSeq, 10)); err != nil {
+				return fmt.Errorf("notify: %w", err)
+			}
+		}
+		if cmd.IdempotencyKey != "" {
+			return storeResponse(ctx, tx, cmd, d.Result, out.LastSeq)
+		}
+		return nil
+	})
+	if err != nil {
+		return Outcome[R]{}, err
+	}
+	return out, nil
+}
+
+type pending struct {
+	event       NewEvent
+	actorID     string
+	causationID string
+}
+
+func (s *Store) appendAndProject(ctx context.Context, tx pgx.Tx, cmd Command, events []NewEvent) ([]Recorded, error) {
+	if len(events) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(appendLockKey)); err != nil {
+		return nil, fmt.Errorf("acquire append lock: %w", err)
+	}
+	now := s.clock.Now()
+	correlation := cmd.CorrelationID
+
+	queue := make([]pending, len(events))
+	for i, e := range events {
+		queue[i] = pending{event: e, actorID: cmd.ActorID}
+	}
+	var all []Recorded
+	for depth := 0; len(queue) > 0; depth++ {
+		if depth > maxPolicyDepth {
+			return nil, fmt.Errorf("eventstore: policy chain deeper than %d (loop?)", maxPolicyDepth)
+		}
+		round := make([]Recorded, 0, len(queue))
+		for _, p := range queue {
+			rec, err := insert(ctx, tx, p, cmd.Via, now, &correlation)
+			if err != nil {
+				return nil, err
+			}
+			for _, pr := range s.projectors {
+				if err := pr.Project(ctx, tx, rec); err != nil {
+					return nil, fmt.Errorf("projector %s on %s: %w", pr.Name(), rec.Type, err)
+				}
+			}
+			round = append(round, rec)
+		}
+		all = append(all, round...)
+
+		var next []pending
+		for _, rec := range round {
+			for _, pol := range s.policies {
+				follow, err := pol.React(ctx, tx, rec)
+				if err != nil {
+					return nil, fmt.Errorf("policy %s on %s: %w", pol.Name(), rec.Type, err)
+				}
+				for _, f := range follow {
+					if err := f.validate(); err != nil {
+						return nil, err
+					}
+					next = append(next, pending{event: f, actorID: SystemActor, causationID: rec.ID})
+				}
+			}
+		}
+		if s.guard != nil && len(next) > 0 {
+			follow := make([]NewEvent, len(next))
+			for i, p := range next {
+				follow[i] = p.event
+			}
+			if err := s.guard.Check(follow); err != nil {
+				return nil, err
+			}
+		}
+		queue = next
+	}
+	return all, nil
+}
+
+func insert(ctx context.Context, tx pgx.Tx, p pending, via Via, now time.Time, correlation *string) (Recorded, error) {
+	payload, err := json.Marshal(p.event.Data)
+	if err != nil {
+		return Recorded{}, fmt.Errorf("marshal %s: %w", p.event.Data.EventType(), err)
+	}
+	viaJSON, err := json.Marshal(via)
+	if err != nil {
+		return Recorded{}, err
+	}
+	rec := Recorded{
+		ID:          kernel.NewID("evt"),
+		Type:        p.event.Data.EventType(),
+		Version:     kernel.VersionOf(p.event.Data),
+		ActorID:     p.actorID,
+		Via:         via,
+		Subject:     p.event.Subject,
+		Scope:       p.event.Scope,
+		CausationID: p.causationID,
+		Payload:     payload,
+	}
+	if *correlation == "" {
+		*correlation = rec.ID
+	}
+	rec.CorrelationID = *correlation
+
+	var causation *string
+	if rec.CausationID != "" {
+		causation = &rec.CausationID
+	}
+	err = tx.QueryRow(ctx, `
+		INSERT INTO events (id, type, version, occurred_at, actor_id, via, subject, scope, causation_id, correlation_id, payload)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		RETURNING seq, occurred_at`,
+		rec.ID, rec.Type, rec.Version, now, rec.ActorID, viaJSON, rec.Subject, rec.Scope, causation, rec.CorrelationID, payload,
+	).Scan(&rec.Seq, &rec.OccurredAt)
+	if err != nil {
+		return Recorded{}, fmt.Errorf("insert %s: %w", rec.Type, err)
+	}
+	return rec, nil
+}
+
+func claimIdempotencyKey(ctx context.Context, tx pgx.Tx, cmd Command) (*storedResponse, error) {
+	tag, err := tx.Exec(ctx, `
+		INSERT INTO idempotency_keys (actor_id, key, operation, request_hash) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (actor_id, key) DO NOTHING`, cmd.ActorID, cmd.IdempotencyKey, cmd.Operation, cmd.RequestHash)
+	if err != nil {
+		return nil, fmt.Errorf("claim idempotency key: %w", err)
+	}
+	if tag.RowsAffected() == 1 {
+		return nil, nil // first time: execute
+	}
+	// Seen before. A concurrent first request has committed by now (the insert waited for it).
+	var operation, hash string
+	var response []byte
+	err = tx.QueryRow(ctx, `SELECT operation, request_hash, response FROM idempotency_keys WHERE actor_id = $1 AND key = $2`,
+		cmd.ActorID, cmd.IdempotencyKey).Scan(&operation, &hash, &response)
+	if err != nil {
+		return nil, fmt.Errorf("read idempotency key: %w", err)
+	}
+	if operation != cmd.Operation || hash != cmd.RequestHash {
+		return nil, kernel.Invalid("idempotency_key_reused",
+			"this Idempotency-Key was already used for a different request",
+			"Generate a new Idempotency-Key for every distinct request; reuse a key only to retry the same request.")
+	}
+	var stored storedResponse
+	if err := json.Unmarshal(response, &stored); err != nil {
+		return nil, fmt.Errorf("decode stored response: %w", err)
+	}
+	return &stored, nil
+}
+
+func storeResponse(ctx context.Context, tx pgx.Tx, cmd Command, result any, lastSeq int64) error {
+	raw, err := json.Marshal(result)
+	if err != nil {
+		return fmt.Errorf("marshal result for replay: %w", err)
+	}
+	resp, err := json.Marshal(storedResponse{Result: raw, LastSeq: lastSeq})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, `UPDATE idempotency_keys SET response = $3 WHERE actor_id = $1 AND key = $2`, cmd.ActorID, cmd.IdempotencyKey, resp)
+	return err
+}
+
+// ReadAfter returns up to limit events with seq > after, in order.
+func (s *Store) ReadAfter(ctx context.Context, after int64, limit int) ([]Recorded, error) {
+	rows, err := s.pool.Query(ctx, `
+		SELECT seq, id, type, version, occurred_at, actor_id, via, subject, scope, coalesce(causation_id, ''), correlation_id, payload
+		FROM events WHERE seq > $1 ORDER BY seq LIMIT $2`, after, limit)
+	if err != nil {
+		return nil, fmt.Errorf("read events: %w", err)
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Recorded, error) {
+		var r Recorded
+		var via []byte
+		err := row.Scan(&r.Seq, &r.ID, &r.Type, &r.Version, &r.OccurredAt, &r.ActorID, &via, &r.Subject, &r.Scope, &r.CausationID, &r.CorrelationID, &r.Payload)
+		if err == nil {
+			err = json.Unmarshal(via, &r.Via)
+		}
+		return r, err
+	})
+}
