@@ -7,9 +7,15 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
 
 ## Invariants — do not break
 
-- **Server state enters the store only as `eventsReceived(batch)`** from the SSE adapter; slice `extraReducers` are the
+- **Server changes enter the store only as `eventsReceived(batch)`** from the SSE adapter; slice `extraReducers` are the
   client-side projections of the event log. A remote command calls its adapter and dispatches at most one optimistic
-  action; it never applies its own write. Only reads of non-event-sourced data (server info) store the response.
+  action; it never applies its own write. Snapshots only seed projections: `bootstrapReceived` (`get_bootstrap`, which
+  then starts the stream from its `seq`) and a feature's history reads (`channelThreadsLoaded`, `threadLoaded`). A
+  snapshot can be older than an event that overtook it, so reducers merge (by id, newest activity wins) instead of
+  replacing. Reads of non-event-sourced data (server info) store the response.
+- **Session:** `SessionGateView` renders the app only after `get_bootstrap` succeeds, else the dev login screen. Every
+  projection slice resets on `signedOut`. The browser is authenticated by the `hub_session` cookie, and the API client
+  sends `Hub-CSRF: 1` on every request (the hub rejects unsafe cookie requests without it; see `api/AGENTS.md`).
 - **At most one dispatch per handler.** The bus throws on a second one, and every `*.command.ts` needs a sibling
   `*.command.test.ts` asserting the dispatch count (`lint/architecture.test.ts`). Middleware may dispatch more.
 - **One vocabulary:** a remote command's `type` is the operationId (`get_server_info`), its factory is
@@ -36,6 +42,7 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
    `index.ts` (public surface) and `<name>.feature.ts` (registers tokens and handlers). The layout is checked.
 2. Register it in `app/bootstrap.ts`; add its reducer to `RootState` and `createAppStore` in `app/store.ts`.
 3. Projecting events? Export the types (`channelEventTypes`) and pass them to the SSE adapter in `app/bootstrap.ts`.
+   Reset the slice on `signedOut`; seed it from `bootstrapReceived` or a snapshot action if it needs history.
 4. Copy goes into `core/i18n/en.ts` as `<area>.<thing>` keys.
 5. Vitest for handlers (dispatch count), services, reducers (given events → state); Playwright for the view.
 
@@ -43,12 +50,16 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
 
 - **SSE frames are named** (`event: channel.created`), so `EventSource.onmessage` never fires. An event type nobody
   subscribes to never reaches the store (the browser's `Last-Event-ID` still advances, so resuming stays exact).
-- **`EventSource` gives up on a non-200** (e.g. 401 until web login lands in #26): the status goes to `closed` and
-  stays there. Only network drops are retried by the browser (`reconnecting`).
+- **`EventSource` gives up on a non-200** (e.g. 401 when the session expired): the status goes to `closed` and stays
+  there. Only network drops are retried by the browser (`reconnecting`).
+- **`unwrap` needs a body:** use `unwrapNoContent` for 204 operations (`delete_session`).
 - **StrictMode runs effects twice in dev**, so a use case that loads on mount executes its command twice. Keep reads
   safe to repeat, and never execute a remote write from an effect (each execution gets a fresh idempotency key).
 - **Biome overrides don't merge rule options:** for the same rule the last matching override wins. A new
   `noRestrictedImports` override must repeat the base patterns or it silently drops them.
 - **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.
 - **Playwright runs against `vite preview` with no API proxy:** mock every `/v1` call (`e2e/hub-mocks.ts`, typed from
-  `schema.gen.ts`). `make dev-web` proxies `/v1` to `HUB_SERVER` (default `http://127.0.0.1:8080`).
+  `schema.gen.ts`); `mockSession` signs the page in. Playwright answers a request only as a whole, so
+  `mockLiveEventStream` publishes events on the browser's next reconnect (a short `retry`). `make dev-web` proxies `/v1`
+  to `HUB_SERVER` (default `http://127.0.0.1:8080`), so the session cookie is same-origin. `make build` embeds the
+  built app into `bin/hub` (`hub serve` serves it at `/`; package `web`, build tag `webembed`).

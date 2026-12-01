@@ -8,10 +8,23 @@ Change it first; never hand-write routes or clients.
    `get_thread` → `GetThread`), a `description`, an example on every body, and a `default` → `#/components/responses/Problem`.
 2. Writes (`POST`) take `#/components/parameters/IdempotencyKey` plus `ActAs`, `Harness`, `SessionLabel`.
    Exception: operations that issue credentials (a replay would have to store the token).
-3. Public operations say `security: []`. Everything else needs a bearer token — enforced automatically from the spec
+3. Public operations say `security: []`. Everything else needs a bearer token or the web session cookie — enforced automatically from the spec
    (`internal/server/api.go` → `publicOperations`), so don't re-check that in handlers beyond `auth.Require`.
 4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
 5. Test through the generated client in `internal/server/*_test.go`.
+
+## Browser sessions and CSRF (`cookieAuth`)
+The web app authenticates with the `hub_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/v1`, `Secure` outside dev
+mode), set by `create_dev_session` and cleared by `delete_session`. It holds an API token from the same hashed token
+store as `hub login`; `internal/modules/identity/httpapi.Authenticate` resolves it. Rules:
+- **CSRF: a custom header.** An unsafe request (POST, PUT, PATCH, DELETE) that carries the cookie must send
+  `Hub-CSRF: 1`, or it fails with 403 `csrf_header_missing`. Browsers only send custom headers cross-origin after a CORS
+  preflight, and the hub grants none. The web's API client sends it on every request.
+- `Authorization: Bearer` wins: with it, the cookie is ignored (and so is the CSRF rule).
+- An invalid or expired cookie counts as signed out instead of failing with 401, so public operations (signing in
+  again) still work. A bad bearer token still fails.
+- `delete_session` revokes only the cookie's token, never a bearer token.
+- Header-only CSRF needs no spec parameter: it's documented on the `cookieAuth` scheme, not on every operation.
 
 ## The event stream (`stream_events`, `GET /v1/events`)
 It goes through the generated router and strict handler like every operation (auth from the spec, generated
@@ -22,7 +35,7 @@ middleware hides; ours writes each SSE frame and flushes it with `http.ResponseC
   last `seq`. Validate everything (auth, `Last-Event-ID`) before returning the response object.
 - `http.Server.Shutdown` doesn't cancel request contexts, so long-lived handlers also return on `httpserver.Stopping(ctx)`.
 - Clients read it with `client.FollowEvents` (`internal/client/events.go`); the generated `StreamEventsWithResponse`
-  would wait for the body to end.
+  would wait for the body to end. Browsers' `EventSource` can't send `Authorization`: the web app uses the cookie.
 - Events with a scope other than `org` are delivered only if `auth.Visibility` (wired in `internal/server/server.go`)
   says the actor may see them.
 
