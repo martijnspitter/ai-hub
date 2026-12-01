@@ -81,12 +81,15 @@ permanent agent identity, and the agent's sessions run on that person's machine 
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
   | `make lint` / `make lint-go` / `make lint-web` | golangci-lint (incl. depguard architecture rules) / Biome + TypeScript |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
-  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`) / Vitest |
+  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
   | `make gen` | regenerate code from `api/openapi.yaml` (from #3) |
   | `make build` | web build + `bin/hub` |
-  | `make dev` | web dev server (server joins in #4) |
+  | `make dev` | Postgres in Docker + `hub serve --dev` from source on http://127.0.0.1:8080 |
+  | `make dev-web` | web dev server |
+  | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
+  | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
 
-- **Toolchain:** Go (version in `go.mod`), Node 26, pnpm (version in root `package.json`). Go dev tools are pinned in
+- **Toolchain:** Go (version in `go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
   `tools/go.mod` and run through `make`, so they never enter the app's `go.mod`.
 - **New rules:** when adding a rule here, add (or plan in an issue) the lint/CI check that enforces it.

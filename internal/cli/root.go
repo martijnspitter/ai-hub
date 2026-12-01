@@ -18,7 +18,7 @@ type options struct {
 
 // Run executes the CLI and returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
-	root := newRootCmd(stdout)
+	root := newRootCmd(stdout, stderr)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -38,7 +38,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	return code
 }
 
-func newRootCmd(stdout io.Writer) *cobra.Command {
+func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 	opts := &options{}
 	root := &cobra.Command{
 		Use:           "hub",
@@ -49,7 +49,8 @@ func newRootCmd(stdout io.Writer) *cobra.Command {
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "machine-readable JSON output")
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
-		newServeCmd(),
+		newServeCmd(stderr),
+		newHealthcheckCmd(),
 		newDaemonCmd(),
 	)
 	return root
@@ -68,17 +69,6 @@ func newVersionCmd(opts *options, stdout io.Writer) *cobra.Command {
 			_, err := fmt.Fprintf(stdout, "hub %s (commit %s, built %s, %s)\n",
 				info.Version, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
 			return err
-		},
-	}
-}
-
-func newServeCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "serve",
-		Short: "Run the hub server",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return notImplemented("hub serve", "4")
 		},
 	}
 }

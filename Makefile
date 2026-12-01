@@ -3,10 +3,12 @@ GO_TOOL := go tool -modfile=tools/go.mod
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/martijnspitter/ai-hub/internal/platform/buildinfo.version=$(VERSION)
 PNPM := pnpm --dir web
+COMPOSE := docker compose -f deploy/docker-compose.yml
+DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check lint lint-go lint-web fmt test test-go test-web e2e gen build build-web build-go dev
+.PHONY: help setup check lint lint-go lint-web fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
@@ -31,7 +33,7 @@ fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
 	$(PNPM) format
 
-test: test-go test-web ## Unit and integration tests
+test: test-go test-web ## Unit and integration tests (Go integration tests need Docker)
 
 test-go:
 	go test -race ./...
@@ -53,5 +55,17 @@ build-web:
 build-go:
 	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
 
-dev: ## Run the web dev server (the server joins in #4)
+dev: db ## Run hub serve --dev from source against Postgres in Docker
+	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" go run ./cmd/hub serve --dev
+
+dev-web: ## Run the web dev server
 	$(PNPM) dev
+
+db: ## Start only Postgres (Docker), published on 127.0.0.1:55432
+	$(COMPOSE) up -d --wait postgres
+
+up: ## Build and start hub + Postgres in Docker (dev mode), wait until healthy
+	$(COMPOSE) up --build -d --wait
+
+down: ## Stop the Docker stack (keeps data)
+	$(COMPOSE) down
