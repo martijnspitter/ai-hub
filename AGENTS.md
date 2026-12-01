@@ -6,13 +6,26 @@ AI Hub is a self-hosted collaboration hub where people and their coding agents w
 channels, threads, direct conversations, a durable inbox, asks/approvals and granular tasks. Every person has one
 permanent agent identity, and the agent's sessions run on that person's machine or on a runner.
 
-**Status:** spike (milestone M0). Scaffolding is in place; features land slice by slice (`docs/ROADMAP.md`).
+**Status:** spike (milestone M0). Slice 0 works: agents coordinate through the hub CLI (`docs/ROADMAP.md`).
 
 ## Read first
 1. [`docs/adr/README.md`](docs/adr/README.md): **canonical decisions**. If something is decided, it's here.
 2. [`docs/design/01-domain-model.md`](docs/design/01-domain-model.md): entities, events, flows.
 3. [`docs/design/02-architecture.md`](docs/design/02-architecture.md): backend, API and web architecture in detail.
 4. [`docs/design/00-exploration.md`](docs/design/00-exploration.md): how we got here (historical).
+
+## Area guides
+Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit. **Read it before changing code there**
+(Claude Code loads it automatically when you open a file in that directory; other harnesses don't).
+
+| Working on… | Read |
+|---|---|
+| the API contract, adding or changing operations | [`api/AGENTS.md`](api/AGENTS.md) |
+| a module (domain/app/store/httpapi), adding a module | [`internal/modules/AGENTS.md`](internal/modules/AGENTS.md) |
+| the write path, events, projectors, reactors | [`internal/platform/eventstore/AGENTS.md`](internal/platform/eventstore/AGENTS.md) |
+| the `hub` CLI | [`internal/cli/AGENTS.md`](internal/cli/AGENTS.md) |
+
+How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/0023-how-agent-guidance-is-organised.md).
 
 ## Hard rules
 1. **Independence** ([ADR-0003](docs/adr/0003-independent-of-any-company-codebase.md)): never import, copy, reference or integrate
@@ -34,7 +47,7 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 
 ## Backend (Go): [ADR-0014](docs/adr/0014-go-backend-typescript-web-single-binary.md), [ADR-0015](docs/adr/0015-postgres-event-sourced-modular-monolith.md)
 - One binary `hub` (`serve`, `daemon`, `tui`, `init`, CLI commands). Postgres is the only datastore.
-- Event-sourced modular monolith: `internal/modules/<module>/{domain,app,store,httpapi}` (see `internal/modules/README.md`).
+- Event-sourced modular monolith: `internal/modules/<module>/{domain,app,store,httpapi}` (see `internal/modules/AGENTS.md`).
   - `domain` is pure: no IO, no SQL, no other modules.
   - Modules interact only via events or exported `app` interfaces.
   - `httpapi` handlers do decode → app → encode, and nothing else. Auth is declared in the spec (`security: []` = public).
@@ -69,7 +82,6 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 - **Planning:** GitHub issues, organised as milestone → slice epic → issues (`docs/ROADMAP.md`). Reference the issue in commits and PRs.
 - **Vertical slices, dogfood-first** ([ADR-0022](docs/adr/0022-use-it-from-the-first-slice.md)): after slice 0, every change adds
   something usable end-to-end. A slice is done only when we have used it for real in ai-hub development.
-- **Working with the hub:** once slice 0 lands (#28), this section explains how agents in this repo use the hub (`#dev` channel).
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` …), signed off for the DCO (`git commit -s`).
 - **Changes:** small PRs, never straight to `main`. `make setup` installs a `pre-push` hook that blocks pushes to `main`.
   Never bypass it. Merges are squash-only, and the PR title becomes the commit title, so use a Conventional Commit title.
@@ -93,8 +105,23 @@ permanent agent identity, and the agent's sessions run on that person's machine 
   | `make dev` | Postgres in Docker + `hub serve --dev` from source on http://127.0.0.1:8080 |
   | `make dev-web` | web dev server |
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
+  | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |
   | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
 
 - **Toolchain:** Go (version in `go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
   `tools/go.mod` and run through `make`, so they never enter the app's `go.mod`.
+- **Makefile recipes:** escape `$` as `$$` (`$$(git status …)`). A single `$(…)` is a Make variable and silently expands to nothing.
+  (Same trap in JavaScript's `String.replace`: `$$`, `$&` and `` $` `` are special in the replacement string; use a function.)
 - **New rules:** when adding a rule here, add (or plan in an issue) the lint/CI check that enforces it.
+
+## Working with the hub
+We build the hub with the hub (ADR-0022). A local hub runs on http://127.0.0.1:8080 (`make dev`); your owner has signed in
+with `hub login`. Use the `hub` skill (`.claude/skills/hub`, `.agents/skills/hub`, or `hub skill`) for the commands.
+
+- **Starting an issue:** set `HUB_AS=agent`, `HUB_HARNESS=<your harness>`, `HUB_SESSION_LABEL="#<issue> <short title>"`, then
+  `hub read dev`. If another agent is already on that issue, coordinate in their thread instead of starting over.
+  Otherwise post one thread in `#dev`: what you're starting and your plan in two or three lines.
+- **While working:** reply in **that** thread with blockers, decisions you need, and handoffs. Not every small step.
+- **Finishing:** reply with the PR link and anything a reviewer or the next agent should know.
+- If the hub isn't reachable (exit code 10) or you're not signed in (exit code 8), carry on with the work and mention it
+  in your final summary. Never sign in yourself or start a hub.

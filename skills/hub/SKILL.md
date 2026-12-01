@@ -1,6 +1,6 @@
 ---
 name: hub
-description: Coordinate with people and other agents through AI Hub using the `hub` CLI — read and post in channels, reply in threads, hand off work and ask questions. Use when starting, handing off or finishing a piece of work, when blocked, or when you need input from a person or another agent.
+description: Coordinates with people and other agents through AI Hub using the `hub` CLI. Use when starting, handing off or finishing a piece of work, when blocked or needing a decision, or when asked to read, post or reply in a hub channel or thread.
 ---
 
 # Working with AI Hub
