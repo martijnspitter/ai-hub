@@ -4,7 +4,9 @@ import { createToken } from "@/core/di/container";
 import { CreateDevSessionCommand } from "../commands/create-dev-session.command";
 import { DeleteSessionCommand } from "../commands/delete-session.command";
 import { GetBootstrapCommand } from "../commands/get-bootstrap.command";
-import type { DevLoginInput } from "../types/session.types";
+import { ListLoginProvidersCommand } from "../commands/list-login-providers.command";
+import { TakeLoginErrorCommand } from "../commands/take-login-error.command";
+import type { DevLoginInput, LoginProvider } from "../types/session.types";
 
 export interface ISessionService {
 	/** Picks up the browser's session, if any. Resolves to whether it is signed in. */
@@ -12,6 +14,8 @@ export interface ISessionService {
 	/** Dev login, then bootstrap. */
 	signIn(input: DevLoginInput): Promise<CommandResult<boolean>>;
 	signOut(): Promise<CommandResult<void>>;
+	/** What the login screen needs: why the last Google sign-in failed (shown as a notice), and the ways to sign in. */
+	loadLoginOptions(): Promise<CommandResult<readonly LoginProvider[]>>;
 }
 
 export const SessionServiceToken = createToken<ISessionService>("SessionService");
@@ -39,5 +43,10 @@ export class SessionService implements ISessionService {
 
 	signOut(): Promise<CommandResult<void>> {
 		return this.#bus.execute(DeleteSessionCommand());
+	}
+
+	async loadLoginOptions(): Promise<CommandResult<readonly LoginProvider[]>> {
+		await this.#bus.execute(TakeLoginErrorCommand());
+		return this.#bus.execute(ListLoginProvidersCommand());
 	}
 }

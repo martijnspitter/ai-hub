@@ -58,6 +58,24 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for DeviceLoginPendingStatus.
+const (
+	Pending  DeviceLoginPendingStatus = "pending"
+	SlowDown DeviceLoginPendingStatus = "slow_down"
+)
+
+// Valid indicates whether the value is a known member of the DeviceLoginPendingStatus enum.
+func (e DeviceLoginPendingStatus) Valid() bool {
+	switch e {
+	case Pending:
+		return true
+	case SlowDown:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxItemKind.
 const (
 	InboxItemKindDM      InboxItemKind = "dm"
@@ -527,6 +545,48 @@ type DevTokenRequest struct {
 	TokenName *string `json:"token_name,omitempty"`
 }
 
+// DeviceLogin defines model for DeviceLogin.
+type DeviceLogin struct {
+	// DeviceCode Secret handle for poll_device_login. Keep it on the device; never show it.
+	DeviceCode string `json:"device_code"`
+
+	// ExpiresAt When the codes expire; start again after that.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Interval Seconds to wait between polls.
+	Interval int `json:"interval"`
+
+	// UserCode The code the person enters at `verification_url`.
+	UserCode string `json:"user_code"`
+
+	// VerificationUrl Where the person approves the sign-in, signed in to Google in any browser.
+	VerificationUrl string `json:"verification_url"`
+}
+
+// DeviceLoginPending defines model for DeviceLoginPending.
+type DeviceLoginPending struct {
+	// Interval Seconds to wait before the next poll.
+	Interval int `json:"interval"`
+
+	// Status `pending`: not approved yet. `slow_down`: polled too fast; use the new `interval`.
+	Status DeviceLoginPendingStatus `json:"status"`
+}
+
+// DeviceLoginPendingStatus `pending`: not approved yet. `slow_down`: polled too fast; use the new `interval`.
+type DeviceLoginPendingStatus string
+
+// DeviceLoginPoll defines model for DeviceLoginPoll.
+type DeviceLoginPoll struct {
+	// DeviceCode From start_device_login.
+	DeviceCode string `json:"device_code"`
+}
+
+// DeviceLoginRequest defines model for DeviceLoginRequest.
+type DeviceLoginRequest struct {
+	// TokenName Where the token will be used, e.g. "hub CLI on anna-mbp".
+	TokenName *string `json:"token_name,omitempty"`
+}
+
 // DirectConversation defines model for DirectConversation.
 type DirectConversation struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -809,6 +869,21 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
+type FinishGoogleLoginParams struct {
+	// Code Google's authorization code.
+	Code *string `form:"code,omitempty" json:"code,omitempty"`
+
+	// State The `state` sent by start_google_login.
+	State *string `form:"state,omitempty" json:"state,omitempty"`
+
+	// Error Set by Google when the sign-in did not complete, e.g. `access_denied`.
+	Error *string `form:"error,omitempty" json:"error,omitempty"`
+
+	// HubLoginState The browser's sign-in attempt, set by start_google_login.
+	HubLoginState *string `form:"hub_login_state,omitempty" json:"hub_login_state,omitempty"`
+}
 
 // DeleteSessionParams defines parameters for DeleteSession.
 type DeleteSessionParams struct {
@@ -1137,6 +1212,12 @@ type CreateDevSessionJSONRequestBody = DevSessionRequest
 // CreateDevTokenJSONRequestBody defines body for CreateDevToken for application/json ContentType.
 type CreateDevTokenJSONRequestBody = DevTokenRequest
 
+// StartDeviceLoginJSONRequestBody defines body for StartDeviceLogin for application/json ContentType.
+type StartDeviceLoginJSONRequestBody = DeviceLoginRequest
+
+// PollDeviceLoginJSONRequestBody defines body for PollDeviceLogin for application/json ContentType.
+type PollDeviceLoginJSONRequestBody = DeviceLoginPoll
+
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = CreateChannelRequest
 
@@ -1281,9 +1362,87 @@ type ClientInterface interface {
 	// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
 	CreateDevToken(ctx context.Context, body CreateDevTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StartDeviceLoginWithBody Start signing in on a device (the CLI) with Google
+	//
+	// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+	// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+	// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+	// has no Google device client configured.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+	StartDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartDeviceLogin Start signing in on a device (the CLI) with Google
+	//
+	// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+	// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+	// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+	// has no Google device client configured.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+	StartDeviceLogin(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PollDeviceLoginWithBody Check whether a device sign-in was approved, and get its API token
+	//
+	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+	// `email_not_verified` when the account may not sign in.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+	PollDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// PollDeviceLogin Check whether a device sign-in was approved, and get its API token
+	//
+	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+	// `email_not_verified` when the account may not sign in.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+	PollDeviceLogin(ctx context.Context, body PollDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishGoogleLogin Finish signing in to the web app with Google
+	//
+	// Public. Google's redirect URI: register `<public URL>/v1/auth/google/callback` with the Google client.
+	// Checks `state` against the `hub_login_state` cookie, exchanges the code (with the PKCE verifier), verifies the
+	// ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
+	// in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
+	// cookie as create_dev_session and redirects into the web app. On failure it redirects to
+	// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+	// app can explain it.
+	//
+	// Corresponds with GET /auth/google/callback (the `FinishGoogleLogin` operationId).
+	FinishGoogleLogin(ctx context.Context, params *FinishGoogleLoginParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartGoogleLogin Start signing in to the web app with Google
+	//
+	// Public. The web app's "Sign in with Google" link (ADR-0011). Redirects the browser to Google (OpenID Connect
+	// authorization-code flow with PKCE, `state` and `nonce`, scopes `openid email profile`) and binds the attempt to
+	// this browser with the short-lived `hub_login_state` cookie. Google sends the browser back to
+	// finish_google_login. Returns 404 `google_login_disabled` when the hub has no Google client configured.
+	//
+	// Corresponds with GET /auth/google/start (the `StartGoogleLogin` operationId).
+	StartGoogleLogin(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListLoginProviders List the ways to sign in
 	//
-	// Public. In dev mode this is the dev login; Google arrives with
+	// Public. `dev` (dev login) in dev mode; `google` when the hub has a Google client configured (ADR-0011).
+	// The web app starts Google sign-in at start_google_login; the CLI uses start_device_login.
 	//
 	// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
 	ListLoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1673,9 +1832,147 @@ func (c *Client) CreateDevToken(ctx context.Context, body CreateDevTokenJSONRequ
 	return c.Client.Do(req)
 }
 
+// StartDeviceLoginWithBody Start signing in on a device (the CLI) with Google
+//
+// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+// has no Google device client configured.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+func (c *Client) StartDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDeviceLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartDeviceLogin Start signing in on a device (the CLI) with Google
+//
+// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+// has no Google device client configured.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+func (c *Client) StartDeviceLogin(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartDeviceLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PollDeviceLoginWithBody Check whether a device sign-in was approved, and get its API token
+//
+// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+// `email_not_verified` when the account may not sign in.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+func (c *Client) PollDeviceLoginWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPollDeviceLoginRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// PollDeviceLogin Check whether a device sign-in was approved, and get its API token
+//
+// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+// `email_not_verified` when the account may not sign in.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+func (c *Client) PollDeviceLogin(ctx context.Context, body PollDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewPollDeviceLoginRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishGoogleLogin Finish signing in to the web app with Google
+//
+// Public. Google's redirect URI: register `<public URL>/v1/auth/google/callback` with the Google client.
+// Checks `state` against the `hub_login_state` cookie, exchanges the code (with the PKCE verifier), verifies the
+// ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
+// in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
+// cookie as create_dev_session and redirects into the web app. On failure it redirects to
+// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+// app can explain it.
+//
+// Corresponds with GET /auth/google/callback (the `FinishGoogleLogin` operationId).
+func (c *Client) FinishGoogleLogin(ctx context.Context, params *FinishGoogleLoginParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishGoogleLoginRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartGoogleLogin Start signing in to the web app with Google
+//
+// Public. The web app's "Sign in with Google" link (ADR-0011). Redirects the browser to Google (OpenID Connect
+// authorization-code flow with PKCE, `state` and `nonce`, scopes `openid email profile`) and binds the attempt to
+// this browser with the short-lived `hub_login_state` cookie. Google sends the browser back to
+// finish_google_login. Returns 404 `google_login_disabled` when the hub has no Google client configured.
+//
+// Corresponds with GET /auth/google/start (the `StartGoogleLogin` operationId).
+func (c *Client) StartGoogleLogin(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartGoogleLoginRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListLoginProviders List the ways to sign in
 //
-// Public. In dev mode this is the dev login; Google arrives with
+// Public. `dev` (dev login) in dev mode; `google` when the hub has a Google client configured (ADR-0011).
+// The web app starts Google sign-in at start_google_login; the CLI uses start_device_login.
 //
 // Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
 func (c *Client) ListLoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -2399,6 +2696,208 @@ func NewCreateDevTokenRequestWithBody(server string, contentType string, body io
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewStartDeviceLoginRequest calls the generic StartDeviceLogin builder with application/json body
+func NewStartDeviceLoginRequest(server string, body StartDeviceLoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartDeviceLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewStartDeviceLoginRequestWithBody constructs an http.Request for the StartDeviceLogin method, with any body, and a specified content type
+func NewStartDeviceLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/device"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewPollDeviceLoginRequest calls the generic PollDeviceLogin builder with application/json body
+func NewPollDeviceLoginRequest(server string, body PollDeviceLoginJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewPollDeviceLoginRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewPollDeviceLoginRequestWithBody constructs an http.Request for the PollDeviceLogin method, with any body, and a specified content type
+func NewPollDeviceLoginRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/device/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewFinishGoogleLoginRequest constructs an http.Request for the FinishGoogleLogin method
+func NewFinishGoogleLoginRequest(server string, params *FinishGoogleLoginParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/google/callback"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Code != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "code", *params.Code, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Error != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "error", *params.Error, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubLoginState != nil {
+			var cookieParam0 string
+
+			cookieParam0, err = runtime.StyleParamWithOptions("simple", true, "hub_login_state", *params.HubLoginState, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationCookie, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			cookie0 := &http.Cookie{
+				Name:  "hub_login_state",
+				Value: cookieParam0,
+			}
+			req.AddCookie(cookie0)
+		}
+	}
+	return req, nil
+}
+
+// NewStartGoogleLoginRequest constructs an http.Request for the StartGoogleLogin method
+func NewStartGoogleLoginRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/google/start"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	return req, nil
 }
@@ -4397,9 +4896,91 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
 	CreateDevTokenWithResponse(ctx context.Context, body CreateDevTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDevTokenResponse, error)
 
+	// StartDeviceLoginWithBodyWithResponse Start signing in on a device (the CLI) with Google
+	//
+	// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+	// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+	// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+	// has no Google device client configured.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+	StartDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error)
+
+	// StartDeviceLoginWithResponse Start signing in on a device (the CLI) with Google
+	//
+	// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+	// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+	// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+	// has no Google device client configured.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+	StartDeviceLoginWithResponse(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error)
+
+	// PollDeviceLoginWithBodyWithResponse Check whether a device sign-in was approved, and get its API token
+	//
+	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+	// `email_not_verified` when the account may not sign in.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+	PollDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PollDeviceLoginResponse, error)
+
+	// PollDeviceLoginWithResponse Check whether a device sign-in was approved, and get its API token
+	//
+	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+	// `email_not_verified` when the account may not sign in.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+	PollDeviceLoginWithResponse(ctx context.Context, body PollDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*PollDeviceLoginResponse, error)
+
+	// FinishGoogleLoginWithResponse Finish signing in to the web app with Google
+	//
+	// Public. Google's redirect URI: register `<public URL>/v1/auth/google/callback` with the Google client.
+	// Checks `state` against the `hub_login_state` cookie, exchanges the code (with the PKCE verifier), verifies the
+	// ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
+	// in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
+	// cookie as create_dev_session and redirects into the web app. On failure it redirects to
+	// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+	// app can explain it.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /auth/google/callback (the `FinishGoogleLogin` operationId).
+	FinishGoogleLoginWithResponse(ctx context.Context, params *FinishGoogleLoginParams, reqEditors ...RequestEditorFn) (*FinishGoogleLoginResponse, error)
+
+	// StartGoogleLoginWithResponse Start signing in to the web app with Google
+	//
+	// Public. The web app's "Sign in with Google" link (ADR-0011). Redirects the browser to Google (OpenID Connect
+	// authorization-code flow with PKCE, `state` and `nonce`, scopes `openid email profile`) and binds the attempt to
+	// this browser with the short-lived `hub_login_state` cookie. Google sends the browser back to
+	// finish_google_login. Returns 404 `google_login_disabled` when the hub has no Google client configured.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /auth/google/start (the `StartGoogleLogin` operationId).
+	StartGoogleLoginWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartGoogleLoginResponse, error)
+
 	// ListLoginProvidersWithResponse List the ways to sign in
 	//
-	// Public. In dev mode this is the dev login; Google arrives with
+	// Public. `dev` (dev login) in dev mode; `google` when the hub has a Google client configured (ADR-0011).
+	// The web app starts Google sign-in at start_google_login; the CLI uses start_device_login.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -4875,6 +5456,207 @@ func (r CreateDevTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r CreateDevTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartDeviceLoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *DeviceLogin
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartDeviceLoginResponse) GetJSON201() *DeviceLogin {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartDeviceLoginResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartDeviceLoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartDeviceLoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type PollDeviceLoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TokenResponse
+	// JSON202 the response for an HTTP 202 `application/json` response
+	JSON202 *DeviceLoginPending
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r PollDeviceLoginResponse) GetJSON201() *TokenResponse {
+	return r.JSON201
+}
+
+// GetJSON202 returns the response for an HTTP 202 `application/json` response
+func (r PollDeviceLoginResponse) GetJSON202() *DeviceLoginPending {
+	return r.JSON202
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r PollDeviceLoginResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r PollDeviceLoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r PollDeviceLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r PollDeviceLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r PollDeviceLoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// FinishGoogleLoginResponse302Headers the declared response headers of an HTTP 302 response for FinishGoogleLogin
+type FinishGoogleLoginResponse302Headers struct {
+	Location  *string
+	SetCookie *string
+}
+
+type FinishGoogleLoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers302 the parsed response headers for an HTTP 302 response
+	Headers302 *FinishGoogleLoginResponse302Headers
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishGoogleLoginResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishGoogleLoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishGoogleLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishGoogleLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishGoogleLoginResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// StartGoogleLoginResponse302Headers the declared response headers of an HTTP 302 response for StartGoogleLogin
+type StartGoogleLoginResponse302Headers struct {
+	Location  *string
+	SetCookie *string
+}
+
+type StartGoogleLoginResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers302 the parsed response headers for an HTTP 302 response
+	Headers302 *StartGoogleLoginResponse302Headers
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartGoogleLoginResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartGoogleLoginResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartGoogleLoginResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartGoogleLoginResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartGoogleLoginResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -6381,9 +7163,127 @@ func (c *ClientWithResponses) CreateDevTokenWithResponse(ctx context.Context, bo
 	return ParseCreateDevTokenResponse(rsp)
 }
 
+// StartDeviceLoginWithBodyWithResponse Start signing in on a device (the CLI) with Google
+//
+// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+// has no Google device client configured.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+func (c *ClientWithResponses) StartDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error) {
+	rsp, err := c.StartDeviceLoginWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDeviceLoginResponse(rsp)
+}
+
+// StartDeviceLoginWithResponse Start signing in on a device (the CLI) with Google
+//
+// Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+// leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+// `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+// has no Google device client configured.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/device (the `StartDeviceLogin` operationId).
+func (c *ClientWithResponses) StartDeviceLoginWithResponse(ctx context.Context, body StartDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*StartDeviceLoginResponse, error) {
+	rsp, err := c.StartDeviceLogin(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartDeviceLoginResponse(rsp)
+}
+
+// PollDeviceLoginWithBodyWithResponse Check whether a device sign-in was approved, and get its API token
+//
+// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+// `email_not_verified` when the account may not sign in.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+func (c *ClientWithResponses) PollDeviceLoginWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*PollDeviceLoginResponse, error) {
+	rsp, err := c.PollDeviceLoginWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePollDeviceLoginResponse(rsp)
+}
+
+// PollDeviceLoginWithResponse Check whether a device sign-in was approved, and get its API token
+//
+// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
+// `email_not_verified` when the account may not sign in.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/device/token (the `PollDeviceLogin` operationId).
+func (c *ClientWithResponses) PollDeviceLoginWithResponse(ctx context.Context, body PollDeviceLoginJSONRequestBody, reqEditors ...RequestEditorFn) (*PollDeviceLoginResponse, error) {
+	rsp, err := c.PollDeviceLogin(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParsePollDeviceLoginResponse(rsp)
+}
+
+// FinishGoogleLoginWithResponse Finish signing in to the web app with Google
+//
+// Public. Google's redirect URI: register `<public URL>/v1/auth/google/callback` with the Google client.
+// Checks `state` against the `hub_login_state` cookie, exchanges the code (with the PKCE verifier), verifies the
+// ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
+// in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
+// cookie as create_dev_session and redirects into the web app. On failure it redirects to
+// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+// app can explain it.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /auth/google/callback (the `FinishGoogleLogin` operationId).
+func (c *ClientWithResponses) FinishGoogleLoginWithResponse(ctx context.Context, params *FinishGoogleLoginParams, reqEditors ...RequestEditorFn) (*FinishGoogleLoginResponse, error) {
+	rsp, err := c.FinishGoogleLogin(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishGoogleLoginResponse(rsp)
+}
+
+// StartGoogleLoginWithResponse Start signing in to the web app with Google
+//
+// Public. The web app's "Sign in with Google" link (ADR-0011). Redirects the browser to Google (OpenID Connect
+// authorization-code flow with PKCE, `state` and `nonce`, scopes `openid email profile`) and binds the attempt to
+// this browser with the short-lived `hub_login_state` cookie. Google sends the browser back to
+// finish_google_login. Returns 404 `google_login_disabled` when the hub has no Google client configured.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /auth/google/start (the `StartGoogleLogin` operationId).
+func (c *ClientWithResponses) StartGoogleLoginWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*StartGoogleLoginResponse, error) {
+	rsp, err := c.StartGoogleLogin(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartGoogleLoginResponse(rsp)
+}
+
 // ListLoginProvidersWithResponse List the ways to sign in
 //
-// Public. In dev mode this is the dev login; Google arrives with
+// Public. `dev` (dev login) in dev mode; `google` when the hub has a Google client configured (ADR-0011).
+// The web app starts Google sign-in at start_google_login; the CLI uses start_device_login.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -7018,6 +7918,177 @@ func ParseCreateDevTokenResponse(rsp *http.Response) (*CreateDevTokenResponse, e
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseStartDeviceLoginResponse parses an HTTP response from a StartDeviceLoginWithResponse call
+func ParseStartDeviceLoginResponse(rsp *http.Response) (*StartDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest DeviceLogin
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParsePollDeviceLoginResponse parses an HTTP response from a PollDeviceLoginWithResponse call
+func ParsePollDeviceLoginResponse(rsp *http.Response) (*PollDeviceLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &PollDeviceLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 202:
+		var dest DeviceLoginPending
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON202 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishGoogleLoginResponse parses an HTTP response from a FinishGoogleLoginWithResponse call
+func ParseFinishGoogleLoginResponse(rsp *http.Response) (*FinishGoogleLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishGoogleLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 302:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 302:
+		var headers FinishGoogleLoginResponse302Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers302 = &headers
+	}
+
+	return response, nil
+}
+
+// ParseStartGoogleLoginResponse parses an HTTP response from a StartGoogleLoginWithResponse call
+func ParseStartGoogleLoginResponse(rsp *http.Response) (*StartGoogleLoginResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartGoogleLoginResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 302:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 302:
+		var headers StartGoogleLoginResponse302Headers
+		if values := rsp.Header.Values("Location"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Location", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.Location = &value
+		}
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers302 = &headers
 	}
 
 	return response, nil

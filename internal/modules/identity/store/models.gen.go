@@ -28,6 +28,16 @@ type ApiToken struct {
 	RevokedAt  *time.Time
 }
 
+type DeviceLogin struct {
+	CodeHash           string
+	Provider           string
+	ProviderDeviceCode string
+	TokenName          string
+	PollInterval       int32
+	NextPollAt         time.Time
+	ExpiresAt          time.Time
+}
+
 type User struct {
 	ID          string
 	Handle      string
@@ -35,7 +45,14 @@ type User struct {
 	DisplayName string
 	AvatarUrl   string
 	Role        string
-	Provider    string
-	Subject     string
 	CreatedAt   time.Time
+}
+
+type WebLogin struct {
+	State        string
+	Provider     string
+	Nonce        string
+	CodeVerifier string
+	RedirectUri  string
+	ExpiresAt    time.Time
 }

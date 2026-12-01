@@ -21,18 +21,40 @@ import (
 // Identity serves the identity operations. (Each module names its handler type after itself so the
 // server can embed them all.)
 type Identity struct {
-	svc *app.Service
-	dev bool
+	svc          *app.Service
+	dev          bool
+	publicURL    string
+	google       app.LoginProvider
+	googleDevice app.DeviceLoginProvider
 }
 
-// New creates the handlers. dev enables dev login (ADR-0011).
-func New(svc *app.Service, dev bool) *Identity { return &Identity{svc: svc, dev: dev} }
+// Config says how people may sign in (ADR-0011).
+type Config struct {
+	// Dev enables dev login.
+	Dev bool
+	// PublicURL is the hub's public URL; Google sends browsers back to PublicURL + /v1/auth/google/callback.
+	PublicURL string
+	// Google signs people in to the web app; nil disables it.
+	Google app.LoginProvider
+	// GoogleDevice signs people in on the CLI (device flow); nil disables it.
+	GoogleDevice app.DeviceLoginProvider
+}
+
+// New creates the handlers.
+func New(svc *app.Service, cfg Config) *Identity {
+	return &Identity{
+		svc: svc, dev: cfg.Dev, publicURL: strings.TrimRight(cfg.PublicURL, "/"), google: cfg.Google, googleDevice: cfg.GoogleDevice,
+	}
+}
 
 // ListLoginProviders implements list_login_providers.
 func (h *Identity) ListLoginProviders(context.Context, api.ListLoginProvidersRequestObject) (api.ListLoginProvidersResponseObject, error) {
 	providers := []api.LoginProvider{}
 	if h.dev {
-		providers = append(providers, api.LoginProvider{Id: "dev", Name: "Dev login"})
+		providers = append(providers, api.LoginProvider{Id: domain.ProviderDev, Name: "Dev login"})
+	}
+	if h.google != nil {
+		providers = append(providers, api.LoginProvider{Id: domain.ProviderGoogle, Name: "Google"})
 	}
 	return api.ListLoginProviders200JSONResponse{Data: providers}, nil
 }
@@ -54,8 +76,9 @@ func (h *Identity) devSignIn(ctx context.Context, email, displayName, tokenName 
 	if !h.dev {
 		return "", time.Time{}, api.Me{}, errDevLoginDisabled
 	}
-	email = strings.ToLower(strings.TrimSpace(email))
-	id := domain.ProviderIdentity{Provider: "dev", Subject: email, Email: email, DisplayName: displayName}
+	email = domain.NormalizeEmail(email)
+	// Dev mode trusts the email it's given: that's what makes it dev login.
+	id := domain.ProviderIdentity{Provider: domain.ProviderDev, Subject: email, Email: email, EmailVerified: true, DisplayName: displayName}
 	user, err := h.svc.SignIn(ctx, id)
 	if err != nil {
 		return "", time.Time{}, api.Me{}, err
@@ -64,12 +87,18 @@ func (h *Identity) devSignIn(ctx context.Context, email, displayName, tokenName 
 	if err != nil {
 		return "", time.Time{}, api.Me{}, err
 	}
+	me, err := h.meOf(ctx, user)
+	return token, expires, me, err
+}
+
+// meOf is the API's Me for a person who just signed in.
+func (h *Identity) meOf(ctx context.Context, user store.User) (api.Me, error) {
 	actor := auth.Actor{Kind: auth.KindUser, ID: user.ID, UserID: user.ID}
 	me, err := h.svc.Me(ctx, actor)
 	if err != nil {
-		return "", time.Time{}, api.Me{}, err
+		return api.Me{}, err
 	}
-	return token, expires, toMe(me, actor), nil
+	return toMe(me, actor), nil
 }
 
 // RevokeCurrentToken implements revoke_current_token.

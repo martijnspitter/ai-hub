@@ -1,5 +1,6 @@
-// Package domain holds the identity rules: who joins, which handles they get, and that every person
-// has exactly one personal agent (ADR-0005). Pure: no IO.
+// Package domain holds the identity rules: who may sign in, who joins, which handles they get, that every person
+// has exactly one personal agent (ADR-0005), and that every login with their verified email leads to that one
+// person. Pure: no IO.
 package domain
 
 import (
@@ -15,9 +16,16 @@ import (
 const (
 	TypeUserJoined      = "user.joined"
 	TypeAgentRegistered = "agent.registered"
+	TypeLoginLinked     = "user.login_linked"
 )
 
-// UserJoined records a person's first sign-in.
+// Login providers.
+const (
+	ProviderDev    = "dev"    // dev login, dev mode only (ADR-0011)
+	ProviderGoogle = "google" // Google (OIDC)
+)
+
+// UserJoined records a person's first sign-in; Provider and Subject are their first login identity.
 type UserJoined struct {
 	UserID      string `json:"user_id"`
 	Handle      string `json:"handle"`
@@ -31,6 +39,18 @@ type UserJoined struct {
 
 // EventType implements kernel.Event.
 func (UserJoined) EventType() string { return TypeUserJoined }
+
+// LoginLinked records that a person signed in with a new login identity whose verified email is theirs: one
+// person, however they sign in.
+type LoginLinked struct {
+	UserID   string `json:"user_id"`
+	Provider string `json:"provider"`
+	Subject  string `json:"subject"`
+	Email    string `json:"email"`
+}
+
+// EventType implements kernel.Event.
+func (LoginLinked) EventType() string { return TypeLoginLinked }
 
 // AgentRegistered records a new agent identity.
 type AgentRegistered struct {
@@ -52,17 +72,19 @@ const (
 
 // ProviderIdentity is what a login provider vouches for.
 type ProviderIdentity struct {
-	Provider    string // e.g. "dev", "google"
-	Subject     string // the provider's stable id for this person
-	Email       string
-	DisplayName string
-	AvatarURL   string
+	Provider      string // ProviderDev, ProviderGoogle
+	Subject       string // the provider's stable id for this person
+	Email         string
+	EmailVerified bool   // the provider checked that the person owns Email (dev login trusts it: dev mode only)
+	HostedDomain  string // Google Workspace domain (the `hd` claim), if any
+	DisplayName   string
+	AvatarURL     string
 }
 
 // JoinState is what the decision needs to know about the world.
 type JoinState struct {
-	AlreadyJoined bool            // this provider identity has signed in before
-	EmailTaken    bool            // another identity already uses this email
+	AlreadyJoined bool            // this login identity has signed in before
+	EmailOwner    string          // the person who already has this email, if any
 	FirstUser     bool            // nobody has joined yet: this person becomes admin (ADR-0011)
 	TakenHandles  map[string]bool // handles equal to or starting with the preferred handle
 }
@@ -73,20 +95,27 @@ type NewIDs struct {
 	AgentID string
 }
 
-// Join signs a person in. The first sign-in creates the person and their personal agent, atomically;
-// later sign-ins change nothing.
+// ErrEmailNotVerified is returned for a login whose provider hasn't verified the email address.
+var ErrEmailNotVerified = kernel.Forbidden("email_not_verified", "the login provider has not verified this email address",
+	"Verify your email address with your login provider (e.g. your Google account), then sign in again.")
+
+// Join signs a person in. The first sign-in creates the person and their personal agent, atomically. A new login
+// identity whose verified email belongs to someone who already joined is linked to them, so a person keeps one
+// identity (and one agent) whichever way they sign in. Later sign-ins change nothing.
 func Join(s JoinState, id ProviderIdentity, ids NewIDs) ([]kernel.Event, error) {
 	if s.AlreadyJoined {
 		return nil, nil
 	}
-	email := strings.ToLower(strings.TrimSpace(id.Email))
+	email := NormalizeEmail(id.Email)
 	local, domainPart, ok := strings.Cut(email, "@")
 	if !ok || local == "" || !strings.Contains(domainPart, ".") {
 		return nil, kernel.Invalid("invalid_email", "the email address is not valid", "Use a full address such as anna@acme.test.")
 	}
-	if s.EmailTaken {
-		return nil, kernel.Conflict("email_in_use", "another sign-in already uses this email address",
-			"Sign in with the provider you used before, or ask an admin to link the accounts.")
+	if !id.EmailVerified {
+		return nil, ErrEmailNotVerified
+	}
+	if s.EmailOwner != "" {
+		return []kernel.Event{LoginLinked{UserID: s.EmailOwner, Provider: id.Provider, Subject: id.Subject, Email: email}}, nil
 	}
 	name := strings.TrimSpace(id.DisplayName)
 	if name == "" {
@@ -107,6 +136,42 @@ func Join(s JoinState, id ProviderIdentity, ids NewIDs) ([]kernel.Event, error) 
 			DisplayName: AgentDisplayName(name), OwnerUserID: ids.UserID,
 		},
 	}, nil
+}
+
+// NormalizeEmail is how emails are compared and stored: trimmed and lowercase.
+func NormalizeEmail(email string) string { return strings.ToLower(strings.TrimSpace(email)) }
+
+// AllowList says who may sign in (ADR-0011): people whose email domain or Google Workspace domain is in Domains,
+// and people whose email is in Emails. With both empty, everyone may.
+type AllowList struct {
+	Domains []string // e.g. acme.test
+	Emails  []string // e.g. anna@acme.test
+}
+
+// Admit returns nil if the identity may sign in. Dev login is never restricted: it has no real authentication, so
+// anyone who can reach a dev-mode hub can sign in as anyone anyway.
+func (a AllowList) Admit(id ProviderIdentity) error {
+	if id.Provider == ProviderDev || (len(a.Domains) == 0 && len(a.Emails) == 0) {
+		return nil
+	}
+	email := NormalizeEmail(id.Email)
+	_, emailDomain, _ := strings.Cut(email, "@")
+	hd := strings.ToLower(strings.TrimSpace(id.HostedDomain))
+	for _, d := range a.Domains {
+		if d = strings.ToLower(strings.TrimSpace(d)); d != "" && (d == emailDomain || d == hd) {
+			return nil
+		}
+	}
+	for _, e := range a.Emails {
+		if NormalizeEmail(e) == email {
+			return nil
+		}
+	}
+	hint := "Ask an admin of this hub to add your email address to its allow-list."
+	if len(a.Domains) > 0 {
+		hint = "Sign in with an account from " + strings.Join(a.Domains, " or ") + ", or ask an admin of this hub to add your email address to its allow-list."
+	}
+	return kernel.Forbidden("sign_in_not_allowed", email+" may not sign in to this hub", hint)
 }
 
 var nonHandle = regexp.MustCompile(`[^a-z0-9-]+`)

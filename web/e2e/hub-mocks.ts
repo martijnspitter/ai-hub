@@ -11,6 +11,7 @@ type Channel = components["schemas"]["Channel"];
 type Thread = components["schemas"]["Thread"];
 type Message = components["schemas"]["Message"];
 type Session = components["schemas"]["Session"];
+type LoginProvider = components["schemas"]["LoginProvider"];
 
 /** The `get_server_info` example from api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -138,7 +139,8 @@ export type BootstrapResponse = HubBootstrap | "signedOut";
 
 /**
  * Answers `GET /v1/bootstrap` with the given responses in order (the last one repeats); `signedOut` is the 401 a
- * browser without a session gets. Also answers `GET /v1/channels` with no channels unless a test mocks it itself.
+ * browser without a session gets. Also answers `GET /v1/channels` with no channels and `GET /v1/auth/providers` with dev
+ * login unless a test mocks them itself.
  */
 export async function mockSession(page: Page, ...responses: BootstrapResponse[]) {
 	const queue = responses.length > 0 ? [...responses] : [bootstrapExample];
@@ -154,6 +156,15 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 		return route.fulfill({ json: next });
 	});
 	await mockChannels(page, []);
+	await mockLoginProviders(page, [devLoginProvider]);
+}
+
+export const devLoginProvider: LoginProvider = { id: "dev", name: "Dev login" };
+export const googleLoginProvider: LoginProvider = { id: "google", name: "Google" };
+
+/** Answers `GET /v1/auth/providers` (list_login_providers). Later mocks win. */
+export async function mockLoginProviders(page: Page, providers: readonly LoginProvider[]) {
+	await page.route("**/v1/auth/providers", (route) => route.fulfill({ json: { data: providers } }));
 }
 
 /** Answers `POST /v1/auth/dev/session` (dev login) and records the requests. */

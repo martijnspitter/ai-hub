@@ -2,8 +2,11 @@
 import { expect, test } from "@playwright/test";
 import {
 	bootstrapExample,
+	devLoginProvider,
+	googleLoginProvider,
 	mockDevLogin,
 	mockEventStream,
+	mockLoginProviders,
 	mockServerInfo,
 	mockSession,
 	mockSignOut,
@@ -63,6 +66,39 @@ test("a refused dev login shows the hub's problem and keeps the form", async ({ 
 		"Dev login is off: this hub doesn't run in dev mode.",
 	);
 	await expect(loginForm(page).getByRole("button", { name: "Sign in" })).toBeEnabled();
+});
+
+test("a hub with Google offers it: the link starts the hub's Google sign-in", async ({ page }) => {
+	await mockSession(page, "signedOut");
+	await mockLoginProviders(page, [googleLoginProvider]);
+
+	await page.goto("/");
+
+	const google = loginForm(page).getByRole("link", { name: "Sign in with Google" });
+	await expect(google).toHaveAttribute("href", "/v1/auth/google/start");
+	// Outside dev mode there is no dev login.
+	await expect(loginForm(page).getByLabel("Email")).toHaveCount(0);
+});
+
+test("in dev mode with Google, both ways to sign in are offered", async ({ page }) => {
+	await mockSession(page, "signedOut");
+	await mockLoginProviders(page, [devLoginProvider, googleLoginProvider]);
+
+	await page.goto("/");
+
+	await expect(loginForm(page).getByRole("link", { name: "Sign in with Google" })).toBeVisible();
+	await expect(loginForm(page).getByLabel("Email")).toBeVisible();
+});
+
+test("a refused Google sign-in comes back with the reason, once", async ({ page }) => {
+	await mockSession(page, "signedOut");
+	await mockLoginProviders(page, [googleLoginProvider]);
+
+	await page.goto("/?login_error=sign_in_not_allowed");
+
+	await expect(page.getByRole("alert")).toContainText("This account may not sign in to this hub.");
+	// The reason leaves the address bar, so a reload doesn't show it again.
+	await expect(page).toHaveURL(/\/$/);
 });
 
 test("signing out ends the session and returns to the login screen", async ({ page }) => {

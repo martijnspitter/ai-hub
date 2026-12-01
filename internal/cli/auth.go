@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/url"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"time"
 
@@ -16,57 +18,57 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/client"
 )
 
-func newLoginCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var email, name, tokenName string
+func newLoginCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
+	var (
+		email, name, tokenName string
+		withGoogle, noBrowser  bool
+	)
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in to a hub and store an API token for this machine",
-		Long: `Sign in to a hub. Until Google login lands (#17), only hubs in dev mode can be signed in to:
-the email (default: git config user.email) is all it takes.`,
+		Long: `Sign in to a hub and store an API token for this machine.
+
+Signing in with Google (any hub that isn't in dev mode, or --google): hub login shows a code and a URL (and opens
+the URL in your browser unless --no-browser). Approve the sign-in there, signed in to Google, and this machine gets
+a token. Google's client secrets stay on the hub.
+
+Dev login (hubs in dev mode only): the email (default: git config user.email) is all it takes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := newSession(opts)
 			if err != nil {
 				return err
 			}
-			info, err := s.api.GetServerInfoWithResponse(cmd.Context())
+			// Sign in anonymously: an old token for this hub may be expired or revoked, and the hub rejects bad tokens.
+			anon, err := client.NewClientWithResponses(s.server + "/v1")
+			if err != nil {
+				return &exitError{code: ExitUsage, msg: err.Error()}
+			}
+			info, err := anon.GetServerInfoWithResponse(cmd.Context())
 			if err != nil {
 				return unreachable(s.server, err)
 			}
 			if info.JSON200 == nil {
 				return problemError(info.ApplicationproblemJSONDefault, info.StatusCode())
 			}
-			if !info.JSON200.Dev {
-				return &exitError{
-					code: ExitError, msg: "this hub has no CLI login yet (it is not in dev mode)",
-					hint: "Google sign-in for the CLI arrives with https://github.com/martijnspitter/ai-hub/issues/17",
-				}
-			}
-			if email == "" {
-				email = gitConfig(cmd.Context(), "user.email")
-			}
-			if email == "" {
-				return &exitError{code: ExitUsage, msg: "no email to sign in with", hint: "pass --email you@example.com, or set git config user.email"}
-			}
-			if name == "" {
-				name = gitConfig(cmd.Context(), "user.name")
-			}
 			if tokenName == "" {
 				host, _ := os.Hostname()
 				tokenName = "hub CLI on " + host
 			}
-			body := client.DevTokenRequest{Email: openapi_types.Email(email), TokenName: &tokenName}
-			if name != "" {
-				body.DisplayName = &name
+			var tok *client.TokenResponse
+			if info.JSON200.Dev && !withGoogle {
+				tok, err = devLogin(cmd.Context(), anon, s.server, email, name, tokenName)
+			} else {
+				// With --json, stdout is for the result: the instructions go to stderr.
+				prompt := stdout
+				if opts.json {
+					prompt = stderr
+				}
+				tok, err = deviceLogin(cmd.Context(), anon, s.server, tokenName, !noBrowser, prompt)
 			}
-			resp, err := s.api.CreateDevTokenWithResponse(cmd.Context(), body)
 			if err != nil {
-				return unreachable(s.server, err)
+				return err
 			}
-			if resp.JSON201 == nil {
-				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
-			}
-			tok := resp.JSON201
 			creds, err := loadCredentials()
 			if err != nil {
 				return err
@@ -83,10 +85,94 @@ the email (default: git config user.email) is all it takes.`,
 			return err
 		},
 	}
-	cmd.Flags().StringVar(&email, "email", "", "email to sign in with (default: git config user.email)")
-	cmd.Flags().StringVar(&name, "name", "", "display name for a new account (default: git config user.name)")
+	cmd.Flags().BoolVar(&withGoogle, "google", false, "sign in with Google even if the hub is in dev mode")
+	cmd.Flags().BoolVar(&noBrowser, "no-browser", false, "don't open the sign-in page in a browser (Google sign-in)")
+	cmd.Flags().StringVar(&email, "email", "", "dev login: email to sign in with (default: git config user.email)")
+	cmd.Flags().StringVar(&name, "name", "", "dev login: display name for a new account (default: git config user.name)")
 	cmd.Flags().StringVar(&tokenName, "token-name", "", "label for this token (default: hub CLI on <hostname>)")
 	return cmd
+}
+
+// devLogin signs in with dev login (create_dev_token).
+func devLogin(ctx context.Context, api *client.ClientWithResponses, server, email, name, tokenName string) (*client.TokenResponse, error) {
+	if email == "" {
+		email = gitConfig(ctx, "user.email")
+	}
+	if email == "" {
+		return nil, &exitError{code: ExitUsage, msg: "no email to sign in with", hint: "pass --email you@example.com, or set git config user.email"}
+	}
+	if name == "" {
+		name = gitConfig(ctx, "user.name")
+	}
+	body := client.DevTokenRequest{Email: openapi_types.Email(email), TokenName: &tokenName}
+	if name != "" {
+		body.DisplayName = &name
+	}
+	resp, err := api.CreateDevTokenWithResponse(ctx, body)
+	if err != nil {
+		return nil, unreachable(server, err)
+	}
+	if resp.JSON201 == nil {
+		return nil, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	return resp.JSON201, nil
+}
+
+// deviceLogin signs in with Google's device flow, brokered by the hub (start_device_login, poll_device_login): it
+// shows the person a code and URL, then polls until they approve.
+func deviceLogin(ctx context.Context, api *client.ClientWithResponses, server, tokenName string, openBrowser bool, prompt io.Writer) (*client.TokenResponse, error) {
+	resp, err := api.StartDeviceLoginWithResponse(ctx, client.DeviceLoginRequest{TokenName: &tokenName})
+	if err != nil {
+		return nil, unreachable(server, err)
+	}
+	if resp.JSON201 == nil {
+		return nil, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	dl := resp.JSON201
+	_, _ = fmt.Fprintf(prompt, "To sign in to %s, open\n\n    %s\n\nand enter the code\n\n    %s\n\nWaiting for you to approve (Ctrl-C to cancel)…\n",
+		server, dl.VerificationUrl, dl.UserCode)
+	if openBrowser {
+		openInBrowser(ctx, dl.VerificationUrl)
+	}
+	interval := time.Duration(dl.Interval) * time.Second
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(interval):
+		}
+		poll, err := api.PollDeviceLoginWithResponse(ctx, client.DeviceLoginPoll{DeviceCode: dl.DeviceCode})
+		if err != nil {
+			return nil, unreachable(server, err)
+		}
+		switch {
+		case poll.JSON201 != nil:
+			return poll.JSON201, nil
+		case poll.JSON202 != nil:
+			interval = time.Duration(poll.JSON202.Interval) * time.Second
+		default:
+			return nil, problemError(poll.ApplicationproblemJSONDefault, poll.StatusCode())
+		}
+	}
+}
+
+// openInBrowser opens an https URL in the default browser, best effort: the person can always copy it.
+func openInBrowser(ctx context.Context, link string) {
+	u, err := url.Parse(link)
+	if err != nil || u.Scheme != "https" {
+		return
+	}
+	var name string
+	var args []string
+	switch runtime.GOOS {
+	case "darwin":
+		name = "open"
+	case "windows":
+		name, args = "rundll32", []string{"url.dll,FileProtocolHandler"}
+	default:
+		name = "xdg-open"
+	}
+	_ = exec.CommandContext(ctx, name, append(args, u.String())...).Start()
 }
 
 func gitConfig(ctx context.Context, key string) string {

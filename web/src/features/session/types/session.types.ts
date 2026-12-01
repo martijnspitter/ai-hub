@@ -3,6 +3,9 @@ import type { components } from "@/shared/api/schema.gen";
 /** The signed-in person, their personal agent and who the web app acts as (`get_bootstrap` → `me`). */
 export type Me = components["schemas"]["Me"];
 
+/** A way to sign in to this hub (`list_login_providers`): `dev` in dev mode, `google` when configured. */
+export type LoginProvider = components["schemas"]["LoginProvider"];
+
 /** What the dev login screen sends (`create_dev_session`). */
 export interface DevLoginInput {
 	readonly email: string;

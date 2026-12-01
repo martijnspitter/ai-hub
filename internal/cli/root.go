@@ -62,7 +62,7 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
 		newInfoCmd(opts, stdout),
-		newLoginCmd(opts, stdout),
+		newLoginCmd(opts, stdout, stderr),
 		newLogoutCmd(opts, stdout),
 		newWhoamiCmd(opts, stdout),
 		newChannelsCmd(opts, stdout),

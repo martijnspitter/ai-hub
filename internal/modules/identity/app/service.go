@@ -1,4 +1,5 @@
-// Package app implements the identity use cases: sign in, tokens, and looking people and agents up.
+// Package app implements the identity use cases: sign in (dev login, web and device sign-in through a login
+// provider), tokens, and looking people and agents up.
 package app
 
 import (
@@ -34,23 +35,47 @@ type Service struct {
 	pool   *pgxpool.Pool
 	q      *store.Queries
 	clock  kernel.Clock
+	allow  domain.AllowList
 }
 
+// Option configures the service.
+type Option func(*Service)
+
+// WithAllowList restricts who may sign in (ADR-0011).
+func WithAllowList(a domain.AllowList) Option { return func(s *Service) { s.allow = a } }
+
 // New creates the service.
-func New(events *eventstore.Store, pool *pgxpool.Pool, clock kernel.Clock) *Service {
+func New(events *eventstore.Store, pool *pgxpool.Pool, clock kernel.Clock, opts ...Option) *Service {
 	if clock == nil {
 		clock = kernel.SystemClock{}
 	}
-	return &Service{events: events, pool: pool, q: store.New(pool), clock: clock}
+	s := &Service{events: events, pool: pool, q: store.New(pool), clock: clock}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
-// SignIn joins the person on first sign-in (creating their personal agent) and returns them.
+// SignIn signs a person in with a login identity, if the allow-list admits it, and returns them. Their first
+// sign-in creates them and their personal agent; a new login with the verified email of someone who already joined
+// is linked to that person (ADR-0005: one person, one agent, however they sign in).
 func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store.User, error) {
+	if err := s.allow.Admit(id); err != nil {
+		return store.User{}, err
+	}
+	email := domain.NormalizeEmail(id.Email)
 	ids := domain.NewIDs{UserID: kernel.NewID("usr"), AgentID: kernel.NewID("agt")}
-	out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: ids.UserID, Operation: "sign_in"},
+	// The actor is whoever the sign-in turns out to be: the person who has this email, or the new one.
+	actor := ids.UserID
+	if owner, err := s.q.UserByEmail(ctx, email); err == nil {
+		actor = owner.ID
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return store.User{}, err
+	}
+	out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: actor, Operation: "sign_in"},
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
-			existing, err := q.UserByProviderSubject(ctx, store.UserByProviderSubjectParams{Provider: id.Provider, Subject: id.Subject})
+			existing, err := q.UserByLogin(ctx, store.UserByLoginParams{Provider: id.Provider, Subject: id.Subject})
 			switch {
 			case err == nil:
 				return eventstore.Decision[string]{Result: existing.ID}, nil
@@ -58,8 +83,8 @@ func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store
 				return eventstore.Decision[string]{}, err
 			}
 			state := domain.JoinState{TakenHandles: map[string]bool{}}
-			if _, err := q.UserByEmail(ctx, strings.ToLower(strings.TrimSpace(id.Email))); err == nil {
-				state.EmailTaken = true
+			if owner, err := q.UserByEmail(ctx, email); err == nil {
+				state.EmailOwner = owner.ID
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return eventstore.Decision[string]{}, err
 			}
@@ -79,7 +104,11 @@ func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			return eventstore.Decision[string]{Events: identityEvents(events), Result: ids.UserID}, nil
+			user := ids.UserID
+			if state.EmailOwner != "" {
+				user = state.EmailOwner
+			}
+			return eventstore.Decision[string]{Events: identityEvents(events), Result: user}, nil
 		})
 	if err != nil {
 		return store.User{}, err
@@ -93,6 +122,8 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 		subject := ""
 		switch ev := e.(type) {
 		case domain.UserJoined:
+			subject = "user:" + ev.UserID
+		case domain.LoginLinked:
 			subject = "user:" + ev.UserID
 		case domain.AgentRegistered:
 			subject = "agent:" + ev.AgentID

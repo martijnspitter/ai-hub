@@ -68,6 +68,21 @@ func TestUnknownFileKeyIsRejected(t *testing.T) {
 	}
 }
 
+// google is a valid Google sign-in setup with an allow-list, added to the env of non-dev cases.
+var google = map[string]string{
+	"HUB_GOOGLE_CLIENT_ID": "web-client.example", "HUB_GOOGLE_CLIENT_SECRET": "not-a-real-secret", "HUB_ALLOWED_DOMAINS": "acme.test",
+}
+
+func with(env map[string]string, extra map[string]string) map[string]string {
+	out := map[string]string{}
+	for _, m := range []map[string]string{env, extra} {
+		for k, v := range m {
+			out[k] = v
+		}
+	}
+	return out
+}
+
 func TestValidation(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -80,8 +95,16 @@ func TestValidation(t *testing.T) {
 		{"dev non-local allowed", map[string]string{"HUB_DATABASE_URL": "x", "HUB_HTTP_ADDR": "0.0.0.0:8080", "HUB_DEV_ALLOW_NON_LOCAL": "true"}, true, ""},
 		{"prod needs public url", map[string]string{"HUB_DATABASE_URL": "x"}, false, "public_url is required"},
 		{"prod needs https", map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "http://hub.example.com"}, false, "must use https"},
-		{"prod https ok", map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "https://hub.example.com"}, false, ""},
-		{"prod localhost http ok", map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "http://localhost:8080"}, false, ""},
+		{"prod https ok", with(google, map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "https://hub.example.com"}), false, ""},
+		{"prod localhost http ok", with(google, map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "http://localhost:8080"}), false, ""},
+		{"prod needs a login provider", map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "https://hub.example.com", "HUB_ALLOWED_DOMAINS": "acme.test"}, false, "no login provider"},
+		{"prod needs an allow-list", with(google, map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "https://hub.example.com", "HUB_ALLOWED_DOMAINS": ""}), false, "no allow-list"},
+		{"prod with an email allow-list", with(google, map[string]string{"HUB_DATABASE_URL": "x", "HUB_PUBLIC_URL": "https://hub.example.com", "HUB_ALLOWED_DOMAINS": "", "HUB_ALLOWED_EMAILS": "anna@acme.test"}), false, ""},
+		{"dev needs no provider or allow-list", map[string]string{"HUB_DATABASE_URL": "x"}, true, ""},
+		{"google id without secret", map[string]string{"HUB_DATABASE_URL": "x", "HUB_GOOGLE_CLIENT_ID": "web-client.example"}, true, "HUB_GOOGLE_CLIENT_SECRET"},
+		{"device id without secret", map[string]string{"HUB_DATABASE_URL": "x", "HUB_GOOGLE_DEVICE_CLIENT_ID": "device-client.example"}, true, "HUB_GOOGLE_DEVICE_CLIENT_SECRET"},
+		{"bad allowed domain", map[string]string{"HUB_DATABASE_URL": "x", "HUB_ALLOWED_DOMAINS": "anna@acme.test"}, true, "is not a domain"},
+		{"bad allowed email", map[string]string{"HUB_DATABASE_URL": "x", "HUB_ALLOWED_EMAILS": "anna"}, true, "is not an email"},
 		{"bad log level", map[string]string{"HUB_DATABASE_URL": "x", "HUB_LOG_LEVEL": "loud"}, true, "log.level"},
 		{"bad bool", map[string]string{"HUB_DATABASE_URL": "x", "HUB_DEV_ALLOW_NON_LOCAL": "yes please"}, true, "not a boolean"},
 	}
@@ -95,5 +118,26 @@ func TestValidation(t *testing.T) {
 				t.Fatalf("error = %v, want it to contain %q", err, tc.wantErr)
 			}
 		})
+	}
+}
+
+func TestGoogleAndAllowListsFromEnv(t *testing.T) {
+	cfg, err := Load(LoadOptions{LookupEnv: env(with(google, map[string]string{
+		"HUB_DATABASE_URL":                "x",
+		"HUB_PUBLIC_URL":                  "https://hub.example.com",
+		"HUB_GOOGLE_DEVICE_CLIENT_ID":     "device-client.example",
+		"HUB_GOOGLE_DEVICE_CLIENT_SECRET": "not-a-real-secret",
+		"HUB_ALLOWED_DOMAINS":             " @Acme.test, example.org ",
+		"HUB_ALLOWED_EMAILS":              "Anna@Other.test",
+	}))})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Auth
+	if !a.Google.WebEnabled() || !a.Google.DeviceEnabled() || a.Google.Issuer != "" {
+		t.Fatalf("google: %+v", a.Google)
+	}
+	if strings.Join(a.AllowedDomains, ",") != "acme.test,example.org" || strings.Join(a.AllowedEmails, ",") != "anna@other.test" {
+		t.Fatalf("allow-lists: %q %q", a.AllowedDomains, a.AllowedEmails)
 	}
 }
