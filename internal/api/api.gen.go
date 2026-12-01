@@ -8,8 +8,10 @@ package api
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -17,22 +19,109 @@ import (
 
 // Defines values for ActorType.
 const (
-	Agent       ActorType = "agent"
-	Integration ActorType = "integration"
-	System      ActorType = "system"
-	User        ActorType = "user"
+	ActorTypeAgent       ActorType = "agent"
+	ActorTypeIntegration ActorType = "integration"
+	ActorTypeSystem      ActorType = "system"
+	ActorTypeUser        ActorType = "user"
 )
 
 // Valid indicates whether the value is a known member of the ActorType enum.
 func (e ActorType) Valid() bool {
 	switch e {
-	case Agent:
+	case ActorTypeAgent:
 		return true
-	case Integration:
+	case ActorTypeIntegration:
 		return true
-	case System:
+	case ActorTypeSystem:
 		return true
-	case User:
+	case ActorTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AgentKind.
+const (
+	Personal AgentKind = "personal"
+	Service  AgentKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the AgentKind enum.
+func (e AgentKind) Valid() bool {
+	switch e {
+	case Personal:
+		return true
+	case Service:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TokenResponseTokenType.
+const (
+	Bearer TokenResponseTokenType = "bearer"
+)
+
+// Valid indicates whether the value is a known member of the TokenResponseTokenType enum.
+func (e TokenResponseTokenType) Valid() bool {
+	switch e {
+	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserRole.
+const (
+	Admin  UserRole = "admin"
+	Member UserRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the UserRole enum.
+func (e UserRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ActAs.
+const (
+	ActAsAgent ActAs = "agent"
+	ActAsUser  ActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the ActAs enum.
+func (e ActAs) Valid() bool {
+	switch e {
+	case ActAsAgent:
+		return true
+	case ActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMeParamsHubActAs.
+const (
+	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
+	GetMeParamsHubActAsUser  GetMeParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the GetMeParamsHubActAs enum.
+func (e GetMeParamsHubActAs) Valid() bool {
+	switch e {
+	case GetMeParamsHubActAsAgent:
+		return true
+	case GetMeParamsHubActAsUser:
 		return true
 	default:
 		return false
@@ -54,6 +143,37 @@ type Actor struct {
 // ActorType defines model for Actor.Type.
 type ActorType string
 
+// Agent defines model for Agent.
+type Agent struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DisplayName e.g. "Anna's agent".
+	DisplayName string `json:"display_name"`
+
+	// Handle e.g. `anna/agent`.
+	Handle string `json:"handle"`
+
+	// Id `agt_…`
+	Id   string    `json:"id"`
+	Kind AgentKind `json:"kind"`
+
+	// OwnerUserId The owner of a personal agent.
+	OwnerUserId *string `json:"owner_user_id,omitempty"`
+}
+
+// AgentKind defines model for Agent.Kind.
+type AgentKind string
+
+// DevTokenRequest defines model for DevTokenRequest.
+type DevTokenRequest struct {
+	// DisplayName Used when the person is new; defaults to the part of the email before the @.
+	DisplayName *string             `json:"display_name,omitempty"`
+	Email       openapi_types.Email `json:"email"`
+
+	// TokenName Where the token is used, e.g. "hub CLI on anna-mbp".
+	TokenName *string `json:"token_name,omitempty"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code   string `json:"code"`
@@ -61,6 +181,24 @@ type FieldError struct {
 
 	// Field JSON pointer or parameter name, e.g. `/body` or `limit`.
 	Field string `json:"field"`
+}
+
+// LoginProvider defines model for LoginProvider.
+type LoginProvider struct {
+	// Id e.g. `dev`, `google`.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Me defines model for Me.
+type Me struct {
+	// ActingAs Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	ActingAs Actor `json:"acting_as"`
+	Agent    Agent `json:"agent"`
+	User     User  `json:"user"`
+
+	// Via How a request was made (provenance).
+	Via *Via `json:"via,omitempty"`
 }
 
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
@@ -105,8 +243,54 @@ type ServerInfo struct {
 	Version string `json:"version"`
 }
 
+// TokenResponse defines model for TokenResponse.
+type TokenResponse struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Me        Me        `json:"me"`
+
+	// Token Shown once. Send as `Authorization: Bearer <token>`.
+	Token     string                 `json:"token"`
+	TokenType TokenResponseTokenType `json:"token_type"`
+}
+
+// TokenResponseTokenType defines model for TokenResponse.TokenType.
+type TokenResponseTokenType string
+
+// User defines model for User.
+type User struct {
+	AvatarUrl   *string             `json:"avatar_url,omitempty"`
+	CreatedAt   time.Time           `json:"created_at"`
+	DisplayName string              `json:"display_name"`
+	Email       openapi_types.Email `json:"email"`
+
+	// Handle Mention handle, e.g. `anna`.
+	Handle string `json:"handle"`
+
+	// Id `usr_…`
+	Id   string   `json:"id"`
+	Role UserRole `json:"role"`
+}
+
+// UserRole defines model for User.Role.
+type UserRole string
+
+// Via How a request was made (provenance).
+type Via struct {
+	// Harness e.g. `claude-code`, `pi`, `codex`.
+	Harness *string `json:"harness,omitempty"`
+
+	// Label Free-form session label, e.g. the task at hand.
+	Label *string `json:"label,omitempty"`
+}
+
+// ActAs defines model for ActAs.
+type ActAs string
+
 // After defines model for After.
 type After = string
+
+// Harness defines model for Harness.
+type Harness = string
 
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
@@ -114,14 +298,62 @@ type IdempotencyKey = string
 // Limit defines model for Limit.
 type Limit = int
 
+// SessionLabel defines model for SessionLabel.
+type SessionLabel = string
+
+// GetMeParams defines parameters for GetMe.
+type GetMeParams struct {
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *GetMeParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetMeParamsHubActAs defines parameters for GetMe.
+type GetMeParamsHubActAs string
+
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateDevTokenJSONRequestBody defines body for CreateDevToken for application/json ContentType.
+type CreateDevTokenJSONRequestBody = DevTokenRequest
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// GetAgent Get an agent
+	// (GET /agents/{agent_id})
+	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// CreateDevToken Sign in with dev login and get an API token
+	// (POST /auth/dev/token)
+	CreateDevToken(w http.ResponseWriter, r *http.Request)
+	// ListLoginProviders List the ways to sign in
+	// (GET /auth/providers)
+	ListLoginProviders(w http.ResponseWriter, r *http.Request)
+	// RevokeCurrentToken Sign out by revoking the token used for this request
+	// (DELETE /auth/token)
+	RevokeCurrentToken(w http.ResponseWriter, r *http.Request)
 	// GetServerInfo Describe this hub
 	// (GET /info)
 	GetServerInfo(w http.ResponseWriter, r *http.Request)
+	// GetMe Who am I
+	// (GET /me)
+	GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams)
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(w http.ResponseWriter, r *http.Request)
+	// ListUsers List people
+	// (GET /users)
+	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -132,6 +364,74 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// GetAgent operation middleware
+func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateDevToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateDevToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateDevToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListLoginProviders operation middleware
+func (siw *ServerInterfaceWrapper) ListLoginProviders(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListLoginProviders(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeCurrentToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeCurrentToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeCurrentToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetServerInfo operation middleware
 func (siw *ServerInterfaceWrapper) GetServerInfo(w http.ResponseWriter, r *http.Request) {
@@ -147,11 +447,136 @@ func (siw *ServerInterfaceWrapper) GetServerInfo(w http.ResponseWriter, r *http.
 	handler.ServeHTTP(w, r)
 }
 
+// GetMe operation middleware
+func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetMeParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Act-As" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
+		var HubActAs GetMeParamsHubActAs
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
+			return
+		}
+
+		params.HubActAs = &HubActAs
+
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMe(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOpenapiSpec operation middleware
 func (siw *ServerInterfaceWrapper) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetOpenapiSpec(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListUsers operation middleware
+func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListUsersParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListUsers(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -283,11 +708,167 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/info", wrapper.GetServerInfo)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/openapi.json", wrapper.GetOpenapiSpec)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.ListLoginProviders)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/dev/token", wrapper.CreateDevToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/token", wrapper.RevokeCurrentToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}", wrapper.GetAgent)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type GetAgentRequestObject struct {
+	AgentId string `json:"agent_id"`
+}
+
+type GetAgentResponseObject interface {
+	VisitGetAgentResponse(w http.ResponseWriter) error
+}
+
+type GetAgent200JSONResponse Agent
+
+func (response GetAgent200JSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAgentdefaultApplicationProblemPlusJSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDevTokenRequestObject struct {
+	Body *CreateDevTokenJSONRequestBody
+}
+
+type CreateDevTokenResponseObject interface {
+	VisitCreateDevTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateDevToken201JSONResponse TokenResponse
+
+func (response CreateDevToken201JSONResponse) VisitCreateDevTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateDevTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateDevTokendefaultApplicationProblemPlusJSONResponse) VisitCreateDevTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLoginProvidersRequestObject struct {
+}
+
+type ListLoginProvidersResponseObject interface {
+	VisitListLoginProvidersResponse(w http.ResponseWriter) error
+}
+
+type ListLoginProviders200JSONResponse struct {
+	Data []LoginProvider `json:"data"`
+}
+
+func (response ListLoginProviders200JSONResponse) VisitListLoginProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListLoginProvidersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListLoginProvidersdefaultApplicationProblemPlusJSONResponse) VisitListLoginProvidersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeCurrentTokenRequestObject struct {
+}
+
+type RevokeCurrentTokenResponseObject interface {
+	VisitRevokeCurrentTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeCurrentToken204Response struct {
+}
+
+func (response RevokeCurrentToken204Response) VisitRevokeCurrentTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeCurrentTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeCurrentTokendefaultApplicationProblemPlusJSONResponse) VisitRevokeCurrentTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetServerInfoRequestObject struct {
 }
@@ -316,6 +897,45 @@ type GetServerInfodefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetServerInfodefaultApplicationProblemPlusJSONResponse) VisitGetServerInfoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMeRequestObject struct {
+	Params GetMeParams
+}
+
+type GetMeResponseObject interface {
+	VisitGetMeResponse(w http.ResponseWriter) error
+}
+
+type GetMe200JSONResponse Me
+
+func (response GetMe200JSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -365,14 +985,76 @@ func (response GetOpenapiSpecdefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type ListUsersRequestObject struct {
+	Params ListUsersParams
+}
+
+type ListUsersResponseObject interface {
+	VisitListUsersResponse(w http.ResponseWriter) error
+}
+
+type ListUsers200JSONResponse struct {
+	Data []User `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListUsers200JSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListUsersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListUsersdefaultApplicationProblemPlusJSONResponse) VisitListUsersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// GetAgent Get an agent
+	// (GET /agents/{agent_id})
+	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// CreateDevToken Sign in with dev login and get an API token
+	// (POST /auth/dev/token)
+	CreateDevToken(ctx context.Context, request CreateDevTokenRequestObject) (CreateDevTokenResponseObject, error)
+	// ListLoginProviders List the ways to sign in
+	// (GET /auth/providers)
+	ListLoginProviders(ctx context.Context, request ListLoginProvidersRequestObject) (ListLoginProvidersResponseObject, error)
+	// RevokeCurrentToken Sign out by revoking the token used for this request
+	// (DELETE /auth/token)
+	RevokeCurrentToken(ctx context.Context, request RevokeCurrentTokenRequestObject) (RevokeCurrentTokenResponseObject, error)
 	// GetServerInfo Describe this hub
 	// (GET /info)
 	GetServerInfo(ctx context.Context, request GetServerInfoRequestObject) (GetServerInfoResponseObject, error)
+	// GetMe Who am I
+	// (GET /me)
+	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(ctx context.Context, request GetOpenapiSpecRequestObject) (GetOpenapiSpecResponseObject, error)
+	// ListUsers List people
+	// (GET /users)
+	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -417,6 +1099,111 @@ type strictHandler struct {
 	options     StrictHTTPServerOptions
 }
 
+// GetAgent operation middleware
+func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request GetAgentRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgent(ctx, request.(GetAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentResponseObject); ok {
+		if err := validResponse.VisitGetAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateDevToken operation middleware
+func (sh *strictHandler) CreateDevToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateDevTokenRequestObject
+
+	var body CreateDevTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateDevToken(ctx, request.(CreateDevTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateDevToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateDevTokenResponseObject); ok {
+		if err := validResponse.VisitCreateDevTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListLoginProviders operation middleware
+func (sh *strictHandler) ListLoginProviders(w http.ResponseWriter, r *http.Request) {
+	var request ListLoginProvidersRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListLoginProviders(ctx, request.(ListLoginProvidersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListLoginProviders")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListLoginProvidersResponseObject); ok {
+		if err := validResponse.VisitListLoginProvidersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeCurrentToken operation middleware
+func (sh *strictHandler) RevokeCurrentToken(w http.ResponseWriter, r *http.Request) {
+	var request RevokeCurrentTokenRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeCurrentToken(ctx, request.(RevokeCurrentTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeCurrentToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeCurrentTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeCurrentTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetServerInfo operation middleware
 func (sh *strictHandler) GetServerInfo(w http.ResponseWriter, r *http.Request) {
 	var request GetServerInfoRequestObject
@@ -441,6 +1228,32 @@ func (sh *strictHandler) GetServerInfo(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// GetMe operation middleware
+func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams) {
+	var request GetMeRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMe(ctx, request.(GetMeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMe")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMeResponseObject); ok {
+		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetOpenapiSpec operation middleware
 func (sh *strictHandler) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) {
 	var request GetOpenapiSpecRequestObject
@@ -458,6 +1271,32 @@ func (sh *strictHandler) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOpenapiSpecResponseObject); ok {
 		if err := validResponse.VisitGetOpenapiSpecResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListUsers operation middleware
+func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams) {
+	var request ListUsersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListUsers(ctx, request.(ListUsersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListUsers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
+		if err := validResponse.VisitListUsersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

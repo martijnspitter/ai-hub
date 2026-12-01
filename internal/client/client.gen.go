@@ -4,11 +4,13 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
@@ -16,22 +18,109 @@ import (
 
 // Defines values for ActorType.
 const (
-	Agent       ActorType = "agent"
-	Integration ActorType = "integration"
-	System      ActorType = "system"
-	User        ActorType = "user"
+	ActorTypeAgent       ActorType = "agent"
+	ActorTypeIntegration ActorType = "integration"
+	ActorTypeSystem      ActorType = "system"
+	ActorTypeUser        ActorType = "user"
 )
 
 // Valid indicates whether the value is a known member of the ActorType enum.
 func (e ActorType) Valid() bool {
 	switch e {
-	case Agent:
+	case ActorTypeAgent:
 		return true
-	case Integration:
+	case ActorTypeIntegration:
 		return true
-	case System:
+	case ActorTypeSystem:
 		return true
-	case User:
+	case ActorTypeUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AgentKind.
+const (
+	Personal AgentKind = "personal"
+	Service  AgentKind = "service"
+)
+
+// Valid indicates whether the value is a known member of the AgentKind enum.
+func (e AgentKind) Valid() bool {
+	switch e {
+	case Personal:
+		return true
+	case Service:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TokenResponseTokenType.
+const (
+	Bearer TokenResponseTokenType = "bearer"
+)
+
+// Valid indicates whether the value is a known member of the TokenResponseTokenType enum.
+func (e TokenResponseTokenType) Valid() bool {
+	switch e {
+	case Bearer:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for UserRole.
+const (
+	Admin  UserRole = "admin"
+	Member UserRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the UserRole enum.
+func (e UserRole) Valid() bool {
+	switch e {
+	case Admin:
+		return true
+	case Member:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ActAs.
+const (
+	ActAsAgent ActAs = "agent"
+	ActAsUser  ActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the ActAs enum.
+func (e ActAs) Valid() bool {
+	switch e {
+	case ActAsAgent:
+		return true
+	case ActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for GetMeParamsHubActAs.
+const (
+	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
+	GetMeParamsHubActAsUser  GetMeParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the GetMeParamsHubActAs enum.
+func (e GetMeParamsHubActAs) Valid() bool {
+	switch e {
+	case GetMeParamsHubActAsAgent:
+		return true
+	case GetMeParamsHubActAsUser:
 		return true
 	default:
 		return false
@@ -53,6 +142,37 @@ type Actor struct {
 // ActorType defines model for Actor.Type.
 type ActorType string
 
+// Agent defines model for Agent.
+type Agent struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// DisplayName e.g. "Anna's agent".
+	DisplayName string `json:"display_name"`
+
+	// Handle e.g. `anna/agent`.
+	Handle string `json:"handle"`
+
+	// Id `agt_…`
+	Id   string    `json:"id"`
+	Kind AgentKind `json:"kind"`
+
+	// OwnerUserId The owner of a personal agent.
+	OwnerUserId *string `json:"owner_user_id,omitempty"`
+}
+
+// AgentKind defines model for Agent.Kind.
+type AgentKind string
+
+// DevTokenRequest defines model for DevTokenRequest.
+type DevTokenRequest struct {
+	// DisplayName Used when the person is new; defaults to the part of the email before the @.
+	DisplayName *string             `json:"display_name,omitempty"`
+	Email       openapi_types.Email `json:"email"`
+
+	// TokenName Where the token is used, e.g. "hub CLI on anna-mbp".
+	TokenName *string `json:"token_name,omitempty"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code   string `json:"code"`
@@ -60,6 +180,24 @@ type FieldError struct {
 
 	// Field JSON pointer or parameter name, e.g. `/body` or `limit`.
 	Field string `json:"field"`
+}
+
+// LoginProvider defines model for LoginProvider.
+type LoginProvider struct {
+	// Id e.g. `dev`, `google`.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Me defines model for Me.
+type Me struct {
+	// ActingAs Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	ActingAs Actor `json:"acting_as"`
+	Agent    Agent `json:"agent"`
+	User     User  `json:"user"`
+
+	// Via How a request was made (provenance).
+	Via *Via `json:"via,omitempty"`
 }
 
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
@@ -104,14 +242,90 @@ type ServerInfo struct {
 	Version string `json:"version"`
 }
 
+// TokenResponse defines model for TokenResponse.
+type TokenResponse struct {
+	ExpiresAt time.Time `json:"expires_at"`
+	Me        Me        `json:"me"`
+
+	// Token Shown once. Send as `Authorization: Bearer <token>`.
+	Token     string                 `json:"token"`
+	TokenType TokenResponseTokenType `json:"token_type"`
+}
+
+// TokenResponseTokenType defines model for TokenResponse.TokenType.
+type TokenResponseTokenType string
+
+// User defines model for User.
+type User struct {
+	AvatarUrl   *string             `json:"avatar_url,omitempty"`
+	CreatedAt   time.Time           `json:"created_at"`
+	DisplayName string              `json:"display_name"`
+	Email       openapi_types.Email `json:"email"`
+
+	// Handle Mention handle, e.g. `anna`.
+	Handle string `json:"handle"`
+
+	// Id `usr_…`
+	Id   string   `json:"id"`
+	Role UserRole `json:"role"`
+}
+
+// UserRole defines model for User.Role.
+type UserRole string
+
+// Via How a request was made (provenance).
+type Via struct {
+	// Harness e.g. `claude-code`, `pi`, `codex`.
+	Harness *string `json:"harness,omitempty"`
+
+	// Label Free-form session label, e.g. the task at hand.
+	Label *string `json:"label,omitempty"`
+}
+
+// ActAs defines model for ActAs.
+type ActAs string
+
 // After defines model for After.
 type After = string
+
+// Harness defines model for Harness.
+type Harness = string
 
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
 // Limit defines model for Limit.
 type Limit = int
+
+// SessionLabel defines model for SessionLabel.
+type SessionLabel = string
+
+// GetMeParams defines parameters for GetMe.
+type GetMeParams struct {
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *GetMeParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetMeParamsHubActAs defines parameters for GetMe.
+type GetMeParamsHubActAs string
+
+// ListUsersParams defines parameters for ListUsers.
+type ListUsersParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateDevTokenJSONRequestBody defines body for CreateDevToken for application/json ContentType.
+type CreateDevTokenJSONRequestBody = DevTokenRequest
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -187,6 +401,49 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// GetAgent Get an agent
+	//
+	// A personal or service agent by id.
+	//
+	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
+	GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDevTokenWithBody Sign in with dev login and get an API token
+	//
+	// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+	// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+	CreateDevTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDevToken Sign in with dev login and get an API token
+	//
+	// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+	// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+	CreateDevToken(ctx context.Context, body CreateDevTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListLoginProviders List the ways to sign in
+	//
+	// Public. In dev mode this is the dev login; Google arrives with
+	//
+	// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
+	ListLoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeCurrentToken Sign out by revoking the token used for this request
+	//
+	// The token stops working immediately. Used by `hub logout`.
+	//
+	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
+	RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetServerInfo Describe this hub
 	//
 	// Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
@@ -194,12 +451,121 @@ type ClientInterface interface {
 	// Corresponds with GET /info (the `GetServerInfo` operationId).
 	GetServerInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetMe Who am I
+	//
+	// The signed-in person, their personal agent, and who this request acts as.
+	// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+	// `Hub-Session-Label` record provenance.
+	//
+	// Corresponds with GET /me (the `GetMe` operationId).
+	GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetOpenapiSpec Get this API description
 	//
 	// The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUsers List people
+	//
+	// Everyone in the org, oldest first.
+	//
+	// Corresponds with GET /users (the `ListUsers` operationId).
+	ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// GetAgent Get an agent
+//
+// A personal or service agent by id.
+//
+// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
+func (c *Client) GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentRequest(c.Server, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDevTokenWithBody Sign in with dev login and get an API token
+//
+// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+func (c *Client) CreateDevTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDevTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDevToken Sign in with dev login and get an API token
+//
+// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+func (c *Client) CreateDevToken(ctx context.Context, body CreateDevTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDevTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListLoginProviders List the ways to sign in
+//
+// Public. In dev mode this is the dev login; Google arrives with
+//
+// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
+func (c *Client) ListLoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListLoginProvidersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeCurrentToken Sign out by revoking the token used for this request
+//
+// The token stops working immediately. Used by `hub logout`.
+//
+// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
+func (c *Client) RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeCurrentTokenRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetServerInfo Describe this hub
@@ -209,6 +575,25 @@ type ClientInterface interface {
 // Corresponds with GET /info (the `GetServerInfo` operationId).
 func (c *Client) GetServerInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetServerInfoRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMe Who am I
+//
+// The signed-in person, their personal agent, and who this request acts as.
+// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+// `Hub-Session-Label` record provenance.
+//
+// Corresponds with GET /me (the `GetMe` operationId).
+func (c *Client) GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMeRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -234,6 +619,151 @@ func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditor
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// ListUsers List people
+//
+// Everyone in the org, oldest first.
+//
+// Corresponds with GET /users (the `ListUsers` operationId).
+func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUsersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NewGetAgentRequest constructs an http.Request for the GetAgent method
+func NewGetAgentRequest(server string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "agent_id", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/agents/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateDevTokenRequest calls the generic CreateDevToken builder with application/json body
+func NewCreateDevTokenRequest(server string, body CreateDevTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDevTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateDevTokenRequestWithBody constructs an http.Request for the CreateDevToken method, with any body, and a specified content type
+func NewCreateDevTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/dev/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewListLoginProvidersRequest constructs an http.Request for the ListLoginProviders method
+func NewListLoginProvidersRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/providers"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeCurrentTokenRequest constructs an http.Request for the RevokeCurrentToken method
+func NewRevokeCurrentTokenRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewGetServerInfoRequest constructs an http.Request for the GetServerInfo method
@@ -263,6 +793,70 @@ func NewGetServerInfoRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetMeRequest constructs an http.Request for the GetMe method
+func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubActAs != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam0)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetOpenapiSpecRequest constructs an http.Request for the GetOpenapiSpec method
 func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	var err error
@@ -280,6 +874,72 @@ func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	queryURL, err := serverURL.Parse(operationPath)
 	if err != nil {
 		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUsersRequest constructs an http.Request for the ListUsers method
+func NewListUsersRequest(server string, params *ListUsersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/users"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -334,6 +994,55 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// GetAgentWithResponse Get an agent
+	//
+	// A personal or service agent by id.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
+	GetAgentWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentResponse, error)
+
+	// CreateDevTokenWithBodyWithResponse Sign in with dev login and get an API token
+	//
+	// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+	// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+	CreateDevTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDevTokenResponse, error)
+
+	// CreateDevTokenWithResponse Sign in with dev login and get an API token
+	//
+	// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+	// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+	CreateDevTokenWithResponse(ctx context.Context, body CreateDevTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDevTokenResponse, error)
+
+	// ListLoginProvidersWithResponse List the ways to sign in
+	//
+	// Public. In dev mode this is the dev login; Google arrives with
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
+	ListLoginProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLoginProvidersResponse, error)
+
+	// RevokeCurrentTokenWithResponse Sign out by revoking the token used for this request
+	//
+	// The token stops working immediately. Used by `hub logout`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
+	RevokeCurrentTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RevokeCurrentTokenResponse, error)
+
 	// GetServerInfoWithResponse Describe this hub
 	//
 	// Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
@@ -343,6 +1052,17 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /info (the `GetServerInfo` operationId).
 	GetServerInfoWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetServerInfoResponse, error)
 
+	// GetMeWithResponse Who am I
+	//
+	// The signed-in person, their personal agent, and who this request acts as.
+	// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+	// `Hub-Session-Label` record provenance.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me (the `GetMe` operationId).
+	GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
+
 	// GetOpenapiSpecWithResponse Get this API description
 	//
 	// The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -351,6 +1071,204 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpecWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiSpecResponse, error)
+
+	// ListUsersWithResponse List people
+	//
+	// Everyone in the org, oldest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /users (the `ListUsers` operationId).
+	ListUsersWithResponse(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*ListUsersResponse, error)
+}
+
+type GetAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Agent
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentResponse) GetJSON200() *Agent {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateDevTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *TokenResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateDevTokenResponse) GetJSON201() *TokenResponse {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateDevTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateDevTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDevTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDevTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDevTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListLoginProvidersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []LoginProvider `json:"data"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListLoginProvidersResponse) GetJSON200() *struct {
+	Data []LoginProvider `json:"data"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListLoginProvidersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListLoginProvidersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListLoginProvidersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListLoginProvidersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListLoginProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeCurrentTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeCurrentTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeCurrentTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeCurrentTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeCurrentTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeCurrentTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetServerInfoResponse struct {
@@ -395,6 +1313,54 @@ func (r GetServerInfoResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetServerInfoResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetMeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Me
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMeResponse) GetJSON200() *Me {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMeResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -449,6 +1415,143 @@ func (r GetOpenapiSpecResponse) ContentType() string {
 	return ""
 }
 
+type ListUsersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []User `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUsersResponse) GetJSON200() *struct {
+	Data []User `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUsersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUsersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUsersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUsersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUsersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// GetAgentWithResponse Get an agent
+//
+// A personal or service agent by id.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
+func (c *ClientWithResponses) GetAgentWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentResponse, error) {
+	rsp, err := c.GetAgent(ctx, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentResponse(rsp)
+}
+
+// CreateDevTokenWithBodyWithResponse Sign in with dev login and get an API token
+//
+// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+func (c *ClientWithResponses) CreateDevTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDevTokenResponse, error) {
+	rsp, err := c.CreateDevTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDevTokenResponse(rsp)
+}
+
+// CreateDevTokenWithResponse Sign in with dev login and get an API token
+//
+// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+// on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/dev/token (the `CreateDevToken` operationId).
+func (c *ClientWithResponses) CreateDevTokenWithResponse(ctx context.Context, body CreateDevTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDevTokenResponse, error) {
+	rsp, err := c.CreateDevToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDevTokenResponse(rsp)
+}
+
+// ListLoginProvidersWithResponse List the ways to sign in
+//
+// Public. In dev mode this is the dev login; Google arrives with
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
+func (c *ClientWithResponses) ListLoginProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLoginProvidersResponse, error) {
+	rsp, err := c.ListLoginProviders(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListLoginProvidersResponse(rsp)
+}
+
+// RevokeCurrentTokenWithResponse Sign out by revoking the token used for this request
+//
+// The token stops working immediately. Used by `hub logout`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
+func (c *ClientWithResponses) RevokeCurrentTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RevokeCurrentTokenResponse, error) {
+	rsp, err := c.RevokeCurrentToken(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeCurrentTokenResponse(rsp)
+}
+
 // GetServerInfoWithResponse Describe this hub
 //
 // Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
@@ -464,6 +1567,23 @@ func (c *ClientWithResponses) GetServerInfoWithResponse(ctx context.Context, req
 	return ParseGetServerInfoResponse(rsp)
 }
 
+// GetMeWithResponse Who am I
+//
+// The signed-in person, their personal agent, and who this request acts as.
+// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+// `Hub-Session-Label` record provenance.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me (the `GetMe` operationId).
+func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error) {
+	rsp, err := c.GetMe(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMeResponse(rsp)
+}
+
 // GetOpenapiSpecWithResponse Get this API description
 //
 // The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -477,6 +1597,151 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetOpenapiSpecResponse(rsp)
+}
+
+// ListUsersWithResponse List people
+//
+// Everyone in the org, oldest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /users (the `ListUsers` operationId).
+func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*ListUsersResponse, error) {
+	rsp, err := c.ListUsers(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUsersResponse(rsp)
+}
+
+// ParseGetAgentResponse parses an HTTP response from a GetAgentWithResponse call
+func ParseGetAgentResponse(rsp *http.Response) (*GetAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Agent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateDevTokenResponse parses an HTTP response from a CreateDevTokenWithResponse call
+func ParseCreateDevTokenResponse(rsp *http.Response) (*CreateDevTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDevTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest TokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListLoginProvidersResponse parses an HTTP response from a ListLoginProvidersWithResponse call
+func ParseListLoginProvidersResponse(rsp *http.Response) (*ListLoginProvidersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListLoginProvidersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []LoginProvider `json:"data"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeCurrentTokenResponse parses an HTTP response from a RevokeCurrentTokenWithResponse call
+func ParseRevokeCurrentTokenResponse(rsp *http.Response) (*RevokeCurrentTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeCurrentTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseGetServerInfoResponse parses an HTTP response from a GetServerInfoWithResponse call
@@ -512,6 +1777,39 @@ func ParseGetServerInfoResponse(rsp *http.Response) (*GetServerInfoResponse, err
 	return response, nil
 }
 
+// ParseGetMeResponse parses an HTTP response from a GetMeWithResponse call
+func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Me
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetOpenapiSpecResponse parses an HTTP response from a GetOpenapiSpecWithResponse call
 func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -528,6 +1826,44 @@ func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUsersResponse parses an HTTP response from a ListUsersWithResponse call
+func ParseListUsersResponse(rsp *http.Response) (*ListUsersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUsersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []User `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

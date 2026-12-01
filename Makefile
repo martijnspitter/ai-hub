@@ -48,9 +48,10 @@ test-web:
 e2e: ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := internal/api internal/client web/src/shared/api
+GEN_PATHS := internal/api internal/client web/src/shared/api internal/modules
 
-gen: ## Regenerate Go server, Go client and TS types from api/openapi.yaml
+gen: ## Regenerate Go server, Go client and TS types from api/openapi.yaml, and sqlc stores
+	$(GO_TOOL) sqlc generate
 	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.server.yaml api/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.client.yaml api/openapi.yaml
 	pnpm exec openapi-typescript

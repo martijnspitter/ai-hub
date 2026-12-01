@@ -24,7 +24,12 @@ servers:
 tags:
   - name: system
     description: Information about the hub itself.
-security: []
+  - name: auth
+    description: Signing in and out.
+  - name: identity
+    description: People and their agents (ADR-0005).
+security:
+  - bearerAuth: []
 paths:
   /info:
     get:
@@ -70,9 +75,326 @@ paths:
                   version: 0.1.0
         default:
           $ref: "#/components/responses/Problem"
+  /auth/providers:
+    get:
+      operationId: list_login_providers
+      tags: [auth]
+      summary: List the ways to sign in
+      description: Public. In dev mode this is the dev login; Google arrives with #17.
+      security: []
+      responses:
+        "200":
+          description: Available login providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LoginProvider"
+              example:
+                data:
+                  - id: dev
+                    name: Dev login
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/dev/token:
+    post:
+      operationId: create_dev_token
+      tags: [auth]
+      summary: Sign in with dev login and get an API token
+      description: |
+        Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+        on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DevTokenRequest"
+            example:
+              email: anna@acme.test
+              display_name: Anna
+              token_name: hub CLI on anna-mbp
+      responses:
+        "201":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+              example:
+                token: hubt_<redacted>
+                token_type: bearer
+                expires_at: "2027-03-01T10:00:00Z"
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/token:
+    delete:
+      operationId: revoke_current_token
+      tags: [auth]
+      summary: Sign out by revoking the token used for this request
+      description: The token stops working immediately. Used by `hub logout`.
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /me:
+    get:
+      operationId: get_me
+      tags: [identity]
+      summary: Who am I
+      description: |
+        The signed-in person, their personal agent, and who this request acts as.
+        Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+        `Hub-Session-Label` record provenance.
+      parameters:
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The current identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+              example:
+                user:
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                  email: anna@acme.test
+                  role: admin
+                  created_at: "2026-12-01T10:00:00Z"
+                agent:
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  kind: personal
+                  handle: anna/agent
+                  display_name: Anna's agent
+                  owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  created_at: "2026-12-01T10:00:00Z"
+                acting_as:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                via:
+                  harness: claude-code
+                  label: fix flaky test
+        default:
+          $ref: "#/components/responses/Problem"
+  /users:
+    get:
+      operationId: list_users
+      tags: [identity]
+      summary: List people
+      description: Everyone in the org, oldest first.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of people.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /agents/{agent_id}:
+    get:
+      operationId: get_agent
+      tags: [identity]
+      summary: Get an agent
+      description: A personal or service agent by id.
+      parameters:
+        - name: agent_id
+          in: path
+          required: true
+          description: Agent id (`agt_…`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+              example:
+                id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                kind: personal
+                handle: anna/agent
+                display_name: Anna's agent
+                owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                created_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: An API token from `hub login` (`hubt_…`). The web app will use a session cookie (#26).
   schemas:
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, handle, display_name, email, role, created_at]
+      properties:
+        id:
+          type: string
+          description: "`usr_…`"
+        handle:
+          type: string
+          description: Mention handle, e.g. `anna`.
+        display_name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatar_url:
+          type: string
+        role:
+          type: string
+          enum: [admin, member]
+        created_at:
+          type: string
+          format: date-time
+    Agent:
+      type: object
+      additionalProperties: false
+      required: [id, kind, handle, display_name, created_at]
+      properties:
+        id:
+          type: string
+          description: "`agt_…`"
+        kind:
+          type: string
+          enum: [personal, service]
+        handle:
+          type: string
+          description: e.g. `anna/agent`.
+        display_name:
+          type: string
+          description: e.g. "Anna's agent".
+        owner_user_id:
+          type: string
+          description: The owner of a personal agent.
+        created_at:
+          type: string
+          format: date-time
+    Via:
+      type: object
+      description: How a request was made (provenance).
+      additionalProperties: false
+      properties:
+        harness:
+          type: string
+          description: e.g. `claude-code`, `pi`, `codex`.
+        label:
+          type: string
+          description: Free-form session label, e.g. the task at hand.
+    Me:
+      type: object
+      additionalProperties: false
+      required: [user, agent, acting_as]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        agent:
+          $ref: "#/components/schemas/Agent"
+        acting_as:
+          $ref: "#/components/schemas/Actor"
+        via:
+          $ref: "#/components/schemas/Via"
+    LoginProvider:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: e.g. `dev`, `google`.
+        name:
+          type: string
+    DevTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          description: Used when the person is new; defaults to the part of the email before the @.
+        token_name:
+          type: string
+          description: Where the token is used, e.g. "hub CLI on anna-mbp".
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, token_type, expires_at, me]
+      properties:
+        token:
+          type: string
+          description: "Shown once. Send as `Authorization: Bearer <token>`."
+        token_type:
+          type: string
+          enum: [bearer]
+        expires_at:
+          type: string
+          format: date-time
+        me:
+          $ref: "#/components/schemas/Me"
     ServerInfo:
       type: object
       additionalProperties: false
@@ -166,6 +488,30 @@ components:
       description: Opaque cursor for the next page, or null when there are no more items.
 
   parameters:
+    ActAs:
+      name: Hub-Act-As
+      in: header
+      required: false
+      description: Act as yourself (`user`, default) or as your own personal agent (`agent`).
+      schema:
+        type: string
+        enum: [user, agent]
+    Harness:
+      name: Hub-Harness
+      in: header
+      required: false
+      description: The agent harness making the request, for provenance (e.g. `claude-code`).
+      schema:
+        type: string
+        maxLength: 64
+    SessionLabel:
+      name: Hub-Session-Label
+      in: header
+      required: false
+      description: A short label for the agent session, for provenance.
+      schema:
+        type: string
+        maxLength: 200
     IdempotencyKey:
       name: Idempotency-Key
       in: header

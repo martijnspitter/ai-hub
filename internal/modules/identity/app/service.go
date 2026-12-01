@@ -1,0 +1,213 @@
+// Package app implements the identity use cases: sign in, tokens, and looking people and agents up.
+package app
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+)
+
+// TokenPrefix marks hub API tokens so the secret guard (and people) recognise them.
+const TokenPrefix = "hubt_"
+
+// TokenTTL is how long an API token stays valid.
+const TokenTTL = 90 * 24 * time.Hour
+
+// Service is the identity module's application service.
+type Service struct {
+	events *eventstore.Store
+	pool   *pgxpool.Pool
+	q      *store.Queries
+	clock  kernel.Clock
+}
+
+// New creates the service.
+func New(events *eventstore.Store, pool *pgxpool.Pool, clock kernel.Clock) *Service {
+	if clock == nil {
+		clock = kernel.SystemClock{}
+	}
+	return &Service{events: events, pool: pool, q: store.New(pool), clock: clock}
+}
+
+// SignIn joins the person on first sign-in (creating their personal agent) and returns them.
+func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store.User, error) {
+	ids := domain.NewIDs{UserID: kernel.NewID("usr"), AgentID: kernel.NewID("agt")}
+	out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: ids.UserID, Operation: "sign_in"},
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			q := store.New(tx)
+			existing, err := q.UserByProviderSubject(ctx, store.UserByProviderSubjectParams{Provider: id.Provider, Subject: id.Subject})
+			switch {
+			case err == nil:
+				return eventstore.Decision[string]{Result: existing.ID}, nil
+			case !errors.Is(err, pgx.ErrNoRows):
+				return eventstore.Decision[string]{}, err
+			}
+			state := domain.JoinState{TakenHandles: map[string]bool{}}
+			if _, err := q.UserByEmail(ctx, strings.ToLower(strings.TrimSpace(id.Email))); err == nil {
+				state.EmailTaken = true
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return eventstore.Decision[string]{}, err
+			}
+			n, err := q.CountUsers(ctx)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			state.FirstUser = n == 0
+			taken, err := q.HandlesLike(ctx, domain.PreferredHandle(id))
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			for _, h := range taken {
+				state.TakenHandles[h] = true
+			}
+			events, err := domain.Join(state, id, ids)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			return eventstore.Decision[string]{Events: identityEvents(events), Result: ids.UserID}, nil
+		})
+	if err != nil {
+		return store.User{}, err
+	}
+	return s.q.UserByID(ctx, out.Result)
+}
+
+func identityEvents(events []kernel.Event) []eventstore.NewEvent {
+	out := make([]eventstore.NewEvent, len(events))
+	for i, e := range events {
+		subject := ""
+		switch ev := e.(type) {
+		case domain.UserJoined:
+			subject = "user:" + ev.UserID
+		case domain.AgentRegistered:
+			subject = "agent:" + ev.AgentID
+		}
+		out[i] = eventstore.NewEvent{Subject: subject, Scope: "org", Data: e}
+	}
+	return out
+}
+
+// IssueToken creates an API token for the user. The plaintext is returned once; only its hash is stored.
+func (s *Service) IssueToken(ctx context.Context, userID, name string) (string, time.Time, error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", time.Time{}, err
+	}
+	token := TokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	expires := s.clock.Now().Add(TokenTTL)
+	if strings.TrimSpace(name) == "" {
+		name = "API token"
+	}
+	err := s.q.InsertToken(ctx, store.InsertTokenParams{ID: kernel.NewID("tok"), UserID: userID, TokenHash: hashToken(token), Name: name, ExpiresAt: expires})
+	if err != nil {
+		return "", time.Time{}, fmt.Errorf("store token: %w", err)
+	}
+	return token, expires, nil
+}
+
+func hashToken(token string) string {
+	sum := sha256.Sum256([]byte(token))
+	return hex.EncodeToString(sum[:])
+}
+
+// ErrInvalidToken is returned for unknown, expired or revoked tokens.
+var ErrInvalidToken = kernel.Unauthenticated("invalid_token",
+	"the API token is invalid, expired or revoked",
+	"Sign in again with `hub login`.")
+
+// Authenticate resolves a bearer token to an actor: the person, or (actAs "agent") their personal agent.
+func (s *Service) Authenticate(ctx context.Context, token, actAs, harness, label string) (auth.Actor, error) {
+	if !strings.HasPrefix(token, TokenPrefix) {
+		return auth.Actor{}, ErrInvalidToken
+	}
+	t, err := s.q.ActiveTokenByHash(ctx, hashToken(token))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.Actor{}, ErrInvalidToken
+	}
+	if err != nil {
+		return auth.Actor{}, err
+	}
+	if err := s.q.TouchToken(ctx, t.ID); err != nil {
+		return auth.Actor{}, err
+	}
+	a := auth.Actor{Kind: auth.KindUser, ID: t.UserID, UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label}
+	switch actAs {
+	case "", "user":
+	case "agent":
+		agent, err := s.q.PersonalAgentOf(ctx, &t.UserID)
+		if err != nil {
+			return auth.Actor{}, fmt.Errorf("personal agent of %s: %w", t.UserID, err)
+		}
+		a.Kind, a.ID = auth.KindAgent, agent.ID
+	default:
+		return auth.Actor{}, kernel.Invalid("invalid_act_as", fmt.Sprintf("Hub-Act-As %q is not supported", actAs),
+			"Use Hub-Act-As: user (default) or agent.")
+	}
+	return a, nil
+}
+
+// RevokeToken revokes the token behind the actor.
+func (s *Service) RevokeToken(ctx context.Context, a auth.Actor) error {
+	return s.q.RevokeToken(ctx, a.TokenID)
+}
+
+// Me is the signed-in person, their agent and who the request acts as.
+type Me struct {
+	User    store.User
+	Agent   store.Agent
+	ActorID string
+}
+
+// Me loads the identity behind the actor.
+func (s *Service) Me(ctx context.Context, a auth.Actor) (Me, error) {
+	u, err := s.q.UserByID(ctx, a.UserID)
+	if err != nil {
+		return Me{}, err
+	}
+	agent, err := s.q.PersonalAgentOf(ctx, &u.ID)
+	if err != nil {
+		return Me{}, err
+	}
+	return Me{User: u, Agent: agent, ActorID: a.ID}, nil
+}
+
+// ListUsers returns a page of people after the cursor (a user id), oldest first.
+func (s *Service) ListUsers(ctx context.Context, after string, limit int) ([]store.User, string, error) {
+	rows, err := s.q.ListUsers(ctx, store.ListUsersParams{After: after, MaxRows: int32(limit + 1)})
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[len(rows)-1].ID
+	}
+	return rows, next, nil
+}
+
+// ErrAgentNotFound is returned for unknown agents.
+var ErrAgentNotFound = kernel.NotFound("agent_not_found", "no agent with this id", "List people with GET /v1/users; personal agents are @<handle>/agent.")
+
+// Agent returns an agent by id.
+func (s *Service) Agent(ctx context.Context, id string) (store.Agent, error) {
+	a, err := s.q.AgentByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Agent{}, ErrAgentNotFound
+	}
+	return a, err
+}

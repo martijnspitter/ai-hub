@@ -5,11 +5,15 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/google/uuid"
 
 	apispec "github.com/martijnspitter/ai-hub/api"
 	"github.com/martijnspitter/ai-hub/internal/api"
+	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
+	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/internal/platform/buildinfo"
 	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/internal/platform/problem"
@@ -18,24 +22,26 @@ import (
 // apiHandlers implements the generated StrictServerInterface by embedding one handler set per module.
 type apiHandlers struct {
 	*systemHandlers
+	*identityhttp.Identity
 }
 
 var _ api.StrictServerInterface = apiHandlers{}
 
 // mountAPI serves the spec-first API under /v1 (ADR-0016).
-func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface) {
-	strict := api.NewStrictHandlerWithOptions(handlers, nil, api.StrictHTTPServerOptions{
+func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, public map[string]bool) {
+	writeErr := func(w http.ResponseWriter, r *http.Request, err error) {
+		p := problem.FromError(err)
+		if p.Status >= http.StatusInternalServerError {
+			logger.ErrorContext(r.Context(), "api request failed", "error", err, "request_id", httpserver.RequestID(r.Context()))
+		}
+		problem.Write(w, httpserver.RequestID(r.Context()), p)
+	}
+	strict := api.NewStrictHandlerWithOptions(handlers, []api.StrictMiddlewareFunc{requireAuth(public)}, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem.Write(w, httpserver.RequestID(r.Context()),
 				problem.New(http.StatusBadRequest, "invalid_request", err.Error(), "Check the request against GET /v1/openapi.json."))
 		},
-		ResponseErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
-			p := problem.FromError(err)
-			if p.Status >= http.StatusInternalServerError {
-				logger.ErrorContext(r.Context(), "api handler failed", "error", err, "request_id", httpserver.RequestID(r.Context()))
-			}
-			problem.Write(w, httpserver.RequestID(r.Context()), p)
-		},
+		ResponseErrorHandlerFunc: writeErr,
 	})
 
 	mux := http.NewServeMux()
@@ -51,7 +57,55 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		problem.Write(w, httpserver.RequestID(r.Context()), problem.New(http.StatusNotFound, "not_found",
 			fmt.Sprintf("No operation for %s %s.", r.Method, r.URL.Path), "See GET /v1/openapi.json for the available operations."))
 	})
-	h.Handle("/v1/", mux)
+	h.Handle("/v1/", identityhttp.Authenticate(identity, writeErr)(mux))
+}
+
+// requireAuth rejects unauthenticated calls to every operation the spec doesn't mark public
+// (`security: []`), so security is declared in the contract, not scattered over handlers.
+func requireAuth(public map[string]bool) api.StrictMiddlewareFunc {
+	return func(next api.StrictHandlerFunc, operationID string) api.StrictHandlerFunc {
+		if public[operationID] {
+			return next
+		}
+		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+			if _, err := auth.Require(ctx); err != nil {
+				return nil, err
+			}
+			return next(ctx, w, r, req)
+		}
+	}
+}
+
+// publicOperations lists the generated operation names whose spec says `security: []`.
+func publicOperations(doc map[string]any) map[string]bool {
+	public := map[string]bool{}
+	paths, _ := doc["paths"].(map[string]any)
+	for _, item := range paths {
+		ops, _ := item.(map[string]any)
+		for _, raw := range ops {
+			op, ok := raw.(map[string]any)
+			if !ok {
+				continue
+			}
+			sec, declared := op["security"].([]any)
+			id, _ := op["operationId"].(string)
+			if declared && len(sec) == 0 && id != "" {
+				public[goOperationName(id)] = true
+			}
+		}
+	}
+	return public
+}
+
+// goOperationName maps an operationId (get_server_info) to the generated name (GetServerInfo).
+func goOperationName(id string) string {
+	parts := strings.Split(id, "_")
+	for i, p := range parts {
+		if p != "" {
+			parts[i] = strings.ToUpper(p[:1]) + p[1:]
+		}
+	}
+	return strings.Join(parts, "")
 }
 
 // systemHandlers serves information about the hub itself.
