@@ -6,12 +6,13 @@ PNPM := pnpm --dir web
 
 .DEFAULT_GOAL := help
 
-.PHONY: help setup check lint lint-go lint-web fmt test test-go test-web e2e gen build build-web build-go dev
+.PHONY: help setup check lint lint-go lint-web fmt test test-go test-web e2e gen build build-web build-go dev protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-10s %s\n", $$1, $$2}'
 
-setup: ## Install dependencies (pnpm, Playwright browser, Go modules)
+setup: ## Install dependencies (pnpm, Playwright browser, Go modules) and git hooks
+	git config core.hooksPath .githooks
 	pnpm install --frozen-lockfile
 	$(PNPM) exec playwright install chromium
 	go mod download
@@ -55,3 +56,6 @@ build-go:
 
 dev: ## Run the web dev server (the server joins in #4)
 	$(PNPM) dev
+
+protect-main: ## Apply the main-branch ruleset on GitHub (needs GitHub Pro or a public repo)
+	gh api -X POST repos/{owner}/{repo}/rulesets --input .github/rulesets/protect-main.json
