@@ -1,0 +1,93 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/martijnspitter/ai-hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/internal/server"
+)
+
+func startHub(t *testing.T) string {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.Dev = true
+	cfg.Database.URL = testpg.Database(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		s.Close()
+	})
+	return "http://" + ln.Addr().String()
+}
+
+func TestLoginWhoamiLogout(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HUB_CONFIG_DIR", dir)
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+
+	code, out, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna")
+	if code != ExitOK || !strings.Contains(out, "Signed in") || !strings.Contains(out, "@anna/agent") {
+		t.Fatalf("login: %d %q %q", code, out, errOut)
+	}
+	info, err := os.Stat(filepath.Join(dir, "credentials.json"))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("credentials file: %v %v", err, info)
+	}
+
+	code, out, _ = run(t, "whoami")
+	if code != ExitOK || !strings.HasPrefix(out, "Anna (@anna)") {
+		t.Fatalf("whoami: %d %q", code, out)
+	}
+
+	t.Setenv("HUB_HARNESS", "claude-code")
+	code, out, _ = run(t, "whoami", "--as", "agent", "--json")
+	var me struct {
+		ActingAs struct{ Handle string } `json:"acting_as"`
+		Via      struct{ Harness string }
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &me) != nil || me.ActingAs.Handle != "anna/agent" || me.Via.Harness != "claude-code" {
+		t.Fatalf("whoami --as agent: %d %q", code, out)
+	}
+
+	if code, out, _ = run(t, "logout"); code != ExitOK || !strings.Contains(out, "Signed out") {
+		t.Fatalf("logout: %d %q", code, out)
+	}
+	code, _, errOut = run(t, "whoami")
+	if code != ExitUnauthenticated || !strings.Contains(errOut, "hub login") {
+		t.Fatalf("whoami after logout: %d %q", code, errOut)
+	}
+}
+
+func TestUnreachableHubHasItsOwnExitCode(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	code, _, errOut := run(t, "whoami", "--server", "http://127.0.0.1:9")
+	if code != ExitUnavailable || !strings.Contains(errOut, "hint:") {
+		t.Fatalf("code %d, stderr %q", code, errOut)
+	}
+}

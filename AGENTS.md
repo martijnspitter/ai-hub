@@ -34,10 +34,10 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 
 ## Backend (Go): [ADR-0014](docs/adr/0014-go-backend-typescript-web-single-binary.md), [ADR-0015](docs/adr/0015-postgres-event-sourced-modular-monolith.md)
 - One binary `hub` (`serve`, `daemon`, `tui`, `init`, CLI commands). Postgres is the only datastore.
-- Event-sourced modular monolith: `internal/modules/<module>/{domain,app,store,http}`.
+- Event-sourced modular monolith: `internal/modules/<module>/{domain,app,store,httpapi}` (see `internal/modules/README.md`).
   - `domain` is pure: no IO, no SQL, no other modules.
   - Modules interact only via events or exported `app` interfaces.
-  - `http` handlers do decode → app → encode, and nothing else.
+  - `httpapi` handlers do decode → app → encode, and nothing else. Auth is declared in the spec (`security: []` = public).
 - Write path: authorize → domain decides → secret guard → append events (advisory lock) → projectors + in-tx policies → commit → NOTIFY.
   Side effects (fanout, notifiers, integration calls) happen **only** in async reactors.
 - `pgx` + `sqlc` (no ORM), `goose` migrations, `log/slog`, stdlib `net/http`. No global state and no `init()` side effects.

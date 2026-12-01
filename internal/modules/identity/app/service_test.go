@@ -1,0 +1,140 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+)
+
+func setup(t *testing.T) (*app.Service, *pgxpool.Pool) {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := db.Open(ctx, testpg.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	events := eventstore.New(pool, eventstore.Options{Projectors: store.Projectors()})
+	return app.New(events, pool, nil), pool
+}
+
+func dev(email, name string) domain.ProviderIdentity {
+	return domain.ProviderIdentity{Provider: "dev", Subject: email, Email: email, DisplayName: name}
+}
+
+func code(err error) string {
+	var ke *kernel.Error
+	if errors.As(err, &ke) {
+		return ke.Code
+	}
+	return ""
+}
+
+func TestSignInCreatesEachPersonOnceWithExactlyOneAgent(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := setup(t)
+
+	anna, err := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	if err != nil || again.ID != anna.ID {
+		t.Fatalf("second sign-in: %v, %s vs %s", err, again.ID, anna.ID)
+	}
+	bob, err := svc.SignIn(ctx, dev("bob@acme.test", ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if anna.Role != domain.RoleAdmin || bob.Role != domain.RoleMember || bob.DisplayName != "bob" {
+		t.Fatalf("roles/names: %+v %+v", anna, bob)
+	}
+	other, err := svc.SignIn(ctx, dev("anna@other.test", ""))
+	if err != nil || other.Handle != "anna-2" {
+		t.Fatalf("handle collision: %v %q", err, other.Handle)
+	}
+
+	for _, u := range []store.User{anna, bob, other} {
+		var n int
+		if err := pool.QueryRow(ctx, "SELECT count(*) FROM agents WHERE owner_user_id = $1 AND kind = 'personal'", u.ID).Scan(&n); err != nil || n != 1 {
+			t.Fatalf("%s has %d personal agents (%v), want 1", u.Handle, n, err)
+		}
+	}
+	var events int
+	_ = pool.QueryRow(ctx, "SELECT count(*) FROM events").Scan(&events)
+	if events != 6 {
+		t.Fatalf("events = %d, want 6 (3 × user.joined + agent.registered)", events)
+	}
+
+	_, err = svc.SignIn(ctx, domain.ProviderIdentity{Provider: "google", Subject: "g-1", Email: "anna@acme.test"})
+	if code(err) != "email_in_use" {
+		t.Fatalf("same email via another provider: %v", err)
+	}
+}
+
+func TestTokensAuthenticateAsPersonOrTheirAgent(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := setup(t)
+	anna, _ := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	token, _, err := svc.IssueToken(ctx, anna.ID, "test")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	a, err := svc.Authenticate(ctx, token, "", "", "")
+	if err != nil || a.Kind != auth.KindUser || a.ID != anna.ID {
+		t.Fatalf("as user: %v %+v", err, a)
+	}
+	ag, err := svc.Authenticate(ctx, token, "agent", "claude-code", "fix flaky test")
+	if err != nil || ag.Kind != auth.KindAgent || !kernel.HasPrefix(ag.ID, "agt") || ag.UserID != anna.ID || ag.Harness != "claude-code" {
+		t.Fatalf("as agent: %v %+v", err, ag)
+	}
+	if _, err := svc.Authenticate(ctx, token, "someone-else", "", ""); code(err) != "invalid_act_as" {
+		t.Fatalf("bad act-as: %v", err)
+	}
+	for _, bad := range []string{"", "nope", app.TokenPrefix + "unknown"} {
+		if _, err := svc.Authenticate(ctx, bad, "", "", ""); code(err) != "invalid_token" {
+			t.Fatalf("token %q: %v", bad, err)
+		}
+	}
+	if err := svc.RevokeToken(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Authenticate(ctx, token, "", "", ""); code(err) != "invalid_token" {
+		t.Fatalf("revoked token still works: %v", err)
+	}
+}
+
+func TestListUsersPaginates(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := setup(t)
+	for _, e := range []string{"a@acme.test", "b@acme.test", "c@acme.test"} {
+		if _, err := svc.SignIn(ctx, dev(e, "")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	page1, next, err := svc.ListUsers(ctx, "", 2)
+	if err != nil || len(page1) != 2 || next == "" {
+		t.Fatalf("page 1: %v %d %q", err, len(page1), next)
+	}
+	page2, next2, err := svc.ListUsers(ctx, next, 2)
+	if err != nil || len(page2) != 1 || next2 != "" || page2[0].Handle != "c" {
+		t.Fatalf("page 2: %v %+v %q", err, page2, next2)
+	}
+}

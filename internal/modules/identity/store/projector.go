@@ -1,0 +1,50 @@
+package store
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+)
+
+// Projector keeps the users and agents read models in step with the log (in the command's transaction).
+type Projector struct{}
+
+var _ eventstore.Projector = Projector{}
+
+// Name implements eventstore.Projector.
+func (Projector) Name() string { return "identity" }
+
+// Project implements eventstore.Projector.
+func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	q := New(tx)
+	switch e.Type {
+	case domain.TypeUserJoined:
+		var ev domain.UserJoined
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertUser(ctx, InsertUserParams{
+			ID: ev.UserID, Handle: ev.Handle, Email: ev.Email, DisplayName: ev.DisplayName, AvatarUrl: ev.AvatarURL,
+			Role: ev.Role, Provider: ev.Provider, Subject: ev.Subject, CreatedAt: e.OccurredAt,
+		})
+	case domain.TypeAgentRegistered:
+		var ev domain.AgentRegistered
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		var owner *string
+		if ev.OwnerUserID != "" {
+			owner = &ev.OwnerUserID
+		}
+		return q.InsertAgent(ctx, InsertAgentParams{
+			ID: ev.AgentID, Kind: ev.Kind, Handle: ev.Handle, DisplayName: ev.DisplayName, OwnerUserID: owner, CreatedAt: e.OccurredAt,
+		})
+	}
+	return nil
+}
+
+// Projectors is everything this module projects.
+func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }

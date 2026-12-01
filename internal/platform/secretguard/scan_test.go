@@ -27,6 +27,7 @@ func join(parts ...string) string { return strings.Join(parts, "") }
 
 func TestDetects(t *testing.T) {
 	cases := map[string]string{
+		"hub_token":             "token " + fake(join("hu", "bt_"), 43),
 		"private_key":           join("-----BEGIN ", "RSA PRIVATE KEY-----\nMIIE..."),
 		"aws_access_key_id":     "key: " + join("AKIA", "Q3MZ7TBLKX4NR2WH"),
 		"aws_secret_access_key": "aws_secret_access_key = " + fake("", 40),

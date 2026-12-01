@@ -9,6 +9,10 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	apispec "github.com/martijnspitter/ai-hub/api"
+	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
+	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
+	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
@@ -49,15 +53,27 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	h := httpserver.New(logger)
 	h.AddReadinessCheck("database", func(ctx context.Context) error { return pool.Ping(ctx) })
 
+	// Modules register their projectors, policies and reactors here as they land.
+	events := eventstore.New(pool, eventstore.Options{
+		Guard:      secretguard.Guard{},
+		Projectors: identitystore.Projectors(),
+		Logger:     logger,
+	})
+	identity := identityapp.New(events, pool, nil)
+
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
 		pool.Close()
 		return nil, err
 	}
-	mountAPI(h, logger, apiHandlers{systemHandlers: system})
+	doc, err := apispec.Document()
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev)}
+	mountAPI(h, logger, handlers, identity, publicOperations(doc))
 
-	// Modules register their projectors, policies and reactors here as they land.
-	events := eventstore.New(pool, eventstore.Options{Guard: secretguard.Guard{}, Logger: logger})
 	wake := eventstore.NewListener(pool, logger)
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 

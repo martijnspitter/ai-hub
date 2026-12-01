@@ -1,0 +1,24 @@
+# Typed SQL for module stores (ADR-0015). Run via `make gen`. One entry per module.
+version: "2"
+sql:
+  - engine: postgresql
+    schema: migrations
+    queries: internal/modules/identity/store/queries.sql
+    gen:
+      go:
+        package: store
+        out: internal/modules/identity/store
+        output_db_file_name: db.gen.go
+        output_models_file_name: models.gen.go
+        output_files_suffix: .gen
+        sql_package: pgx/v5
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
+        overrides:
+          - db_type: timestamptz
+            go_type: time.Time
+          - db_type: timestamptz
+            nullable: true
+            go_type:
+              type: time.Time
+              pointer: true

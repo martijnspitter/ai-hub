@@ -3,6 +3,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -13,7 +14,9 @@ import (
 )
 
 type options struct {
-	json bool
+	json   bool
+	server string
+	as     string
 }
 
 // Run executes the CLI and returns the process exit code.
@@ -28,7 +31,8 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return ExitOK
 	}
 	code, hint := exitCodeAndHint(err)
-	if isUsageError(err) {
+	var typed *exitError
+	if !errors.As(err, &typed) && isUsageError(err) {
 		code = ExitUsage
 	}
 	_, _ = fmt.Fprintln(stderr, "error:", err)
@@ -47,9 +51,14 @@ func newRootCmd(stdout, stderr io.Writer) *cobra.Command {
 		SilenceErrors: true,
 	}
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "machine-readable JSON output")
+	root.PersistentFlags().StringVar(&opts.server, "server", "", "hub base URL (default $HUB_SERVER or "+defaultServer+")")
+	root.PersistentFlags().StringVar(&opts.as, "as", "", "act as user (default) or agent, your own agent (default $HUB_AS)")
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
 		newInfoCmd(opts, stdout),
+		newLoginCmd(opts, stdout),
+		newLogoutCmd(opts, stdout),
+		newWhoamiCmd(opts, stdout),
 		newServeCmd(stderr),
 		newHealthcheckCmd(),
 		newDaemonCmd(),

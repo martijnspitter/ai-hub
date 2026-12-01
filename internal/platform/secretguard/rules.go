@@ -18,6 +18,7 @@ type rule struct {
 // rules are curated for what developers and coding agents paste by accident. Provider-specific
 // formats first; context-based rules need high entropy so ordinary prose and placeholders pass.
 var rules = []rule{
+	{id: "hub_token", description: "an AI Hub API token", re: regexp.MustCompile(`\bhubt_[A-Za-z0-9_-]{43}\b`)},
 	{id: "private_key", description: "a private key", re: regexp.MustCompile(`-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----`)},
 	{id: "aws_access_key_id", description: "an AWS access key id", re: regexp.MustCompile(`\b(?:AKIA|ASIA|ABIA|ACCA)[A-Z2-7]{16}\b`)},
 	{id: "aws_secret_access_key", description: "an AWS secret access key", re: regexp.MustCompile(`(?i)aws.{0,24}?(?:secret|access).{0,24}?['"=:\s]\s*['"]?([A-Za-z0-9/+=]{40})\b`), minEntropy: 4.0},

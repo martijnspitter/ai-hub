@@ -1,0 +1,98 @@
+package cli
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+)
+
+const defaultServer = "http://127.0.0.1:8080"
+
+// serverURL resolves the hub base URL: --server, then $HUB_SERVER, then the local default.
+func serverURL(flag string) string {
+	if flag != "" {
+		return strings.TrimRight(flag, "/")
+	}
+	if v := os.Getenv("HUB_SERVER"); v != "" {
+		return strings.TrimRight(v, "/")
+	}
+	return defaultServer
+}
+
+// session is an API client for one server, with the caller's credentials and provenance headers.
+type session struct {
+	server string
+	api    *client.ClientWithResponses
+	token  string
+}
+
+// newSession builds a client. The token comes from $HUB_TOKEN or `hub login`; actAs is user or agent.
+func newSession(opts *options) (*session, error) {
+	server := serverURL(opts.server)
+	token := os.Getenv("HUB_TOKEN")
+	if token == "" {
+		creds, err := loadCredentials()
+		if err != nil {
+			return nil, err
+		}
+		token = creds.Servers[server].Token
+	}
+	actAs := opts.as
+	if actAs == "" {
+		actAs = os.Getenv("HUB_AS")
+	}
+	api, err := client.NewClientWithResponses(server+"/v1", client.WithCredentials(client.Credentials{
+		Token: token, ActAs: actAs, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
+	}))
+	if err != nil {
+		return nil, &exitError{code: ExitUsage, msg: err.Error()}
+	}
+	return &session{server: server, api: api, token: token}, nil
+}
+
+func unreachable(server string, err error) error {
+	return &exitError{
+		code: ExitUnavailable, msg: "cannot reach hub at " + server + ": " + err.Error(),
+		hint: "start one with `make dev`, or pass --server / set HUB_SERVER",
+	}
+}
+
+// problemError turns an API problem into a CLI error with a stable exit code and the API's hint.
+func problemError(p *client.Problem, status int) error {
+	if p == nil {
+		return &exitError{code: ExitError, msg: fmt.Sprintf("unexpected response status %d", status)}
+	}
+	msg := p.Title + " (" + p.Code + ")"
+	if p.Detail != nil && *p.Detail != "" {
+		msg += ": " + *p.Detail
+	}
+	if p.Errors != nil {
+		for _, e := range *p.Errors {
+			msg += "\n  " + e.Field + ": " + e.Detail
+		}
+	}
+	hint := ""
+	if p.Hint != nil {
+		hint = *p.Hint
+	}
+	return &exitError{code: exitCodeFor(p), msg: msg, hint: hint}
+}
+
+func exitCodeFor(p *client.Problem) int {
+	switch {
+	case p.Code == "secret_detected":
+		return ExitSecretDetected
+	case p.Status == client.StatusUnauthorized:
+		return ExitUnauthenticated
+	case p.Status == client.StatusForbidden:
+		return ExitForbidden
+	case p.Status == client.StatusNotFound:
+		return ExitNotFound
+	case p.Status == client.StatusConflict || p.Status == client.StatusPreconditionFailed:
+		return ExitConflict
+	default:
+		return ExitError
+	}
+}

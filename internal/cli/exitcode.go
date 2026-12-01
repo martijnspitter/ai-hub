@@ -4,11 +4,17 @@ import "errors"
 
 // Exit codes are part of the CLI contract (ADR-0016). Never renumber; only add.
 const (
-	ExitOK             = 0
-	ExitError          = 1 // unexpected or unclassified failure
-	ExitUsage          = 2 // invalid command, flag or argument
-	ExitConfig         = 7 // invalid configuration
-	ExitNotImplemented = 9 // command exists but is not built yet
+	ExitOK              = 0
+	ExitError           = 1  // unexpected or unclassified failure
+	ExitUsage           = 2  // invalid command, flag or argument
+	ExitNotFound        = 3  // the target doesn't exist or isn't visible
+	ExitConflict        = 4  // the state changed or the action collides
+	ExitForbidden       = 5  // not allowed (e.g. blocked by policy)
+	ExitSecretDetected  = 6  // the hub rejected content that looks like a secret
+	ExitConfig          = 7  // invalid configuration
+	ExitUnauthenticated = 8  // not signed in, or the token is invalid
+	ExitUnavailable     = 10 // the hub can't be reached
+	ExitNotImplemented  = 9  // command exists but is not built yet
 )
 
 // exitError carries an exit code and a hint for the caller.

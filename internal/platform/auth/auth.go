@@ -1,0 +1,67 @@
+// Package auth carries the authenticated actor through a request. Modules read it; the identity
+// module resolves it from credentials (ADR-0005, ADR-0011).
+package auth
+
+import (
+	"context"
+
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+)
+
+// Kind of actor.
+type Kind string
+
+// Actor kinds.
+const (
+	KindUser  Kind = "user"
+	KindAgent Kind = "agent"
+)
+
+// Actor is who a request acts as: a person, or that person's own agent (one unit, ADR-0005).
+type Actor struct {
+	Kind    Kind
+	ID      string // usr_… or agt_…
+	UserID  string // the person behind the request (the agent's owner)
+	TokenID string // the credential used
+	Harness string // provenance, e.g. "claude-code"
+	Label   string // provenance, a short session label
+}
+
+// Command builds the eventstore command for this actor.
+func (a Actor) Command(operation, idempotencyKey, requestHash string) eventstore.Command {
+	return eventstore.Command{
+		ActorID:        a.ID,
+		Via:            eventstore.Via{Harness: a.Harness, Label: a.Label},
+		Operation:      operation,
+		IdempotencyKey: idempotencyKey,
+		RequestHash:    requestHash,
+	}
+}
+
+type ctxKey struct{}
+
+// WithActor returns ctx carrying a.
+func WithActor(ctx context.Context, a Actor) context.Context {
+	return context.WithValue(ctx, ctxKey{}, a)
+}
+
+// FromContext returns the actor, if the request is authenticated.
+func FromContext(ctx context.Context) (Actor, bool) {
+	a, ok := ctx.Value(ctxKey{}).(Actor)
+	return a, ok
+}
+
+// ErrUnauthenticated is returned when an operation needs a signed-in actor.
+var ErrUnauthenticated = kernel.Unauthenticated("unauthenticated",
+	"this operation requires you to be signed in",
+	"Run `hub login`, or send an API token as Authorization: Bearer <token>.")
+
+// Require returns the actor or ErrUnauthenticated.
+func Require(ctx context.Context) (Actor, error) {
+	a, ok := FromContext(ctx)
+	if !ok {
+		return Actor{}, ErrUnauthenticated
+	}
+	return a, nil
+}

@@ -96,3 +96,33 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 		t.Fatalf("serve: %v", err)
 	}
 }
+
+// startServer runs a hub against a fresh database and returns its base URL.
+func startServer(t *testing.T, dev bool) string {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.Dev = dev
+	cfg.Database.URL = testpg.Database(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		cancel()
+		t.Fatalf("new server: %v", err)
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+		s.Close()
+	})
+	return "http://" + ln.Addr().String()
+}

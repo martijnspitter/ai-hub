@@ -44,10 +44,197 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/providers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the ways to sign in
+         * @description Public. In dev mode this is the dev login; Google arrives with
+         */
+        get: operations["list_login_providers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/dev/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sign in with dev login and get an API token
+         * @description Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+         *     on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+         *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+         */
+        post: operations["create_dev_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Sign out by revoking the token used for this request
+         * @description The token stops working immediately. Used by `hub logout`.
+         */
+        delete: operations["revoke_current_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Who am I
+         * @description The signed-in person, their personal agent, and who this request acts as.
+         *     Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+         *     `Hub-Session-Label` record provenance.
+         */
+        get: operations["get_me"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List people
+         * @description Everyone in the org, oldest first.
+         */
+        get: operations["list_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an agent
+         * @description A personal or service agent by id.
+         */
+        get: operations["get_agent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        User: {
+            /** @description `usr_…` */
+            id: string;
+            /** @description Mention handle, e.g. `anna`. */
+            handle: string;
+            display_name: string;
+            /** Format: email */
+            email: string;
+            avatar_url?: string;
+            /** @enum {string} */
+            role: "admin" | "member";
+            /** Format: date-time */
+            created_at: string;
+        };
+        Agent: {
+            /** @description `agt_…` */
+            id: string;
+            /** @enum {string} */
+            kind: "personal" | "service";
+            /** @description e.g. `anna/agent`. */
+            handle: string;
+            /** @description e.g. "Anna's agent". */
+            display_name: string;
+            /** @description The owner of a personal agent. */
+            owner_user_id?: string;
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description How a request was made (provenance). */
+        Via: {
+            /** @description e.g. `claude-code`, `pi`, `codex`. */
+            harness?: string;
+            /** @description Free-form session label, e.g. the task at hand. */
+            label?: string;
+        };
+        Me: {
+            user: components["schemas"]["User"];
+            agent: components["schemas"]["Agent"];
+            acting_as: components["schemas"]["Actor"];
+            via?: components["schemas"]["Via"];
+        };
+        LoginProvider: {
+            /** @description e.g. `dev`, `google`. */
+            id: string;
+            name: string;
+        };
+        DevTokenRequest: {
+            /** Format: email */
+            email: string;
+            /** @description Used when the person is new; defaults to the part of the email before the @. */
+            display_name?: string;
+            /** @description Where the token is used, e.g. "hub CLI on anna-mbp". */
+            token_name?: string;
+        };
+        TokenResponse: {
+            /** @description Shown once. Send as `Authorization: Bearer <token>`. */
+            token: string;
+            /** @enum {string} */
+            token_type: "bearer";
+            /** Format: date-time */
+            expires_at: string;
+            me: components["schemas"]["Me"];
+        };
         ServerInfo: {
             /** @description Version of the hub binary. */
             version: string;
@@ -126,6 +313,12 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+        ActAs: "user" | "agent";
+        /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+        Harness: string;
+        /** @description A short label for the agent session, for provenance. */
+        SessionLabel: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
         IdempotencyKey: string;
         /** @description Cursor from a previous page's `next_cursor`. */
@@ -195,6 +388,257 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_login_providers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Available login providers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "dev",
+                     *           "name": "Dev login"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["LoginProvider"][];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_dev_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "email": "anna@acme.test",
+                 *       "display_name": "Anna",
+                 *       "token_name": "hub CLI on anna-mbp"
+                 *     }
+                 */
+                "application/json": components["schemas"]["DevTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Signed in. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "hubt_<redacted>",
+                     *       "token_type": "bearer",
+                     *       "expires_at": "2027-03-01T10:00:00Z",
+                     *       "me": {
+                     *         "user": {
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna",
+                     *           "email": "anna@acme.test",
+                     *           "role": "admin",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "agent": {
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "kind": "personal",
+                     *           "handle": "anna/agent",
+                     *           "display_name": "Anna's agent",
+                     *           "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         },
+                     *         "acting_as": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["TokenResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_current_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_me: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current identity. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna",
+                     *         "email": "anna@acme.test",
+                     *         "role": "admin",
+                     *         "created_at": "2026-12-01T10:00:00Z"
+                     *       },
+                     *       "agent": {
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "kind": "personal",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent",
+                     *         "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "created_at": "2026-12-01T10:00:00Z"
+                     *       },
+                     *       "acting_as": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "via": {
+                     *         "harness": "claude-code",
+                     *         "label": "fix flaky test"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Me"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_users: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of people. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna",
+                     *           "email": "anna@acme.test",
+                     *           "role": "admin",
+                     *           "created_at": "2026-12-01T10:00:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["User"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_agent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id (`agt_…`). */
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "kind": "personal",
+                     *       "handle": "anna/agent",
+                     *       "display_name": "Anna's agent",
+                     *       "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *       "created_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Agent"];
                 };
             };
             default: components["responses"]["Problem"];
