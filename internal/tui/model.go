@@ -4,68 +4,74 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"strings"
+	"time"
 
+	"charm.land/bubbles/v2/key"
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
 )
 
-type pane int
+type focus int
 
 const (
-	paneChannels pane = iota
-	paneThreads
-	paneThread
-	paneCount
+	focusList  focus = iota // the sidebar: conversations and channels, or the inbox
+	focusChat               // the open conversation: pick the thread to reply in, scroll
+	focusInput              // the composer
 )
 
-type composeKind int
-
-const (
-	composeNone composeKind = iota
-	composeThread
-	composeReply
-)
-
-// Model is the Bubble Tea model of `hub tui`: channels | threads | the open thread, or (press i) inbox | the open thread.
-// The hub is the source of truth: after a write the TUI refetches instead of predicting.
+// Model is the Bubble Tea model of `hub tui`: a chat app. The sidebar lists your direct conversations (your own
+// agent first) and the channels, or (press i) your inbox; the open conversation shows chat-style with the composer
+// always below it. The hub is the source of truth: after a write the TUI refetches instead of predicting.
 type Model struct {
 	ctx    context.Context
 	api    client.ClientWithResponsesInterface
 	server string
 	me     client.Me
 
-	channels []client.Channel
-	channel  int // selected channel
+	conversations       []client.DirectConversation
+	conversationsLoaded bool
+	channels            []client.Channel
+	channelsLoaded      bool
+	users               []client.User
+	entry               int    // selected sidebar entry
+	pendingOpen         string // a conversation just started, opened once the sidebar lists it
 
-	threads   []client.Thread
-	threadsOf string // id of the channel the threads belong to
-	thread    int    // selected thread
+	// The open conversation or channel. Empty openID with openSelf is the conversation with your own agent
+	// before its first message.
+	openID     string
+	openDirect bool
+	openSelf   bool
+	threads    []client.Thread // latest activity first; nil while loading
+	threadsOf  string
+	messages   map[string][]client.Message // thread id → its messages, root first, for threads shown expanded
+	loadedAt   map[string]time.Time        // thread id → its last activity when messages[id] was fetched
+	selected   string                      // the thread replies go to; empty: a new message
+	scrollBack int                         // lines scrolled up from the bottom of the chat
 
-	openID     string // id of the open thread (set before it has loaded)
-	open       *client.Thread
-	messages   []client.Message
-	scrollBack int // lines scrolled up from the newest message; 0 follows new messages
-
-	// The inbox view replaces channels and threads with the caller's open inbox items; focus is then
-	// paneChannels for the item list and paneThread for the open thread.
+	// The inbox view replaces the sidebar's conversations with the caller's open inbox items.
 	inboxView   bool
 	inbox       []client.InboxItem
 	inboxLoaded bool
-	item        int // selected inbox item
+	item        int             // selected inbox item
+	completing  map[string]bool // inbox items marked done because they were seen
 
-	focus pane
+	focus focus
 	help  bool
 
-	compose     composeKind
-	composeTo   string // channel id or thread id
-	composeName string // channel name or thread id, for the compose title
-	input       textarea.Model
+	input       textarea.Model // the composer
 	sending     bool
 	sentKey     string // Idempotency-Key of the last send attempt, reused to retry the same text
 	sentBody    string
+	suggestions []suggestion // @ autocomplete for the word being typed
+	suggestion  int
+	mentionAt   string // what follows the @ being completed
+
+	starting bool           // the new-conversation prompt replaces the composer
+	handles  textarea.Model // who to start a conversation with
 
 	status        string
 	hint          string
@@ -77,19 +83,34 @@ type Model struct {
 
 // New returns the model for one signed-in caller (me) on one hub.
 func New(ctx context.Context, api client.ClientWithResponsesInterface, server string, me client.Me) Model {
-	input := textarea.New()
-	input.ShowLineNumbers = false
-	input.Prompt = ""
-	input.SetHeight(composeLines)
-	styles := textarea.DefaultDarkStyles()
-	styles.Cursor.Blink = false
-	input.SetStyles(styles)
-	return Model{ctx: ctx, api: api, server: server, me: me, input: input}
+	input := newTextarea(composeLines)
+	// enter sends. Terminals report a newline key differently: shift+enter needs a terminal with the kitty
+	// keyboard protocol, alt+enter and ctrl+j work nearly everywhere.
+	input.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("shift+enter", "alt+enter", "ctrl+j"))
+	input.Placeholder = textComposePlaceholder
+	handles := newTextarea(1)
+	handles.KeyMap.InsertNewline = key.NewBinding(key.WithDisabled())
+	handles.Placeholder = textHandlesPlaceholder
+	return Model{
+		ctx: ctx, api: api, server: server, me: me, input: input, handles: handles,
+		messages: map[string][]client.Message{}, loadedAt: map[string]time.Time{}, completing: map[string]bool{},
+	}
 }
 
-// Init loads the channel list (the first channel's threads follow) and the inbox.
+func newTextarea(height int) textarea.Model {
+	t := textarea.New()
+	t.ShowLineNumbers = false
+	t.Prompt = ""
+	t.SetHeight(height)
+	styles := textarea.DefaultDarkStyles()
+	styles.Cursor.Blink = false
+	t.SetStyles(styles)
+	return t
+}
+
+// Init loads the sidebar (the conversation with your own agent opens first), the inbox and the people to mention.
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(loadChannels(m.ctx, m.api), loadInbox(m.ctx, m.api))
+	return tea.Batch(loadConversations(m.ctx, m.api), loadChannels(m.ctx, m.api), loadInbox(m.ctx, m.api), loadUsers(m.ctx, m.api))
 }
 
 // Update handles one message. It never blocks: network calls are returned as commands.
@@ -97,29 +118,33 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
-		m.input.SetWidth(max(m.width-4, 10))
+		w := max(m.layout().chatW-4, 10)
+		m.input.SetWidth(w)
+		m.handles.SetWidth(w)
 		return m, nil
+	case conversationsLoadedMsg:
+		m.conversations, m.conversationsLoaded = msg.conversations, true
+		return m.sidebarLoaded()
 	case channelsLoadedMsg:
-		return m.channelsLoaded(msg.channels)
-	case threadsLoadedMsg:
-		if msg.channelID == m.selectedChannelID() {
-			m.threadsLoaded(msg.channelID, msg.threads)
-		}
+		m.channels, m.channelsLoaded = msg.channels, true
+		return m.sidebarLoaded()
+	case usersLoadedMsg:
+		m.users = msg.users
 		return m, nil
-	case threadLoadedMsg:
-		if msg.thread.Id == m.openID {
-			m.open, m.messages = &msg.thread, msg.messages
-			m.scrollBack = min(m.scrollBack, m.maxScrollBack())
-		}
-		return m, nil
+	case spaceLoadedMsg:
+		return m.spaceLoaded(msg)
 	case inboxLoadedMsg:
 		m.inboxLoadedItems(msg.items)
-		return m, nil
+		return m, m.completeSeen()
 	case itemDoneMsg:
-		m.setStatus(textMarkedDone)
+		if msg.explicit {
+			m.setStatus(textMarkedDone)
+		}
 		return m, loadInbox(m.ctx, m.api)
+	case conversationStartedMsg:
+		return m.conversationStarted(msg.conversation)
 	case sentMsg:
-		return m.sent(msg)
+		return m.sent(msg.message)
 	case sendFailedMsg:
 		m.sending = false
 		m.setError(msg.err)
@@ -130,200 +155,403 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case changeMsg:
 		return m.changed(Change(msg))
 	case tea.KeyPressMsg:
-		if m.compose != composeNone {
-			return m.composeKey(msg)
-		}
-		return m.browseKey(msg)
+		return m.keyPress(msg)
 	case tea.PasteMsg:
-		if m.compose != composeNone {
+		if m.focus == focusInput {
 			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(msg)
+			if m.starting {
+				m.handles, cmd = m.handles.Update(msg)
+			} else {
+				m.input, cmd = m.input.Update(msg)
+			}
 			return m, cmd
 		}
 	}
 	return m, nil
 }
 
-func (m Model) browseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+func (m Model) keyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
+	if key == "ctrl+c" {
+		return m, tea.Quit
+	}
+	if m.focus == focusInput {
+		return m.inputKey(msg)
+	}
 	if m.help {
 		switch key {
-		case "q", "ctrl+c":
+		case "q":
 			return m, tea.Quit
 		case "?", "esc":
 			m.help = false
 		}
 		return m, nil
 	}
-	if m.inboxView {
-		if next, cmd, handled := m.inboxKey(key); handled {
-			return next, cmd
-		}
-	}
 	switch key {
-	case "q", "ctrl+c":
+	case "q":
 		return m, tea.Quit
 	case "?":
 		m.help = true
-	case "i":
-		m.inboxView, m.focus = true, paneChannels
-		return m, loadInbox(m.ctx, m.api)
-	case "tab":
-		m.focus = (m.focus + 1) % paneCount
-	case "shift+tab":
-		m.focus = (m.focus + paneCount - 1) % paneCount
-	case "esc":
-		if m.focus > paneChannels {
-			m.focus--
-		}
+		return m, nil
+	case "c":
+		return m.startNewConversation()
+	}
+	if m.focus == focusChat {
+		return m.chatKey(key)
+	}
+	if m.inboxView {
+		return m.inboxKey(key)
+	}
+	return m.sidebarKey(key)
+}
+
+// sidebarKey handles keys in the list of conversations and channels: moving opens what is selected.
+func (m Model) sidebarKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
 	case "j", "down":
-		return m.move(1)
+		return m.selectEntry(m.entry + 1)
 	case "k", "up":
-		return m.move(-1)
-	case "enter":
-		return m.enter()
-	case "n":
-		return m.startThread()
-	case "r":
-		return m.startReply()
+		return m.selectEntry(m.entry - 1)
+	case "enter", "tab", "l", "right":
+		return m.enterConversation(focusInput)
+	case "shift+tab":
+		return m.enterConversation(focusChat)
+	case "i":
+		m.inboxView, m.focus = true, focusList
+		return m, loadInbox(m.ctx, m.api)
 	}
 	return m, nil
 }
 
-// inboxKey handles the keys that work differently in the inbox view: the list replaces channels and threads.
-func (m Model) inboxKey(key string) (tea.Model, tea.Cmd, bool) {
-	inList := m.focus != paneThread
+// inboxKey handles keys in the inbox list.
+func (m Model) inboxKey(key string) (tea.Model, tea.Cmd) {
 	switch key {
-	case "i":
-		m.inboxView, m.focus = false, paneChannels
-	case "tab", "shift+tab":
-		if inList {
-			m.focus = paneThread
-		} else {
-			m.focus = paneChannels
-		}
-	case "esc":
-		if inList {
-			m.inboxView = false
-		}
-		m.focus = paneChannels
-	case "j", "down", "k", "up":
-		delta := 1
-		if key == "k" || key == "up" {
-			delta = -1
-		}
-		if !inList {
-			next, cmd := m.move(delta) // scrolls the open thread
-			return next, cmd, true
-		}
-		m.item = clamp(m.item+delta, 0, len(m.inbox)-1)
+	case "i", "esc":
+		m.inboxView = false
+	case "j", "down":
+		m.item = clamp(m.item+1, 0, len(m.inbox)-1)
+	case "k", "up":
+		m.item = clamp(m.item-1, 0, len(m.inbox)-1)
 	case "enter":
-		if inList && m.item < len(m.inbox) {
-			next, cmd := m.openThread(m.inbox[m.item].ThreadId)
-			return next, cmd, true
+		if m.item < len(m.inbox) {
+			return m.jumpTo(m.inbox[m.item])
 		}
 	case "d":
 		if m.item < len(m.inbox) {
-			return m, completeItem(m.ctx, m.api, m.inbox[m.item].Id), true
+			return m, completeItem(m.ctx, m.api, m.inbox[m.item].Id, true)
 		}
-	default:
-		return m, nil, false
-	}
-	return m, nil, true
-}
-
-// move moves the selection in the focused pane, or scrolls the open thread.
-func (m Model) move(delta int) (tea.Model, tea.Cmd) {
-	switch m.focus {
-	case paneChannels:
-		next := clamp(m.channel+delta, 0, len(m.channels)-1)
-		if next == m.channel || len(m.channels) == 0 {
-			return m, nil
-		}
-		m.channel = next
-		m.threads, m.threadsOf, m.thread = nil, "", 0
-		return m, loadThreads(m.ctx, m.api, m.selectedChannelID())
-	case paneThreads:
-		m.thread = clamp(m.thread+delta, 0, len(m.threads)-1)
-	case paneThread:
-		// Newest messages are at the bottom: down scrolls towards them.
-		m.scrollBack = clamp(m.scrollBack-delta, 0, m.maxScrollBack())
+	case "tab", "l", "right":
+		return m.enterConversation(focusInput)
 	}
 	return m, nil
 }
 
-func (m Model) enter() (tea.Model, tea.Cmd) {
-	switch m.focus {
-	case paneChannels:
-		if len(m.channels) > 0 {
-			m.focus = paneThreads
-		}
-	case paneThreads:
-		if len(m.threads) == 0 {
-			return m, nil
-		}
-		return m.openThread(m.threads[m.thread].Id)
-	}
-	return m, nil
-}
-
-func (m Model) openThread(id string) (tea.Model, tea.Cmd) {
-	if id != m.openID {
-		m.openID, m.open, m.messages = id, nil, nil
-	}
-	m.scrollBack = 0
-	m.focus = paneThread
-	return m, loadThread(m.ctx, m.api, id)
-}
-
-func (m Model) startThread() (tea.Model, tea.Cmd) {
-	if len(m.channels) == 0 {
-		m.setStatus(textSelectChannel)
-		return m, nil
-	}
-	ch := m.channels[m.channel]
-	return m.startCompose(composeThread, ch.Id, ch.Name)
-}
-
-func (m Model) startReply() (tea.Model, tea.Cmd) {
-	if m.openID == "" {
-		m.setStatus(textOpenThreadFirst)
-		return m, nil
-	}
-	return m.startCompose(composeReply, m.openID, m.openID)
-}
-
-func (m Model) startCompose(kind composeKind, to, name string) (tea.Model, tea.Cmd) {
-	m.compose, m.composeTo, m.composeName = kind, to, name
-	m.sentKey, m.sentBody = "", ""
-	m.input.Reset()
-	m.setStatus("")
-	return m, m.input.Focus()
-}
-
-func (m Model) composeKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
-	switch msg.String() {
-	case "ctrl+c":
-		return m, tea.Quit
+// chatKey handles keys in the open conversation: j/k pick the thread to reply in, enter writes.
+func (m Model) chatKey(key string) (tea.Model, tea.Cmd) {
+	switch key {
+	case "j", "down":
+		return m.selectThread(1)
+	case "k", "up":
+		return m.selectThread(-1)
+	case "pgup", "ctrl+u":
+		m.scrollBack = clamp(m.scrollBack+m.layout().chatH/2, 0, m.maxScrollBack())
+	case "pgdown", "ctrl+d":
+		m.scrollBack = clamp(m.scrollBack-m.layout().chatH/2, 0, m.maxScrollBack())
+	case "enter", "r", "tab":
+		return m.focusComposer()
+	case "shift+tab", "h", "left":
+		m.focus = focusList
 	case "esc":
-		m.compose = composeNone
-		m.sending = false
-		m.input.Blur()
-		m.setStatus("")
-		return m, nil
-	case "ctrl+s":
+		if m.selected != "" {
+			m.selected, m.scrollBack = "", 0
+			return m, nil
+		}
+		m.focus = focusList
+	case "i":
+		m.inboxView, m.focus = true, focusList
+		return m, loadInbox(m.ctx, m.api)
+	}
+	return m, nil
+}
+
+// inputKey handles keys while writing: enter sends, the newline keys add a line, esc leaves the input.
+func (m Model) inputKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
+	key := msg.String()
+	if len(m.suggestions) > 0 {
+		switch key {
+		case "tab", "enter":
+			m.acceptSuggestion()
+			return m, nil
+		case "down", "ctrl+n":
+			m.suggestion = (m.suggestion + 1) % len(m.suggestions)
+			return m, nil
+		case "up", "ctrl+p":
+			m.suggestion = (m.suggestion + len(m.suggestions) - 1) % len(m.suggestions)
+			return m, nil
+		case "esc":
+			m.suggestions = nil
+			return m, nil
+		}
+	}
+	switch key {
+	case "esc":
+		return m.leaveInput()
+	case "enter":
+		if m.starting {
+			return m.openNewConversation()
+		}
 		return m.send()
+	case "tab":
+		m.leaveInputTo(focusList)
+		return m, nil
+	case "shift+tab":
+		m.leaveInputTo(focusChat)
+		return m, nil
 	}
 	if m.sending {
 		return m, nil
 	}
 	var cmd tea.Cmd
-	m.input, cmd = m.input.Update(msg)
+	if m.starting {
+		m.handles, cmd = m.handles.Update(msg)
+	} else {
+		m.input, cmd = m.input.Update(msg)
+	}
+	m.updateSuggestions()
 	return m, cmd
 }
 
-// send posts the text. Retrying the same text reuses the Idempotency-Key, so a send that reached
-// the hub but whose answer got lost is not posted twice.
+// selectEntry selects a sidebar entry and opens it (without marking its inbox items done: that needs entering it).
+func (m Model) selectEntry(i int) (tea.Model, tea.Cmd) {
+	entries := m.entries()
+	i = clamp(i, 0, len(entries)-1)
+	if i == m.entry && m.isOpen(entries[i]) {
+		return m, nil
+	}
+	m.entry = i
+	return m.open(entries[i], "")
+}
+
+// enterConversation moves the focus into the selected conversation.
+func (m Model) enterConversation(to focus) (tea.Model, tea.Cmd) {
+	if m.openID == "" && !m.openSelf {
+		return m, nil
+	}
+	if to == focusInput {
+		return m.focusComposer()
+	}
+	m.focus = to
+	return m, m.completeSeen()
+}
+
+func (m Model) focusComposer() (tea.Model, tea.Cmd) {
+	m.focus = focusInput
+	return m, tea.Batch(m.input.Focus(), m.completeSeen())
+}
+
+func (m Model) leaveInput() (tea.Model, tea.Cmd) {
+	if m.starting {
+		m.starting = false
+		m.handles.Blur()
+		m.handles.Reset()
+		m.suggestions = nil
+		m.focus = focusList
+		m.setStatus("")
+		return m, nil
+	}
+	m.leaveInputTo(focusChat)
+	return m, nil
+}
+
+func (m *Model) leaveInputTo(f focus) {
+	if m.starting {
+		return
+	}
+	m.input.Blur()
+	m.suggestions = nil
+	m.focus = f
+}
+
+func (m Model) isOpen(e entry) bool {
+	return e.id == m.openID && e.self == m.openSelf && (e.id != "" || e.self)
+}
+
+// open shows a conversation or channel; selected picks a thread in it (e.g. from the inbox).
+func (m Model) open(e entry, selected string) (tea.Model, tea.Cmd) {
+	if !m.isOpen(e) || e.id == "" {
+		m.openID, m.openDirect, m.openSelf = e.id, e.direct, e.self
+		m.threads, m.threadsOf = nil, ""
+		m.messages, m.loadedAt = map[string][]client.Message{}, map[string]time.Time{}
+		m.selected = ""
+	}
+	m.scrollBack = 0
+	if selected != "" {
+		m.selected = selected
+	}
+	if e.id == "" {
+		m.threads, m.threadsOf = []client.Thread{}, ""
+		return m, nil
+	}
+	return m, m.reloadSpace(m.selected)
+}
+
+// reloadSpace refetches the open conversation; threads whose activity is unchanged aren't fetched again.
+func (m Model) reloadSpace(extra ...string) tea.Cmd {
+	if m.openID == "" {
+		return nil
+	}
+	want := make([]string, 0, len(m.messages)+len(extra))
+	for id := range m.messages {
+		want = append(want, id)
+	}
+	for _, id := range extra {
+		if id != "" {
+			want = append(want, id)
+		}
+	}
+	return loadSpace(m.ctx, m.api, m.openID, m.openDirect, maps.Clone(m.loadedAt), want)
+}
+
+func (m Model) spaceLoaded(msg spaceLoadedMsg) (tea.Model, tea.Cmd) {
+	if msg.spaceID != m.openID {
+		return m, nil // another conversation is open by now
+	}
+	m.threads, m.threadsOf = msg.threads, msg.spaceID
+	for id, lt := range msg.loaded {
+		m.messages[id], m.loadedAt[id] = lt.messages, lt.thread.LastActivityAt
+	}
+	if m.selected != "" && m.threadIndex(m.selected) < 0 {
+		m.selected = ""
+	}
+	m.scrollBack = min(m.scrollBack, m.maxScrollBack())
+	return m, m.completeSeen()
+}
+
+// selectThread moves the reply target through the chat, oldest at the top: past the newest thread it's a new
+// message again. A thread whose replies aren't shown yet is loaded.
+func (m Model) selectThread(delta int) (tea.Model, tea.Cmd) {
+	order := m.timeline()
+	if len(order) == 0 {
+		return m, nil
+	}
+	i := m.threadIndex(m.selected)
+	switch {
+	case i < 0 && delta < 0:
+		i = len(order) - 1
+	case i < 0:
+		return m, nil
+	default:
+		i += delta
+	}
+	m.scrollBack = 0
+	if i >= len(order) {
+		m.selected = ""
+		return m, nil
+	}
+	m.selected = order[max(i, 0)].Id
+	if _, ok := m.messages[m.selected]; !ok && order[max(i, 0)].ReplyCount > 0 {
+		return m, m.reloadSpace(m.selected)
+	}
+	return m, nil
+}
+
+// threadIndex is the position of a thread in the timeline, or -1.
+func (m Model) threadIndex(id string) int {
+	for i, t := range m.timeline() {
+		if t.Id == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// jumpTo opens an inbox item's conversation with its thread selected.
+func (m Model) jumpTo(it client.InboxItem) (tea.Model, tea.Cmd) {
+	// Every channel is listed, so a space the sidebar doesn't know yet is a direct conversation.
+	e := entry{id: it.ChannelId, direct: true}
+	for i, cand := range m.entries() {
+		if cand.id == it.ChannelId {
+			e, m.entry = cand, i
+		}
+	}
+	next, cmd := m.open(e, it.ThreadId)
+	nm := next.(Model)
+	nm.focus = focusChat
+	return nm, cmd
+}
+
+func (m Model) startNewConversation() (tea.Model, tea.Cmd) {
+	m.starting, m.focus = true, focusInput
+	m.input.Blur()
+	m.handles.Reset()
+	m.suggestions = nil
+	m.setStatus("")
+	return m, m.handles.Focus()
+}
+
+// openNewConversation starts the conversation with the handles typed (`@anna bob/agent`, commas are fine).
+func (m Model) openNewConversation() (tea.Model, tea.Cmd) {
+	if m.sending {
+		return m, nil
+	}
+	var handles []string
+	for _, f := range strings.FieldsFunc(m.handles.Value(), func(r rune) bool { return r == ',' || r == ' ' || r == '\n' }) {
+		if h := strings.TrimPrefix(f, "@"); h != "" {
+			handles = append(handles, h)
+		}
+	}
+	if len(handles) == 0 {
+		m.setStatus(textNoHandles)
+		return m, nil
+	}
+	m.sending = true
+	m.setStatus(textStarting)
+	return m, startConversation(m.ctx, m.api, handles)
+}
+
+func (m Model) conversationStarted(c client.DirectConversation) (tea.Model, tea.Cmd) {
+	m.sending, m.starting = false, false
+	m.handles.Blur()
+	m.handles.Reset()
+	m.pendingOpen = c.Id
+	m.setStatus("")
+	return m, loadConversations(m.ctx, m.api)
+}
+
+// sidebarLoaded keeps the selection on the open entry while conversations reorder by activity, opens the first
+// entry (your own agent) once the sidebar is there, and opens a conversation that was just started.
+func (m Model) sidebarLoaded() (tea.Model, tea.Cmd) {
+	if !m.conversationsLoaded {
+		return m, nil
+	}
+	entries := m.entries()
+	for i, e := range entries {
+		if m.pendingOpen != "" && e.id == m.pendingOpen {
+			m.pendingOpen, m.entry, m.inboxView = "", i, false
+			next, cmd := m.open(e, "")
+			nm := next.(Model)
+			nm.focus = focusInput
+			return nm, tea.Batch(cmd, nm.input.Focus())
+		}
+	}
+	m.entry = clamp(m.entry, 0, len(entries)-1)
+	for i, e := range entries {
+		if m.openSelf && e.self || !m.openSelf && m.openID != "" && e.id == m.openID {
+			m.entry = i
+		}
+	}
+	switch e := entries[m.entry]; {
+	case m.openID == "" && !m.openSelf:
+		return m.open(e, "")
+	case m.openSelf && m.openID == "" && e.id != "":
+		m.openID = e.id // the conversation with your own agent was started elsewhere
+		return m, m.reloadSpace()
+	}
+	return m, nil
+}
+
+// send posts the text: a reply in the selected thread, or a new message. Retrying the same text reuses the
+// Idempotency-Key, so a send that reached the hub but whose answer got lost is not posted twice.
 func (m Model) send() (tea.Model, tea.Cmd) {
 	if m.sending {
 		return m, nil
@@ -333,33 +561,44 @@ func (m Model) send() (tea.Model, tea.Cmd) {
 		m.setStatus(textEmptyMessage)
 		return m, nil
 	}
+	if m.openID == "" && !m.openSelf {
+		m.setStatus(textSelectConversation)
+		return m, nil
+	}
 	if m.sentKey == "" || body != m.sentBody {
 		m.sentKey, m.sentBody = newIdempotencyKey(), body
 	}
 	m.sending = true
 	m.setStatus(textSending)
-	if m.compose == composeThread {
-		return m, postThread(m.ctx, m.api, m.composeTo, m.sentKey, body)
+	switch {
+	case m.selected != "":
+		return m, postReply(m.ctx, m.api, m.selected, m.sentKey, body)
+	case m.openID == "":
+		return m, postToNewConversation(m.ctx, m.api, []string{m.partner().Handle}, m.sentKey, body)
+	case m.openDirect:
+		return m, postDirect(m.ctx, m.api, m.openID, m.sentKey, body)
+	default:
+		return m, postThread(m.ctx, m.api, m.openID, m.sentKey, body)
 	}
-	return m, postReply(m.ctx, m.api, m.composeTo, m.sentKey, body)
 }
 
-func (m Model) sent(msg sentMsg) (tea.Model, tea.Cmd) {
-	name := m.composeName
-	m.compose, m.sending = composeNone, false
+// sent clears the composer (it stays focused, like a chat app) and refetches the conversation.
+func (m Model) sent(msg client.Message) (tea.Model, tea.Cmd) {
+	m.sending = false
+	m.sentKey, m.sentBody = "", ""
 	m.input.Reset()
-	m.input.Blur()
-	if msg.newThread {
-		m.setStatus(fmt.Sprintf(textPosted, name))
-	} else {
-		m.setStatus(textReplied)
+	m.suggestions = nil
+	m.setStatus("")
+	cmds := []tea.Cmd{}
+	if m.openID == "" && m.openSelf {
+		m.openID = msg.ChannelId // the conversation with your own agent exists now
+		cmds = append(cmds, loadConversations(m.ctx, m.api))
 	}
-	var cmds []tea.Cmd
-	if msg.message.ChannelId == m.selectedChannelID() {
-		cmds = append(cmds, loadThreads(m.ctx, m.api, msg.message.ChannelId))
+	if msg.ChannelId != m.openID {
+		return m, tea.Batch(cmds...)
 	}
-	next, cmd := m.openThread(msg.message.ThreadId)
-	return next, tea.Batch(append(cmds, cmd)...)
+	m.scrollBack = 0
+	return m, tea.Batch(append(cmds, m.reloadSpace(msg.ThreadId))...)
 }
 
 // changed refetches what is on screen and touched by the change.
@@ -376,58 +615,67 @@ func (m Model) changed(c Change) (tea.Model, tea.Cmd) {
 	if c.Inbox {
 		return m, loadInbox(m.ctx, m.api)
 	}
-	cmds := []tea.Cmd{loadChannels(m.ctx, m.api)}
+	cmds := []tea.Cmd{loadConversations(m.ctx, m.api), loadChannels(m.ctx, m.api)}
 	if c.ChannelID == "" {
 		cmds = append(cmds, loadInbox(m.ctx, m.api)) // after an outage: inbox events may have been missed too
 	}
-	if ch := m.selectedChannelID(); ch != "" && (c.ChannelID == "" || c.ChannelID == ch) {
-		cmds = append(cmds, loadThreads(m.ctx, m.api, ch))
-	}
-	if m.openID != "" && m.threadTouched(c) {
-		cmds = append(cmds, loadThread(m.ctx, m.api, m.openID))
+	if m.openID != "" && (c.ChannelID == "" || c.ChannelID == m.openID) {
+		cmds = append(cmds, m.reloadSpace(c.ThreadID))
 	}
 	return m, tea.Batch(cmds...)
 }
 
-func (m Model) threadTouched(c Change) bool {
-	switch {
-	case c.ChannelID == "" || c.ThreadID == m.openID:
-		return true
-	case c.ThreadID != "":
-		return false
-	default:
-		return m.open == nil || m.open.ChannelId == c.ChannelID
+// completeSeen marks done the open inbox items whose message shows in the conversation you are in.
+func (m Model) completeSeen() tea.Cmd {
+	if m.focus == focusList || m.openID == "" || m.threadsOf != m.openID {
+		return nil
 	}
-}
-
-// channelsLoaded keeps the selection on the same channel, and loads threads when it moved.
-func (m Model) channelsLoaded(channels []client.Channel) (tea.Model, tea.Cmd) {
-	selected := m.selectedChannelID()
-	m.channels, m.channel = channels, 0
-	for i, c := range channels {
-		if c.Id == selected {
-			m.channel = i
+	shown := map[string]bool{}
+	for _, t := range m.threads {
+		shown[t.Root.Id] = true
+		for _, msg := range m.messages[t.Id] {
+			shown[msg.Id] = true
 		}
 	}
-	if id := m.selectedChannelID(); id != "" && id != selected {
-		m.threads, m.threadsOf, m.thread = nil, "", 0
-		return m, loadThreads(m.ctx, m.api, id)
-	}
-	return m, nil
-}
-
-// threadsLoaded keeps the selection on the same thread while threads reorder by activity.
-func (m *Model) threadsLoaded(channelID string, threads []client.Thread) {
-	selected := ""
-	if m.threadsOf == channelID && m.thread < len(m.threads) {
-		selected = m.threads[m.thread].Id
-	}
-	m.threads, m.threadsOf, m.thread = threads, channelID, 0
-	for i, t := range threads {
-		if t.Id == selected {
-			m.thread = i
+	var cmds []tea.Cmd
+	for _, it := range m.inbox {
+		if it.ChannelId == m.openID && shown[it.MessageId] && !m.completing[it.Id] {
+			m.completing[it.Id] = true
+			cmds = append(cmds, completeItem(m.ctx, m.api, it.Id, false))
 		}
 	}
+	return tea.Batch(cmds...)
+}
+
+func (m *Model) updateSuggestions() {
+	input := m.input
+	if m.starting {
+		input = m.handles
+	}
+	word := wordBeforeCursor(input)
+	prefix, ok := strings.CutPrefix(word, "@")
+	if m.starting {
+		ok = word != "" // handles may leave out the @
+	}
+	if !ok {
+		m.suggestions = nil
+		return
+	}
+	if prefix != m.mentionAt || m.suggestions == nil {
+		m.suggestion = 0
+	}
+	m.mentionAt, m.suggestions = prefix, suggest(m.users, prefix)
+	m.suggestion = clamp(m.suggestion, 0, max(len(m.suggestions)-1, 0))
+}
+
+func (m *Model) acceptSuggestion() {
+	s := m.suggestions[m.suggestion]
+	if m.starting {
+		completeMention(&m.handles, m.mentionAt, s.handle)
+	} else {
+		completeMention(&m.input, m.mentionAt, s.handle)
+	}
+	m.suggestions = nil
 }
 
 // inboxLoadedItems keeps the selection on the same item while items come and go.
@@ -443,13 +691,6 @@ func (m *Model) inboxLoadedItems(items []client.InboxItem) {
 			m.item = i
 		}
 	}
-}
-
-func (m Model) selectedChannelID() string {
-	if m.channel < len(m.channels) {
-		return m.channels[m.channel].Id
-	}
-	return ""
 }
 
 func (m *Model) setStatus(s string) {

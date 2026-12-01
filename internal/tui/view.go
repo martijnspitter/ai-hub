@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -13,7 +14,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/client"
 )
 
-const composeLines = 4 // height of the text input
+const composeLines = 3 // height of the composer's text input
 
 var (
 	accent        = lipgloss.Color("63")
@@ -24,9 +25,10 @@ var (
 	styleSelected = lipgloss.NewStyle().Reverse(true)
 	styleCurrent  = lipgloss.NewStyle().Bold(true).Foreground(accent)
 	styleByline   = lipgloss.NewStyle().Bold(true)
+	styleUnread   = lipgloss.NewStyle().Bold(true)
 )
 
-// View renders header, the three panes (or help), the compose box and the status line.
+// View renders the header, the sidebar | the chat over the composer (or the help), and the status line.
 func (m Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
@@ -40,41 +42,33 @@ func (m Model) render() string {
 	}
 	l := m.layout()
 	rows := []string{m.header()}
-	switch {
-	case m.help:
+	if m.help {
 		rows = append(rows, box(textHelpTitle, m.helpLines(), m.width, l.paneH, true))
-	case m.inboxView:
-		listW := l.chW + l.thW
-		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top,
-			box(fmt.Sprintf(textInbox, len(m.inbox)), m.inboxLines(listW-2, l.paneH-3), listW, l.paneH, m.focus != paneThread),
-			box(m.threadTitle(), m.threadViewLines(l.viewW-2, l.paneH-3), l.viewW, l.paneH, m.focus == paneThread),
-		))
-	default:
-		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top,
-			box(textChannels, m.channelLines(l.chW-2, l.paneH-3), l.chW, l.paneH, m.focus == paneChannels),
-			box(m.threadsTitle(), m.threadListLines(l.thW-2, l.paneH-3), l.thW, l.paneH, m.focus == paneThreads),
-			box(m.threadTitle(), m.threadViewLines(l.viewW-2, l.paneH-3), l.viewW, l.paneH, m.focus == paneThread),
-		))
-	}
-	if m.compose != composeNone {
-		rows = append(rows, m.composeBox())
+	} else {
+		side := box(textConversations, m.sidebarLines(l.sideW-2, l.paneH-3), l.sideW, l.paneH, m.focus == focusList)
+		if m.inboxView {
+			side = box(fmt.Sprintf(textInbox, len(m.inbox)), m.inboxLines(l.sideW-2, l.paneH-3), l.sideW, l.paneH, m.focus == focusList)
+		}
+		chat := lipgloss.JoinVertical(lipgloss.Left,
+			box(m.chatTitle(), m.chatWindow(l.chatW-2, l.chatH-3), l.chatW, l.chatH, m.focus == focusChat),
+			m.composerBox(l.chatW),
+		)
+		rows = append(rows, lipgloss.JoinHorizontal(lipgloss.Top, side, chat))
 	}
 	rows = append(rows, m.statusLines()...)
 	return strings.Join(rows, "\n")
 }
 
 type layout struct {
-	chW, thW, viewW, paneH int
+	sideW, chatW, paneH, chatH int
 }
 
+const composerH = composeLines + 4 // borders, title, input and the hint line
+
 func (m Model) layout() layout {
-	paneH := m.height - 1 - len(m.statusLines()) // header and status
-	if m.compose != composeNone {
-		paneH -= composeLines + 4
-	}
-	chW := max(m.width/5, 14)
-	thW := max(m.width*3/10, 20)
-	return layout{chW: chW, thW: thW, viewW: max(m.width-chW-thW, 20), paneH: max(paneH, 5)}
+	paneH := max(m.height-1-len(m.statusLines()), composerH+5) // header and status
+	sideW := clamp(m.width/4, 22, 40)
+	return layout{sideW: sideW, chatW: max(m.width-sideW, 30), paneH: paneH, chatH: paneH - composerH}
 }
 
 func (m Model) header() string {
@@ -84,6 +78,39 @@ func (m Model) header() string {
 		line += styleDim.Render(" · ") + styleCurrent.Render(fmt.Sprintf(textInboxCount, n))
 	}
 	return ansi.Truncate(line, m.width, "…")
+}
+
+// sidebarLines lists the direct conversations, then the channels, with the number of open inbox items in each.
+func (m Model) sidebarLines(width, height int) []string {
+	if !m.conversationsLoaded {
+		return []string{styleDim.Render(textLoading)}
+	}
+	unread := m.unread()
+	var lines []string
+	at := 0
+	entries := m.entries()
+	for i, e := range entries {
+		switch {
+		case i == 0:
+			lines = append(lines, styleDim.Render(textDirectHeading))
+		case !e.direct && entries[i-1].direct:
+			lines = append(lines, "", styleDim.Render(textChannelsHeading))
+		}
+		label := e.label
+		if n := unread[e.id]; n > 0 && e.id != "" {
+			label = styleUnread.Render(e.label) + styleCurrent.Render(fmt.Sprintf(" (%d)", n))
+		}
+		if i == m.entry {
+			at = len(lines)
+		}
+		lines = append(lines, m.selectable(" "+label, i == m.entry, m.focus == focusList, width))
+	}
+	if m.channelsLoaded && len(m.channels) == 0 {
+		lines = append(lines, "", styleDim.Render(textChannelsHeading))
+		lines = append(lines, wrap(styleDim.Render(textNoChannels), width)...)
+	}
+	from := max(at-height+2, 0)
+	return lines[from:]
 }
 
 // inboxLines lists the open inbox items, newest first: why, who and when, then the message's first line.
@@ -104,123 +131,196 @@ func (m Model) inboxLines(width, height int) []string {
 			top += " · " + string(it.State)
 		}
 		lines = append(lines,
-			m.selectable(top, i == m.item, m.focus != paneThread, width),
+			m.selectable(top, i == m.item, m.focus == focusList, width),
 			"  "+styleDim.Render(preview(it.Message.Body)),
 			"")
 	}
 	return lines
 }
 
-func (m Model) channelLines(width, height int) []string {
-	if m.channels == nil {
-		return []string{styleDim.Render(textLoading)}
-	}
-	if len(m.channels) == 0 {
-		return wrap(styleDim.Render(textNoChannels), width)
-	}
-	from := scrollTo(m.channel, 1, height)
-	var lines []string
-	for i := from; i < len(m.channels) && len(lines) < height; i++ {
-		lines = append(lines, m.selectable("#"+m.channels[i].Name, i == m.channel, m.focus == paneChannels, width))
-	}
-	return lines
-}
-
-func (m Model) threadsTitle() string {
-	if m.channel < len(m.channels) {
-		ch := m.channels[m.channel]
-		if ch.Topic != "" {
-			return "#" + ch.Name + " — " + sanitize(ch.Topic)
+// openEntry is the sidebar entry of the open conversation, if it is listed.
+func (m Model) openEntry() (entry, bool) {
+	for _, e := range m.entries() {
+		if m.isOpen(e) || e.id != "" && e.id == m.openID {
+			return e, true
 		}
-		return "#" + ch.Name
 	}
-	return textThreads
+	return entry{}, false
 }
 
-func (m Model) threadListLines(width, height int) []string {
-	if len(m.channels) == 0 {
-		return nil
+func (m Model) chatTitle() string {
+	e, ok := m.openEntry()
+	switch {
+	case !ok:
+		return textChat
+	case e.topic != "":
+		return e.label + " — " + sanitize(e.topic)
+	case e.direct:
+		return e.label + " · " + m.participantHandles()
+	default:
+		return e.label
 	}
-	if m.threadsOf != m.selectedChannelID() {
+}
+
+// participantHandles lists who is in the open direct conversation by handle.
+func (m Model) participantHandles() string {
+	for _, c := range m.conversations {
+		if c.Id == m.openID {
+			handles := make([]string, 0, len(c.Participants))
+			for _, p := range c.Participants {
+				handles = append(handles, "@"+p.Handle)
+			}
+			return strings.Join(handles, " ")
+		}
+	}
+	return "@" + m.partner().Handle
+}
+
+// timeline is the open conversation's threads, oldest first: the chat reads top to bottom.
+func (m Model) timeline() []client.Thread {
+	out := slices.Clone(m.threads)
+	slices.SortStableFunc(out, func(a, b client.Thread) int { return a.Root.CreatedAt.Compare(b.Root.CreatedAt) })
+	return out
+}
+
+// chatWindow is the part of the chat that fits: the newest messages, or the selected thread.
+func (m Model) chatWindow(width, height int) []string {
+	if m.openID == "" && !m.openSelf {
+		return []string{styleDim.Render(textNothingOpen)}
+	}
+	if m.threads == nil || m.openID != "" && m.threadsOf != m.openID {
 		return []string{styleDim.Render(textLoading)}
 	}
 	if len(m.threads) == 0 {
-		return wrap(styleDim.Render(textNoThreads), width)
+		return wrap(styleDim.Render(textNoMessages), width)
 	}
-	const perThread = 3 // byline, preview, blank line
-	from := scrollTo(m.thread, perThread, height)
-	var lines []string
-	for i := from; i < len(m.threads) && len(lines) < height; i++ {
-		t := m.threads[i]
-		selected := i == m.thread
-		top := sanitize(t.Root.Author.DisplayName) + " · " + replies(t.ReplyCount) + " · " + when(t.LastActivityAt)
-		lines = append(lines,
-			m.selectable(top, selected, m.focus == paneThreads, width),
-			"  "+styleDim.Render(preview(t.Root.Body)),
-			"")
+	all, start := m.chatLines(width)
+	bottom := len(all)
+	if start >= 0 && start < bottom-height {
+		bottom = start + height
 	}
-	return lines
+	bottom = clamp(bottom-m.scrollBack, min(height, len(all)), len(all))
+	window := all[max(bottom-height, 0):bottom]
+	// Like a chat app, the newest message sits right above the composer.
+	return append(make([]string, max(height-len(window), 0)), window...)
 }
 
-func (m Model) threadTitle() string {
-	if m.open == nil {
-		return textThread
-	}
-	if m.open.Kind == client.ThreadKindDirect {
-		return textDirect + " · " + replies(m.open.ReplyCount)
-	}
-	return "#" + m.open.ChannelName + " · " + replies(m.open.ReplyCount)
-}
-
-func (m Model) threadViewLines(width, height int) []string {
-	if m.openID == "" {
-		return []string{styleDim.Render(textNoThreadOpen)}
-	}
-	if m.open == nil {
-		return []string{styleDim.Render(textLoading)}
-	}
-	all := threadLines(m.messages, width)
-	end := len(all) - clamp(m.scrollBack, 0, max(len(all)-height, 0))
-	return all[max(end-height, 0):end]
-}
-
-// maxScrollBack is how far the open thread can scroll up from its newest message.
+// maxScrollBack is how far the chat can scroll up.
 func (m Model) maxScrollBack() int {
-	if m.open == nil || m.width == 0 {
+	if m.width == 0 {
 		return 0
 	}
 	l := m.layout()
-	return max(len(threadLines(m.messages, l.viewW-2))-(l.paneH-3), 0)
+	all, _ := m.chatLines(l.chatW - 2)
+	return max(len(all)-(l.chatH-3), 0)
 }
 
-// threadLines renders messages oldest first: a byline, then the body indented.
-func threadLines(msgs []client.Message, width int) []string {
-	var lines []string
-	for i, msg := range msgs {
+// chatLines renders the timeline: each top-level message with its replies indented below it (or how many there
+// are, until the thread is selected). The selected thread is marked; start is its first line, or -1.
+func (m Model) chatLines(width int) (lines []string, start int) {
+	start = -1
+	for i, t := range m.timeline() {
 		if i > 0 {
 			lines = append(lines, "")
 		}
-		lines = append(lines, styleByline.Render(byline(msg))+styleDim.Render(" · "+when(msg.CreatedAt)))
-		for _, l := range wrap(sanitize(msg.Body), width-2) {
-			lines = append(lines, "  "+l)
+		mark := "  "
+		if t.Id == m.selected {
+			start = len(lines)
+			mark = styleCurrent.Render("▌ ")
+		}
+		for _, l := range m.threadLines(t, width-2) {
+			lines = append(lines, mark+l)
+		}
+	}
+	return lines, start
+}
+
+// threadLines renders one thread: the root message, then its replies indented.
+func (m Model) threadLines(t client.Thread, width int) []string {
+	msgs, loaded := m.messages[t.Id]
+	if !loaded {
+		msgs = []client.Message{t.Root}
+	}
+	lines := messageLines(msgs[0], width)
+	if !loaded && t.ReplyCount > 0 {
+		return append(lines, "  "+styleDim.Render("↳ "+replies(t.ReplyCount)+textSelectToShow))
+	}
+	bar := "  " + styleDim.Render("│ ")
+	for _, r := range msgs[1:] {
+		for _, l := range messageLines(r, width-4) {
+			lines = append(lines, bar+l)
 		}
 	}
 	return lines
 }
 
-func (m Model) composeBox() string {
-	title := fmt.Sprintf(textReplyIn, m.composeName)
-	if m.compose == composeThread {
-		title = fmt.Sprintf(textNewThreadIn, m.composeName)
+// messageLines renders a message: a byline, then the body (Markdown) indented.
+func messageLines(msg client.Message, width int) []string {
+	lines := []string{styleByline.Render(byline(msg)) + styleDim.Render(" · "+when(msg.CreatedAt))}
+	for _, l := range renderMarkdown(msg.Body, width-2) {
+		lines = append(lines, "  "+l)
 	}
-	lines := strings.Split(m.input.View(), "\n")
-	lines = append(lines, styleDim.Render(textComposeHint))
-	return box(title, lines, m.width, composeLines+4, true)
+	return lines
+}
+
+// composerBox is the always-visible composer, or the new-conversation prompt.
+func (m Model) composerBox(width int) string {
+	var title string
+	var lines []string
+	switch {
+	case m.starting:
+		title = textNewConversation
+		lines = strings.Split(m.handles.View(), "\n")
+	case m.selected != "":
+		root := ""
+		for _, t := range m.threads {
+			if t.Id == m.selected {
+				root = preview(t.Root.Body)
+			}
+		}
+		title = textReplyTo + root
+		lines = strings.Split(m.input.View(), "\n")
+	default:
+		e, _ := m.openEntry()
+		title = fmt.Sprintf(textMessageTo, e.label)
+		lines = strings.Split(m.input.View(), "\n")
+	}
+	for len(lines) < composeLines {
+		lines = append(lines, "")
+	}
+	return box(title, append(lines, m.composerHint(width-2)), width, composerH, m.focus == focusInput)
+}
+
+// composerHint is the @ suggestions while there are some, else the keys.
+func (m Model) composerHint(width int) string {
+	if len(m.suggestions) > 0 {
+		parts := make([]string, 0, len(m.suggestions))
+		for i, s := range m.suggestions {
+			if i == m.suggestion {
+				parts = append(parts, styleSelected.Render("@"+s.handle)+styleDim.Render(" "+sanitize(s.who)))
+			} else {
+				parts = append(parts, "@"+s.handle)
+			}
+		}
+		return ansi.Truncate(strings.Join(parts, "  "), width, "…")
+	}
+	switch {
+	case m.focus != focusInput:
+		return styleDim.Render(textComposeIdle)
+	case m.starting:
+		return styleDim.Render(textHandlesHint)
+	default:
+		return styleDim.Render(textComposeHint)
+	}
 }
 
 func (m Model) helpLines() []string {
 	lines := make([]string, 0, len(helpLines))
 	for _, h := range helpLines {
+		if h[1] == "" {
+			lines = append(lines, styleTitle.Render(h[0])) // a section
+			continue
+		}
 		lines = append(lines, fmt.Sprintf("  %-18s %s", h[0], h[1]))
 	}
 	return lines
