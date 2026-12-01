@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"sync"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
@@ -100,9 +101,17 @@ func TestServeAgainstRealPostgres(t *testing.T) {
 // startServer runs a hub against a fresh database and returns its base URL.
 func startServer(t *testing.T, dev bool) string {
 	t.Helper()
+	base, _ := startServerOn(t, dev, testpg.Database(t))
+	return base
+}
+
+// startServerOn runs a hub against databaseURL and returns its base URL and a func that stops it
+// (waiting for Serve to return); the test's cleanup stops it too.
+func startServerOn(t *testing.T, dev bool, databaseURL string) (string, func()) {
+	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = dev
-	cfg.Database.URL = testpg.Database(t)
+	cfg.Database.URL = databaseURL
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {
@@ -117,12 +126,16 @@ func startServer(t *testing.T, dev bool) string {
 	}
 	done := make(chan error, 1)
 	go func() { done <- s.Serve(ctx, ln) }()
-	t.Cleanup(func() {
-		cancel()
-		if err := <-done; err != nil {
-			t.Error(err)
-		}
-		s.Close()
-	})
-	return "http://" + ln.Addr().String()
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+			s.Close()
+		})
+	}
+	t.Cleanup(stop)
+	return "http://" + ln.Addr().String(), stop
 }

@@ -346,6 +346,19 @@ func (s *Service) ListChannels(ctx context.Context, a auth.Actor, after string, 
 	return views, next, err
 }
 
+// MemberChannels returns the channels the actor is a member of, by name.
+func (s *Service) MemberChannels(ctx context.Context, a auth.Actor) ([]ChannelView, error) {
+	rows, err := s.q.ListMemberChannels(ctx, a.ID)
+	if err != nil {
+		return nil, err
+	}
+	channels := make([]store.ListChannelsRow, len(rows))
+	for i, r := range rows {
+		channels[i] = store.ListChannelsRow{Space: r.Space, MemberCount: r.MemberCount, IsMember: true}
+	}
+	return s.channelViews(ctx, channels)
+}
+
 func (s *Service) channelViews(ctx context.Context, rows []store.ListChannelsRow) ([]ChannelView, error) {
 	ids := make([]string, len(rows))
 	for i, r := range rows {

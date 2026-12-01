@@ -161,3 +161,25 @@ func replies(n int) string {
 		return fmt.Sprintf("%d replies", n)
 	}
 }
+
+// renderLiveMessage prints a message.posted event from the stream like a message in `hub read <thread>`.
+// In a channel it also says which thread the message starts or continues.
+func renderLiveMessage(w io.Writer, e client.Event, inChannel bool) error {
+	body, _ := e.Payload["body"].(string)
+	header := byline(client.Message{Author: e.Actor, Via: e.Via}) + " · " + when(&e.OccurredAt)
+	if inChannel {
+		thread, _ := e.Payload["thread_id"].(string)
+		if e.Payload["message_id"] == thread {
+			header += " · new thread " + thread
+		} else {
+			header += " · reply in " + thread
+		}
+	}
+	_, _ = fmt.Fprintf(w, "\n%s\n", header)
+	for _, line := range strings.Split(body, "\n") {
+		if _, err := fmt.Fprintln(w, "  "+line); err != nil {
+			return err
+		}
+	}
+	return nil
+}

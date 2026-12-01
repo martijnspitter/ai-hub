@@ -86,3 +86,10 @@ WHERE s.kind = 'direct' AND s.last_seq < sqlc.arg(before_seq)::bigint
   AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = ANY(sqlc.arg(unit)::text[]))
 ORDER BY s.last_seq DESC
 LIMIT sqlc.arg(max_rows);
+
+-- name: ListMemberChannels :many
+SELECT sqlc.embed(s),
+       (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count
+FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = sqlc.arg(actor_id)::text
+WHERE s.kind = 'channel'
+ORDER BY s.name;

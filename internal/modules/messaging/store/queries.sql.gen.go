@@ -324,6 +324,49 @@ func (q *Queries) ListDirect(ctx context.Context, arg ListDirectParams) ([]Space
 	return items, nil
 }
 
+const listMemberChannels = `-- name: ListMemberChannels :many
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq,
+       (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count
+FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = $1::text
+WHERE s.kind = 'channel'
+ORDER BY s.name
+`
+
+type ListMemberChannelsRow struct {
+	Space       Space
+	MemberCount int32
+}
+
+func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]ListMemberChannelsRow, error) {
+	rows, err := q.db.Query(ctx, listMemberChannels, actorID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListMemberChannelsRow
+	for rows.Next() {
+		var i ListMemberChannelsRow
+		if err := rows.Scan(
+			&i.Space.ID,
+			&i.Space.Kind,
+			&i.Space.Name,
+			&i.Space.Topic,
+			&i.Space.CreatedBy,
+			&i.Space.CreatedAt,
+			&i.Space.LastActivityAt,
+			&i.Space.LastSeq,
+			&i.MemberCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listThreads = `-- name: ListThreads :many
 SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id

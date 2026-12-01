@@ -13,6 +13,19 @@ Change it first; never hand-write routes or clients.
 4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
 5. Test through the generated client in `internal/server/*_test.go`.
 
+## The event stream (`stream_events`, `GET /v1/events`)
+It goes through the generated router and strict handler like every operation (auth from the spec, generated
+parameter parsing), but its handler (`internal/server/events.go`) returns a hand-written `StreamEventsResponseObject`.
+The generated `text/event-stream` response copies an `io.Reader` and flushes only through `http.Flusher`, which our
+middleware hides; ours writes each SSE frame and flushes it with `http.ResponseController`. Consequences:
+- Errors after the first byte can't become a problem response: the stream just ends and the client resumes from its
+  last `seq`. Validate everything (auth, `Last-Event-ID`) before returning the response object.
+- `http.Server.Shutdown` doesn't cancel request contexts, so long-lived handlers also return on `httpserver.Stopping(ctx)`.
+- Clients read it with `client.FollowEvents` (`internal/client/events.go`); the generated `StreamEventsWithResponse`
+  would wait for the body to end.
+- Events with a scope other than `org` are delivered only if `auth.Visibility` (wired in `internal/server/server.go`)
+  says the actor may see them.
+
 ## Pitfalls we hit
 - **`example` is literal.** `$ref` inside an `example` is just data. To reuse an example, use
   `examples: { name: { $ref: "#/components/examples/X" } }`; inside list examples, write the object out.

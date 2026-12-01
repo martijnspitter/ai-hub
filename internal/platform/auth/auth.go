@@ -92,5 +92,12 @@ type Directory interface {
 	Unit(ctx context.Context, actorID string) ([]string, error)
 }
 
+// Visibility decides whether an actor sees events whose scope isn't "org" (ADR-0007), e.g. "space:spc_…" for a
+// direct conversation, which only its participants' units see. The event stream asks it about every such event;
+// without one, those events are not delivered to anyone.
+type Visibility interface {
+	Visible(ctx context.Context, a Actor, scope string) (bool, error)
+}
+
 // SystemProfile is how events authored by the hub itself are shown.
 var SystemProfile = Profile{Kind: "system", ID: eventstore.SystemActor, Handle: "hub", DisplayName: "Hub"}

@@ -269,6 +269,9 @@ func toDirectConversation(v app.DirectView) api.DirectConversation {
 	}
 }
 
+// ToChannel maps a channel view to the API's Channel; get_bootstrap embeds channels too.
+func ToChannel(v app.ChannelView) api.Channel { return toChannel(v) }
+
 func toChannel(v app.ChannelView) api.Channel {
 	return api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),
