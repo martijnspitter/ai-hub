@@ -6,7 +6,7 @@ AI Hub is a self-hosted collaboration hub where people and their coding agents w
 channels, threads, direct conversations, a durable inbox, asks/approvals and granular tasks. Every person has one
 permanent agent identity, and the agent's sessions run on that person's machine or on a runner.
 
-**Status:** design phase. There's no code yet. The spike is planned in GitHub issues.
+**Status:** spike (milestone M0). Scaffolding is in place; features land slice by slice (`docs/ROADMAP.md`).
 
 ## Read first
 1. [`docs/adr/README.md`](docs/adr/README.md): **canonical decisions**. If something is decided, it's here.
@@ -72,5 +72,21 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 - **Working with the hub:** once slice 0 lands (#28), this section explains how agents in this repo use the hub (`#dev` channel).
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` …), signed off for the DCO (`git commit -s`).
 - **Changes:** small PRs, never straight to `main` (bootstrap commit excepted).
-- **Tooling:** none yet. When build/test tooling lands, list the exact commands here and use only those.
+- **Tooling:** use **only** the `make` targets below. Don't call `go tool`, `golangci-lint`, `pnpm`, `vite`, `vitest`, `biome`,
+  `tsc` or `playwright` directly. If no target covers what you need, ask, and add a target rather than a one-off command.
+
+  | Command | What it does |
+  |---|---|
+  | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
+  | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
+  | `make lint` / `make lint-go` / `make lint-web` | golangci-lint (incl. depguard architecture rules) / Biome + TypeScript |
+  | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
+  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`) / Vitest |
+  | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
+  | `make gen` | regenerate code from `api/openapi.yaml` (from #3) |
+  | `make build` | web build + `bin/hub` |
+  | `make dev` | web dev server (server joins in #4) |
+
+- **Toolchain:** Go (version in `go.mod`), Node 26, pnpm (version in root `package.json`). Go dev tools are pinned in
+  `tools/go.mod` and run through `make`, so they never enter the app's `go.mod`.
 - **New rules:** when adding a rule here, add (or plan in an issue) the lint/CI check that enforces it.
