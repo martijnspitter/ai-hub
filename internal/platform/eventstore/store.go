@@ -2,6 +2,8 @@ package eventstore
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -330,4 +332,11 @@ func (s *Store) ReadAfter(ctx context.Context, after int64, limit int) ([]Record
 		}
 		return r, err
 	})
+}
+
+// HashRequest fingerprints a request for Idempotency-Key reuse detection: same key, different hash → rejected.
+func HashRequest(parts ...any) string {
+	raw, _ := json.Marshal(parts)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
 }

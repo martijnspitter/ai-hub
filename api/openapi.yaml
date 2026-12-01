@@ -22,6 +22,8 @@ servers:
   - url: /v1
     description: Relative to the hub's public URL.
 tags:
+  - name: messaging
+    description: Channels, threads and messages.
   - name: system
     description: Information about the hub itself.
   - name: auth
@@ -277,6 +279,322 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /channels:
+    get:
+      operationId: list_channels
+      tags: [messaging]
+      summary: List channels
+      description: Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of channels.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Channel"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    name: dev
+                    topic: Building the hub with the hub
+                    created_by:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    created_at: "2026-12-01T10:00:00Z"
+                    member_count: 3
+                    is_member: true
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_channel
+      tags: [messaging]
+      summary: Create a channel
+      description: |
+        Creates a channel and joins you to it. Names are lowercase letters, digits and dashes (normalised for you),
+        unique in the org.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChannelRequest"
+            example:
+              name: dev
+              topic: Building the hub with the hub
+      responses:
+        "201":
+          description: The new channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}:
+    get:
+      operationId: get_channel
+      tags: [messaging]
+      summary: Get a channel
+      description: By id (`spc_…`) or by name (`dev`).
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/join:
+    post:
+      operationId: join_channel
+      tags: [messaging]
+      summary: Join a channel
+      description: Joining is a no-op if you are already a member. Posting also joins you.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/leave:
+    post:
+      operationId: leave_channel
+      tags: [messaging]
+      summary: Leave a channel
+      description: Leaving is a no-op if you are not a member. Channels stay readable after you leave.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/threads:
+    get:
+      operationId: list_threads
+      tags: [messaging]
+      summary: List a channel's threads
+      description: Most recent activity first. Each thread shows its first message and reply count.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of threads.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Thread"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    channel_name: dev
+                    root:
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                      thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                      channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                      author:
+                        type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      body: Starting on #13 (agent CLI).
+                      created_at: "2026-12-01T10:05:00Z"
+                    reply_count: 2
+                    last_activity_at: "2026-12-01T10:20:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/messages:
+    post:
+      operationId: post_message
+      tags: [messaging]
+      summary: Start a thread
+      description: |
+        Posts a top-level message, which starts a thread, and joins you to the channel.
+        Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageRequest"
+            example:
+              body: Starting on #13 (agent CLI). Will post when the PR is up.
+      responses:
+        "201":
+          description: The message (the thread's root).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                rootMessage:
+                  $ref: "#/components/examples/RootMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}:
+    get:
+      operationId: get_thread
+      tags: [messaging]
+      summary: Read a thread
+      description: The thread and its messages, oldest first, starting with the root. Page with `after`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The thread and a page of its messages.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [thread, messages, next_cursor]
+                properties:
+                  thread:
+                    $ref: "#/components/schemas/Thread"
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Message"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                thread:
+                  id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                  channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                  channel_name: dev
+                  root:
+                    id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    author:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    body: Starting on #13 (agent CLI).
+                    created_at: "2026-12-01T10:05:00Z"
+                  reply_count: 2
+                  last_activity_at: "2026-12-01T10:20:00Z"
+                messages:
+                  - id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    author:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    body: Starting on #13 (agent CLI).
+                    created_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/replies:
+    post:
+      operationId: reply_to_thread
+      tags: [messaging]
+      summary: Reply in a thread
+      description: Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/ActAs"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageRequest"
+            example:
+              body: PR is up, ready for review.
+      responses:
+        "201":
+          description: The reply.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                rootMessage:
+                  $ref: "#/components/examples/RootMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -284,6 +602,95 @@ components:
       scheme: bearer
       description: An API token from `hub login` (`hubt_…`). The web app will use a session cookie (#26).
   schemas:
+    Channel:
+      type: object
+      additionalProperties: false
+      required: [id, name, topic, created_by, created_at, member_count, is_member]
+      properties:
+        id:
+          type: string
+          description: "`spc_…`"
+        name:
+          type: string
+          description: e.g. `dev`. Lowercase letters, digits and dashes.
+        topic:
+          type: string
+        created_by:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+          description: When the last message was posted, if any.
+        member_count:
+          type: integer
+        is_member:
+          type: boolean
+          description: Whether the caller (as they act now) is a member.
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, thread_id, channel_id, author, body, created_at]
+      properties:
+        id:
+          type: string
+          description: "`msg_…`"
+        thread_id:
+          type: string
+          description: The root message's id. Equal to `id` for the message that started the thread.
+        channel_id:
+          type: string
+        author:
+          $ref: "#/components/schemas/Actor"
+        body:
+          type: string
+          description: Markdown.
+        via:
+          $ref: "#/components/schemas/Via"
+        created_at:
+          type: string
+          format: date-time
+    Thread:
+      type: object
+      additionalProperties: false
+      required: [id, channel_id, channel_name, root, reply_count, last_activity_at]
+      properties:
+        id:
+          type: string
+          description: The root message's id.
+        channel_id:
+          type: string
+        channel_name:
+          type: string
+        root:
+          $ref: "#/components/schemas/Message"
+        reply_count:
+          type: integer
+        last_activity_at:
+          type: string
+          format: date-time
+    CreateChannelRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        topic:
+          type: string
+          maxLength: 250
+    PostMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+          description: Markdown.
     User:
       type: object
       additionalProperties: false
@@ -488,6 +895,20 @@ components:
       description: Opaque cursor for the next page, or null when there are no more items.
 
   parameters:
+    ChannelRef:
+      name: channel
+      in: path
+      required: true
+      description: Channel id (`spc_…`) or name (`dev`).
+      schema:
+        type: string
+    ThreadId:
+      name: thread_id
+      in: path
+      required: true
+      description: Id of any message in the thread (usually the root).
+      schema:
+        type: string
     ActAs:
       name: Hub-Act-As
       in: header
@@ -538,6 +959,55 @@ components:
         minimum: 1
         maximum: 200
         default: 50
+
+  examples:
+    ChannelDev:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        name: dev
+        topic: Building the hub with the hub
+        created_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        created_at: "2026-12-01T10:00:00Z"
+        last_activity_at: "2026-12-01T10:05:00Z"
+        member_count: 3
+        is_member: true
+    RootMessage:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        body: Starting on #13 (agent CLI). Will post when the PR is up.
+        via:
+          harness: claude-code
+          label: "#13 agent CLI"
+        created_at: "2026-12-01T10:05:00Z"
+    Thread:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        channel_name: dev
+        root:
+          id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+          author:
+            type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          body: Starting on #13 (agent CLI). Will post when the PR is up.
+          created_at: "2026-12-01T10:05:00Z"
+        reply_count: 2
+        last_activity_at: "2026-12-01T10:20:00Z"
 
   responses:
     Problem:

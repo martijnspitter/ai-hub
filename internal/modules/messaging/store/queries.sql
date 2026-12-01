@@ -1,0 +1,65 @@
+-- name: InsertSpace :exec
+INSERT INTO spaces (id, kind, name, topic, created_by, created_at) VALUES ($1, $2, $3, $4, $5, $6);
+
+-- name: InsertMember :exec
+INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
+
+-- name: DeleteMember :exec
+DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
+
+-- name: InsertMessage :exec
+INSERT INTO messages (id, thread_id, space_id, author_id, body, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: InsertThread :exec
+INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4);
+
+-- name: BumpThread :exec
+UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1;
+
+-- name: TouchSpace :exec
+UPDATE spaces SET last_activity_at = $2 WHERE id = $1;
+
+-- name: ChannelByName :one
+SELECT * FROM spaces WHERE kind = 'channel' AND name = $1;
+
+-- name: SpaceByID :one
+SELECT * FROM spaces WHERE id = $1;
+
+-- name: IsMember :one
+SELECT EXISTS (SELECT 1 FROM space_members WHERE space_id = $1 AND actor_id = $2);
+
+-- name: ChannelView :one
+SELECT sqlc.embed(s),
+       (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
+       EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = sqlc.arg(actor_id)::text) AS is_member
+FROM spaces s WHERE s.id = sqlc.arg(id)::text;
+
+-- name: ListChannels :many
+SELECT sqlc.embed(s),
+       (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
+       EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = sqlc.arg(actor_id)::text) AS is_member
+FROM spaces s
+WHERE s.kind = 'channel' AND s.name > sqlc.arg(after)::text
+ORDER BY s.name
+LIMIT sqlc.arg(max_rows);
+
+-- name: MessageByID :one
+SELECT * FROM messages WHERE id = $1;
+
+-- name: ThreadView :one
+SELECT sqlc.embed(t), sqlc.embed(m), s.name AS channel_name
+FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
+WHERE t.id = $1;
+
+-- name: ListThreads :many
+SELECT sqlc.embed(t), sqlc.embed(m), s.name AS channel_name
+FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
+WHERE t.space_id = sqlc.arg(space_id)::text AND t.last_seq < sqlc.arg(before_seq)::bigint
+ORDER BY t.last_seq DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: MessagesInThread :many
+SELECT * FROM messages
+WHERE thread_id = sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigint
+ORDER BY seq
+LIMIT sqlc.arg(max_rows);

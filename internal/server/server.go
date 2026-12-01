@@ -13,6 +13,9 @@ import (
 	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
 	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
+	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
+	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
@@ -56,10 +59,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard:      secretguard.Guard{},
-		Projectors: identitystore.Projectors(),
+		Projectors: append(identitystore.Projectors(), messagingstore.Projectors()...),
 		Logger:     logger,
 	})
 	identity := identityapp.New(events, pool, nil)
+	messaging := messagingapp.New(events, pool, identity)
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
@@ -71,7 +75,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		pool.Close()
 		return nil, err
 	}
-	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev)}
+	handlers := apiHandlers{systemHandlers: system, Identity: identityhttp.New(identity, cfg.Dev), Messaging: messaginghttp.New(messaging)}
 	mountAPI(h, logger, handlers, identity, publicOperations(doc))
 
 	wake := eventstore.NewListener(pool, logger)

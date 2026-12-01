@@ -211,3 +211,40 @@ func (s *Service) Agent(ctx context.Context, id string) (store.Agent, error) {
 	}
 	return a, err
 }
+
+var _ auth.Profiles = (*Service)(nil)
+
+// Profiles resolves user and agent ids to how they are shown. Unknown ids are left out.
+func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.Profile, error) {
+	out := make(map[string]auth.Profile, len(ids))
+	var users, agents []string
+	for _, id := range ids {
+		switch {
+		case id == eventstore.SystemActor:
+			out[id] = auth.SystemProfile
+		case kernel.HasPrefix(id, "usr"):
+			users = append(users, id)
+		case kernel.HasPrefix(id, "agt"):
+			agents = append(agents, id)
+		}
+	}
+	if len(users) > 0 {
+		rows, err := s.q.UsersByIDs(ctx, users)
+		if err != nil {
+			return nil, err
+		}
+		for _, u := range rows {
+			out[u.ID] = auth.Profile{Kind: string(auth.KindUser), ID: u.ID, Handle: u.Handle, DisplayName: u.DisplayName}
+		}
+	}
+	if len(agents) > 0 {
+		rows, err := s.q.AgentsByIDs(ctx, agents)
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range rows {
+			out[a.ID] = auth.Profile{Kind: string(auth.KindAgent), ID: a.ID, Handle: a.Handle, DisplayName: a.DisplayName}
+		}
+	}
+	return out, nil
+}
