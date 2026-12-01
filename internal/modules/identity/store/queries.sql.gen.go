@@ -231,6 +231,15 @@ func (q *Queries) RevokeToken(ctx context.Context, id string) error {
 	return err
 }
 
+const revokeTokenByHash = `-- name: RevokeTokenByHash :exec
+UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL
+`
+
+func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) error {
+	_, err := q.db.Exec(ctx, revokeTokenByHash, tokenHash)
+	return err
+}
+
 const touchToken = `-- name: TouchToken :exec
 UPDATE api_tokens SET last_used_at = now() WHERE id = $1
 `

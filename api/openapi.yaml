@@ -34,6 +34,7 @@ tags:
     description: A snapshot to start from, then the live event stream.
 security:
   - bearerAuth: []
+  - cookieAuth: []
 paths:
   /info:
     get:
@@ -168,6 +169,91 @@ paths:
       responses:
         "204":
           description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/dev/session:
+    post:
+      operationId: create_dev_session
+      tags: [auth]
+      summary: Sign in to the web app with dev login
+      description: |
+        Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+        creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+        `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+        Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DevSessionRequest"
+            example:
+              email: anna@acme.test
+              display_name: Anna
+      responses:
+        "201":
+          description: Signed in; the session cookie is set.
+          headers:
+            Set-Cookie:
+              description: The `hub_session` cookie.
+              schema:
+                type: string
+              example: hub_session=<redacted>; Path=/v1; Expires=Mon, 01 Mar 2027 10:00:00 GMT; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                expires_at: "2027-03-01T10:00:00Z"
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/session:
+    delete:
+      operationId: delete_session
+      tags: [auth]
+      summary: Sign out of the web app
+      description: |
+        Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+        expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+      security: []
+      parameters:
+        - name: hub_session
+          in: cookie
+          required: false
+          description: The web session to end.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Signed out; the session cookie is cleared.
+          headers:
+            Set-Cookie:
+              description: Clears the `hub_session` cookie.
+              schema:
+                type: string
+              example: hub_session=; Path=/v1; Max-Age=0; HttpOnly; SameSite=Lax
         default:
           $ref: "#/components/responses/Problem"
   /me:
@@ -889,7 +975,8 @@ paths:
 
         Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
         To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
-        `seq` you received. Browsers' `EventSource` does this for you.
+        `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+        authenticates with the session cookie (`cookieAuth`).
       parameters:
         - name: after
           in: query
@@ -929,7 +1016,17 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: An API token from `hub login` (`hubt_…`). The web app will use a session cookie (#26).
+      description: An API token from `hub login` (`hubt_…`). The web app uses `cookieAuth` instead.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hub_session
+      description: |
+        The web app's session, set by create_dev_session and cleared by delete_session. CSRF protection: a request
+        that carries this cookie with an unsafe method (POST, PUT, PATCH, DELETE) must also send the header
+        `Hub-CSRF: 1`, or it fails with 403 `csrf_header_missing`. Browsers only send custom headers cross-origin after
+        a CORS preflight, which the hub never grants. Requests with `Authorization: Bearer` ignore the cookie. An
+        invalid or expired cookie counts as signed out, so public operations (signing in again) keep working.
   schemas:
     Channel:
       type: object
@@ -1169,6 +1266,28 @@ components:
         token_name:
           type: string
           description: Where the token is used, e.g. "hub CLI on anna-mbp".
+    DevSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          description: Used when the person is new; defaults to the part of the email before the @.
+    Session:
+      type: object
+      additionalProperties: false
+      required: [expires_at, me]
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          description: When the session cookie expires.
+        me:
+          $ref: "#/components/schemas/Me"
     TokenResponse:
       type: object
       additionalProperties: false

@@ -166,6 +166,11 @@ func (s *Service) RevokeToken(ctx context.Context, a auth.Actor) error {
 	return s.q.RevokeToken(ctx, a.TokenID)
 }
 
+// RevokeTokenValue revokes a token by its plaintext (e.g. a web session cookie). Unknown tokens are a no-op.
+func (s *Service) RevokeTokenValue(ctx context.Context, token string) error {
+	return s.q.RevokeTokenByHash(ctx, hashToken(token))
+}
+
 // Me is the signed-in person, their agent and who the request acts as.
 type Me struct {
 	User    store.User

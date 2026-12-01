@@ -3,6 +3,7 @@ GO_TOOL := go tool -modfile=tools/go.mod
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/martijnspitter/ai-hub/internal/platform/buildinfo.version=$(VERSION)
 PNPM := pnpm --dir web
+GO_TAGS ?=
 COMPOSE := docker compose -f deploy/docker-compose.yml
 DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
 
@@ -59,7 +60,8 @@ gen: ## Regenerate Go server, Go client and TS types from api/openapi.yaml, and 
 gen-check: gen ## Fail if generated code is out of date (CI)
 	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }
 
-build: build-web build-go ## Build web assets and the hub binary into bin/
+build: build-web ## Build web assets and the hub binary, with the web app embedded, into bin/
+	$(MAKE) build-go GO_TAGS=webembed
 
 build-web:
 	$(PNPM) build
@@ -68,8 +70,9 @@ install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
 	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
 	@command -v hub >/dev/null 2>&1 || echo "note: add $$(go env GOBIN || echo $$(go env GOPATH)/bin) to your PATH to run hub"
 
+# GO_TAGS=webembed embeds web/dist (package web); without it the hub serves a "web app not built" page at /.
 build-go:
-	go build -trimpath -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
+	go build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
 
 dev: db ## Run hub serve --dev from source against Postgres in Docker
 	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" go run ./cmd/hub serve --dev

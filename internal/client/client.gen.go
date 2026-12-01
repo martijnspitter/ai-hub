@@ -369,6 +369,13 @@ type CreateDirectConversationRequest struct {
 	Participants []string `json:"participants"`
 }
 
+// DevSessionRequest defines model for DevSessionRequest.
+type DevSessionRequest struct {
+	// DisplayName Used when the person is new; defaults to the part of the email before the @.
+	DisplayName *string             `json:"display_name,omitempty"`
+	Email       openapi_types.Email `json:"email"`
+}
+
 // DevTokenRequest defines model for DevTokenRequest.
 type DevTokenRequest struct {
 	// DisplayName Used when the person is new; defaults to the part of the email before the @.
@@ -522,6 +529,13 @@ type ServerInfo struct {
 	Version string `json:"version"`
 }
 
+// Session defines model for Session.
+type Session struct {
+	// ExpiresAt When the session cookie expires.
+	ExpiresAt time.Time `json:"expires_at"`
+	Me        Me        `json:"me"`
+}
+
 // Thread defines model for Thread.
 type Thread struct {
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
@@ -612,6 +626,12 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// DeleteSessionParams defines parameters for DeleteSession.
+type DeleteSessionParams struct {
+	// HubSession The web session to end.
+	HubSession *string `form:"hub_session,omitempty" json:"hub_session,omitempty"`
+}
 
 // GetBootstrapParams defines parameters for GetBootstrap.
 type GetBootstrapParams struct {
@@ -832,6 +852,9 @@ type ListUsersParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
+type CreateDevSessionJSONRequestBody = DevSessionRequest
+
 // CreateDevTokenJSONRequestBody defines body for CreateDevToken for application/json ContentType.
 type CreateDevTokenJSONRequestBody = DevTokenRequest
 
@@ -931,6 +954,32 @@ type ClientInterface interface {
 	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 	GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CreateDevSessionWithBody Sign in to the web app with dev login
+	//
+	// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+	// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+	// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+	CreateDevSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateDevSession Sign in to the web app with dev login
+	//
+	// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+	// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+	// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+	CreateDevSession(ctx context.Context, body CreateDevSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateDevTokenWithBody Sign in with dev login and get an API token
 	//
 	// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
@@ -959,6 +1008,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
 	ListLoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteSession Sign out of the web app
+	//
+	// Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+	// expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+	//
+	// Corresponds with DELETE /auth/session (the `DeleteSession` operationId).
+	DeleteSession(ctx context.Context, params *DeleteSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RevokeCurrentToken Sign out by revoking the token used for this request
 	//
@@ -1129,7 +1186,8 @@ type ClientInterface interface {
 	//
 	// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
 	// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
-	// `seq` you received. Browsers' `EventSource` does this for you.
+	// `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+	// authenticates with the session cookie (`cookieAuth`).
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -1207,6 +1265,52 @@ func (c *Client) GetAgent(ctx context.Context, agentId string, reqEditors ...Req
 	return c.Client.Do(req)
 }
 
+// CreateDevSessionWithBody Sign in to the web app with dev login
+//
+// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+func (c *Client) CreateDevSessionWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDevSessionRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateDevSession Sign in to the web app with dev login
+//
+// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+func (c *Client) CreateDevSession(ctx context.Context, body CreateDevSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateDevSessionRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateDevTokenWithBody Sign in with dev login and get an API token
 //
 // Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
@@ -1256,6 +1360,24 @@ func (c *Client) CreateDevToken(ctx context.Context, body CreateDevTokenJSONRequ
 // Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
 func (c *Client) ListLoginProviders(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListLoginProvidersRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteSession Sign out of the web app
+//
+// Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+// expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+//
+// Corresponds with DELETE /auth/session (the `DeleteSession` operationId).
+func (c *Client) DeleteSession(ctx context.Context, params *DeleteSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteSessionRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -1615,7 +1737,8 @@ func (c *Client) ListDirectConversationThreads(ctx context.Context, conversation
 //
 // Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
 // To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
-// `seq` you received. Browsers' `EventSource` does this for you.
+// `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+// authenticates with the session cookie (`cookieAuth`).
 //
 // Corresponds with GET /events (the `StreamEvents` operationId).
 func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -1789,6 +1912,46 @@ func NewGetAgentRequest(server string, agentId string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewCreateDevSessionRequest calls the generic CreateDevSession builder with application/json body
+func NewCreateDevSessionRequest(server string, body CreateDevSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateDevSessionRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateDevSessionRequestWithBody constructs an http.Request for the CreateDevSession method, with any body, and a specified content type
+func NewCreateDevSessionRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/dev/session"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewCreateDevTokenRequest calls the generic CreateDevToken builder with application/json body
 func NewCreateDevTokenRequest(server string, body CreateDevTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -1853,6 +2016,50 @@ func NewListLoginProvidersRequest(server string) (*http.Request, error) {
 		return nil, err
 	}
 
+	return req, nil
+}
+
+// NewDeleteSessionRequest constructs an http.Request for the DeleteSession method
+func NewDeleteSessionRequest(server string, params *DeleteSessionParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/session"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubSession != nil {
+			var cookieParam0 string
+
+			cookieParam0, err = runtime.StyleParamWithOptions("simple", true, "hub_session", *params.HubSession, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationCookie, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			cookie0 := &http.Cookie{
+				Name:  "hub_session",
+				Value: cookieParam0,
+			}
+			req.AddCookie(cookie0)
+		}
+	}
 	return req, nil
 }
 
@@ -3283,6 +3490,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 	GetAgentWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentResponse, error)
 
+	// CreateDevSessionWithBodyWithResponse Sign in to the web app with dev login
+	//
+	// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+	// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+	// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+	CreateDevSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDevSessionResponse, error)
+
+	// CreateDevSessionWithResponse Sign in to the web app with dev login
+	//
+	// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+	// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+	// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+	CreateDevSessionWithResponse(ctx context.Context, body CreateDevSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDevSessionResponse, error)
+
 	// CreateDevTokenWithBodyWithResponse Sign in with dev login and get an API token
 	//
 	// Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
@@ -3313,6 +3546,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /auth/providers (the `ListLoginProviders` operationId).
 	ListLoginProvidersWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*ListLoginProvidersResponse, error)
+
+	// DeleteSessionWithResponse Sign out of the web app
+	//
+	// Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+	// expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /auth/session (the `DeleteSession` operationId).
+	DeleteSessionWithResponse(ctx context.Context, params *DeleteSessionParams, reqEditors ...RequestEditorFn) (*DeleteSessionResponse, error)
 
 	// RevokeCurrentTokenWithResponse Sign out by revoking the token used for this request
 	//
@@ -3503,7 +3746,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
 	// To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
-	// `seq` you received. Browsers' `EventSource` does this for you.
+	// `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+	// authenticates with the session cookie (`cookieAuth`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -3624,6 +3868,61 @@ func (r GetAgentResponse) ContentType() string {
 	return ""
 }
 
+// CreateDevSessionResponse201Headers the declared response headers of an HTTP 201 response for CreateDevSession
+type CreateDevSessionResponse201Headers struct {
+	SetCookie *string
+}
+
+type CreateDevSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Session
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers201 the parsed response headers for an HTTP 201 response
+	Headers201 *CreateDevSessionResponse201Headers
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateDevSessionResponse) GetJSON201() *Session {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateDevSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateDevSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateDevSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateDevSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateDevSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateDevTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -3718,6 +4017,54 @@ func (r ListLoginProvidersResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListLoginProvidersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+// DeleteSessionResponse204Headers the declared response headers of an HTTP 204 response for DeleteSession
+type DeleteSessionResponse204Headers struct {
+	SetCookie *string
+}
+
+type DeleteSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+	// Headers204 the parsed response headers for an HTTP 204 response
+	Headers204 *DeleteSessionResponse204Headers
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteSessionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -4802,6 +5149,44 @@ func (c *ClientWithResponses) GetAgentWithResponse(ctx context.Context, agentId 
 	return ParseGetAgentResponse(rsp)
 }
 
+// CreateDevSessionWithBodyWithResponse Sign in to the web app with dev login
+//
+// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+func (c *ClientWithResponses) CreateDevSessionWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateDevSessionResponse, error) {
+	rsp, err := c.CreateDevSessionWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDevSessionResponse(rsp)
+}
+
+// CreateDevSessionWithResponse Sign in to the web app with dev login
+//
+// Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+// creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+// `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+// Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/dev/session (the `CreateDevSession` operationId).
+func (c *ClientWithResponses) CreateDevSessionWithResponse(ctx context.Context, body CreateDevSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateDevSessionResponse, error) {
+	rsp, err := c.CreateDevSession(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateDevSessionResponse(rsp)
+}
+
 // CreateDevTokenWithBodyWithResponse Sign in with dev login and get an API token
 //
 // Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
@@ -4849,6 +5234,22 @@ func (c *ClientWithResponses) ListLoginProvidersWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseListLoginProvidersResponse(rsp)
+}
+
+// DeleteSessionWithResponse Sign out of the web app
+//
+// Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+// expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /auth/session (the `DeleteSession` operationId).
+func (c *ClientWithResponses) DeleteSessionWithResponse(ctx context.Context, params *DeleteSessionParams, reqEditors ...RequestEditorFn) (*DeleteSessionResponse, error) {
+	rsp, err := c.DeleteSession(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteSessionResponse(rsp)
 }
 
 // RevokeCurrentTokenWithResponse Sign out by revoking the token used for this request
@@ -5148,7 +5549,8 @@ func (c *ClientWithResponses) ListDirectConversationThreadsWithResponse(ctx cont
 //
 // Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
 // To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
-// `seq` you received. Browsers' `EventSource` does this for you.
+// `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+// authenticates with the session cookie (`cookieAuth`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -5301,6 +5703,52 @@ func ParseGetAgentResponse(rsp *http.Response) (*GetAgentResponse, error) {
 	return response, nil
 }
 
+// ParseCreateDevSessionResponse parses an HTTP response from a CreateDevSessionWithResponse call
+func ParseCreateDevSessionResponse(rsp *http.Response) (*CreateDevSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateDevSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Session
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 201:
+		var headers CreateDevSessionResponse201Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers201 = &headers
+	}
+
+	return response, nil
+}
+
 // ParseCreateDevTokenResponse parses an HTTP response from a CreateDevTokenWithResponse call
 func ParseCreateDevTokenResponse(rsp *http.Response) (*CreateDevTokenResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -5364,6 +5812,48 @@ func ParseListLoginProvidersResponse(rsp *http.Response) (*ListLoginProvidersRes
 		}
 		response.ApplicationproblemJSONDefault = &dest
 
+	}
+
+	return response, nil
+}
+
+// ParseDeleteSessionResponse parses an HTTP response from a DeleteSessionWithResponse call
+func ParseDeleteSessionResponse(rsp *http.Response) (*DeleteSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		var headers DeleteSessionResponse204Headers
+		if values := rsp.Header.Values("Set-Cookie"); len(values) > 0 {
+			var value string
+			if err := runtime.BindStyledParameterWithOptions("simple", "Set-Cookie", values[0], &value, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			}
+			headers.SetCookie = &value
+		}
+		response.Headers204 = &headers
 	}
 
 	return response, nil
