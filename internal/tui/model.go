@@ -29,7 +29,7 @@ const (
 	composeReply
 )
 
-// Model is the Bubble Tea model of `hub tui`: channels | threads | the open thread.
+// Model is the Bubble Tea model of `hub tui`: channels | threads | the open thread, or (press i) inbox | the open thread.
 // The hub is the source of truth: after a write the TUI refetches instead of predicting.
 type Model struct {
 	ctx    context.Context
@@ -48,6 +48,13 @@ type Model struct {
 	open       *client.Thread
 	messages   []client.Message
 	scrollBack int // lines scrolled up from the newest message; 0 follows new messages
+
+	// The inbox view replaces channels and threads with the caller's open inbox items; focus is then
+	// paneChannels for the item list and paneThread for the open thread.
+	inboxView   bool
+	inbox       []client.InboxItem
+	inboxLoaded bool
+	item        int // selected inbox item
 
 	focus pane
 	help  bool
@@ -80,9 +87,9 @@ func New(ctx context.Context, api client.ClientWithResponsesInterface, server st
 	return Model{ctx: ctx, api: api, server: server, me: me, input: input}
 }
 
-// Init loads the channel list; the first channel's threads follow.
+// Init loads the channel list (the first channel's threads follow) and the inbox.
 func (m Model) Init() tea.Cmd {
-	return loadChannels(m.ctx, m.api)
+	return tea.Batch(loadChannels(m.ctx, m.api), loadInbox(m.ctx, m.api))
 }
 
 // Update handles one message. It never blocks: network calls are returned as commands.
@@ -105,6 +112,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.scrollBack = min(m.scrollBack, m.maxScrollBack())
 		}
 		return m, nil
+	case inboxLoadedMsg:
+		m.inboxLoadedItems(msg.items)
+		return m, nil
+	case itemDoneMsg:
+		m.setStatus(textMarkedDone)
+		return m, loadInbox(m.ctx, m.api)
 	case sentMsg:
 		return m.sent(msg)
 	case sendFailedMsg:
@@ -142,11 +155,19 @@ func (m Model) browseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	}
+	if m.inboxView {
+		if next, cmd, handled := m.inboxKey(key); handled {
+			return next, cmd
+		}
+	}
 	switch key {
 	case "q", "ctrl+c":
 		return m, tea.Quit
 	case "?":
 		m.help = true
+	case "i":
+		m.inboxView, m.focus = true, paneChannels
+		return m, loadInbox(m.ctx, m.api)
 	case "tab":
 		m.focus = (m.focus + 1) % paneCount
 	case "shift+tab":
@@ -167,6 +188,48 @@ func (m Model) browseKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		return m.startReply()
 	}
 	return m, nil
+}
+
+// inboxKey handles the keys that work differently in the inbox view: the list replaces channels and threads.
+func (m Model) inboxKey(key string) (tea.Model, tea.Cmd, bool) {
+	inList := m.focus != paneThread
+	switch key {
+	case "i":
+		m.inboxView, m.focus = false, paneChannels
+	case "tab", "shift+tab":
+		if inList {
+			m.focus = paneThread
+		} else {
+			m.focus = paneChannels
+		}
+	case "esc":
+		if inList {
+			m.inboxView = false
+		}
+		m.focus = paneChannels
+	case "j", "down", "k", "up":
+		delta := 1
+		if key == "k" || key == "up" {
+			delta = -1
+		}
+		if !inList {
+			next, cmd := m.move(delta) // scrolls the open thread
+			return next, cmd, true
+		}
+		m.item = clamp(m.item+delta, 0, len(m.inbox)-1)
+	case "enter":
+		if inList && m.item < len(m.inbox) {
+			next, cmd := m.openThread(m.inbox[m.item].ThreadId)
+			return next, cmd, true
+		}
+	case "d":
+		if m.item < len(m.inbox) {
+			return m, completeItem(m.ctx, m.api, m.inbox[m.item].Id), true
+		}
+	default:
+		return m, nil, false
+	}
+	return m, nil, true
 }
 
 // move moves the selection in the focused pane, or scrolls the open thread.
@@ -310,7 +373,13 @@ func (m Model) changed(c Change) (tea.Model, tea.Cmd) {
 		m.updatesFailed = false
 		m.setStatus("")
 	}
+	if c.Inbox {
+		return m, loadInbox(m.ctx, m.api)
+	}
 	cmds := []tea.Cmd{loadChannels(m.ctx, m.api)}
+	if c.ChannelID == "" {
+		cmds = append(cmds, loadInbox(m.ctx, m.api)) // after an outage: inbox events may have been missed too
+	}
 	if ch := m.selectedChannelID(); ch != "" && (c.ChannelID == "" || c.ChannelID == ch) {
 		cmds = append(cmds, loadThreads(m.ctx, m.api, ch))
 	}
@@ -357,6 +426,21 @@ func (m *Model) threadsLoaded(channelID string, threads []client.Thread) {
 	for i, t := range threads {
 		if t.Id == selected {
 			m.thread = i
+		}
+	}
+}
+
+// inboxLoadedItems keeps the selection on the same item while items come and go.
+func (m *Model) inboxLoadedItems(items []client.InboxItem) {
+	selected := ""
+	if m.item < len(m.inbox) {
+		selected = m.inbox[m.item].Id
+	}
+	m.inbox, m.inboxLoaded = items, true
+	m.item = clamp(m.item, 0, max(len(items)-1, 0))
+	for i, it := range items {
+		if it.Id == selected {
+			m.item = i
 		}
 	}
 }

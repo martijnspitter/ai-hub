@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
@@ -15,6 +16,8 @@ import (
 type Change struct {
 	ChannelID string
 	ThreadID  string
+	// Inbox is set when one of the caller's inbox items was created or changed state; only the inbox is refetched.
+	Inbox bool
 	// Err is set when the source cannot reach the hub. The TUI shows it until the next Change.
 	Err error
 }
@@ -156,6 +159,9 @@ func (s *Stream) head(ctx context.Context) (int64, error) {
 
 // changeOf maps an event to the part of the screen it affects.
 func changeOf(e client.Event) (Change, bool) {
+	if strings.HasPrefix(e.Type, "inbox.") {
+		return Change{Inbox: true}, true
+	}
 	space, _ := e.Payload["space_id"].(string)
 	if space == "" {
 		return Change{}, false
