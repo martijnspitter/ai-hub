@@ -58,6 +58,54 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for InboxItemKind.
+const (
+	InboxItemKindDM      InboxItemKind = "dm"
+	InboxItemKindMention InboxItemKind = "mention"
+	InboxItemKindReply   InboxItemKind = "reply"
+)
+
+// Valid indicates whether the value is a known member of the InboxItemKind enum.
+func (e InboxItemKind) Valid() bool {
+	switch e {
+	case InboxItemKindDM:
+		return true
+	case InboxItemKindMention:
+		return true
+	case InboxItemKindReply:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for InboxItemState.
+const (
+	InboxItemStateAcked     InboxItemState = "acked"
+	InboxItemStateDelivered InboxItemState = "delivered"
+	InboxItemStateDismissed InboxItemState = "dismissed"
+	InboxItemStateDone      InboxItemState = "done"
+	InboxItemStatePending   InboxItemState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the InboxItemState enum.
+func (e InboxItemState) Valid() bool {
+	switch e {
+	case InboxItemStateAcked:
+		return true
+	case InboxItemStateDelivered:
+		return true
+	case InboxItemStateDismissed:
+		return true
+	case InboxItemStateDone:
+		return true
+	case InboxItemStatePending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -253,6 +301,96 @@ func (e PostDirectMessageParamsHubActAs) Valid() bool {
 	}
 }
 
+// Defines values for ListInboxParamsHubActAs.
+const (
+	ListInboxParamsHubActAsAgent ListInboxParamsHubActAs = "agent"
+	ListInboxParamsHubActAsUser  ListInboxParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the ListInboxParamsHubActAs enum.
+func (e ListInboxParamsHubActAs) Valid() bool {
+	switch e {
+	case ListInboxParamsHubActAsAgent:
+		return true
+	case ListInboxParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NextInboxItemParamsHubActAs.
+const (
+	NextInboxItemParamsHubActAsAgent NextInboxItemParamsHubActAs = "agent"
+	NextInboxItemParamsHubActAsUser  NextInboxItemParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the NextInboxItemParamsHubActAs enum.
+func (e NextInboxItemParamsHubActAs) Valid() bool {
+	switch e {
+	case NextInboxItemParamsHubActAsAgent:
+		return true
+	case NextInboxItemParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AckInboxItemParamsHubActAs.
+const (
+	AckInboxItemParamsHubActAsAgent AckInboxItemParamsHubActAs = "agent"
+	AckInboxItemParamsHubActAsUser  AckInboxItemParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the AckInboxItemParamsHubActAs enum.
+func (e AckInboxItemParamsHubActAs) Valid() bool {
+	switch e {
+	case AckInboxItemParamsHubActAsAgent:
+		return true
+	case AckInboxItemParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for DismissInboxItemParamsHubActAs.
+const (
+	DismissInboxItemParamsHubActAsAgent DismissInboxItemParamsHubActAs = "agent"
+	DismissInboxItemParamsHubActAsUser  DismissInboxItemParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the DismissInboxItemParamsHubActAs enum.
+func (e DismissInboxItemParamsHubActAs) Valid() bool {
+	switch e {
+	case DismissInboxItemParamsHubActAsAgent:
+		return true
+	case DismissInboxItemParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CompleteInboxItemParamsHubActAs.
+const (
+	CompleteInboxItemParamsHubActAsAgent CompleteInboxItemParamsHubActAs = "agent"
+	CompleteInboxItemParamsHubActAsUser  CompleteInboxItemParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the CompleteInboxItemParamsHubActAs enum.
+func (e CompleteInboxItemParamsHubActAs) Valid() bool {
+	switch e {
+	case CompleteInboxItemParamsHubActAsAgent:
+		return true
+	case CompleteInboxItemParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetMeParamsHubActAs.
 const (
 	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
@@ -329,7 +467,10 @@ type AgentKind string
 type Bootstrap struct {
 	// Channels The channels you are a member of, by name.
 	Channels []Channel `json:"channels"`
-	Me       Me        `json:"me"`
+
+	// InboxPending How many of your inbox items (as you act now) are pending.
+	InboxPending int `json:"inbox_pending"`
+	Me           Me  `json:"me"`
 
 	// Seq Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
 	Seq int64 `json:"seq"`
@@ -429,6 +570,45 @@ type FieldError struct {
 	// Field JSON pointer or parameter name, e.g. `/body` or `limit`.
 	Field string `json:"field"`
 }
+
+// InboxItem defines model for InboxItem.
+type InboxItem struct {
+	// ChannelId The space (`spc_…`) it is in, a channel or a direct conversation.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `inb_…`
+	Id string `json:"id"`
+
+	// Kind Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
+	// (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+	// dm over reply.
+	Kind    InboxItemKind `json:"kind"`
+	Message Message       `json:"message"`
+
+	// MessageId The message that needs your attention.
+	MessageId string `json:"message_id"`
+
+	// Recipient Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Recipient Actor `json:"recipient"`
+
+	// State `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+	State InboxItemState `json:"state"`
+
+	// ThreadId The thread it is in (its root message's id).
+	ThreadId string `json:"thread_id"`
+
+	// UpdatedAt When the state last changed.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// InboxItemKind Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
+// (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+// dm over reply.
+type InboxItemKind string
+
+// InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+type InboxItemState string
 
 // LoginProvider defines model for LoginProvider.
 type LoginProvider struct {
@@ -603,6 +783,9 @@ type Harness = string
 
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
+
+// InboxItemId defines model for InboxItemId.
+type InboxItemId = string
 
 // Limit defines model for Limit.
 type Limit = int
@@ -780,6 +963,102 @@ type StreamEventsParams struct {
 	// LastEventID The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
 	LastEventID *string `json:"Last-Event-ID,omitempty"`
 }
+
+// ListInboxParams defines parameters for ListInbox.
+type ListInboxParams struct {
+	// State Only items in these states (repeat the parameter for several). Defaults to the open states.
+	State *[]InboxItemState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *ListInboxParamsHubActAs `json:"Hub-Act-As,omitempty"`
+}
+
+// ListInboxParamsHubActAs defines parameters for ListInbox.
+type ListInboxParamsHubActAs string
+
+// NextInboxItemParams defines parameters for NextInboxItem.
+type NextInboxItemParams struct {
+	// Wait Seconds to wait for an item when none is pending (long-poll). 0 returns at once.
+	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+
+	// Kind Only items of this kind, e.g. `mention`.
+	Kind *InboxItemKind `form:"kind,omitempty" json:"kind,omitempty"`
+
+	// ThreadId Only items in this thread (the root message's id, see `Thread.id`).
+	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *NextInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// NextInboxItemParamsHubActAs defines parameters for NextInboxItem.
+type NextInboxItemParamsHubActAs string
+
+// AckInboxItemParams defines parameters for AckInboxItem.
+type AckInboxItemParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *AckInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// AckInboxItemParamsHubActAs defines parameters for AckInboxItem.
+type AckInboxItemParamsHubActAs string
+
+// DismissInboxItemParams defines parameters for DismissInboxItem.
+type DismissInboxItemParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *DismissInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// DismissInboxItemParamsHubActAs defines parameters for DismissInboxItem.
+type DismissInboxItemParamsHubActAs string
+
+// CompleteInboxItemParams defines parameters for CompleteInboxItem.
+type CompleteInboxItemParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *CompleteInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// CompleteInboxItemParamsHubActAs defines parameters for CompleteInboxItem.
+type CompleteInboxItemParamsHubActAs string
 
 // GetMeParams defines parameters for GetMe.
 type GetMeParams struct {
@@ -1133,6 +1412,47 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListInbox List my inbox
+	//
+	// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
+	// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+	// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+	// Without `state`, only open items (pending, delivered, acked) are listed.
+	//
+	// Corresponds with GET /inbox (the `ListInbox` operationId).
+	ListInbox(ctx context.Context, params *ListInboxParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// NextInboxItem Take the next pending item (long-poll)
+	//
+	// Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+	// (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+	// to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+	// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+	//
+	// Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
+	NextInboxItem(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AckInboxItem Acknowledge an item
+	//
+	// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+	//
+	// Corresponds with POST /inbox/{item_id}/ack (the `AckInboxItem` operationId).
+	AckInboxItem(ctx context.Context, itemId InboxItemId, params *AckInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissInboxItem Dismiss an item
+	//
+	// Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+	//
+	// Corresponds with POST /inbox/{item_id}/dismiss (the `DismissInboxItem` operationId).
+	DismissInboxItem(ctx context.Context, itemId InboxItemId, params *DismissInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteInboxItem Mark an item done
+	//
+	// Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+	//
+	// Corresponds with POST /inbox/{item_id}/done (the `CompleteInboxItem` operationId).
+	CompleteInboxItem(ctx context.Context, itemId InboxItemId, params *CompleteInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetServerInfo Describe this hub
 	//
@@ -1620,6 +1940,97 @@ func (c *Client) ListDirectConversationThreads(ctx context.Context, conversation
 // Corresponds with GET /events (the `StreamEvents` operationId).
 func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStreamEventsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListInbox List my inbox
+//
+// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
+// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+// Without `state`, only open items (pending, delivered, acked) are listed.
+//
+// Corresponds with GET /inbox (the `ListInbox` operationId).
+func (c *Client) ListInbox(ctx context.Context, params *ListInboxParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListInboxRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// NextInboxItem Take the next pending item (long-poll)
+//
+// Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+// (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+// to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+//
+// Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
+func (c *Client) NextInboxItem(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewNextInboxItemRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AckInboxItem Acknowledge an item
+//
+// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+//
+// Corresponds with POST /inbox/{item_id}/ack (the `AckInboxItem` operationId).
+func (c *Client) AckInboxItem(ctx context.Context, itemId InboxItemId, params *AckInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAckInboxItemRequest(c.Server, itemId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissInboxItem Dismiss an item
+//
+// Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+//
+// Corresponds with POST /inbox/{item_id}/dismiss (the `DismissInboxItem` operationId).
+func (c *Client) DismissInboxItem(ctx context.Context, itemId InboxItemId, params *DismissInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissInboxItemRequest(c.Server, itemId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteInboxItem Mark an item done
+//
+// Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+//
+// Corresponds with POST /inbox/{item_id}/done (the `CompleteInboxItem` operationId).
+func (c *Client) CompleteInboxItem(ctx context.Context, itemId InboxItemId, params *CompleteInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteInboxItemRequest(c.Server, itemId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -2880,6 +3291,454 @@ func NewStreamEventsRequest(server string, params *StreamEventsParams) (*http.Re
 	return req, nil
 }
 
+// NewListInboxRequest constructs an http.Request for the ListInbox method
+func NewListInboxRequest(server string, params *ListInboxParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/inbox"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubActAs != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewNextInboxItemRequest constructs an http.Request for the NextInboxItem method
+func NewNextInboxItemRequest(server string, params *NextInboxItemParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/inbox/next"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Wait != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Kind != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "kind", *params.Kind, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ThreadId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "thread_id", *params.ThreadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubActAs != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam0)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAckInboxItemRequest constructs an http.Request for the AckInboxItem method
+func NewAckInboxItemRequest(server string, itemId InboxItemId, params *AckInboxItemParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "item_id", itemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/inbox/" + pathParam0 + "/ack"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubActAs != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam1)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDismissInboxItemRequest constructs an http.Request for the DismissInboxItem method
+func NewDismissInboxItemRequest(server string, itemId InboxItemId, params *DismissInboxItemParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "item_id", itemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/inbox/" + pathParam0 + "/dismiss"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubActAs != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam1)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCompleteInboxItemRequest constructs an http.Request for the CompleteInboxItem method
+func NewCompleteInboxItemRequest(server string, itemId InboxItemId, params *CompleteInboxItemParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "item_id", itemId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/inbox/" + pathParam0 + "/done"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubActAs != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam1)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetServerInfoRequest constructs an http.Request for the GetServerInfo method
 func NewGetServerInfoRequest(server string) (*http.Request, error) {
 	var err error
@@ -3509,6 +4368,57 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
+
+	// ListInboxWithResponse List my inbox
+	//
+	// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
+	// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+	// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+	// Without `state`, only open items (pending, delivered, acked) are listed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /inbox (the `ListInbox` operationId).
+	ListInboxWithResponse(ctx context.Context, params *ListInboxParams, reqEditors ...RequestEditorFn) (*ListInboxResponse, error)
+
+	// NextInboxItemWithResponse Take the next pending item (long-poll)
+	//
+	// Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+	// (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+	// to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+	// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
+	NextInboxItemWithResponse(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*NextInboxItemResponse, error)
+
+	// AckInboxItemWithResponse Acknowledge an item
+	//
+	// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /inbox/{item_id}/ack (the `AckInboxItem` operationId).
+	AckInboxItemWithResponse(ctx context.Context, itemId InboxItemId, params *AckInboxItemParams, reqEditors ...RequestEditorFn) (*AckInboxItemResponse, error)
+
+	// DismissInboxItemWithResponse Dismiss an item
+	//
+	// Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /inbox/{item_id}/dismiss (the `DismissInboxItem` operationId).
+	DismissInboxItemWithResponse(ctx context.Context, itemId InboxItemId, params *DismissInboxItemParams, reqEditors ...RequestEditorFn) (*DismissInboxItemResponse, error)
+
+	// CompleteInboxItemWithResponse Mark an item done
+	//
+	// Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /inbox/{item_id}/done (the `CompleteInboxItem` operationId).
+	CompleteInboxItemWithResponse(ctx context.Context, itemId InboxItemId, params *CompleteInboxItemParams, reqEditors ...RequestEditorFn) (*CompleteInboxItemResponse, error)
 
 	// GetServerInfoWithResponse Describe this hub
 	//
@@ -4477,6 +5387,256 @@ func (r StreamEventsResponse) ContentType() string {
 	return ""
 }
 
+type ListInboxResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []InboxItem `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListInboxResponse) GetJSON200() *struct {
+	Data []InboxItem `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListInboxResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListInboxResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListInboxResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListInboxResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListInboxResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type NextInboxItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InboxItem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r NextInboxItemResponse) GetJSON200() *InboxItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r NextInboxItemResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r NextInboxItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r NextInboxItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r NextInboxItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r NextInboxItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AckInboxItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InboxItem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AckInboxItemResponse) GetJSON200() *InboxItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AckInboxItemResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AckInboxItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AckInboxItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AckInboxItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AckInboxItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissInboxItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InboxItem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DismissInboxItemResponse) GetJSON200() *InboxItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DismissInboxItemResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissInboxItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissInboxItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissInboxItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissInboxItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteInboxItemResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *InboxItem
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteInboxItemResponse) GetJSON200() *InboxItem {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteInboxItemResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteInboxItemResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteInboxItemResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteInboxItemResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteInboxItemResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetServerInfoResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -5159,6 +6319,87 @@ func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseStreamEventsResponse(rsp)
+}
+
+// ListInboxWithResponse List my inbox
+//
+// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
+// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+// Without `state`, only open items (pending, delivered, acked) are listed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /inbox (the `ListInbox` operationId).
+func (c *ClientWithResponses) ListInboxWithResponse(ctx context.Context, params *ListInboxParams, reqEditors ...RequestEditorFn) (*ListInboxResponse, error) {
+	rsp, err := c.ListInbox(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListInboxResponse(rsp)
+}
+
+// NextInboxItemWithResponse Take the next pending item (long-poll)
+//
+// Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+// (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+// to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
+func (c *ClientWithResponses) NextInboxItemWithResponse(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*NextInboxItemResponse, error) {
+	rsp, err := c.NextInboxItem(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseNextInboxItemResponse(rsp)
+}
+
+// AckInboxItemWithResponse Acknowledge an item
+//
+// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /inbox/{item_id}/ack (the `AckInboxItem` operationId).
+func (c *ClientWithResponses) AckInboxItemWithResponse(ctx context.Context, itemId InboxItemId, params *AckInboxItemParams, reqEditors ...RequestEditorFn) (*AckInboxItemResponse, error) {
+	rsp, err := c.AckInboxItem(ctx, itemId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAckInboxItemResponse(rsp)
+}
+
+// DismissInboxItemWithResponse Dismiss an item
+//
+// Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /inbox/{item_id}/dismiss (the `DismissInboxItem` operationId).
+func (c *ClientWithResponses) DismissInboxItemWithResponse(ctx context.Context, itemId InboxItemId, params *DismissInboxItemParams, reqEditors ...RequestEditorFn) (*DismissInboxItemResponse, error) {
+	rsp, err := c.DismissInboxItem(ctx, itemId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissInboxItemResponse(rsp)
+}
+
+// CompleteInboxItemWithResponse Mark an item done
+//
+// Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /inbox/{item_id}/done (the `CompleteInboxItem` operationId).
+func (c *ClientWithResponses) CompleteInboxItemWithResponse(ctx context.Context, itemId InboxItemId, params *CompleteInboxItemParams, reqEditors ...RequestEditorFn) (*CompleteInboxItemResponse, error) {
+	rsp, err := c.CompleteInboxItem(ctx, itemId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteInboxItemResponse(rsp)
 }
 
 // GetServerInfoWithResponse Describe this hub
@@ -5868,6 +7109,179 @@ func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListInboxResponse parses an HTTP response from a ListInboxWithResponse call
+func ParseListInboxResponse(rsp *http.Response) (*ListInboxResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListInboxResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []InboxItem `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseNextInboxItemResponse parses an HTTP response from a NextInboxItemWithResponse call
+func ParseNextInboxItemResponse(rsp *http.Response) (*NextInboxItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &NextInboxItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InboxItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAckInboxItemResponse parses an HTTP response from a AckInboxItemWithResponse call
+func ParseAckInboxItemResponse(rsp *http.Response) (*AckInboxItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AckInboxItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InboxItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissInboxItemResponse parses an HTTP response from a DismissInboxItemWithResponse call
+func ParseDismissInboxItemResponse(rsp *http.Response) (*DismissInboxItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissInboxItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InboxItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteInboxItemResponse parses an HTTP response from a CompleteInboxItemWithResponse call
+func ParseCompleteInboxItemResponse(rsp *http.Response) (*CompleteInboxItemResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteInboxItemResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest InboxItem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

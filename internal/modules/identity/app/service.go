@@ -283,9 +283,22 @@ func (s *Service) ProfilesByHandle(ctx context.Context, handles []string) (map[s
 
 // Unit returns a person and their personal agent for either of them (ADR-0005); any other actor is a unit of one.
 func (s *Service) Unit(ctx context.Context, actorID string) ([]string, error) {
+	return unit(ctx, s.q, actorID)
+}
+
+// TxUnits answers Unit through a transaction, for in-transaction policies (the inbox's), which must not take a second
+// connection while they hold the append lock. It has no state, so it can be wired before the event store exists.
+type TxUnits struct{}
+
+// Unit is Service.Unit, read through tx.
+func (TxUnits) Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error) {
+	return unit(ctx, store.New(tx), actorID)
+}
+
+func unit(ctx context.Context, q *store.Queries, actorID string) ([]string, error) {
 	switch {
 	case kernel.HasPrefix(actorID, "usr"):
-		agent, err := s.q.PersonalAgentOf(ctx, &actorID)
+		agent, err := q.PersonalAgentOf(ctx, &actorID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return []string{actorID}, nil
 		}
@@ -294,7 +307,7 @@ func (s *Service) Unit(ctx context.Context, actorID string) ([]string, error) {
 		}
 		return []string{actorID, agent.ID}, nil
 	case kernel.HasPrefix(actorID, "agt"):
-		agent, err := s.q.AgentByID(ctx, actorID)
+		agent, err := q.AgentByID(ctx, actorID)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return []string{actorID}, nil
 		}

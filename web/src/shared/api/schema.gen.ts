@@ -474,6 +474,112 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my inbox
+         * @description Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
+         *     in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+         *     (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+         *     Without `state`, only open items (pending, delivered, acked) are listed.
+         */
+        get: operations["list_inbox"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/next": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Take the next pending item (long-poll)
+         * @description Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+         *     (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+         *     to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+         *     agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+         */
+        get: operations["next_inbox_item"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/{item_id}/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge an item
+         * @description Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+         */
+        post: operations["ack_inbox_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/{item_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark an item done
+         * @description Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+         */
+        post: operations["complete_inbox_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/inbox/{item_id}/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Dismiss an item
+         * @description Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+         */
+        post: operations["dismiss_inbox_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -708,6 +814,41 @@ export interface components {
              * @description Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
              */
             seq: number;
+            /** @description How many of your inbox items (as you act now) are pending. */
+            inbox_pending: number;
+        };
+        /**
+         * @description Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
+         *     (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+         *     dm over reply.
+         * @enum {string}
+         */
+        InboxItemKind: "mention" | "dm" | "reply";
+        /**
+         * @description `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+         * @enum {string}
+         */
+        InboxItemState: "pending" | "delivered" | "acked" | "done" | "dismissed";
+        InboxItem: {
+            /** @description `inb_…` */
+            id: string;
+            kind: components["schemas"]["InboxItemKind"];
+            state: components["schemas"]["InboxItemState"];
+            recipient: components["schemas"]["Actor"];
+            /** @description The message that needs your attention. */
+            message_id: string;
+            /** @description The thread it is in (its root message's id). */
+            thread_id: string;
+            /** @description The space (`spc_…`) it is in, a channel or a direct conversation. */
+            channel_id: string;
+            message: components["schemas"]["Message"];
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the state last changed.
+             */
+            updated_at: string;
         };
     };
     responses: {
@@ -733,6 +874,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Inbox item id (`inb_…`). */
+        InboxItemId: string;
         /** @description Channel id (`spc_…`) or name (`dev`). */
         ChannelRef: string;
         /** @description Direct conversation id (`spc_…`). */
@@ -1807,7 +1950,8 @@ export interface operations {
                      *           "is_member": true
                      *         }
                      *       ],
-                     *       "seq": 42
+                     *       "seq": 42,
+                     *       "inbox_pending": 1
                      *     }
                      */
                     "application/json": components["schemas"]["Bootstrap"];
@@ -1845,6 +1989,225 @@ export interface operations {
                      *     : heartbeat
                      */
                     "text/event-stream": string;
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_inbox: {
+        parameters: {
+            query?: {
+                /** @description Only items in these states (repeat the parameter for several). Defaults to the open states. */
+                state?: components["schemas"]["InboxItemState"][];
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of inbox items. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "inb_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *           "kind": "mention",
+                     *           "state": "pending",
+                     *           "recipient": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *             "handle": "bob",
+                     *             "display_name": "Bob"
+                     *           },
+                     *           "message_id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *           "message": {
+                     *             "id": "msg_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *             "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *             "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *             "author": {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             },
+                     *             "body": "@bob can you review the migration?",
+                     *             "mentions": [
+                     *               {
+                     *                 "type": "user",
+                     *                 "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *                 "handle": "bob",
+                     *                 "display_name": "Bob"
+                     *               }
+                     *             ],
+                     *             "created_at": "2026-12-01T10:10:00Z"
+                     *           },
+                     *           "created_at": "2026-12-01T10:10:00Z",
+                     *           "updated_at": "2026-12-01T10:10:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["InboxItem"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    next_inbox_item: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait for an item when none is pending (long-poll). 0 returns at once. */
+                wait?: number;
+                /** @description Only items of this kind, e.g. `mention`. */
+                kind?: components["schemas"]["InboxItemKind"];
+                /** @description Only items in this thread (the root message's id, see `Thread.id`). */
+                thread_id?: string;
+            };
+            header?: {
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item, now delivered to you. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+            /** @description Nothing arrived within `wait` seconds. Poll again. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    ack_inbox_item: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Inbox item id (`inb_…`). */
+                item_id: components["parameters"]["InboxItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    complete_inbox_item: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Inbox item id (`inb_…`). */
+                item_id: components["parameters"]["InboxItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dismiss_inbox_item: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
+                "Hub-Act-As"?: components["parameters"]["ActAs"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Inbox item id (`inb_…`). */
+                item_id: components["parameters"]["InboxItemId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The item. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InboxItem"];
                 };
             };
             default: components["responses"]["Problem"];

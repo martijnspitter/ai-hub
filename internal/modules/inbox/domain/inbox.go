@@ -1,0 +1,202 @@
+// Package domain holds the inbox rules: who a posted message needs the attention of, and the life of an
+// inbox item (pending → delivered → acked → done, or dismissed). Pure: no IO.
+package domain
+
+import (
+	"slices"
+
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+)
+
+// Event types.
+const (
+	TypeItemCreated   = "inbox.item_created"
+	TypeItemDelivered = "inbox.item_delivered"
+	TypeItemAcked     = "inbox.item_acked"
+	TypeItemDone      = "inbox.item_done"
+	TypeItemDismissed = "inbox.item_dismissed"
+)
+
+// Kinds of item: why the recipient's attention is needed.
+const (
+	KindMention = "mention" // they were @mentioned
+	KindDM      = "dm"      // a message in a direct conversation they take part in
+	KindReply   = "reply"   // a reply in a thread they have posted in
+)
+
+// States of an item. done and dismissed are final.
+const (
+	StatePending   = "pending"   // waiting for the recipient
+	StateDelivered = "delivered" // handed to one of the recipient's clients (next_inbox_item)
+	StateAcked     = "acked"     // taken: the recipient has seen it and is on it
+	StateDone      = "done"
+	StateDismissed = "dismissed"
+)
+
+// OpenStates are the states of items that still need attention.
+var OpenStates = []string{StatePending, StateDelivered, StateAcked}
+
+// AllStates are all states, in lifecycle order.
+var AllStates = []string{StatePending, StateDelivered, StateAcked, StateDone, StateDismissed}
+
+// ItemCreated records a new item in the recipient's inbox.
+type ItemCreated struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+	Kind        string `json:"kind"`
+	MessageID   string `json:"message_id"`
+	ThreadID    string `json:"thread_id"`
+	SpaceID     string `json:"space_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemCreated) EventType() string { return TypeItemCreated }
+
+// ItemDelivered records that an item was handed to one of the recipient's clients.
+type ItemDelivered struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemDelivered) EventType() string { return TypeItemDelivered }
+
+// ItemAcked records that the recipient has taken an item.
+type ItemAcked struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemAcked) EventType() string { return TypeItemAcked }
+
+// ItemDone records that the recipient has dealt with an item.
+type ItemDone struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemDone) EventType() string { return TypeItemDone }
+
+// ItemDismissed records that the recipient set an item aside without acting on it.
+type ItemDismissed struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemDismissed) EventType() string { return TypeItemDismissed }
+
+// Posted is what the inbox needs to know about a posted message to decide whose attention it needs.
+type Posted struct {
+	AuthorID      string
+	AuthorUnit    []string // the author and their personal agent or owner (ADR-0005)
+	Mentions      []string // mentioned actor ids, in order
+	Direct        bool     // whether the message is in a direct conversation
+	Participants  []string // the direct conversation's participants
+	ThreadAuthors []string // everyone who has posted in the thread, this message included
+}
+
+// Recipient is who gets an item, and why.
+type Recipient struct {
+	ActorID string
+	Kind    string
+}
+
+// Recipients decides who gets an item for a posted message: one item per recipient, never the author, with
+// precedence mention > dm > reply:
+//   - mention: every mentioned actor;
+//   - dm: every participant of a direct conversation, except the author's unit (a person isn't pinged by their own agent);
+//   - reply: everyone who has already posted in the thread, so an answer reaches whoever asked.
+//
+// Only the actor addressed gets an item: a message to a person never pings their agent, nor the other way round
+// (silent participant, ADR-0008). That holds because every rule names exact actor ids and never expands to units.
+func Recipients(p Posted) []Recipient {
+	var out []Recipient
+	add := func(id, kind string) {
+		if id == p.AuthorID || slices.ContainsFunc(out, func(r Recipient) bool { return r.ActorID == id }) {
+			return
+		}
+		out = append(out, Recipient{ActorID: id, Kind: kind})
+	}
+	for _, id := range p.Mentions {
+		add(id, KindMention)
+	}
+	if p.Direct {
+		for _, id := range p.Participants {
+			if !slices.Contains(p.AuthorUnit, id) {
+				add(id, KindDM)
+			}
+		}
+	}
+	for _, id := range p.ThreadAuthors {
+		add(id, KindReply)
+	}
+	return out
+}
+
+// Item is what decisions need to know about an inbox item.
+type Item struct {
+	Exists      bool
+	ID          string
+	RecipientID string
+	State       string
+}
+
+// ErrItemNotFound is returned for unknown items and for other actors' items, so their existence isn't revealed.
+var ErrItemNotFound = kernel.NotFound("inbox_item_not_found", "no inbox item with this id in your inbox",
+	"List your inbox with GET /v1/inbox (hub inbox). Items belong to whoever you act as: you, or your agent with --as agent.")
+
+func (it Item) final() bool { return it.State == StateDone || it.State == StateDismissed }
+
+func (it Item) mine(actorID string) error {
+	if !it.Exists || it.RecipientID != actorID {
+		return ErrItemNotFound
+	}
+	return nil
+}
+
+// Deliver hands a pending item to one of the recipient's clients; other items are left as they are.
+func Deliver(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.State != StatePending {
+		return nil, nil
+	}
+	return []kernel.Event{ItemDelivered{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}
+
+// Ack marks an item as taken. Acking it again, or after it is done or dismissed, changes nothing.
+func Ack(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.State == StateAcked || it.final() {
+		return nil, nil
+	}
+	return []kernel.Event{ItemAcked{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}
+
+// Complete marks an item as done. Items that are already done or dismissed stay as they are.
+func Complete(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.final() {
+		return nil, nil
+	}
+	return []kernel.Event{ItemDone{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}
+
+// Dismiss sets an item aside. Items that are already done or dismissed stay as they are.
+func Dismiss(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.final() {
+		return nil, nil
+	}
+	return []kernel.Event{ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}

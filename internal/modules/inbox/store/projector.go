@@ -1,0 +1,55 @@
+package store
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+)
+
+// Projector keeps inbox_items in step with the log (in the command's transaction).
+type Projector struct{}
+
+var _ eventstore.Projector = Projector{}
+
+// Name implements eventstore.Projector.
+func (Projector) Name() string { return "inbox" }
+
+// stateAfter is the state each item event moves an item to.
+var stateAfter = map[string]string{
+	domain.TypeItemDelivered: domain.StateDelivered,
+	domain.TypeItemAcked:     domain.StateAcked,
+	domain.TypeItemDone:      domain.StateDone,
+	domain.TypeItemDismissed: domain.StateDismissed,
+}
+
+// Project implements eventstore.Projector.
+func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	q := New(tx)
+	if e.Type == domain.TypeItemCreated {
+		var ev domain.ItemCreated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertItem(ctx, InsertItemParams{
+			ID: ev.ItemID, RecipientID: ev.RecipientID, Kind: ev.Kind, MessageID: ev.MessageID, ThreadID: ev.ThreadID,
+			SpaceID: ev.SpaceID, CreatedAt: e.OccurredAt, Seq: e.Seq,
+		})
+	}
+	state, ok := stateAfter[e.Type]
+	if !ok {
+		return nil
+	}
+	var ev struct {
+		ItemID string `json:"item_id"`
+	}
+	if err := e.Decode(&ev); err != nil {
+		return err
+	}
+	return q.SetItemState(ctx, SetItemStateParams{ID: ev.ItemID, State: state, UpdatedAt: e.OccurredAt})
+}
+
+// Projectors is everything this module projects.
+func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }

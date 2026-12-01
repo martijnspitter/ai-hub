@@ -250,6 +250,20 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 	return api.PostDirectMessage201JSONResponse(toMessage(m)), nil
 }
 
+// MessagesByID returns messages by id as the API shows them, for other modules' responses that embed a message
+// (inbox items). Unknown ids are left out.
+func (h *Messaging) MessagesByID(ctx context.Context, ids []string) (map[string]api.Message, error) {
+	views, err := h.svc.Messages(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]api.Message, len(views))
+	for _, v := range views {
+		out[v.Message.ID] = toMessage(v)
+	}
+	return out, nil
+}
+
 func toActor(p auth.Profile) api.Actor {
 	return api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
 }
