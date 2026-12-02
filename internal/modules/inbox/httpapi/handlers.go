@@ -173,7 +173,7 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 			Id: v.Item.ID, Kind: api.InboxItemKind(v.Item.Kind), State: api.InboxItemState(v.Item.State),
 			Recipient: toActor(v.Recipient),
 			MessageId: v.Item.MessageID, ThreadId: v.Item.ThreadID, ChannelId: v.Item.SpaceID, Message: m,
-			CreatedAt: v.Item.CreatedAt, UpdatedAt: v.Item.UpdatedAt,
+			CreatedAt: v.Item.CreatedAt, UpdatedAt: v.Item.UpdatedAt, LeaseExpiresAt: v.Item.LeaseExpiresAt,
 		}
 		if ask, ok := asks[v.Item.MessageID]; ok && v.Item.Kind == domain.KindAsk {
 			out[i].Ask = &ask

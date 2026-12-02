@@ -66,6 +66,7 @@ func setup(t *testing.T) hub {
 	}
 	events := eventstore.New(pool, eventstore.Options{
 		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, app.TxAsks{}), app.Policy{}}, Clock: c,
+		Upcasters: inboxstore.Upcasters(),
 	})
 	identity := identityapp.New(events, pool, c)
 	messaging := messagingapp.New(events, pool, identity, identity, app.TxAsks{})
@@ -73,7 +74,7 @@ func setup(t *testing.T) hub {
 		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
 		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Clock: c,
 	})
-	return hub{asks: asks, inbox: inboxapp.New(events, pool, identity, nil), identity: identity, pool: pool, clock: c}
+	return hub{asks: asks, inbox: inboxapp.New(events, pool, identity, nil, c), identity: identity, pool: pool, clock: c}
 }
 
 type visibility func(context.Context, auth.Actor, string) (bool, error)

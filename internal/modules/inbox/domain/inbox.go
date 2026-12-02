@@ -3,7 +3,9 @@
 package domain
 
 import (
+	"encoding/json"
 	"slices"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
@@ -31,7 +33,7 @@ var Kinds = []string{KindMention, KindDM, KindReply, KindAsk}
 // States of an item. done and dismissed are final.
 const (
 	StatePending   = "pending"   // waiting for the recipient
-	StateDelivered = "delivered" // handed to one of the recipient's clients (next_inbox_item)
+	StateDelivered = "delivered" // handed to one of the recipient's clients (next_inbox_item), under a lease
 	StateAcked     = "acked"     // taken: the recipient has seen it and is on it
 	StateDone      = "done"
 	StateDismissed = "dismissed"
@@ -56,14 +58,37 @@ type ItemCreated struct {
 // EventType implements kernel.Event.
 func (ItemCreated) EventType() string { return TypeItemCreated }
 
-// ItemDelivered records that an item was handed to one of the recipient's clients.
+// DeliveryLease is how long a delivered item is the taker's: unless it is acked (or done, or dismissed) by then,
+// next_inbox_item hands it out again, so an item whose delivery got lost (a client crashed, the response never
+// arrived) isn't stuck in delivered (#61).
+const DeliveryLease = 5 * time.Minute
+
+// ItemDelivered records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt.
+// Version 2 (#61) added the lease.
 type ItemDelivered struct {
-	ItemID      string `json:"item_id"`
-	RecipientID string `json:"recipient_id"`
+	ItemID         string    `json:"item_id"`
+	RecipientID    string    `json:"recipient_id"`
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
 }
 
 // EventType implements kernel.Event.
 func (ItemDelivered) EventType() string { return TypeItemDelivered }
+
+// EventVersion implements kernel.Event's versioning: version 2 added LeaseExpiresAt.
+func (ItemDelivered) EventVersion() int { return 2 }
+
+// UpcastItemDeliveredV1 turns a version 1 inbox.item_delivered payload into version 2. Version 1 deliveries had no
+// lease: they get one that has already expired, so the items they left stuck in delivered are handed out again.
+func UpcastItemDeliveredV1(payload json.RawMessage) (json.RawMessage, error) {
+	var v1 struct {
+		ItemID      string `json:"item_id"`
+		RecipientID string `json:"recipient_id"`
+	}
+	if err := json.Unmarshal(payload, &v1); err != nil {
+		return nil, err
+	}
+	return json.Marshal(ItemDelivered{ItemID: v1.ItemID, RecipientID: v1.RecipientID})
+}
 
 // ItemAcked records that the recipient has taken an item.
 type ItemAcked struct {
@@ -152,10 +177,11 @@ func Recipients(p Posted) []Recipient {
 
 // Item is what decisions need to know about an inbox item.
 type Item struct {
-	Exists      bool
-	ID          string
-	RecipientID string
-	State       string
+	Exists         bool
+	ID             string
+	RecipientID    string
+	State          string
+	LeaseExpiresAt time.Time // while delivered: when the taker's lease ends
 }
 
 // ErrItemNotFound is returned for unknown items and for other actors' items, so their existence isn't revealed.
@@ -171,15 +197,22 @@ func (it Item) mine(actorID string) error {
 	return nil
 }
 
-// Deliver hands a pending item to one of the recipient's clients; other items are left as they are.
-func Deliver(it Item, actorID string) ([]kernel.Event, error) {
+// Deliverable reports whether next_inbox_item may hand the item out at now: it is pending, or it was delivered and
+// its lease has expired without an ack.
+func (it Item) Deliverable(now time.Time) bool {
+	return it.State == StatePending || (it.State == StateDelivered && !now.Before(it.LeaseExpiresAt))
+}
+
+// Deliver hands a deliverable item to one of the recipient's clients, under a lease of DeliveryLease from now;
+// other items are left as they are.
+func Deliver(it Item, actorID string, now time.Time) ([]kernel.Event, error) {
 	if err := it.mine(actorID); err != nil {
 		return nil, err
 	}
-	if it.State != StatePending {
+	if !it.Deliverable(now) {
 		return nil, nil
 	}
-	return []kernel.Event{ItemDelivered{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+	return []kernel.Event{ItemDelivered{ItemID: it.ID, RecipientID: it.RecipientID, LeaseExpiresAt: now.Add(DeliveryLease)}}, nil
 }
 
 // Ack marks an item as taken. Acking it again, or after it is done or dismissed, changes nothing.

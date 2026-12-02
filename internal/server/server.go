@@ -78,14 +78,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 			asksstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117).
-		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}), asksapp.Policy{}},
-		Logger:   logger,
+		Policies:  []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}), asksapp.Policy{}},
+		Upcasters: inboxstore.Upcasters(),
+		Logger:    logger,
 	})
 	identity := identityapp.New(events, pool, nil,
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}))
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{})
 	wake := eventstore.NewListener(pool, logger)
-	inbox := inboxapp.New(events, pool, identity, wake)
+	inbox := inboxapp.New(events, pool, identity, wake, nil)
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
