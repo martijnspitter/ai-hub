@@ -2,7 +2,7 @@ import { createAction } from "@reduxjs/toolkit";
 import type {
 	Channel,
 	ChannelWithThreads,
-	ThreadSummary,
+	ThreadsPage,
 	ThreadWithMessages,
 } from "../types/channel.types";
 
@@ -20,7 +20,8 @@ export const channelThreadsLoaded = createAction<ChannelWithThreads>(
 /** `get_thread` answered. */
 export const threadLoaded = createAction<ThreadWithMessages>("channels/threadLoaded");
 
-/** `list_direct_conversation_threads` answered: a page of a direct conversation's threads. */
-export const spaceThreadsLoaded = createAction<readonly ThreadSummary[]>(
-	"channels/spaceThreadsLoaded",
-);
+/** `list_direct_conversation_threads` answered: the first page of a direct conversation's threads. */
+export const spaceThreadsLoaded = createAction<ThreadsPage>("channels/spaceThreadsLoaded");
+
+/** `list_threads` or `list_direct_conversation_threads` with a cursor answered: a page of older threads. */
+export const olderThreadsLoaded = createAction<ThreadsPage>("channels/olderThreadsLoaded");

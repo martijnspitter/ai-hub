@@ -2,8 +2,18 @@ import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import type { Message, ThreadSummary } from "../types/channel.types";
-import { channelThreadsLoaded, threadLoaded } from "./snapshots";
-import { selectThread, selectThreadsInChannel, threadsReducer } from "./threads.slice";
+import {
+	channelThreadsLoaded,
+	olderThreadsLoaded,
+	spaceThreadsLoaded,
+	threadLoaded,
+} from "./snapshots";
+import {
+	selectOlderThreadsCursor,
+	selectThread,
+	selectThreadsInChannel,
+	threadsReducer,
+} from "./threads.slice";
 
 const agent = {
 	type: "agent",
@@ -62,12 +72,52 @@ function summary(id: string, replyCount: number, lastActivityAt: string): Thread
 }
 
 const loaded = (...threads: ThreadSummary[]) =>
-	channelThreadsLoaded({ channel: { id: "spc_dev", name: "dev", topic: "" }, threads });
+	channelThreadsLoaded({
+		channel: { id: "spc_dev", name: "dev", topic: "" },
+		threads,
+		nextCursor: null,
+	});
 
 const inDev = (state: ReturnType<typeof threadsReducer>) =>
 	selectThreadsInChannel({ threads: state }, "spc_dev");
 
 describe("threads slice", () => {
+	it("pages back: the first page sets the older cursor once, older pages move it until none are left", () => {
+		const cursor = (state: ReturnType<typeof threadsReducer>, spaceId = "spc_dev") =>
+			selectOlderThreadsCursor({ threads: state }, spaceId);
+		const first = (nextCursor: string | null) =>
+			channelThreadsLoaded({
+				channel: { id: "spc_dev", name: "dev", topic: "" },
+				threads: [summary("msg_b", 0, "2026-12-01T10:20:00Z")],
+				nextCursor,
+			});
+		const older = (nextCursor: string | null) =>
+			olderThreadsLoaded({
+				spaceId: "spc_dev",
+				threads: [summary("msg_a", 0, "2026-12-01T10:00:00Z")],
+				nextCursor,
+			});
+
+		expect(cursor(threadsReducer(undefined, { type: "init" }))).toBeUndefined();
+		let state = threadsReducer(undefined, first("c1"));
+		expect(cursor(state)).toBe("c1");
+		state = threadsReducer(state, older("c2"));
+		expect(inDev(state).map((thread) => thread.id)).toEqual(["msg_b", "msg_a"]);
+		expect(cursor(state)).toBe("c2");
+		// Reopening the channel loads the first page again; the pages already loaded stay counted.
+		state = threadsReducer(state, first("c1"));
+		expect(cursor(state)).toBe("c2");
+		state = threadsReducer(state, older(null));
+		expect(cursor(state)).toBeNull();
+
+		const dm = threadsReducer(
+			undefined,
+			spaceThreadsLoaded({ spaceId: "spc_dm", threads: [], nextCursor: "d1" }),
+		);
+		expect(cursor(dm, "spc_dm")).toBe("d1");
+		expect(cursor(threadsReducer(dm, signedOut()), "spc_dm")).toBeUndefined();
+	});
+
 	it("lists a channel's threads latest activity first", () => {
 		const state = threadsReducer(
 			undefined,

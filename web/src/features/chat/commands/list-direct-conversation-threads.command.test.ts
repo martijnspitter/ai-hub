@@ -1,7 +1,7 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { HubApiProblem } from "@/core/adapters/hub-api.adapter";
-import { spaceThreadsLoaded } from "@/features/channels";
+import { olderThreadsLoaded, spaceThreadsLoaded, type ThreadsPage } from "@/features/channels";
 import { fakeChatAdapter } from "../adapters/chat.adapter.fake";
 import {
 	createListDirectConversationThreadsHandler,
@@ -15,12 +15,38 @@ describe("ListDirectConversationThreadsCommand handler", () => {
 		expect(command).toMatchObject({ type: "list_direct_conversation_threads", kind: "remote" });
 	});
 
-	it("dispatches the threads exactly once", async () => {
+	const page: ThreadsPage = { spaceId: "spc_dm", threads: [], nextCursor: "c2" };
+
+	it("dispatches the latest threads exactly once", async () => {
 		const dispatched: UnknownAction[] = [];
+		const asked: Array<string | undefined> = [];
 		await createListDirectConversationThreadsHandler(
-			fakeChatAdapter({ listDirectConversationThreads: async () => [] }),
+			fakeChatAdapter({
+				listDirectConversationThreads: async (_id, after) => {
+					asked.push(after);
+					return page;
+				},
+			}),
 		)(command, { dispatch: (action) => dispatched.push(action) });
-		expect(dispatched).toEqual([spaceThreadsLoaded([])]);
+		expect(asked).toEqual([undefined]);
+		expect(dispatched).toEqual([spaceThreadsLoaded(page)]);
+	});
+
+	it("with a cursor, dispatches the page of older threads exactly once", async () => {
+		const dispatched: UnknownAction[] = [];
+		const asked: Array<string | undefined> = [];
+		await createListDirectConversationThreadsHandler(
+			fakeChatAdapter({
+				listDirectConversationThreads: async (_id, after) => {
+					asked.push(after);
+					return page;
+				},
+			}),
+		)(ListDirectConversationThreadsCommand({ conversationId: "spc_dm", after: "c1" }), {
+			dispatch: (action) => dispatched.push(action),
+		});
+		expect(asked).toEqual(["c1"]);
+		expect(dispatched).toEqual([olderThreadsLoaded(page)]);
 	});
 
 	it("dispatches nothing for a conversation you can't see", async () => {

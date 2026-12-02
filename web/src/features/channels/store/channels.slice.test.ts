@@ -97,6 +97,7 @@ describe("channels slice", () => {
 			channelThreadsLoaded({
 				channel: { id: "spc_random", name: "random", topic: "Anything" },
 				threads: [],
+				nextCursor: null,
 			}),
 		);
 

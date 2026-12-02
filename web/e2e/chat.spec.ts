@@ -8,6 +8,7 @@ import {
 	channel,
 	conversationCreated,
 	directConversation,
+	hubEvent,
 	message,
 	messagePosted,
 	mockChannels,
@@ -240,4 +241,29 @@ test("start a conversation with people and agents", async ({ page }) => {
 			.getByRole("link", { name: "Bob, Bob's agent" }),
 	).toBeVisible();
 	await expect(page.getByRole("combobox", { name: "Message Bob, Bob's agent" })).toBeVisible();
+});
+
+test("someone who joins while the app is open can be mentioned without a reload", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	const dev = channel("dev");
+	await mockChannels(page, [dev]);
+	await mockChannelThreads(page, dev, []);
+
+	await page.goto("/channels/dev");
+	const composer = page.getByRole("combobox", { name: "Message #dev" });
+	stream.publish(
+		hubEvent(1, "user.joined", "user:usr_carol", {
+			user_id: "usr_carol",
+			handle: "carol",
+			email: "carol@acme.test",
+			display_name: "Carol",
+			role: "member",
+		}),
+	);
+	await composer.pressSequentially("ping @car");
+	await expect(
+		page.getByRole("listbox", { name: "People and agents" }).getByRole("option"),
+	).toHaveText([/^@carol\s*Carol$/, /^@carol\/agent\s*Carol's agent$/]);
 });

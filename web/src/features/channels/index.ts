@@ -19,8 +19,9 @@ export {
 	selectMessage,
 	selectThreadMessages,
 } from "./store/messages.slice";
-export { spaceThreadsLoaded } from "./store/snapshots";
+export { olderThreadsLoaded, spaceThreadsLoaded } from "./store/snapshots";
 export {
+	selectOlderThreadsCursor,
 	selectThread,
 	selectThreadsInChannel,
 	type ThreadsRootState,
@@ -32,5 +33,6 @@ export type {
 	Message,
 	MessagePostedPayload,
 	ThreadSummary,
+	ThreadsPage,
 } from "./types/channel.types";
 export { ChannelListView } from "./views/channel-list.view";

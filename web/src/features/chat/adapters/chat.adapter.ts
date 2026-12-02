@@ -1,6 +1,6 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
-import { type ThreadSummary, toThread } from "@/features/channels";
+import { type ThreadsPage, toThread } from "@/features/channels";
 import type { components } from "@/shared/api/schema.gen";
 import type { DirectConversationSnapshot, Person } from "../types/chat.types";
 
@@ -9,8 +9,8 @@ export interface IChatAdapter {
 	listDirectConversations(): Promise<DirectConversationSnapshot[]>;
 	/** Starts, or continues, the conversation with exactly these handles (`create_direct_conversation`). */
 	createDirectConversation(handles: readonly string[], key: string): Promise<string>;
-	/** A direct conversation's latest threads (`list_direct_conversation_threads`). */
-	listDirectConversationThreads(conversationId: string): Promise<ThreadSummary[]>;
+	/** A page of a direct conversation's threads (`list_direct_conversation_threads`): the latest, or those after a cursor. */
+	listDirectConversationThreads(conversationId: string, after?: string): Promise<ThreadsPage>;
 	/** Starts a thread in a channel (`post_message`); resolves to the new message's id. */
 	postMessage(channelId: string, body: string, key: string): Promise<string>;
 	/** Starts a thread in a direct conversation (`post_direct_message`). */
@@ -25,7 +25,7 @@ export const ChatAdapterToken = createToken<IChatAdapter>("ChatAdapter");
 
 /** The API's page size limit. */
 const PAGE = 200;
-/** How many threads a conversation shows; older ones need pagination (a later slice). */
+/** How many threads a conversation loads at a time; older ones load on request. */
 const THREADS_PAGE = 100;
 
 export function createChatAdapter(client: HubApiClient): IChatAdapter {
@@ -53,13 +53,20 @@ export function createChatAdapter(client: HubApiClient): IChatAdapter {
 			);
 			return conversation.id;
 		},
-		async listDirectConversationThreads(conversationId) {
+		async listDirectConversationThreads(conversationId, after) {
 			const page = await unwrap(
 				client.GET("/conversations/{conversation_id}/threads", {
-					params: { path: { conversation_id: conversationId }, query: { limit: THREADS_PAGE } },
+					params: {
+						path: { conversation_id: conversationId },
+						query: { limit: THREADS_PAGE, ...(after ? { after } : {}) },
+					},
 				}),
 			);
-			return page.data.map(toThread);
+			return {
+				spaceId: conversationId,
+				threads: page.data.map(toThread),
+				nextCursor: page.next_cursor ?? null,
+			};
 		},
 		async postMessage(channelId, body, key) {
 			const message = await unwrap(

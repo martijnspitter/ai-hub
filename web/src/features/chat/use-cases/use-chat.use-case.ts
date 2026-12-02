@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
 import { formatDateTime } from "@/core/i18n/format";
@@ -13,9 +13,16 @@ import {
 	useConversationsRepository,
 } from "../repositories/use-conversations.repository";
 import { usePendingMessagesRepository } from "../repositories/use-pending-messages.repository";
-import { useSpaceThreadsRepository } from "../repositories/use-space-threads.repository";
+import {
+	useOlderThreadsCursorRepository,
+	useSpaceThreadsRepository,
+} from "../repositories/use-space-threads.repository";
 import { useThreadRepository } from "../repositories/use-thread.repository";
-import { ChatServiceToken, type SendTarget } from "../services/chat.service";
+import {
+	ChatServiceToken,
+	type OlderThreadsSpace,
+	type SendTarget,
+} from "../services/chat.service";
 import type { ChatSpace, SpaceLink } from "../types/chat.types";
 import { conversationLabel, participantHandles } from "./conversation-label";
 import {
@@ -51,6 +58,8 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 	const spaceId = channelName !== null ? (channel?.id ?? null) : (conversationId ?? selfId);
 
 	const threads = useSpaceThreadsRepository(spaceId);
+	const olderCursor = useOlderThreadsCursorRepository(spaceId);
+	const [loadingOlderOf, setLoadingOlderOf] = useState<string | null>(null);
 	const pending = usePendingMessagesRepository(spaceId);
 	const thread = useThreadRepository(threadId);
 
@@ -124,6 +133,22 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			}
 		: null;
 
+	const olderSpace: OlderThreadsSpace | null =
+		spaceId === null
+			? null
+			: space.kind === "channel"
+				? { kind: "channel", channelId: spaceId }
+				: { kind: "direct", conversationId: spaceId };
+	const loadOlder = async () => {
+		if (!olderSpace || typeof olderCursor !== "string" || loadingOlderOf === olderCursor) {
+			return;
+		}
+		setLoadingOlderOf(olderCursor);
+		await service.loadOlderThreads(olderSpace, olderCursor);
+		// On success the cursor moves on; on failure a notice says why and the button offers it again.
+		setLoadingOlderOf(null);
+	};
+
 	const retrySend = (clientId: string) => {
 		const message = pending.find((candidate) => candidate.clientId === clientId);
 		if (message && target) {
@@ -147,6 +172,12 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			status: waiting,
 			timeline,
 			isEmpty: timeline.length === 0,
+			older:
+				typeof olderCursor !== "string"
+					? ("none" as const)
+					: loadingOlderOf === olderCursor
+						? ("loading" as const)
+						: ("more" as const),
 			pending: pending
 				.filter((message) => message.threadId === null)
 				.map(toPendingMessageViewModel) as readonly PendingMessageViewModel[],
@@ -155,6 +186,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		},
 		handlers: {
 			onRetryLoad: space$.retry,
+			onLoadOlder: () => void loadOlder(),
 			onRetryThread: thread$.retry,
 			onRetrySend: retrySend,
 			onDiscard: (clientId: string) => void service.discard(clientId),

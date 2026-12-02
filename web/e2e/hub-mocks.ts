@@ -461,3 +461,27 @@ export function conversationCreated(seq: number, conversation: DirectConversatio
 		created_by: conversation.created_by.id,
 	});
 }
+
+/**
+ * Answers a thread listing (`list_threads`, `list_direct_conversation_threads`) at any of `paths` page by page: the
+ * first request gets `pages[0]` with `next_cursor` "page-1", `?after=page-1` gets `pages[1]`, and so on; the last page
+ * has no next cursor. Records the requests.
+ */
+export async function mockThreadPages(
+	page: Page,
+	paths: readonly string[],
+	pages: ReadonlyArray<readonly Thread[]>,
+) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => paths.includes(url.pathname),
+		(route) => {
+			requests.push(route.request());
+			const after = new URL(route.request().url()).searchParams.get("after");
+			const index = after ? Number(after.replace("page-", "")) : 0;
+			const next = index + 1 < pages.length ? `page-${index + 1}` : null;
+			return route.fulfill({ json: { data: pages[index] ?? [], next_cursor: next } });
+		},
+	);
+	return requests;
+}

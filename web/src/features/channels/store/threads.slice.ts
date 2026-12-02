@@ -4,7 +4,12 @@ import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { MessagePostedPayload, ThreadSummary } from "../types/channel.types";
 import { MESSAGE_POSTED, messageFromEvent } from "./channel-events";
-import { channelThreadsLoaded, spaceThreadsLoaded, threadLoaded } from "./snapshots";
+import {
+	channelThreadsLoaded,
+	olderThreadsLoaded,
+	spaceThreadsLoaded,
+	threadLoaded,
+} from "./snapshots";
 
 const threads = createEntityAdapter<ThreadSummary>({
 	// Latest activity first, like `list_threads`.
@@ -12,7 +17,16 @@ const threads = createEntityAdapter<ThreadSummary>({
 		compareTimestamps(b.lastActivityAt, a.lastActivityAt) || b.id.localeCompare(a.id),
 });
 
-type ThreadsState = ReturnType<typeof threads.getInitialState>;
+interface ThreadsState extends ReturnType<typeof threads.getInitialState> {
+	/**
+	 * Per space: the cursor for its next older page of threads, or null when there are none. The first page sets it
+	 * only once, so reopening a space never forgets older pages already loaded (the cursor marks a position in the
+	 * list, which new activity doesn't move).
+	 */
+	readonly olderCursor: Record<string, string | null>;
+}
+
+const initialState: ThreadsState = threads.getInitialState({ olderCursor: {} });
 
 /** Takes a snapshot unless events already brought the thread further (the snapshot is then older). */
 function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
@@ -26,7 +40,7 @@ function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
 // `list_direct_conversation_threads` and `get_thread`, kept live by `message.posted`.
 const threadsSlice = createSlice({
 	name: "threads",
-	initialState: threads.getInitialState(),
+	initialState,
 	reducers: {},
 	extraReducers: (builder) => {
 		builder
@@ -34,11 +48,24 @@ const threadsSlice = createSlice({
 				for (const thread of action.payload.threads) {
 					mergeSnapshot(state, thread);
 				}
+				const spaceId = action.payload.channel.id;
+				if (!(spaceId in state.olderCursor)) {
+					state.olderCursor[spaceId] = action.payload.nextCursor;
+				}
 			})
 			.addCase(spaceThreadsLoaded, (state, action) => {
-				for (const thread of action.payload) {
+				for (const thread of action.payload.threads) {
 					mergeSnapshot(state, thread);
 				}
+				if (!(action.payload.spaceId in state.olderCursor)) {
+					state.olderCursor[action.payload.spaceId] = action.payload.nextCursor;
+				}
+			})
+			.addCase(olderThreadsLoaded, (state, action) => {
+				for (const thread of action.payload.threads) {
+					mergeSnapshot(state, thread);
+				}
+				state.olderCursor[action.payload.spaceId] = action.payload.nextCursor;
 			})
 			.addCase(threadLoaded, (state, action) => {
 				mergeSnapshot(state, action.payload.thread);
@@ -72,9 +99,7 @@ const threadsSlice = createSlice({
 					}
 				}
 			})
-			.addCase(signedOut, (state) => {
-				threads.removeAll(state);
-			});
+			.addCase(signedOut, () => initialState);
 	},
 });
 
@@ -88,6 +113,12 @@ const selectors = threads.getSelectors((state: ThreadsRootState) => state.thread
 
 export const selectThread = (state: ThreadsRootState, threadId: string) =>
 	selectors.selectById(state, threadId) ?? null;
+
+/** The cursor for a space's next older page of threads: null when there are none, undefined before its first page. */
+export const selectOlderThreadsCursor = (
+	state: ThreadsRootState,
+	spaceId: string | null,
+): string | null | undefined => (spaceId === null ? undefined : state.threads.olderCursor[spaceId]);
 
 /** A space's (channel's or direct conversation's) threads, latest activity first. */
 export const selectThreadsInChannel = createSelector(
