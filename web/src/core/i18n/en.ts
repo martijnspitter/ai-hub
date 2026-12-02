@@ -152,4 +152,6 @@ export const en = {
 	"problem.invalid_email": "That email address isn't valid.",
 	"problem.channel_not_found": "There's no channel with that name.",
 	"problem.thread_not_found": "That thread doesn't exist, or you can't see it.",
+	"problem.user_deactivated":
+		"Your account on this hub is deactivated. Ask an admin of this hub to reactivate you.",
 } as const;

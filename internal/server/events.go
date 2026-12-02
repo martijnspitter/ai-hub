@@ -127,6 +127,14 @@ func (s eventStream) VisitStreamEventsResponse(w http.ResponseWriter) error {
 
 	cursor := s.after
 	for {
+		// A revoked token, or a deactivated person (#97), ends the stream at once: the client reconnects and is
+		// refused (a web session counts as signed out).
+		if works, err := s.h.identity.TokenWorks(ctx, s.actor.TokenID); err != nil || !works {
+			if err != nil {
+				s.fail(err)
+			}
+			return nil
+		}
 		for {
 			batch, err := s.h.events.ReadAfter(ctx, cursor, streamBatch)
 			if err != nil {

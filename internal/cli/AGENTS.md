@@ -15,6 +15,6 @@
 - `hub login` keeps the person token in the OS keychain (`tokenstore.go`: macOS `security`, Linux `secret-tool`, token
   on stdin, never in argv), else in `credentials.json` (0600) with a warning. With `HUB_CONFIG_DIR` set it always uses
   the file, and `TestMain` sets it for the whole package: **tests never touch the real keychain**.
-- **Owner-only commands** (`hub agent token`, `hub tokens revoke`) confirm on a terminal (`confirmOwnerAction`):
+- **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people changes under `hub admin`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.

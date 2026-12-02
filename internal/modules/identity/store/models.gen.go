@@ -9,12 +9,13 @@ import (
 )
 
 type Agent struct {
-	ID          string
-	Kind        string
-	Handle      string
-	DisplayName string
-	OwnerUserID *string
-	CreatedAt   time.Time
+	ID            string
+	Kind          string
+	Handle        string
+	DisplayName   string
+	OwnerUserID   *string
+	CreatedAt     time.Time
+	DeactivatedAt *time.Time
 }
 
 type ApiToken struct {
@@ -41,13 +42,14 @@ type DeviceLogin struct {
 }
 
 type User struct {
-	ID          string
-	Handle      string
-	Email       string
-	DisplayName string
-	AvatarUrl   string
-	Role        string
-	CreatedAt   time.Time
+	ID            string
+	Handle        string
+	Email         string
+	DisplayName   string
+	AvatarUrl     string
+	Role          string
+	CreatedAt     time.Time
+	DeactivatedAt *time.Time
 }
 
 type WebLogin struct {
