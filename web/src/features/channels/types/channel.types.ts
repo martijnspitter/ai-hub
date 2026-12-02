@@ -12,6 +12,16 @@ export interface Channel {
 	readonly topic: string;
 }
 
+/**
+ * A typed card on a message (ADR-0026): its catalog entry (`type@version`) and its data as the hub stored it.
+ * Which types a client draws is its own business: unknown ones show the message body only.
+ */
+export interface Card {
+	readonly type: string;
+	readonly version: number;
+	readonly data: unknown;
+}
+
 export interface Message {
 	readonly id: string;
 	/** The root message's id; equal to `id` for the message that starts the thread. */
@@ -21,6 +31,8 @@ export interface Message {
 	readonly author: Actor;
 	/** Markdown, as written. */
 	readonly body: string;
+	/** Omitted when the message has none. */
+	readonly cards?: readonly Card[];
 	readonly via: Via | null;
 	readonly createdAt: string;
 	/** Set when the message was deleted: it is a tombstone, and `body` is empty (#99). */
@@ -79,6 +91,7 @@ export interface MessagePostedPayload {
 	readonly author_id: string;
 	readonly body: string;
 	readonly mentions?: readonly string[];
+	readonly cards?: readonly Card[];
 }
 
 /** Payload of the `message.deleted` event (internal/modules/messaging/domain.MessageDeleted); its actor deleted it. */

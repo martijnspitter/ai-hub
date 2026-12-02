@@ -27,6 +27,7 @@ linters:
           allow:
             - $gostd
             - github.com/martijnspitter/ai-hub/internal/platform/kernel
+            - github.com/martijnspitter/ai-hub/internal/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
           deny:
             - pkg: net/http
               desc: "domain is pure (ADR-0015): HTTP belongs in <module>/http"

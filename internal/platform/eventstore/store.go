@@ -341,7 +341,7 @@ func claimIdempotencyKey(ctx context.Context, tx pgx.Tx, cmd Command) (*storedRe
 const redactedRequestHash = "redacted"
 
 // redact applies a command's redactions through redact_events, the only way the log lets an event change
-// (migration 00010), recorded by the command's first event.
+// (migration 00012), recorded by the command's first event.
 func redact(ctx context.Context, tx pgx.Tx, recs []Recorded, redactions []Redaction) error {
 	if len(redactions) == 0 {
 		return nil

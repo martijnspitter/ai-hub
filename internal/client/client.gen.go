@@ -6,6 +6,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -142,6 +143,24 @@ func (e InboxItemState) Valid() bool {
 	}
 }
 
+// Defines values for SetUserRoleRequestRole.
+const (
+	SetRoleAdmin  SetUserRoleRequestRole = "admin"
+	SetRoleMember SetUserRoleRequestRole = "member"
+)
+
+// Valid indicates whether the value is a known member of the SetUserRoleRequestRole enum.
+func (e SetUserRoleRequestRole) Valid() bool {
+	switch e {
+	case SetRoleAdmin:
+		return true
+	case SetRoleMember:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -233,6 +252,9 @@ type ActorType string
 type Agent struct {
 	CreatedAt time.Time `json:"created_at"`
 
+	// DeactivatedAt When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
+	DeactivatedAt *time.Time `json:"deactivated_at,omitempty"`
+
 	// DisplayName e.g. "Anna's agent".
 	DisplayName string `json:"display_name"`
 
@@ -302,6 +324,44 @@ type Bootstrap struct {
 
 	// Seq Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
 	Seq int64 `json:"seq"`
+}
+
+// Card A card on a message (ADR-0026). Clients that don't know `type@version` show the body only.
+type Card struct {
+	// Data The card's content, matching the catalog schema of `type@version`.
+	Data Card_Data `json:"data"`
+
+	// Text The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+	// framing). Several lines, no trailing newline.
+	Text string `json:"text"`
+
+	// Type e.g. `facts`.
+	Type    string `json:"type"`
+	Version int    `json:"version"`
+}
+
+// Card_Data The card's content, matching the catalog schema of `type@version`.
+type Card_Data struct {
+	union json.RawMessage
+}
+
+// CardInput A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
+// `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
+// name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
+// goes through the secret check, and control characters (terminal escape sequences) are refused. The data
+// may take up to 10,000 bytes as JSON.
+type CardInput struct {
+	// Data The card's content, matching the catalog schema of `type@version`.
+	Data CardInput_Data `json:"data"`
+
+	// Type e.g. `facts`.
+	Type    string `json:"type"`
+	Version int    `json:"version"`
+}
+
+// CardInput_Data The card's content, matching the catalog schema of `type@version`.
+type CardInput_Data struct {
+	union json.RawMessage
 }
 
 // Channel defines model for Channel.
@@ -445,6 +505,23 @@ type Event struct {
 	Via *Via `json:"via,omitempty"`
 }
 
+// FactsCardV1 The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer.
+//
+// Examples: {"rows":[{"label":"PR","link":"https://github.com/acme/web-app/pull/42","value":"#42 agent CLI"},{"label":"Checks","value":"all green"},{"label":"Reviewer","value":"@bob"}],"title":"Pull request"}
+type FactsCardV1 struct {
+	Rows  []FactsCardV1Row `json:"rows"`
+	Title *string          `json:"title,omitempty"`
+}
+
+// FactsCardV1Row defines model for FactsCardV1Row.
+type FactsCardV1Row struct {
+	Label string `json:"label"`
+
+	// Link An `http` or `https` URL the value links to.
+	Link  *string `json:"link,omitempty"`
+	Value string  `json:"value"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code   string `json:"code"`
@@ -519,6 +596,9 @@ type Message struct {
 	// Body Markdown, as written. Mentions stay `@handle` in the text; see `mentions`.
 	Body string `json:"body"`
 
+	// Cards The message's typed cards (ADR-0026), in order. Omitted when there are none.
+	Cards *[]Card `json:"cards,omitempty"`
+
 	// ChannelId The space (`spc_…`) the message is in, a channel or a direct conversation.
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
@@ -548,8 +628,11 @@ type NextCursor = string
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
-	// Body Markdown.
+	// Body Markdown. With cards, the summary line that clients without the card type show.
 	Body string `json:"body"`
+
+	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
+	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
 // Problem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
@@ -616,6 +699,15 @@ type Session struct {
 	Me        Me        `json:"me"`
 }
 
+// SetUserRoleRequest defines model for SetUserRoleRequest.
+type SetUserRoleRequest struct {
+	// Role `admin` runs the hub; `member` doesn't.
+	Role SetUserRoleRequestRole `json:"role"`
+}
+
+// SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
+type SetUserRoleRequestRole string
+
 // Thread defines model for Thread.
 type Thread struct {
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
@@ -657,10 +749,13 @@ type TokenType string
 
 // User defines model for User.
 type User struct {
-	AvatarUrl   *string             `json:"avatar_url,omitempty"`
-	CreatedAt   time.Time           `json:"created_at"`
-	DisplayName string              `json:"display_name"`
-	Email       openapi_types.Email `json:"email"`
+	AvatarUrl *string   `json:"avatar_url,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// DeactivatedAt When an admin deactivated this person (deactivate_user); absent while they are active.
+	DeactivatedAt *time.Time          `json:"deactivated_at,omitempty"`
+	DisplayName   string              `json:"display_name"`
+	Email         openapi_types.Email `json:"email"`
 
 	// Handle Mention handle, e.g. `anna`.
 	Handle string `json:"handle"`
@@ -715,6 +810,9 @@ type SessionLabel = string
 // ThreadId defines model for ThreadId.
 type ThreadId = string
 
+// UserRef defines model for UserRef.
+type UserRef = string
+
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
@@ -725,6 +823,51 @@ type RebuildProjectionsParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// DeactivateUserParams defines parameters for DeactivateUser.
+type DeactivateUserParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// ReactivateUserParams defines parameters for ReactivateUser.
+type ReactivateUserParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// SetUserRoleParams defines parameters for SetUserRole.
+type SetUserRoleParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// ListUserTokensParams defines parameters for ListUserTokens.
+type ListUserTokensParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
@@ -1003,6 +1146,9 @@ type ListUsersParams struct {
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
+// SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
+type SetUserRoleJSONRequestBody = SetUserRoleRequest
+
 // CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
 type CreateDevSessionJSONRequestBody = DevSessionRequest
 
@@ -1032,6 +1178,78 @@ type PostDirectMessageJSONRequestBody = PostMessageRequest
 
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
+
+// AsFactsCardV1 returns the union data inside the Card_Data as a FactsCardV1
+func (t Card_Data) AsFactsCardV1() (FactsCardV1, error) {
+	var body FactsCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFactsCardV1 overwrites any union data inside the Card_Data as the provided FactsCardV1
+func (t *Card_Data) FromFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFactsCardV1 performs a merge with any union data inside the Card_Data, using the provided FactsCardV1
+func (t *Card_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Card_Data) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Card_Data) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsFactsCardV1 returns the union data inside the CardInput_Data as a FactsCardV1
+func (t CardInput_Data) AsFactsCardV1() (FactsCardV1, error) {
+	var body FactsCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFactsCardV1 overwrites any union data inside the CardInput_Data as the provided FactsCardV1
+func (t *CardInput_Data) FromFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFactsCardV1 performs a merge with any union data inside the CardInput_Data, using the provided FactsCardV1
+func (t *CardInput_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CardInput_Data) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CardInput_Data) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
 
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
@@ -1137,6 +1355,76 @@ type ClientInterface interface {
 	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
 	RebuildProjections(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// DeactivateUser Deactivate a person
+	//
+	// Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+	// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+	// Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+	// messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+	// deactivated, not even by themselves: 409 `last_admin`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Corresponds with POST /admin/users/{user}/deactivate (the `DeactivateUser` operationId).
+	DeactivateUser(ctx context.Context, user UserRef, params *DeactivateUserParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReactivateUser Reactivate a person
+	//
+	// Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+	// stay revoked. Reactivating an active person changes nothing.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Corresponds with POST /admin/users/{user}/reactivate (the `ReactivateUser` operationId).
+	ReactivateUser(ctx context.Context, user UserRef, params *ReactivateUserParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetUserRoleWithBody Make a person an admin or a member
+	//
+	// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+	// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+	SetUserRoleWithBody(ctx context.Context, user UserRef, params *SetUserRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetUserRole Make a person an admin or a member
+	//
+	// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+	// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+	SetUserRole(ctx context.Context, user UserRef, params *SetUserRoleParams, body SetUserRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeUserTokens Revoke all of a person's tokens
+	//
+	// Revokes every token the person has (person and agent tokens); they stop working at once and open event
+	// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Corresponds with DELETE /admin/users/{user}/tokens (the `RevokeUserTokens` operationId).
+	RevokeUserTokens(ctx context.Context, user UserRef, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListUserTokens List a person's tokens
+	//
+	// A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+	// tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Corresponds with GET /admin/users/{user}/tokens (the `ListUserTokens` operationId).
+	ListUserTokens(ctx context.Context, user UserRef, params *ListUserTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeUserToken Revoke one of a person's tokens
+	//
+	// Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+	// token the person doesn't have is 404 `token_not_found`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
+	RevokeUserToken(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAgent Get an agent
 	//
 	// A personal or service agent by id.
@@ -1223,8 +1511,8 @@ type ClientInterface interface {
 	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-	// `email_not_verified` when the account may not sign in.
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+	// `email_not_verified` or `user_deactivated` when the account may not sign in.
 	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 	//
 	// Takes any type of body and a specified content type.
@@ -1237,8 +1525,8 @@ type ClientInterface interface {
 	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-	// `email_not_verified` when the account may not sign in.
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+	// `email_not_verified` or `user_deactivated` when the account may not sign in.
 	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 	//
 	// Takes a body of the `application/json` content type.
@@ -1253,7 +1541,7 @@ type ClientInterface interface {
 	// ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
 	// in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
 	// cookie as create_dev_session and redirects into the web app. On failure it redirects to
-	// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+	// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
 	// app can explain it.
 	//
 	// Corresponds with GET /auth/google/callback (the `FinishGoogleLogin` operationId).
@@ -1394,6 +1682,8 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1404,6 +1694,8 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1590,6 +1882,7 @@ type ClientInterface interface {
 	// ReplyToThreadWithBody Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -1599,6 +1892,7 @@ type ClientInterface interface {
 	// ReplyToThread Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -1653,6 +1947,146 @@ func (c *Client) RebuildProjectionsWithBody(ctx context.Context, params *Rebuild
 // Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
 func (c *Client) RebuildProjections(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRebuildProjectionsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeactivateUser Deactivate a person
+//
+// Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+// Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+// messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+// deactivated, not even by themselves: 409 `last_admin`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Corresponds with POST /admin/users/{user}/deactivate (the `DeactivateUser` operationId).
+func (c *Client) DeactivateUser(ctx context.Context, user UserRef, params *DeactivateUserParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeactivateUserRequest(c.Server, user, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReactivateUser Reactivate a person
+//
+// Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+// stay revoked. Reactivating an active person changes nothing.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Corresponds with POST /admin/users/{user}/reactivate (the `ReactivateUser` operationId).
+func (c *Client) ReactivateUser(ctx context.Context, user UserRef, params *ReactivateUserParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReactivateUserRequest(c.Server, user, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetUserRoleWithBody Make a person an admin or a member
+//
+// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+func (c *Client) SetUserRoleWithBody(ctx context.Context, user UserRef, params *SetUserRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetUserRoleRequestWithBody(c.Server, user, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetUserRole Make a person an admin or a member
+//
+// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+func (c *Client) SetUserRole(ctx context.Context, user UserRef, params *SetUserRoleParams, body SetUserRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetUserRoleRequest(c.Server, user, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeUserTokens Revoke all of a person's tokens
+//
+// Revokes every token the person has (person and agent tokens); they stop working at once and open event
+// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Corresponds with DELETE /admin/users/{user}/tokens (the `RevokeUserTokens` operationId).
+func (c *Client) RevokeUserTokens(ctx context.Context, user UserRef, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeUserTokensRequest(c.Server, user)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListUserTokens List a person's tokens
+//
+// A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+// tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Corresponds with GET /admin/users/{user}/tokens (the `ListUserTokens` operationId).
+func (c *Client) ListUserTokens(ctx context.Context, user UserRef, params *ListUserTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListUserTokensRequest(c.Server, user, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeUserToken Revoke one of a person's tokens
+//
+// Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+// token the person doesn't have is 404 `token_not_found`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
+func (c *Client) RevokeUserToken(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeUserTokenRequest(c.Server, user, tokenId)
 	if err != nil {
 		return nil, err
 	}
@@ -1819,8 +2253,8 @@ func (c *Client) StartDeviceLogin(ctx context.Context, body StartDeviceLoginJSON
 // Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 // `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 // finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-// `email_not_verified` when the account may not sign in.
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+// `email_not_verified` or `user_deactivated` when the account may not sign in.
 // Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 //
 // Takes any type of body and a specified content type.
@@ -1843,8 +2277,8 @@ func (c *Client) PollDeviceLoginWithBody(ctx context.Context, contentType string
 // Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 // `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 // finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-// `email_not_verified` when the account may not sign in.
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+// `email_not_verified` or `user_deactivated` when the account may not sign in.
 // Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 //
 // Takes a body of the `application/json` content type.
@@ -1869,7 +2303,7 @@ func (c *Client) PollDeviceLogin(ctx context.Context, body PollDeviceLoginJSONRe
 // ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
 // in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
 // cookie as create_dev_session and redirects into the web app. On failure it redirects to
-// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
 // app can explain it.
 //
 // Corresponds with GET /auth/google/callback (the `FinishGoogleLogin` operationId).
@@ -2170,6 +2604,8 @@ func (c *Client) LeaveChannel(ctx context.Context, channel ChannelRef, params *L
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -2190,6 +2626,8 @@ func (c *Client) PostMessageWithBody(ctx context.Context, channel ChannelRef, pa
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2576,6 +3014,7 @@ func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetTh
 // ReplyToThreadWithBody Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes any type of body and a specified content type.
 //
@@ -2595,6 +3034,7 @@ func (c *Client) ReplyToThreadWithBody(ctx context.Context, threadId ThreadId, p
 // ReplyToThread Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -2698,6 +3138,374 @@ func NewRebuildProjectionsRequestWithBody(server string, params *RebuildProjecti
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+	}
+
+	return req, nil
+}
+
+// NewDeactivateUserRequest constructs an http.Request for the DeactivateUser method
+func NewDeactivateUserRequest(server string, user UserRef, params *DeactivateUserParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/users/" + pathParam0 + "/deactivate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReactivateUserRequest constructs an http.Request for the ReactivateUser method
+func NewReactivateUserRequest(server string, user UserRef, params *ReactivateUserParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/users/" + pathParam0 + "/reactivate"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetUserRoleRequest calls the generic SetUserRole builder with application/json body
+func NewSetUserRoleRequest(server string, user UserRef, params *SetUserRoleParams, body SetUserRoleJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetUserRoleRequestWithBody(server, user, params, "application/json", bodyReader)
+}
+
+// NewSetUserRoleRequestWithBody constructs an http.Request for the SetUserRole method, with any body, and a specified content type
+func NewSetUserRoleRequestWithBody(server string, user UserRef, params *SetUserRoleParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/users/" + pathParam0 + "/role"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRevokeUserTokensRequest constructs an http.Request for the RevokeUserTokens method
+func NewRevokeUserTokensRequest(server string, user UserRef) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/users/" + pathParam0 + "/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListUserTokensRequest constructs an http.Request for the ListUserTokens method
+func NewListUserTokensRequest(server string, user UserRef, params *ListUserTokensParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/users/" + pathParam0 + "/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeUserTokenRequest constructs an http.Request for the RevokeUserToken method
+func NewRevokeUserTokenRequest(server string, user UserRef, tokenId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "user", user, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "token_id", tokenId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/users/" + pathParam0 + "/tokens/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
 	}
 
 	return req, nil
@@ -5037,6 +5845,86 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
 	RebuildProjectionsWithResponse(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*RebuildProjectionsResponse, error)
 
+	// DeactivateUserWithResponse Deactivate a person
+	//
+	// Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+	// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+	// Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+	// messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+	// deactivated, not even by themselves: 409 `last_admin`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/users/{user}/deactivate (the `DeactivateUser` operationId).
+	DeactivateUserWithResponse(ctx context.Context, user UserRef, params *DeactivateUserParams, reqEditors ...RequestEditorFn) (*DeactivateUserResponse, error)
+
+	// ReactivateUserWithResponse Reactivate a person
+	//
+	// Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+	// stay revoked. Reactivating an active person changes nothing.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/users/{user}/reactivate (the `ReactivateUser` operationId).
+	ReactivateUserWithResponse(ctx context.Context, user UserRef, params *ReactivateUserParams, reqEditors ...RequestEditorFn) (*ReactivateUserResponse, error)
+
+	// SetUserRoleWithBodyWithResponse Make a person an admin or a member
+	//
+	// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+	// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+	SetUserRoleWithBodyWithResponse(ctx context.Context, user UserRef, params *SetUserRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetUserRoleResponse, error)
+
+	// SetUserRoleWithResponse Make a person an admin or a member
+	//
+	// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+	// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+	SetUserRoleWithResponse(ctx context.Context, user UserRef, params *SetUserRoleParams, body SetUserRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*SetUserRoleResponse, error)
+
+	// RevokeUserTokensWithResponse Revoke all of a person's tokens
+	//
+	// Revokes every token the person has (person and agent tokens); they stop working at once and open event
+	// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /admin/users/{user}/tokens (the `RevokeUserTokens` operationId).
+	RevokeUserTokensWithResponse(ctx context.Context, user UserRef, reqEditors ...RequestEditorFn) (*RevokeUserTokensResponse, error)
+
+	// ListUserTokensWithResponse List a person's tokens
+	//
+	// A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+	// tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/users/{user}/tokens (the `ListUserTokens` operationId).
+	ListUserTokensWithResponse(ctx context.Context, user UserRef, params *ListUserTokensParams, reqEditors ...RequestEditorFn) (*ListUserTokensResponse, error)
+
+	// RevokeUserTokenWithResponse Revoke one of a person's tokens
+	//
+	// Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+	// token the person doesn't have is 404 `token_not_found`.
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
+	RevokeUserTokenWithResponse(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*RevokeUserTokenResponse, error)
+
 	// GetAgentWithResponse Get an agent
 	//
 	// A personal or service agent by id.
@@ -5125,8 +6013,8 @@ type ClientWithResponsesInterface interface {
 	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-	// `email_not_verified` when the account may not sign in.
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+	// `email_not_verified` or `user_deactivated` when the account may not sign in.
 	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -5139,8 +6027,8 @@ type ClientWithResponsesInterface interface {
 	// Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 	// `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 	// finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-	// `email_not_verified` when the account may not sign in.
+	// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+	// `email_not_verified` or `user_deactivated` when the account may not sign in.
 	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -5155,7 +6043,7 @@ type ClientWithResponsesInterface interface {
 	// ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
 	// in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
 	// cookie as create_dev_session and redirects into the web app. On failure it redirects to
-	// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+	// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
 	// app can explain it.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -5320,6 +6208,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5330,6 +6220,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5546,6 +6438,7 @@ type ClientWithResponsesInterface interface {
 	// ReplyToThreadWithBodyWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5555,6 +6448,7 @@ type ClientWithResponsesInterface interface {
 	// ReplyToThreadWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -5613,6 +6507,290 @@ func (r RebuildProjectionsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RebuildProjectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeactivateUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *User
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeactivateUserResponse) GetJSON200() *User {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeactivateUserResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeactivateUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeactivateUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeactivateUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeactivateUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReactivateUserResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *User
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReactivateUserResponse) GetJSON200() *User {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReactivateUserResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReactivateUserResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReactivateUserResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReactivateUserResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReactivateUserResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetUserRoleResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *User
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetUserRoleResponse) GetJSON200() *User {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetUserRoleResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetUserRoleResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetUserRoleResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetUserRoleResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetUserRoleResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeUserTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeUserTokensResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeUserTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeUserTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeUserTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeUserTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListUserTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []ApiToken `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListUserTokensResponse) GetJSON200() *struct {
+	Data []ApiToken `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListUserTokensResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListUserTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListUserTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListUserTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListUserTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeUserTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeUserTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeUserTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeUserTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeUserTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeUserTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7621,6 +8799,128 @@ func (c *ClientWithResponses) RebuildProjectionsWithResponse(ctx context.Context
 	return ParseRebuildProjectionsResponse(rsp)
 }
 
+// DeactivateUserWithResponse Deactivate a person
+//
+// Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+// Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+// messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+// deactivated, not even by themselves: 409 `last_admin`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/users/{user}/deactivate (the `DeactivateUser` operationId).
+func (c *ClientWithResponses) DeactivateUserWithResponse(ctx context.Context, user UserRef, params *DeactivateUserParams, reqEditors ...RequestEditorFn) (*DeactivateUserResponse, error) {
+	rsp, err := c.DeactivateUser(ctx, user, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeactivateUserResponse(rsp)
+}
+
+// ReactivateUserWithResponse Reactivate a person
+//
+// Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+// stay revoked. Reactivating an active person changes nothing.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/users/{user}/reactivate (the `ReactivateUser` operationId).
+func (c *ClientWithResponses) ReactivateUserWithResponse(ctx context.Context, user UserRef, params *ReactivateUserParams, reqEditors ...RequestEditorFn) (*ReactivateUserResponse, error) {
+	rsp, err := c.ReactivateUser(ctx, user, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReactivateUserResponse(rsp)
+}
+
+// SetUserRoleWithBodyWithResponse Make a person an admin or a member
+//
+// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+func (c *ClientWithResponses) SetUserRoleWithBodyWithResponse(ctx context.Context, user UserRef, params *SetUserRoleParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetUserRoleResponse, error) {
+	rsp, err := c.SetUserRoleWithBody(ctx, user, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetUserRoleResponse(rsp)
+}
+
+// SetUserRoleWithResponse Make a person an admin or a member
+//
+// Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+// admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/users/{user}/role (the `SetUserRole` operationId).
+func (c *ClientWithResponses) SetUserRoleWithResponse(ctx context.Context, user UserRef, params *SetUserRoleParams, body SetUserRoleJSONRequestBody, reqEditors ...RequestEditorFn) (*SetUserRoleResponse, error) {
+	rsp, err := c.SetUserRole(ctx, user, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetUserRoleResponse(rsp)
+}
+
+// RevokeUserTokensWithResponse Revoke all of a person's tokens
+//
+// Revokes every token the person has (person and agent tokens); they stop working at once and open event
+// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /admin/users/{user}/tokens (the `RevokeUserTokens` operationId).
+func (c *ClientWithResponses) RevokeUserTokensWithResponse(ctx context.Context, user UserRef, reqEditors ...RequestEditorFn) (*RevokeUserTokensResponse, error) {
+	rsp, err := c.RevokeUserTokens(ctx, user, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeUserTokensResponse(rsp)
+}
+
+// ListUserTokensWithResponse List a person's tokens
+//
+// A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+// tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/users/{user}/tokens (the `ListUserTokens` operationId).
+func (c *ClientWithResponses) ListUserTokensWithResponse(ctx context.Context, user UserRef, params *ListUserTokensParams, reqEditors ...RequestEditorFn) (*ListUserTokensResponse, error) {
+	rsp, err := c.ListUserTokens(ctx, user, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListUserTokensResponse(rsp)
+}
+
+// RevokeUserTokenWithResponse Revoke one of a person's tokens
+//
+// Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+// token the person doesn't have is 404 `token_not_found`.
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
+func (c *ClientWithResponses) RevokeUserTokenWithResponse(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*RevokeUserTokenResponse, error) {
+	rsp, err := c.RevokeUserToken(ctx, user, tokenId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeUserTokenResponse(rsp)
+}
+
 // GetAgentWithResponse Get an agent
 //
 // A personal or service agent by id.
@@ -7751,8 +9051,8 @@ func (c *ClientWithResponses) StartDeviceLoginWithResponse(ctx context.Context, 
 // Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 // `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 // finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-// `email_not_verified` when the account may not sign in.
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+// `email_not_verified` or `user_deactivated` when the account may not sign in.
 // Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -7771,8 +9071,8 @@ func (c *ClientWithResponses) PollDeviceLoginWithBodyWithResponse(ctx context.Co
 // Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
 // `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
 // finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-// `email_not_verified` when the account may not sign in.
+// declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+// `email_not_verified` or `user_deactivated` when the account may not sign in.
 // Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -7793,7 +9093,7 @@ func (c *ClientWithResponses) PollDeviceLoginWithResponse(ctx context.Context, b
 // ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
 // in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
 // cookie as create_dev_session and redirects into the web app. On failure it redirects to
-// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+// `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
 // app can explain it.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -8054,6 +9354,8 @@ func (c *ClientWithResponses) LeaveChannelWithResponse(ctx context.Context, chan
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8070,6 +9372,8 @@ func (c *ClientWithResponses) PostMessageWithBodyWithResponse(ctx context.Contex
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8406,6 +9710,7 @@ func (c *ClientWithResponses) GetThreadWithResponse(ctx context.Context, threadI
 // ReplyToThreadWithBodyWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8421,6 +9726,7 @@ func (c *ClientWithResponses) ReplyToThreadWithBodyWithResponse(ctx context.Cont
 // ReplyToThreadWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -8468,6 +9774,201 @@ func ParseRebuildProjectionsResponse(rsp *http.Response) (*RebuildProjectionsRes
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeactivateUserResponse parses an HTTP response from a DeactivateUserWithResponse call
+func ParseDeactivateUserResponse(rsp *http.Response) (*DeactivateUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeactivateUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest User
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReactivateUserResponse parses an HTTP response from a ReactivateUserWithResponse call
+func ParseReactivateUserResponse(rsp *http.Response) (*ReactivateUserResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReactivateUserResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest User
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetUserRoleResponse parses an HTTP response from a SetUserRoleWithResponse call
+func ParseSetUserRoleResponse(rsp *http.Response) (*SetUserRoleResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetUserRoleResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest User
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeUserTokensResponse parses an HTTP response from a RevokeUserTokensWithResponse call
+func ParseRevokeUserTokensResponse(rsp *http.Response) (*RevokeUserTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeUserTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListUserTokensResponse parses an HTTP response from a ListUserTokensWithResponse call
+func ParseListUserTokensResponse(rsp *http.Response) (*ListUserTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListUserTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []ApiToken `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeUserTokenResponse parses an HTTP response from a RevokeUserTokenWithResponse call
+func ParseRevokeUserTokenResponse(rsp *http.Response) (*RevokeUserTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeUserTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

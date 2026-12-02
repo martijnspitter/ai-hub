@@ -17,7 +17,7 @@ export const channelEventTypes = [CHANNEL_CREATED, MESSAGE_POSTED, MESSAGE_DELET
 export function messageFromEvent(
 	event: HubEvent & { readonly payload: MessagePostedPayload },
 ): Message {
-	const { message_id, thread_id, space_id, body } = event.payload;
+	const { message_id, thread_id, space_id, body, cards } = event.payload;
 	const via = event.via && (event.via.harness || event.via.label) ? event.via : null;
 	return {
 		id: message_id,
@@ -25,6 +25,7 @@ export function messageFromEvent(
 		channelId: space_id,
 		author: event.actor,
 		body,
+		...(cards?.length ? { cards } : {}),
 		via,
 		createdAt: event.occurred_at,
 	};
@@ -36,7 +37,8 @@ export function tombstone(
 	event: HubEvent & { readonly payload: MessageDeletedPayload },
 ): Message {
 	const deleted: MessageDeletion = { at: event.occurred_at, by: event.actor };
-	return { ...message, body: "", deleted };
+	const { cards: _cards, ...rest } = message;
+	return { ...rest, body: "", deleted };
 }
 
 /** A snapshot of a message never brings back what a deletion removed: an older snapshot can land after the event. */

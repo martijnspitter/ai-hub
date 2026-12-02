@@ -3,8 +3,12 @@ import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Markdown } from "@/shared/ui/markdown";
 import type { MessageViewModel } from "../use-cases/message.view-model";
+import { CardView } from "./card.view";
 
-/** One message with its provenance: author (@handle) · harness · label · time, then the body as Markdown. */
+/**
+ * One message with its provenance: author (@handle) · harness · label · time, then the body as Markdown and its
+ * cards.
+ */
 export function MessageView({ message }: { message: MessageViewModel }) {
 	return (
 		<article aria-label={message.author} className="flex flex-col gap-1">
@@ -22,7 +26,12 @@ export function MessageView({ message }: { message: MessageViewModel }) {
 			{message.deleted ? (
 				<p className="text-ink-muted text-sm italic">{message.deleted}</p>
 			) : (
-				<Markdown body={message.body} labels={markdownLabels()} />
+				<>
+					<Markdown body={message.body} labels={markdownLabels()} />
+					{message.cards.map((card) => (
+						<CardView key={card.key} card={card} />
+					))}
+				</>
 			)}
 		</article>
 	);

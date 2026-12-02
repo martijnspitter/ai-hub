@@ -39,7 +39,16 @@ SELECT * FROM agents WHERE owner_user_id = $1 AND kind = 'personal';
 INSERT INTO api_tokens (id, user_id, kind, agent_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ActiveTokenByHash :one
-SELECT * FROM api_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now();
+-- A token that works: not revoked, not expired, and its person isn't deactivated.
+SELECT api_tokens.* FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL;
+
+-- name: TokenWorks :one
+-- Whether a token still works (see ActiveTokenByHash), for long-lived requests such as the event stream.
+SELECT EXISTS (
+    SELECT 1 FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+    WHERE api_tokens.id = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
+);
 
 -- name: TouchToken :exec
 UPDATE api_tokens SET last_used_at = now() WHERE id = $1;
@@ -55,6 +64,38 @@ ORDER BY id LIMIT sqlc.arg(max_rows);
 
 -- name: TokenOfUser :one
 SELECT * FROM api_tokens WHERE id = $1 AND user_id = $2;
+
+-- name: UnrevokedTokenIDsOfUser :many
+-- Every token of a person that isn't revoked yet (person and agent), to revoke them all.
+SELECT id FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id;
+
+-- name: RevokeTokensByID :exec
+-- Projected from user.tokens_revoked: the event names the tokens, so a replay leaves later tokens alone.
+UPDATE api_tokens SET revoked_at = sqlc.arg(revoked_at)::timestamptz
+WHERE id = ANY(sqlc.arg(ids)::text[]) AND revoked_at IS NULL;
+
+-- name: UserByHandle :one
+SELECT * FROM users WHERE handle = $1;
+
+-- name: LockActiveAdmins :many
+-- The active admins, locked until the transaction ends: two admins demoting or deactivating each other at once
+-- can't leave the hub without one (the second sees the first's change).
+SELECT id FROM users WHERE role = 'admin' AND deactivated_at IS NULL ORDER BY id FOR UPDATE;
+
+-- name: SetUserDeactivatedAt :exec
+UPDATE users SET deactivated_at = $2 WHERE id = $1;
+
+-- name: SetPersonalAgentDeactivatedAt :exec
+UPDATE agents SET deactivated_at = $2 WHERE owner_user_id = $1 AND kind = 'personal';
+
+-- name: SetUserRole :exec
+UPDATE users SET role = $2 WHERE id = $1;
+
+-- name: DeactivatedActors :many
+-- Which of these people and agents are deactivated.
+SELECT id FROM users WHERE users.id = ANY(sqlc.arg(ids)::text[]) AND users.deactivated_at IS NOT NULL
+UNION ALL
+SELECT id FROM agents WHERE agents.id = ANY(sqlc.arg(ids)::text[]) AND agents.deactivated_at IS NOT NULL;
 
 -- name: RevokeTokenByHash :exec
 UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;

@@ -7,7 +7,9 @@
 - **Exit codes are a contract** (`exitcode.go`): only add, never renumber. API problems map to them in `client.go`
   (`exitCodeFor`); the hub skill documents them for agents.
 - Writes send a fresh Idempotency-Key per invocation (`--idempotency-key` to retry).
-- Message text: args, or stdin with `-` / when piped (agents use heredocs).
+- Message text: args, or stdin with `-` / when piped (agents use heredocs). Cards: `--card <type>=@file.json` or
+  `=-` (then the text must be in args). Output prints a card's `text` from the hub; `hub watch` reads event payloads,
+  which hold only card data, so it renders them with `internal/cards` (the one text renderer).
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
 - **The token decides who the CLI acts as** (ADR-0027): `HUB_TOKEN`, else `HUB_TOKEN_FILE`, else the person token from
   `hub login`. There is no `--as`; a set `HUB_AS` is refused, because an agent following old instructions would act
@@ -15,6 +17,6 @@
 - `hub login` keeps the person token in the OS keychain (`tokenstore.go`: macOS `security`, Linux `secret-tool`, token
   on stdin, never in argv), else in `credentials.json` (0600) with a warning. With `HUB_CONFIG_DIR` set it always uses
   the file, and `TestMain` sets it for the whole package: **tests never touch the real keychain**.
-- **Owner-only commands** (`hub agent token`, `hub tokens revoke`) confirm on a terminal (`confirmOwnerAction`):
+- **Owner-only commands** (`hub agent token`, `hub tokens revoke`, the people changes under `hub admin`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.

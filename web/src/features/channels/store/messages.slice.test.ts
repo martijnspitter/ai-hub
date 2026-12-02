@@ -96,12 +96,16 @@ describe("messages slice", () => {
 				author_id: bob.id,
 			},
 		};
-		const reply = message("msg_1", "2026-12-01T10:05:00Z", "Posted by mistake");
+		const reply: Message = {
+			...message("msg_1", "2026-12-01T10:05:00Z", "Posted by mistake"),
+			cards: [{ type: "facts", version: 1, data: { rows: [{ label: "PR", value: "#42" }] } }],
+		};
 		let state = messagesReducer(undefined, loaded(root, reply));
 		state = messagesReducer(state, eventsReceived([deletion]));
 		state = messagesReducer(state, loaded(root, reply));
 
 		expect(inThread(state)).toEqual(["Root", ""]);
+		expect(selectThreadMessages({ messages: state }, "msg_root")[1]?.cards).toBeUndefined();
 		expect(selectThreadMessages({ messages: state }, "msg_root")[1]?.deleted).toEqual({
 			at: "2026-12-01T10:07:00Z",
 			by: bob,
@@ -112,5 +116,17 @@ describe("messages slice", () => {
 		expect(
 			inThread(messagesReducer(messagesReducer(undefined, loaded(root)), signedOut())),
 		).toEqual([]);
+	});
+
+	it("keeps the cards a message.posted event carries (ADR-0026)", () => {
+		const cards = [{ type: "facts", version: 1, data: { rows: [{ label: "PR", value: "#42" }] } }];
+		const event = posted("msg_2", "msg_root", "2026-12-01T10:06:00Z", "PR is up");
+		const state = messagesReducer(
+			messagesReducer(undefined, loaded(root)),
+			eventsReceived([{ ...event, payload: { ...event.payload, cards } }]),
+		);
+		const [, reply] = selectThreadMessages({ messages: state }, "msg_root");
+		expect(reply?.cards).toEqual(cards);
+		expect(selectThreadMessages({ messages: state }, "msg_root")[0]?.cards).toBeUndefined();
 	});
 });

@@ -11,7 +11,7 @@ import (
 )
 
 const agentsByHandles = `-- name: AgentsByHandles :many
-SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
 FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
 WHERE agents.handle = ANY($1::text[])
 `
@@ -23,6 +23,7 @@ type AgentsByHandlesRow struct {
 	DisplayName      string
 	OwnerUserID      *string
 	CreatedAt        time.Time
+	DeactivatedAt    *time.Time
 	OwnerHandle      string
 	OwnerDisplayName string
 }
@@ -43,6 +44,7 @@ func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agen
 			&i.DisplayName,
 			&i.OwnerUserID,
 			&i.CreatedAt,
+			&i.DeactivatedAt,
 			&i.OwnerHandle,
 			&i.OwnerDisplayName,
 		); err != nil {
@@ -57,7 +59,7 @@ func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agen
 }
 
 const agentsByIDs = `-- name: AgentsByIDs :many
-SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
 FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
 WHERE agents.id = ANY($1::text[])
 `
@@ -69,6 +71,7 @@ type AgentsByIDsRow struct {
 	DisplayName      string
 	OwnerUserID      *string
 	CreatedAt        time.Time
+	DeactivatedAt    *time.Time
 	OwnerHandle      string
 	OwnerDisplayName string
 }
@@ -90,6 +93,7 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]AgentsByIDsR
 			&i.DisplayName,
 			&i.OwnerUserID,
 			&i.CreatedAt,
+			&i.DeactivatedAt,
 			&i.OwnerHandle,
 			&i.OwnerDisplayName,
 		); err != nil {
@@ -104,7 +108,7 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]AgentsByIDsR
 }
 
 const usersByHandles = `-- name: UsersByHandles :many
-SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE handle = ANY($1::text[])
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE handle = ANY($1::text[])
 `
 
 func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User, error) {
@@ -124,6 +128,7 @@ func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User,
 			&i.AvatarUrl,
 			&i.Role,
 			&i.CreatedAt,
+			&i.DeactivatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -136,7 +141,7 @@ func (q *Queries) UsersByHandles(ctx context.Context, handles []string) ([]User,
 }
 
 const usersByIDs = `-- name: UsersByIDs :many
-SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE id = ANY($1::text[])
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) UsersByIDs(ctx context.Context, ids []string) ([]User, error) {
@@ -156,6 +161,7 @@ func (q *Queries) UsersByIDs(ctx context.Context, ids []string) ([]User, error) 
 			&i.AvatarUrl,
 			&i.Role,
 			&i.CreatedAt,
+			&i.DeactivatedAt,
 		); err != nil {
 			return nil, err
 		}

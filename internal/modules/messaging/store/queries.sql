@@ -8,7 +8,7 @@ INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 
 -- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: InsertThread :exec
 INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4);
@@ -103,7 +103,7 @@ SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY 
 
 -- name: DeleteMessage :exec
 -- Projected from message.deleted: the tombstone keeps who deleted the message and when, never what it said.
-UPDATE messages SET body = '', mentions = '{}', deleted_at = sqlc.arg(deleted_at)::timestamptz, deleted_by = sqlc.arg(deleted_by)::text
+UPDATE messages SET body = '', mentions = '{}', cards = '[]', deleted_at = sqlc.arg(deleted_at)::timestamptz, deleted_by = sqlc.arg(deleted_by)::text
 WHERE id = sqlc.arg(id)::text;
 
 -- name: LockMessage :one

@@ -23,9 +23,12 @@ func dmArgs(args []string) (handles, text []string) {
 }
 
 func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
-	var key string
+	var (
+		key       string
+		cardFlags []string
+	)
 	cmd := &cobra.Command{
-		Use:   "dm <handle> [@handle...] [text... | -]",
+		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json]",
 		Short: "Message people or agents directly (continues the conversation with exactly them, if any)",
 		Example: `  hub dm bob "Can you review the migration?"
   hub dm @bob @carol/agent - <<'EOF'
@@ -34,7 +37,11 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			handles, rest := dmArgs(args)
-			text, err := messageText(rest, stdin)
+			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
+			if err != nil {
+				return err
+			}
+			text, err := postText(rest, stdin, cardsUsedStdin)
 			if err != nil {
 				return err
 			}
@@ -58,7 +65,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 				return problemError(conv.ApplicationproblemJSONDefault, conv.StatusCode())
 			}
 			resp, err := s.api.PostDirectMessageWithResponse(cmd.Context(), c.Id,
-				&client.PostDirectMessageParams{IdempotencyKey: base + ":message"}, client.PostMessageRequest{Body: text})
+				&client.PostDirectMessageParams{IdempotencyKey: base + ":message"}, client.PostMessageRequest{Body: text, Cards: attached})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -74,6 +81,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	return cmd
 }
 

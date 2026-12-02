@@ -11,9 +11,11 @@ import (
 )
 
 const activeTokenByHash = `-- name: ActiveTokenByHash :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id FROM api_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
 `
 
+// A token that works: not revoked, not expired, and its person isn't deactivated.
 func (q *Queries) ActiveTokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
 	row := q.db.QueryRow(ctx, activeTokenByHash, tokenHash)
 	var i ApiToken
@@ -77,7 +79,7 @@ func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUser
 }
 
 const agentByID = `-- name: AgentByID :one
-SELECT id, kind, handle, display_name, owner_user_id, created_at FROM agents WHERE id = $1
+SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at FROM agents WHERE id = $1
 `
 
 func (q *Queries) AgentByID(ctx context.Context, id string) (Agent, error) {
@@ -90,6 +92,7 @@ func (q *Queries) AgentByID(ctx context.Context, id string) (Agent, error) {
 		&i.DisplayName,
 		&i.OwnerUserID,
 		&i.CreatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
@@ -103,6 +106,33 @@ func (q *Queries) CountUsers(ctx context.Context) (int64, error) {
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const deactivatedActors = `-- name: DeactivatedActors :many
+SELECT id FROM users WHERE users.id = ANY($1::text[]) AND users.deactivated_at IS NOT NULL
+UNION ALL
+SELECT id FROM agents WHERE agents.id = ANY($1::text[]) AND agents.deactivated_at IS NOT NULL
+`
+
+// Which of these people and agents are deactivated.
+func (q *Queries) DeactivatedActors(ctx context.Context, ids []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, deactivatedActors, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteExpiredDeviceLogins = `-- name: DeleteExpiredDeviceLogins :exec
@@ -325,7 +355,7 @@ func (q *Queries) InsertWebLogin(ctx context.Context, arg InsertWebLoginParams) 
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE id > $1::text ORDER BY id LIMIT $2
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE id > $1::text ORDER BY id LIMIT $2
 `
 
 type ListUsersParams struct {
@@ -350,6 +380,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.AvatarUrl,
 			&i.Role,
 			&i.CreatedAt,
+			&i.DeactivatedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -361,8 +392,34 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 	return items, nil
 }
 
+const lockActiveAdmins = `-- name: LockActiveAdmins :many
+SELECT id FROM users WHERE role = 'admin' AND deactivated_at IS NULL ORDER BY id FOR UPDATE
+`
+
+// The active admins, locked until the transaction ends: two admins demoting or deactivating each other at once
+// can't leave the hub without one (the second sees the first's change).
+func (q *Queries) LockActiveAdmins(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, lockActiveAdmins)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const personalAgentOf = `-- name: PersonalAgentOf :one
-SELECT id, kind, handle, display_name, owner_user_id, created_at FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
+SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
 `
 
 func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Agent, error) {
@@ -375,6 +432,7 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 		&i.DisplayName,
 		&i.OwnerUserID,
 		&i.CreatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
@@ -394,6 +452,64 @@ UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS
 
 func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) error {
 	_, err := q.db.Exec(ctx, revokeTokenByHash, tokenHash)
+	return err
+}
+
+const revokeTokensByID = `-- name: RevokeTokensByID :exec
+UPDATE api_tokens SET revoked_at = $1::timestamptz
+WHERE id = ANY($2::text[]) AND revoked_at IS NULL
+`
+
+type RevokeTokensByIDParams struct {
+	RevokedAt time.Time
+	Ids       []string
+}
+
+// Projected from user.tokens_revoked: the event names the tokens, so a replay leaves later tokens alone.
+func (q *Queries) RevokeTokensByID(ctx context.Context, arg RevokeTokensByIDParams) error {
+	_, err := q.db.Exec(ctx, revokeTokensByID, arg.RevokedAt, arg.Ids)
+	return err
+}
+
+const setPersonalAgentDeactivatedAt = `-- name: SetPersonalAgentDeactivatedAt :exec
+UPDATE agents SET deactivated_at = $2 WHERE owner_user_id = $1 AND kind = 'personal'
+`
+
+type SetPersonalAgentDeactivatedAtParams struct {
+	OwnerUserID   *string
+	DeactivatedAt *time.Time
+}
+
+func (q *Queries) SetPersonalAgentDeactivatedAt(ctx context.Context, arg SetPersonalAgentDeactivatedAtParams) error {
+	_, err := q.db.Exec(ctx, setPersonalAgentDeactivatedAt, arg.OwnerUserID, arg.DeactivatedAt)
+	return err
+}
+
+const setUserDeactivatedAt = `-- name: SetUserDeactivatedAt :exec
+UPDATE users SET deactivated_at = $2 WHERE id = $1
+`
+
+type SetUserDeactivatedAtParams struct {
+	ID            string
+	DeactivatedAt *time.Time
+}
+
+func (q *Queries) SetUserDeactivatedAt(ctx context.Context, arg SetUserDeactivatedAtParams) error {
+	_, err := q.db.Exec(ctx, setUserDeactivatedAt, arg.ID, arg.DeactivatedAt)
+	return err
+}
+
+const setUserRole = `-- name: SetUserRole :exec
+UPDATE users SET role = $2 WHERE id = $1
+`
+
+type SetUserRoleParams struct {
+	ID   string
+	Role string
+}
+
+func (q *Queries) SetUserRole(ctx context.Context, arg SetUserRoleParams) error {
+	_, err := q.db.Exec(ctx, setUserRole, arg.ID, arg.Role)
 	return err
 }
 
@@ -463,6 +579,21 @@ func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (ApiTo
 	return i, err
 }
 
+const tokenWorks = `-- name: TokenWorks :one
+SELECT EXISTS (
+    SELECT 1 FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+    WHERE api_tokens.id = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
+)
+`
+
+// Whether a token still works (see ActiveTokenByHash), for long-lived requests such as the event stream.
+func (q *Queries) TokenWorks(ctx context.Context, id string) (bool, error) {
+	row := q.db.QueryRow(ctx, tokenWorks, id)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const touchToken = `-- name: TouchToken :exec
 UPDATE api_tokens SET last_used_at = now() WHERE id = $1
 `
@@ -470,6 +601,31 @@ UPDATE api_tokens SET last_used_at = now() WHERE id = $1
 func (q *Queries) TouchToken(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, touchToken, id)
 	return err
+}
+
+const unrevokedTokenIDsOfUser = `-- name: UnrevokedTokenIDsOfUser :many
+SELECT id FROM api_tokens WHERE user_id = $1 AND revoked_at IS NULL ORDER BY id
+`
+
+// Every token of a person that isn't revoked yet (person and agent), to revoke them all.
+func (q *Queries) UnrevokedTokenIDsOfUser(ctx context.Context, userID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, unrevokedTokenIDsOfUser, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const updateDeviceLoginPoll = `-- name: UpdateDeviceLoginPoll :exec
@@ -488,7 +644,7 @@ func (q *Queries) UpdateDeviceLoginPoll(ctx context.Context, arg UpdateDeviceLog
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE email = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE email = $1
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -502,12 +658,33 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.AvatarUrl,
 		&i.Role,
 		&i.CreatedAt,
+		&i.DeactivatedAt,
+	)
+	return i, err
+}
+
+const userByHandle = `-- name: UserByHandle :one
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE handle = $1
+`
+
+func (q *Queries) UserByHandle(ctx context.Context, handle string) (User, error) {
+	row := q.db.QueryRow(ctx, userByHandle, handle)
+	var i User
+	err := row.Scan(
+		&i.ID,
+		&i.Handle,
+		&i.Email,
+		&i.DisplayName,
+		&i.AvatarUrl,
+		&i.Role,
+		&i.CreatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
 
 const userByID = `-- name: UserByID :one
-SELECT id, handle, email, display_name, avatar_url, role, created_at FROM users WHERE id = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE id = $1
 `
 
 func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
@@ -521,12 +698,13 @@ func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
 		&i.AvatarUrl,
 		&i.Role,
 		&i.CreatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }
 
 const userByLogin = `-- name: UserByLogin :one
-SELECT users.id, users.handle, users.email, users.display_name, users.avatar_url, users.role, users.created_at FROM users JOIN login_identities l ON l.user_id = users.id WHERE l.provider = $1 AND l.subject = $2
+SELECT users.id, users.handle, users.email, users.display_name, users.avatar_url, users.role, users.created_at, users.deactivated_at FROM users JOIN login_identities l ON l.user_id = users.id WHERE l.provider = $1 AND l.subject = $2
 `
 
 type UserByLoginParams struct {
@@ -546,6 +724,7 @@ func (q *Queries) UserByLogin(ctx context.Context, arg UserByLoginParams) (User,
 		&i.AvatarUrl,
 		&i.Role,
 		&i.CreatedAt,
+		&i.DeactivatedAt,
 	)
 	return i, err
 }

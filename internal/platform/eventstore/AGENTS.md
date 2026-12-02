@@ -41,7 +41,7 @@ Then:
 ## Redacting content (deleting messages, #99)
 Deleting must remove what someone wrote from the log too. A decide func asks for it with
 `Decision.Redactions []Redaction{Type, Subject, Match, Fields}`; `Execute` applies them after appending the command's
-events, through the SQL function `redact_events` (migration 00010), and records the command's **first event** (e.g.
+events, through the SQL function `redact_events` (migration 00012), and records the command's **first event** (e.g.
 `message.deleted`, the tombstone and audit fact) in `events.redacted_by`. A redaction without an event fails.
 - `redact_events` blanks the named top-level payload keys of the matching events to `""`, `[]`, `{}` or `null` (by
   their JSON type). Missing keys are skipped; redacting a redacted event changes nothing.
@@ -53,9 +53,9 @@ events, through the SQL function `redact_events` (migration 00010), and records 
   the content, becomes `redacted`): a retry with its key replays the stored result instead of writing again.
 - Readers (`ReadAfter`, the SSE stream's replay), upcasters and `Rebuild` see the blanked payload, so projectors and
   upcasters must accept it; a rebuild then reproduces the tombstone, not the content.
-- Which keys hold content is listed per event type in one place: `messaging/domain.ContentFields`. A new event type
-  or key that carries message content (cards, edits) must be added there, and its read-model copies blanked by the
-  deleting projector.
+- Which keys hold content is listed per event type in one place: `messaging/domain.ContentFields` (body, mentions,
+  cards). A new event type or key that carries message content (e.g. `message.edited`) must be added there, and its
+  read-model copies blanked by the deleting projector.
 - **Caveat:** Postgres keeps the old row version until `VACUUM` reclaims it, and WAL archives and backups taken
   before the deletion still hold the content. Redaction removes it from everything the hub reads and serves, not from
   those; operators who need it gone from disk run `VACUUM` and rotate backups.

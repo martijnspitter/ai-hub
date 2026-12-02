@@ -269,6 +269,7 @@ func renderWaitedItem(w io.Writer, it client.InboxItem) error {
 	for _, line := range strings.Split(shownBody(m), "\n") {
 		_, _ = fmt.Fprintln(w, "  "+line)
 	}
+	writeCards(w, m.Cards)
 	_, err := fmt.Fprintf(w, "\n(reply with: hub reply %s \"…\" · read the thread: hub read %s)\n", it.ThreadId, it.ThreadId)
 	return err
 }

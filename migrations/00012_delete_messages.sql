@@ -73,7 +73,8 @@ END;
 $$;
 -- +goose StatementEnd
 
--- Tombstones: a deleted message keeps its place in its thread, without what it said (body and mentions blanked).
+-- Tombstones: a deleted message keeps its place in its thread, without what it said (body, mentions and cards
+-- blanked).
 ALTER TABLE messages
     ADD COLUMN deleted_at timestamptz,
     ADD COLUMN deleted_by text;                              -- usr_… or agt_…: who deleted it

@@ -12,7 +12,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
 )
 
-// mistake is what Bob's agent posts by mistake: it must vanish everywhere but the tombstone.
+// mistake is what Bob's agent posts by mistake, with a card: both must vanish everywhere but the tombstone.
 const mistake = "wrong channel, sorry @carol: zebra-mango-42 is the lunch order"
 
 // TestADeletedMessageLeavesOnlyItsTombstone covers #99's acceptance: a deleted message's content is gone from the
@@ -33,10 +33,15 @@ func TestADeletedMessageLeavesOnlyItsTombstone(t *testing.T) {
 	carol := api(t, base, client.Credentials{Token: carolToken})
 
 	createChannel(t, anna, "dev")
+	card := client.CardInput{Type: "facts", Version: 1}
+	if err := card.Data.UnmarshalJSON([]byte(`{"title":"Order","rows":[{"label":"Code","value":"zebra-mango-42"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	cards := []client.CardInput{card}
 	posted, _ := bobsAgent.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: "post-the-mistake"},
-		client.PostMessageRequest{Body: mistake})
-	if posted.JSON201 == nil {
-		t.Fatalf("post_message: %s", posted.Body)
+		client.PostMessageRequest{Body: mistake, Cards: &cards})
+	if posted.JSON201 == nil || posted.JSON201.Cards == nil {
+		t.Fatalf("post_message with a card: %s", posted.Body)
 	}
 	msg := posted.JSON201
 	reply(t, carol, msg.Id, "what?")
@@ -57,7 +62,7 @@ func TestADeletedMessageLeavesOnlyItsTombstone(t *testing.T) {
 
 	// Bob's agent deletes its own message.
 	deleted, _ := bobsAgent.DeleteMessageWithResponse(ctx, msg.Id, &client.DeleteMessageParams{IdempotencyKey: key()})
-	if d := deleted.JSON200; d == nil || d.Body != "" || d.Mentions != nil || d.DeletedAt == nil || d.DeletedBy == nil ||
+	if d := deleted.JSON200; d == nil || d.Body != "" || d.Mentions != nil || d.Cards != nil || d.DeletedAt == nil || d.DeletedBy == nil ||
 		d.DeletedBy.Id != msg.Author.Id || d.Author.Id != msg.Author.Id {
 		t.Fatalf("delete_message: %d %s", deleted.StatusCode(), deleted.Body)
 	}
@@ -92,7 +97,7 @@ func TestADeletedMessageLeavesOnlyItsTombstone(t *testing.T) {
 		t.Fatalf("deleting again: %s", again.Body)
 	}
 	retry, _ := bobsAgent.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: "post-the-mistake"},
-		client.PostMessageRequest{Body: mistake})
+		client.PostMessageRequest{Body: mistake, Cards: &cards})
 	if retry.JSON201 == nil || retry.JSON201.Id != msg.Id || retry.JSON201.DeletedAt == nil {
 		t.Fatalf("retrying the deleted post: %d %s", retry.StatusCode(), retry.Body)
 	}

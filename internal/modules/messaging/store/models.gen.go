@@ -18,6 +18,7 @@ type Message struct {
 	CreatedAt time.Time
 	Seq       int64
 	Mentions  []string
+	Cards     []byte
 	DeletedAt *time.Time
 	DeletedBy *string
 }
