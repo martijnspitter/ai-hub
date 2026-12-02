@@ -262,6 +262,9 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 		if a.Label != "" {
 			out.Via.Label = &a.Label
 		}
+		if a.RunnerID != "" {
+			out.Via.RunnerId = &a.RunnerID
+		}
 	}
 	return out
 }

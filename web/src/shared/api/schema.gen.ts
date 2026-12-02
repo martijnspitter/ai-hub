@@ -364,6 +364,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents/{agent_id}/presence": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an agent's presence
+         * @description Whether an agent can answer now, through its runners: `working` (a runner runs a turn), `idle` (a runner is
+         *     connected) or `offline` (none is; its inbox items wait until one connects). Visible to everyone; which
+         *     runners and sessions it has stays with its owner. Changes arrive on the event stream as
+         *     `runner.presence_changed`.
+         */
+        get: operations["get_agent_presence"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels": {
         parameters: {
             query?: never;
@@ -1022,7 +1045,7 @@ export interface paths {
         /**
          * Deactivate a person
          * @description Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
-         *     tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+         *     tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
          *     Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
          *     messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
          *     deactivated, not even by themselves: 409 `last_admin`.
@@ -1097,8 +1120,8 @@ export interface paths {
         post?: never;
         /**
          * Revoke all of a person's tokens
-         * @description Revokes every token the person has (person and agent tokens); they stop working at once and open event
-         *     streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+         * @description Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+         *     working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
          *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
          */
         delete: operations["revoke_user_tokens"];
@@ -1200,6 +1223,107 @@ export interface paths {
          *     holder holds it. Releasing an ended session changes nothing.
          */
         post: operations["release_thread_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my agent's runners
+         * @description The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
+         *     inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+         *     your agent's. Others see only the agent's presence (get_agent_presence).
+         */
+        get: operations["list_runners"];
+        put?: never;
+        /**
+         * Register a runner for my agent
+         * @description Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+         *     and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+         *     for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+         */
+        post: operations["register_runner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/{runner_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a runner
+         * @description Revokes one of your agent's runners: its tokens stop working with the next request, and it can't get new
+         *     ones. Revoking a revoked runner changes nothing. Owner-only: agent tokens get 403 `person_only`.
+         */
+        delete: operations["revoke_runner"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Trade a runner's signed assertion for an agent token
+         * @description Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+         *     the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+         *     the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+         *     `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+         *     (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+         *     wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+         *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+         */
+        post: operations["create_runner_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runners/me/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report this runner's presence and inventory
+         * @description The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+         *     can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+         *     (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+         *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+         *     a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+         *     create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+         *     keep its Idempotency-Key.
+         */
+        post: operations["report_runner_status"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1666,6 +1790,8 @@ export interface components {
             harness?: string;
             /** @description Free-form session label, e.g. the task at hand. */
             label?: string;
+            /** @description The runner whose token the request came with (create_runner_token), if any. */
+            runner_id?: string;
         };
         Me: {
             user: components["schemas"]["User"];
@@ -1730,6 +1856,8 @@ export interface components {
             last_used_at?: string;
             /** @description Whether this request came with this token. */
             current: boolean;
+            /** @description The runner it was issued to (create_runner_token); absent for tokens a person issued. */
+            runner_id?: string;
         };
         CreateAgentTokenRequest: {
             /** @description Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token". */
@@ -2169,6 +2297,60 @@ export interface components {
          * @default 300
          */
         ThreadSessionHoldSeconds: number;
+        /**
+         * @description `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+         * @enum {string}
+         */
+        RunnerPresence: "working" | "idle" | "offline";
+        /** @description A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key. */
+        Runner: {
+            /** @description `run_…` */
+            id: string;
+            /** @description The agent it runs sessions for. */
+            agent_id: string;
+            /** @description e.g. "hub daemon on anna-mbp". */
+            name: string;
+            presence: components["schemas"]["RunnerPresence"];
+            /** Format: date-time */
+            presence_changed_at: string;
+            /** @description The harnesses it can run, e.g. `claude-code`, `pi`. */
+            harnesses: string[];
+            /** @description Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013). */
+            repos: string[];
+            /** Format: date-time */
+            registered_at: string;
+            /**
+             * Format: date-time
+             * @description When it last used one of its tokens; null if never.
+             */
+            last_seen_at: string | null;
+        };
+        RegisterRunnerRequest: {
+            /** @description The machine, e.g. "hub daemon on anna-mbp". Defaults to "runner". */
+            name?: string;
+            /** @description The runner's Ed25519 public key (32 bytes), base64url without padding. */
+            public_key: string;
+        };
+        RunnerTokenRequest: {
+            /** @description The signed assertion (a compact JWT, see create_runner_token). */
+            assertion: string;
+        };
+        RunnerStatusRequest: {
+            presence: components["schemas"]["RunnerPresence"];
+            /** @description The harnesses it can run. Omit to keep what it reported before. */
+            harnesses?: string[];
+            /** @description Its repos as normalised remotes. Omit to keep what it reported before. */
+            repos?: string[];
+        };
+        AgentPresence: {
+            agent_id: string;
+            presence: components["schemas"]["RunnerPresence"];
+            /**
+             * Format: date-time
+             * @description When it last changed; null for an agent that never had a runner.
+             */
+            since: string | null;
+        };
     };
     responses: {
         /** @description An error, as RFC 9457 problem details. */
@@ -2954,6 +3136,37 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_agent_presence: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id (`agt_…`). */
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agent's presence. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "agent_id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "presence": "idle",
+                     *       "since": "2026-12-01T10:30:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentPresence"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -4868,6 +5081,230 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_runners: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of runners. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "agent_id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "name": "hub daemon on anna-mbp",
+                     *           "presence": "idle",
+                     *           "presence_changed_at": "2026-12-01T10:30:00Z",
+                     *           "harnesses": [
+                     *             "claude-code",
+                     *             "pi"
+                     *           ],
+                     *           "repos": [
+                     *             "github.com/acme/web-app"
+                     *           ],
+                     *           "registered_at": "2026-12-01T10:00:00Z",
+                     *           "last_seen_at": "2026-12-01T10:31:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Runner"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    register_runner: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "hub daemon on anna-mbp",
+                 *       "public_key": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RegisterRunnerRequest"];
+            };
+        };
+        responses: {
+            /** @description The runner, offline until it reports in. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "agent_id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "name": "hub daemon on anna-mbp",
+                     *       "presence": "offline",
+                     *       "presence_changed_at": "2026-12-01T10:00:00Z",
+                     *       "harnesses": [],
+                     *       "repos": [],
+                     *       "registered_at": "2026-12-01T10:00:00Z",
+                     *       "last_seen_at": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Runner"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_runner: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Runner id (`run_…`) from list_runners. */
+                runner_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_runner_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "assertion": "<redacted>"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RunnerTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description An agent token for the runner's agent. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "hubt_<redacted>",
+                     *       "token_type": "bearer",
+                     *       "id": "tok_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "name": "hub daemon on anna-mbp",
+                     *       "expires_at": "2026-12-01T11:00:00Z",
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentTokenResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    report_runner_status: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "presence": "working",
+                 *       "harnesses": [
+                 *         "claude-code",
+                 *         "pi"
+                 *       ],
+                 *       "repos": [
+                 *         "github.com/acme/web-app"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["RunnerStatusRequest"];
+            };
+        };
+        responses: {
+            /** @description The runner. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "agent_id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "name": "hub daemon on anna-mbp",
+                     *       "presence": "working",
+                     *       "presence_changed_at": "2026-12-01T10:30:00Z",
+                     *       "harnesses": [
+                     *         "claude-code",
+                     *         "pi"
+                     *       ],
+                     *       "repos": [
+                     *         "github.com/acme/web-app"
+                     *       ],
+                     *       "registered_at": "2026-12-01T10:00:00Z",
+                     *       "last_seen_at": "2026-12-01T10:30:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Runner"];
                 };
             };
             default: components["responses"]["Problem"];

@@ -359,6 +359,27 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	}
 }
 
+// Defines values for RunnerPresence.
+const (
+	RunnerPresenceIdle    RunnerPresence = "idle"
+	RunnerPresenceOffline RunnerPresence = "offline"
+	RunnerPresenceWorking RunnerPresence = "working"
+)
+
+// Valid indicates whether the value is a known member of the RunnerPresence enum.
+func (e RunnerPresence) Valid() bool {
+	switch e {
+	case RunnerPresenceIdle:
+		return true
+	case RunnerPresenceOffline:
+		return true
+	case RunnerPresenceWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -664,6 +685,17 @@ type AgentPolicy struct {
 	WakeWork WakeRule `json:"wake_work"`
 }
 
+// AgentPresence defines model for AgentPresence.
+type AgentPresence struct {
+	AgentId string `json:"agent_id"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence RunnerPresence `json:"presence"`
+
+	// Since When it last changed; null for an agent that never had a runner.
+	Since *time.Time `json:"since"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -706,6 +738,9 @@ type ApiToken struct {
 
 	// Name Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi".
 	Name string `json:"name"`
+
+	// RunnerId The runner it was issued to (create_runner_token); absent for tokens a person issued.
+	RunnerId *string `json:"runner_id,omitempty"`
 }
 
 // ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
@@ -1331,6 +1366,15 @@ type RebuiltProjections struct {
 	Seq int64 `json:"seq"`
 }
 
+// RegisterRunnerRequest defines model for RegisterRunnerRequest.
+type RegisterRunnerRequest struct {
+	// Name The machine, e.g. "hub daemon on anna-mbp". Defaults to "runner".
+	Name *string `json:"name,omitempty"`
+
+	// PublicKey The runner's Ed25519 public key (32 bytes), base64url without padding.
+	PublicKey string `json:"public_key"`
+}
+
 // ReleaseThreadSessionRequest defines model for ReleaseThreadSessionRequest.
 type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
@@ -1350,6 +1394,53 @@ type RequestWakeRequest struct {
 
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
+}
+
+// Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
+type Runner struct {
+	// AgentId The agent it runs sessions for.
+	AgentId string `json:"agent_id"`
+
+	// Harnesses The harnesses it can run, e.g. `claude-code`, `pi`.
+	Harnesses []string `json:"harnesses"`
+
+	// Id `run_…`
+	Id string `json:"id"`
+
+	// LastSeenAt When it last used one of its tokens; null if never.
+	LastSeenAt *time.Time `json:"last_seen_at"`
+
+	// Name e.g. "hub daemon on anna-mbp".
+	Name string `json:"name"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence          RunnerPresence `json:"presence"`
+	PresenceChangedAt time.Time      `json:"presence_changed_at"`
+	RegisteredAt      time.Time      `json:"registered_at"`
+
+	// Repos Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+	Repos []string `json:"repos"`
+}
+
+// RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+type RunnerPresence string
+
+// RunnerStatusRequest defines model for RunnerStatusRequest.
+type RunnerStatusRequest struct {
+	// Harnesses The harnesses it can run. Omit to keep what it reported before.
+	Harnesses *[]string `json:"harnesses,omitempty"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence RunnerPresence `json:"presence"`
+
+	// Repos Its repos as normalised remotes. Omit to keep what it reported before.
+	Repos *[]string `json:"repos,omitempty"`
+}
+
+// RunnerTokenRequest defines model for RunnerTokenRequest.
+type RunnerTokenRequest struct {
+	// Assertion The signed assertion (a compact JWT, see create_runner_token).
+	Assertion string `json:"assertion"`
 }
 
 // ServerInfo defines model for ServerInfo.
@@ -1584,6 +1675,9 @@ type Via struct {
 
 	// Label Free-form session label, e.g. the task at hand.
 	Label *string `json:"label,omitempty"`
+
+	// RunnerId The runner whose token the request came with (create_runner_token), if any.
+	RunnerId *string `json:"runner_id,omitempty"`
 }
 
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
@@ -2081,6 +2175,27 @@ type EditMessageParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// ListRunnersParams defines parameters for ListRunners.
+type ListRunnersParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// RegisterRunnerParams defines parameters for RegisterRunner.
+type RegisterRunnerParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ReportRunnerStatusParams defines parameters for ReportRunnerStatus.
+type ReportRunnerStatusParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListThreadSessionsParams defines parameters for ListThreadSessions.
 type ListThreadSessionsParams struct {
 	// ThreadId Only the sessions of this thread (its root message's id, see `Thread.id`).
@@ -2229,6 +2344,15 @@ type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
+
+// RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
+type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
+
+// ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
+type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
+
+// CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
+type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
@@ -2658,7 +2782,7 @@ type ClientInterface interface {
 	// DeactivateUser Deactivate a person
 	//
 	// Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
-	// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+	// tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
 	// Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
 	// messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
 	// deactivated, not even by themselves: 409 `last_admin`.
@@ -2700,8 +2824,8 @@ type ClientInterface interface {
 
 	// RevokeUserTokens Revoke all of a person's tokens
 	//
-	// Revokes every token the person has (person and agent tokens); they stop working at once and open event
-	// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+	// Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+	// working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
 	//
 	// Corresponds with DELETE /admin/users/{user}/tokens (the `RevokeUserTokens` operationId).
@@ -2731,6 +2855,16 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 	GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentPresence Get an agent's presence
+	//
+	// Whether an agent can answer now, through its runners: `working` (a runner runs a turn), `idle` (a runner is
+	// connected) or `offline` (none is; its inbox items wait until one connects). Visible to everyone; which
+	// runners and sessions it has stays with its owner. Changes arrive on the event stream as
+	// `runner.presence_changed`.
+	//
+	// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
+	GetAgentPresence(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAsks List my asks
 	//
@@ -3365,6 +3499,105 @@ type ClientInterface interface {
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListRunners List my agent's runners
+	//
+	// The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
+	// inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+	// your agent's. Others see only the agent's presence (get_agent_presence).
+	//
+	// Corresponds with GET /runners (the `ListRunners` operationId).
+	ListRunners(ctx context.Context, params *ListRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterRunnerWithBody Register a runner for my agent
+	//
+	// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+	// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+	// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners (the `RegisterRunner` operationId).
+	RegisterRunnerWithBody(ctx context.Context, params *RegisterRunnerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RegisterRunner Register a runner for my agent
+	//
+	// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+	// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+	// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners (the `RegisterRunner` operationId).
+	RegisterRunner(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportRunnerStatusWithBody Report this runner's presence and inventory
+	//
+	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+	ReportRunnerStatusWithBody(ctx context.Context, params *ReportRunnerStatusParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportRunnerStatus Report this runner's presence and inventory
+	//
+	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+	ReportRunnerStatus(ctx context.Context, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRunnerTokenWithBody Trade a runner's signed assertion for an agent token
+	//
+	// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+	// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+	// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+	// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+	// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+	// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+	CreateRunnerTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateRunnerToken Trade a runner's signed assertion for an agent token
+	//
+	// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+	// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+	// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+	// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+	// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+	// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+	CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeRunner Revoke a runner
+	//
+	// Revokes one of your agent's runners: its tokens stop working with the next request, and it can't get new
+	// ones. Revoking a revoked runner changes nothing. Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
+	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListThreadSessions List my agent's thread sessions
 	//
 	// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -3565,7 +3798,7 @@ func (c *Client) RebuildProjections(ctx context.Context, params *RebuildProjecti
 // DeactivateUser Deactivate a person
 //
 // Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
-// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+// tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
 // Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
 // messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
 // deactivated, not even by themselves: 409 `last_admin`.
@@ -3647,8 +3880,8 @@ func (c *Client) SetUserRole(ctx context.Context, user UserRef, params *SetUserR
 
 // RevokeUserTokens Revoke all of a person's tokens
 //
-// Revokes every token the person has (person and agent tokens); they stop working at once and open event
-// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+// Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+// working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
 //
 // Corresponds with DELETE /admin/users/{user}/tokens (the `RevokeUserTokens` operationId).
@@ -3709,6 +3942,26 @@ func (c *Client) RevokeUserToken(ctx context.Context, user UserRef, tokenId stri
 // Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 func (c *Client) GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentRequest(c.Server, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentPresence Get an agent's presence
+//
+// Whether an agent can answer now, through its runners: `working` (a runner runs a turn), `idle` (a runner is
+// connected) or `offline` (none is; its inbox items wait until one connects). Visible to everyone; which
+// runners and sessions it has stays with its owner. Changes arrive on the event stream as
+// `runner.presence_changed`.
+//
+// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
+func (c *Client) GetAgentPresence(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentPresenceRequest(c.Server, agentId)
 	if err != nil {
 		return nil, err
 	}
@@ -4912,6 +5165,185 @@ func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditor
 	return c.Client.Do(req)
 }
 
+// ListRunners List my agent's runners
+//
+// The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
+// inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+// your agent's. Others see only the agent's presence (get_agent_presence).
+//
+// Corresponds with GET /runners (the `ListRunners` operationId).
+func (c *Client) ListRunners(ctx context.Context, params *ListRunnersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListRunnersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterRunnerWithBody Register a runner for my agent
+//
+// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners (the `RegisterRunner` operationId).
+func (c *Client) RegisterRunnerWithBody(ctx context.Context, params *RegisterRunnerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterRunnerRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RegisterRunner Register a runner for my agent
+//
+// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners (the `RegisterRunner` operationId).
+func (c *Client) RegisterRunner(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRegisterRunnerRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportRunnerStatusWithBody Report this runner's presence and inventory
+//
+// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+func (c *Client) ReportRunnerStatusWithBody(ctx context.Context, params *ReportRunnerStatusParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRunnerStatusRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportRunnerStatus Report this runner's presence and inventory
+//
+// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+func (c *Client) ReportRunnerStatus(ctx context.Context, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportRunnerStatusRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRunnerTokenWithBody Trade a runner's signed assertion for an agent token
+//
+// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+func (c *Client) CreateRunnerTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRunnerTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateRunnerToken Trade a runner's signed assertion for an agent token
+//
+// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateRunnerTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeRunner Revoke a runner
+//
+// Revokes one of your agent's runners: its tokens stop working with the next request, and it can't get new
+// ones. Revoking a revoked runner changes nothing. Owner-only: agent tokens get 403 `person_only`.
+//
+// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
+func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListThreadSessions List my agent's thread sessions
 //
 // The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -5648,6 +6080,40 @@ func NewGetAgentRequest(server string, agentId string) (*http.Request, error) {
 	}
 
 	operationPath := "/agents/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAgentPresenceRequest constructs an http.Request for the GetAgentPresence method
+func NewGetAgentPresenceRequest(server string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "agent_id", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/agents/" + pathParam0 + "/presence"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -8302,6 +8768,252 @@ func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListRunnersRequest constructs an http.Request for the ListRunners method
+func NewListRunnersRequest(server string, params *ListRunnersParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRegisterRunnerRequest calls the generic RegisterRunner builder with application/json body
+func NewRegisterRunnerRequest(server string, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRegisterRunnerRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRegisterRunnerRequestWithBody constructs an http.Request for the RegisterRunner method, with any body, and a specified content type
+func NewRegisterRunnerRequestWithBody(server string, params *RegisterRunnerParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewReportRunnerStatusRequest calls the generic ReportRunnerStatus builder with application/json body
+func NewReportRunnerStatusRequest(server string, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportRunnerStatusRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewReportRunnerStatusRequestWithBody constructs an http.Request for the ReportRunnerStatus method, with any body, and a specified content type
+func NewReportRunnerStatusRequestWithBody(server string, params *ReportRunnerStatusParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/me/status"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+	}
+
+	return req, nil
+}
+
+// NewCreateRunnerTokenRequest calls the generic CreateRunnerToken builder with application/json body
+func NewCreateRunnerTokenRequest(server string, body CreateRunnerTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateRunnerTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateRunnerTokenRequestWithBody constructs an http.Request for the CreateRunnerToken method, with any body, and a specified content type
+func NewCreateRunnerTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/token"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeRunnerRequest constructs an http.Request for the RevokeRunner method
+func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "runner_id", runnerId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runners/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListThreadSessionsRequest constructs an http.Request for the ListThreadSessions method
 func NewListThreadSessionsRequest(server string, params *ListThreadSessionsParams) (*http.Request, error) {
 	var err error
@@ -9041,7 +9753,7 @@ type ClientWithResponsesInterface interface {
 	// DeactivateUserWithResponse Deactivate a person
 	//
 	// Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
-	// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+	// tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
 	// Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
 	// messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
 	// deactivated, not even by themselves: 409 `last_admin`.
@@ -9087,8 +9799,8 @@ type ClientWithResponsesInterface interface {
 
 	// RevokeUserTokensWithResponse Revoke all of a person's tokens
 	//
-	// Revokes every token the person has (person and agent tokens); they stop working at once and open event
-	// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+	// Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+	// working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -9126,6 +9838,18 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 	GetAgentWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentResponse, error)
+
+	// GetAgentPresenceWithResponse Get an agent's presence
+	//
+	// Whether an agent can answer now, through its runners: `working` (a runner runs a turn), `idle` (a runner is
+	// connected) or `offline` (none is; its inbox items wait until one connects). Visible to everyone; which
+	// runners and sessions it has stays with its owner. Changes arrive on the event stream as
+	// `runner.presence_changed`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
+	GetAgentPresenceWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentPresenceResponse, error)
 
 	// ListAsksWithResponse List my asks
 	//
@@ -9820,6 +10544,109 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpecWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiSpecResponse, error)
 
+	// ListRunnersWithResponse List my agent's runners
+	//
+	// The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
+	// inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+	// your agent's. Others see only the agent's presence (get_agent_presence).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /runners (the `ListRunners` operationId).
+	ListRunnersWithResponse(ctx context.Context, params *ListRunnersParams, reqEditors ...RequestEditorFn) (*ListRunnersResponse, error)
+
+	// RegisterRunnerWithBodyWithResponse Register a runner for my agent
+	//
+	// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+	// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+	// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners (the `RegisterRunner` operationId).
+	RegisterRunnerWithBodyWithResponse(ctx context.Context, params *RegisterRunnerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterRunnerResponse, error)
+
+	// RegisterRunnerWithResponse Register a runner for my agent
+	//
+	// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+	// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+	// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners (the `RegisterRunner` operationId).
+	RegisterRunnerWithResponse(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterRunnerResponse, error)
+
+	// ReportRunnerStatusWithBodyWithResponse Report this runner's presence and inventory
+	//
+	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+	ReportRunnerStatusWithBodyWithResponse(ctx context.Context, params *ReportRunnerStatusParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRunnerStatusResponse, error)
+
+	// ReportRunnerStatusWithResponse Report this runner's presence and inventory
+	//
+	// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+	// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+	ReportRunnerStatusWithResponse(ctx context.Context, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerStatusResponse, error)
+
+	// CreateRunnerTokenWithBodyWithResponse Trade a runner's signed assertion for an agent token
+	//
+	// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+	// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+	// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+	// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+	// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+	// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+	CreateRunnerTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRunnerTokenResponse, error)
+
+	// CreateRunnerTokenWithResponse Trade a runner's signed assertion for an agent token
+	//
+	// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+	// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+	// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+	// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+	// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+	// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+	CreateRunnerTokenWithResponse(ctx context.Context, body CreateRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRunnerTokenResponse, error)
+
+	// RevokeRunnerWithResponse Revoke a runner
+	//
+	// Revokes one of your agent's runners: its tokens stop working with the next request, and it can't get new
+	// ones. Revoking a revoked runner changes nothing. Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
+	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
 	// ListThreadSessionsWithResponse List my agent's thread sessions
 	//
 	// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -10347,6 +11174,54 @@ func (r GetAgentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentPresenceResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentPresence
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentPresenceResponse) GetJSON200() *AgentPresence {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentPresenceResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentPresenceResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentPresenceResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentPresenceResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentPresenceResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -12493,6 +13368,249 @@ func (r GetOpenapiSpecResponse) ContentType() string {
 	return ""
 }
 
+type ListRunnersResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Runner `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListRunnersResponse) GetJSON200() *struct {
+	Data []Runner `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListRunnersResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListRunnersResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListRunnersResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListRunnersResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListRunnersResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RegisterRunnerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Runner
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RegisterRunnerResponse) GetJSON201() *Runner {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RegisterRunnerResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RegisterRunnerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RegisterRunnerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RegisterRunnerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RegisterRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReportRunnerStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Runner
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReportRunnerStatusResponse) GetJSON200() *Runner {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportRunnerStatusResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportRunnerStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportRunnerStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportRunnerStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportRunnerStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateRunnerTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AgentTokenResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateRunnerTokenResponse) GetJSON201() *AgentTokenResponse {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateRunnerTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateRunnerTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateRunnerTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateRunnerTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateRunnerTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeRunnerResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeRunnerResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeRunnerResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeRunnerResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeRunnerResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeRunnerResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListThreadSessionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12954,7 +14072,7 @@ func (c *ClientWithResponses) RebuildProjectionsWithResponse(ctx context.Context
 // DeactivateUserWithResponse Deactivate a person
 //
 // Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
-// tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+// tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
 // Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
 // messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
 // deactivated, not even by themselves: 409 `last_admin`.
@@ -13024,8 +14142,8 @@ func (c *ClientWithResponses) SetUserRoleWithResponse(ctx context.Context, user 
 
 // RevokeUserTokensWithResponse Revoke all of a person's tokens
 //
-// Revokes every token the person has (person and agent tokens); they stop working at once and open event
-// streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+// Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+// working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -13086,6 +14204,24 @@ func (c *ClientWithResponses) GetAgentWithResponse(ctx context.Context, agentId 
 		return nil, err
 	}
 	return ParseGetAgentResponse(rsp)
+}
+
+// GetAgentPresenceWithResponse Get an agent's presence
+//
+// Whether an agent can answer now, through its runners: `working` (a runner runs a turn), `idle` (a runner is
+// connected) or `offline` (none is; its inbox items wait until one connects). Visible to everyone; which
+// runners and sessions it has stays with its owner. Changes arrive on the event stream as
+// `runner.presence_changed`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
+func (c *ClientWithResponses) GetAgentPresenceWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentPresenceResponse, error) {
+	rsp, err := c.GetAgentPresence(ctx, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentPresenceResponse(rsp)
 }
 
 // ListAsksWithResponse List my asks
@@ -14117,6 +15253,157 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 	return ParseGetOpenapiSpecResponse(rsp)
 }
 
+// ListRunnersWithResponse List my agent's runners
+//
+// The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
+// inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+// your agent's. Others see only the agent's presence (get_agent_presence).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /runners (the `ListRunners` operationId).
+func (c *ClientWithResponses) ListRunnersWithResponse(ctx context.Context, params *ListRunnersParams, reqEditors ...RequestEditorFn) (*ListRunnersResponse, error) {
+	rsp, err := c.ListRunners(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListRunnersResponse(rsp)
+}
+
+// RegisterRunnerWithBodyWithResponse Register a runner for my agent
+//
+// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners (the `RegisterRunner` operationId).
+func (c *ClientWithResponses) RegisterRunnerWithBodyWithResponse(ctx context.Context, params *RegisterRunnerParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RegisterRunnerResponse, error) {
+	rsp, err := c.RegisterRunnerWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterRunnerResponse(rsp)
+}
+
+// RegisterRunnerWithResponse Register a runner for my agent
+//
+// Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+// and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+// for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners (the `RegisterRunner` operationId).
+func (c *ClientWithResponses) RegisterRunnerWithResponse(ctx context.Context, params *RegisterRunnerParams, body RegisterRunnerJSONRequestBody, reqEditors ...RequestEditorFn) (*RegisterRunnerResponse, error) {
+	rsp, err := c.RegisterRunner(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRegisterRunnerResponse(rsp)
+}
+
+// ReportRunnerStatusWithBodyWithResponse Report this runner's presence and inventory
+//
+// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+func (c *ClientWithResponses) ReportRunnerStatusWithBodyWithResponse(ctx context.Context, params *ReportRunnerStatusParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportRunnerStatusResponse, error) {
+	rsp, err := c.ReportRunnerStatusWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRunnerStatusResponse(rsp)
+}
+
+// ReportRunnerStatusWithResponse Report this runner's presence and inventory
+//
+// The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+// can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/me/status (the `ReportRunnerStatus` operationId).
+func (c *ClientWithResponses) ReportRunnerStatusWithResponse(ctx context.Context, params *ReportRunnerStatusParams, body ReportRunnerStatusJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportRunnerStatusResponse, error) {
+	rsp, err := c.ReportRunnerStatus(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportRunnerStatusResponse(rsp)
+}
+
+// CreateRunnerTokenWithBodyWithResponse Trade a runner's signed assertion for an agent token
+//
+// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+func (c *ClientWithResponses) CreateRunnerTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateRunnerTokenResponse, error) {
+	rsp, err := c.CreateRunnerTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRunnerTokenResponse(rsp)
+}
+
+// CreateRunnerTokenWithResponse Trade a runner's signed assertion for an agent token
+//
+// Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+// the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+// the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+// `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+// (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+// wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runners/token (the `CreateRunnerToken` operationId).
+func (c *ClientWithResponses) CreateRunnerTokenWithResponse(ctx context.Context, body CreateRunnerTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateRunnerTokenResponse, error) {
+	rsp, err := c.CreateRunnerToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateRunnerTokenResponse(rsp)
+}
+
+// RevokeRunnerWithResponse Revoke a runner
+//
+// Revokes one of your agent's runners: its tokens stop working with the next request, and it can't get new
+// ones. Revoking a revoked runner changes nothing. Owner-only: agent tokens get 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
+func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error) {
+	rsp, err := c.RevokeRunner(ctx, runnerId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeRunnerResponse(rsp)
+}
+
 // ListThreadSessionsWithResponse List my agent's thread sessions
 //
 // The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
@@ -14591,6 +15878,39 @@ func ParseGetAgentResponse(rsp *http.Response) (*GetAgentResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Agent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentPresenceResponse parses an HTTP response from a GetAgentPresenceWithResponse call
+func ParseGetAgentPresenceResponse(rsp *http.Response) (*GetAgentPresenceResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentPresenceResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentPresence
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -16107,6 +17427,172 @@ func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListRunnersResponse parses an HTTP response from a ListRunnersWithResponse call
+func ParseListRunnersResponse(rsp *http.Response) (*ListRunnersResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListRunnersResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Runner `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRegisterRunnerResponse parses an HTTP response from a RegisterRunnerWithResponse call
+func ParseRegisterRunnerResponse(rsp *http.Response) (*RegisterRunnerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RegisterRunnerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Runner
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReportRunnerStatusResponse parses an HTTP response from a ReportRunnerStatusWithResponse call
+func ParseReportRunnerStatusResponse(rsp *http.Response) (*ReportRunnerStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportRunnerStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Runner
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateRunnerTokenResponse parses an HTTP response from a CreateRunnerTokenWithResponse call
+func ParseCreateRunnerTokenResponse(rsp *http.Response) (*CreateRunnerTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateRunnerTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AgentTokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeRunnerResponse parses an HTTP response from a RevokeRunnerWithResponse call
+func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeRunnerResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

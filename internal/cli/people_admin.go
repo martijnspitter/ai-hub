@@ -226,6 +226,6 @@ active admin can't be deactivated. Undo it with hub admin reactivate.`,
 			return err
 		},
 	}
-	revoke.Flags().BoolVar(&all, "all", false, "revoke every token of the person")
+	revoke.Flags().BoolVar(&all, "all", false, "revoke every token of the person, and their agent's runners")
 	return []*cobra.Command{deactivate, reactivate, role, tokens, revoke}
 }

@@ -40,6 +40,9 @@ import (
 // askExpiryInterval is how often the hub expires asks whose deadline passed.
 const askExpiryInterval = 30 * time.Second
 
+// runnerSweepInterval is how often the hub marks runners offline that stopped without saying so (#11).
+const runnerSweepInterval = 30 * time.Second
+
 // Server is a fully wired hub server.
 type Server struct {
 	cfg    config.Config
@@ -50,6 +53,8 @@ type Server struct {
 	wake   *eventstore.Listener
 	runner *eventstore.Runner
 	asks   *asksapp.Service
+	// identity marks stale runners offline in the background.
+	identity *identityapp.Service
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
@@ -86,7 +91,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Logger:    logger,
 	})
 	identity := identityapp.New(events, pool, nil,
-		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}))
+		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}),
+		identityapp.WithInstanceID(instanceID))
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}))
 	wake := eventstore.NewListener(pool, logger)
 	sessions := sessionsapp.New(events, pool, identity, threadRoot(messaging), nil)
@@ -129,7 +135,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, InstanceID: instanceID}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, identity: identity, InstanceID: instanceID}, nil
 }
 
 // threadRoot resolves a message to its thread's id for the sessions module, through messaging.
@@ -174,6 +180,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 		}
 	}()
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
+	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
 	return s.http.Serve(ctx, ln)
 }
 

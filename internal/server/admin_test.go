@@ -148,6 +148,16 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r := holdSession(annasAgent, current.Id, "daemon-2"); r.JSON200 == nil {
 		t.Fatalf("hold_thread_session: %s", r.Body)
 	}
+	// Runners (#11): one working with its inventory, one revoked.
+	laptop, laptopKey := registerRunner(t, anna, "laptop")
+	harnesses, repos := []string{"pi"}, []string{"github.com/acme/web-app"}
+	if r := reportStatus(runnerClient(t, base, laptop.Id, laptopKey), client.RunnerPresenceWorking, &harnesses, &repos); r.JSON200 == nil {
+		t.Fatalf("report_runner_status: %s", r.Body)
+	}
+	old, _ := registerRunner(t, anna, "old laptop")
+	if r, _ := anna.RevokeRunnerWithResponse(ctx, old.Id); r.StatusCode() != 204 {
+		t.Fatalf("revoke_runner: %s", r.Body)
+	}
 
 	before := readModels(t, pool)
 	var events, head int64

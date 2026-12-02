@@ -29,6 +29,7 @@ type ApiToken struct {
 	RevokedAt  *time.Time
 	Kind       string
 	AgentID    *string
+	RunnerID   *string
 }
 
 type DeviceLogin struct {
@@ -39,6 +40,20 @@ type DeviceLogin struct {
 	PollInterval       int32
 	NextPollAt         time.Time
 	ExpiresAt          time.Time
+}
+
+type Runner struct {
+	ID                string
+	AgentID           string
+	UserID            string
+	Name              string
+	PublicKey         string
+	Presence          string
+	PresenceChangedAt time.Time
+	Harnesses         []string
+	Repos             []string
+	RegisteredAt      time.Time
+	RevokedAt         *time.Time
 }
 
 type User struct {

@@ -80,6 +80,32 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.RevokeTokensByID(ctx, RevokeTokensByIDParams{RevokedAt: e.OccurredAt, Ids: ev.TokenIDs})
+	case domain.TypeRunnerRegistered:
+		var ev domain.RunnerRegistered
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertRunner(ctx, InsertRunnerParams{
+			ID: ev.RunnerID, AgentID: ev.AgentID, UserID: ev.UserID, Name: ev.Name, PublicKey: ev.PublicKey, PresenceChangedAt: e.OccurredAt,
+		})
+	case domain.TypeRunnerPresenceChanged:
+		var ev domain.RunnerPresenceChanged
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetRunnerPresence(ctx, SetRunnerPresenceParams{ID: ev.RunnerID, Presence: ev.Presence, PresenceChangedAt: e.OccurredAt})
+	case domain.TypeRunnerInventoryReported:
+		var ev domain.RunnerInventoryReported
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos})
+	case domain.TypeRunnerRevoked:
+		var ev domain.RunnerRevoked
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetRunnerRevoked(ctx, SetRunnerRevokedParams{ID: ev.RunnerID, RevokedAt: &e.OccurredAt})
 	}
 	return nil
 }
@@ -92,12 +118,14 @@ func setDeactivatedAt(ctx context.Context, q *Queries, userID string, at *time.T
 	return q.SetPersonalAgentDeactivatedAt(ctx, SetPersonalAgentDeactivatedAtParams{OwnerUserID: &userID, DeactivatedAt: at})
 }
 
-// Reset implements eventstore.Projector. API tokens are not projected but reference users: their foreign key is
-// deferred to commit (migration 00009), so they survive a rebuild that brings the same users back. Replaying
-// user.tokens_revoked leaves them as they are: it names the tokens, which are already revoked.
+// Reset implements eventstore.Projector. API tokens and runner assertions are not projected but reference users,
+// agents and runners: their foreign keys are deferred to commit (migrations 00009, 00020), so they survive a rebuild
+// that brings the same rows back. Replaying user.tokens_revoked leaves them as they are: it names the tokens, which
+// are already revoked.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
-		SET CONSTRAINTS api_tokens_user_id_fkey, api_tokens_agent_id_fkey DEFERRED;
+		SET CONSTRAINTS api_tokens_user_id_fkey, api_tokens_agent_id_fkey, api_tokens_runner_id_fkey, runner_assertions_runner_id_fkey DEFERRED;
+		DELETE FROM runners;
 		DELETE FROM login_identities;
 		DELETE FROM agents;
 		DELETE FROM users`)

@@ -75,6 +75,6 @@ func (h *Identity) RevokeToken(ctx context.Context, req api.RevokeTokenRequestOb
 func toAPIToken(t store.ApiToken, a auth.Actor) api.ApiToken {
 	return api.ApiToken{
 		Id: t.ID, Kind: api.ApiTokenKind(t.Kind), Name: t.Name, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
-		LastUsedAt: t.LastUsedAt, Current: t.ID == a.TokenID,
+		LastUsedAt: t.LastUsedAt, Current: t.ID == a.TokenID, RunnerId: t.RunnerID,
 	}
 }
