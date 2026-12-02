@@ -1,9 +1,11 @@
 import type { Actor, InboxItem, Me, Message } from "./api/types.ts";
 import type { ThreadWithMessages } from "./hub-client.ts";
+import { sanitize } from "./termsafe.ts";
 
 // Turns an inbox item into the text the pi session sees. The message is framed as data from the hub, never as
 // a system instruction, and the policy (ADR-0008, until #12 brings real policy) is spelled out in the text:
-// the owner's messages are requests to act on; anyone else's wait for the owner's go-ahead.
+// the owner's messages are requests to act on; anyone else's wait for the owner's go-ahead. The whole text is
+// sanitized (termsafe.ts): escape sequences and bidi controls from the hub show visibly instead of acting.
 
 export const hubMessageType = "hub";
 
@@ -104,7 +106,7 @@ export function frameInboxItem({
 	);
 
 	return {
-		content: lines.join("\n"),
+		content: sanitize(lines.join("\n")),
 		fromOwner,
 		details: {
 			itemId: item.id,

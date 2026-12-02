@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
@@ -72,7 +73,7 @@ func Latest(cardType string) int {
 }
 
 // Validate checks a message's cards: at most MaxPerMessage, each one in the catalog, with data that matches its
-// schema and holds no control characters (they would reach terminals and agents). It returns the cards with their
+// schema and holds no control or bidi control characters (they would reach terminals and agents, #116). It returns the cards with their
 // data compacted. Field errors point into the request, e.g. /cards/0/data/rows/2/label.
 func Validate(cs []Card) ([]Card, error) {
 	if len(cs) > MaxPerMessage {
@@ -178,7 +179,7 @@ func (c *checker) object(v any, required []string, optional ...string) (map[stri
 	return obj, true
 }
 
-// text checks a single-line string of minLen to maxLen characters without control characters.
+// text checks a single-line string of minLen to maxLen characters without control or bidi control characters.
 func (c *checker) text(v any, minLen, maxLen int) (string, bool) {
 	s, ok := v.(string)
 	if !ok {
@@ -190,6 +191,10 @@ func (c *checker) text(v any, minLen, maxLen int) (string, bool) {
 		n++
 		if isControl(r) {
 			c.fail("control_character", "contains a control character (such as a newline or a terminal escape sequence)")
+			return "", false
+		}
+		if unicode.Is(unicode.Bidi_Control, r) {
+			c.fail("bidi_control", fmt.Sprintf("contains a bidi control character (U+%04X), which makes text display differently from how it reads", r))
 			return "", false
 		}
 	}

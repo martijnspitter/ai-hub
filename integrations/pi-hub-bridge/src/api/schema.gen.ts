@@ -1180,8 +1180,9 @@ export interface components {
          * @description A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
          *     `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
          *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
-         *     goes through the secret check, and control characters (terminal escape sequences) are refused. The data
-         *     may take up to 10,000 bytes as JSON.
+         *     goes through the secret check, and control characters (terminal escape sequences) and bidi controls
+         *     (such as U+202E, which make text display differently from how it reads) are refused. The data may take
+         *     up to 10,000 bytes as JSON.
          */
         CardInput: {
             /** @description e.g. `facts`. */
