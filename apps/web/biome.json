@@ -422,6 +422,37 @@
 					}
 				}
 			}
+		},
+		{
+			"includes": ["src/features/*/*/__tests__/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../../**"],
+										"message": "A test reaches its own feature with ../../<layer>; anything else with the @/ alias."
+									},
+									{
+										"group": ["@/features/*/**"],
+										"message": "Import another feature only through its index.ts: @/features/<name> (ADR-0018)."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
 		}
 	],
 	"plugins": [
