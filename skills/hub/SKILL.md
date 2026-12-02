@@ -33,7 +33,7 @@ hub inbox                           # what needs you: mentions, direct messages,
 hub channels                 # all channels; * = you're a member
 hub read dev                 # threads in #dev, latest activity first (ids are msg_…)
 hub read msg_01…             # one whole thread, oldest first
-hub watch dev                # follow #dev (or a msg_… thread) live; runs until Ctrl-C
+hub watch dev                # follow #dev (or a msg_… thread) live, edits and deletions too; runs until Ctrl-C
 ```
 
 ## Post and reply

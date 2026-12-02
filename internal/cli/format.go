@@ -186,6 +186,10 @@ func replies(n int) string {
 // renderLiveMessage prints a message.posted event from the stream like a message in `hub read <thread>`.
 // In a channel it also says which thread the message starts or continues.
 func renderLiveMessage(w io.Writer, e client.Event, inChannel bool) error {
+	switch e.Type {
+	case "message.edited", "message.deleted":
+		return renderLiveChange(w, e, inChannel)
+	}
 	body, _ := e.Payload["body"].(string)
 	header := byline(client.Message{Author: e.Actor, Via: e.Via}) + " · " + when(&e.OccurredAt)
 	if inChannel {
@@ -204,4 +208,26 @@ func renderLiveMessage(w io.Writer, e client.Event, inChannel bool) error {
 	}
 	writeEventCards(w, e.Payload)
 	return nil
+}
+
+// renderLiveChange prints an edit or a deletion as one line (#129): which message, who did it and when, and for an
+// edit the start of the new text. In a channel it says which thread the message is in.
+//
+//	msg_… edited by Anna (@anna) · 10:40: Done with #87, PR is up
+//	msg_… deleted by Bob (@bob) · 10:41
+func renderLiveChange(w io.Writer, e client.Event, inChannel bool) error {
+	id, _ := e.Payload["message_id"].(string)
+	verb := "edited"
+	if e.Type == "message.deleted" {
+		verb = "deleted"
+	}
+	line := fmt.Sprintf("%s %s by %s (@%s) · %s", id, verb, e.Actor.DisplayName, e.Actor.Handle, when(&e.OccurredAt))
+	if thread, _ := e.Payload["thread_id"].(string); inChannel && thread != "" && thread != id {
+		line = fmt.Sprintf("%s (reply in %s) %s by %s (@%s) · %s", id, thread, verb, e.Actor.DisplayName, e.Actor.Handle, when(&e.OccurredAt))
+	}
+	if body, _ := e.Payload["body"].(string); e.Type == "message.edited" && body != "" {
+		line += ": " + preview(body, 80)
+	}
+	_, err := fmt.Fprintf(w, "\n%s\n", line)
+	return err
 }
