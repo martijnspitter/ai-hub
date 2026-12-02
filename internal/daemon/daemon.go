@@ -109,7 +109,10 @@ var errStop = errors.New("stop")
 func (d *Daemon) Run(ctx context.Context) error {
 	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge,
 		"workdir", d.cfg.Workdir)
-	defer d.wg.Wait()
+	defer func() {
+		d.wg.Wait()
+		d.log.Info("hub daemon stopped")
+	}()
 	retry := time.Second
 	for ctx.Err() == nil {
 		it, err := d.next(ctx)
