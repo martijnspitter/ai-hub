@@ -100,7 +100,7 @@ const handlesLike = `-- name: HandlesLike :many
 SELECT handle FROM users WHERE handle = $1::text OR handle LIKE $1::text || '-%'
 `
 
-// Handles equal to base or base-N, to pick a free one.
+// Handles equal to base or starting with base- (base-s, base-sp, base-2, …), to pick a free one.
 func (q *Queries) HandlesLike(ctx context.Context, base string) ([]string, error) {
 	rows, err := q.db.Query(ctx, handlesLike, base)
 	if err != nil {
