@@ -169,3 +169,12 @@ func TestItemsBelongToTheirRecipientOnly(t *testing.T) {
 		kerneltest.Given(t, Item{}, apply).When(as(bobAgent, decide)).ThenError("inbox_item_not_found")
 	}
 }
+
+func TestADeletedMessagesItemsAreDismissed(t *testing.T) {
+	dismiss := func(it Item) ([]kernel.Event, error) { return DismissDeleted(it), nil }
+	for _, open := range [][]kernel.Event{{created}, {created, delivered}, {created, delivered, acked}} {
+		kerneltest.Given(t, Item{}, apply, open...).When(dismiss).Then(dismissed)
+	}
+	kerneltest.Given(t, Item{}, apply, created, done).When(dismiss).ThenNothing()
+	kerneltest.Given(t, Item{}, apply, created, dismissed).When(dismiss).ThenNothing()
+}

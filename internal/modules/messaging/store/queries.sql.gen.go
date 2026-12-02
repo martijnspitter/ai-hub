@@ -95,6 +95,23 @@ func (q *Queries) DeleteMember(ctx context.Context, arg DeleteMemberParams) erro
 	return err
 }
 
+const deleteMessage = `-- name: DeleteMessage :exec
+UPDATE messages SET body = '', mentions = '{}', deleted_at = $1::timestamptz, deleted_by = $2::text
+WHERE id = $3::text
+`
+
+type DeleteMessageParams struct {
+	DeletedAt time.Time
+	DeletedBy string
+	ID        string
+}
+
+// Projected from message.deleted: the tombstone keeps who deleted the message and when, never what it said.
+func (q *Queries) DeleteMessage(ctx context.Context, arg DeleteMessageParams) error {
+	_, err := q.db.Exec(ctx, deleteMessage, arg.DeletedAt, arg.DeletedBy, arg.ID)
+	return err
+}
+
 const directWithParticipants = `-- name: DirectWithParticipants :one
 SELECT s.id FROM spaces s
 WHERE s.kind = 'direct'
@@ -368,7 +385,7 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 }
 
 const listThreads = `-- name: ListThreads :many
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.deleted_at, m.deleted_by, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.space_id = $1::text AND t.last_seq < $2::bigint
 ORDER BY t.last_seq DESC
@@ -411,6 +428,8 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Message.CreatedAt,
 			&i.Message.Seq,
 			&i.Message.Mentions,
+			&i.Message.DeletedAt,
+			&i.Message.DeletedBy,
 			&i.ChannelName,
 		); err != nil {
 			return nil, err
@@ -423,8 +442,32 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 	return items, nil
 }
 
+const lockMessage = `-- name: LockMessage :one
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, deleted_at, deleted_by FROM messages WHERE id = $1 FOR UPDATE
+`
+
+// Locks a message for deleting, before the append lock, so two deletes of one message queue up.
+func (q *Queries) LockMessage(ctx context.Context, id string) (Message, error) {
+	row := q.db.QueryRow(ctx, lockMessage, id)
+	var i Message
+	err := row.Scan(
+		&i.ID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.AuthorID,
+		&i.Body,
+		&i.Via,
+		&i.CreatedAt,
+		&i.Seq,
+		&i.Mentions,
+		&i.DeletedAt,
+		&i.DeletedBy,
+	)
+	return i, err
+}
+
 const messageByID = `-- name: MessageByID :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions FROM messages WHERE id = $1
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, deleted_at, deleted_by FROM messages WHERE id = $1
 `
 
 func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
@@ -440,12 +483,14 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 		&i.CreatedAt,
 		&i.Seq,
 		&i.Mentions,
+		&i.DeletedAt,
+		&i.DeletedBy,
 	)
 	return i, err
 }
 
 const messagesByIDs = `-- name: MessagesByIDs :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions FROM messages WHERE id = ANY($1::text[])
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, deleted_at, deleted_by FROM messages WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, error) {
@@ -467,6 +512,8 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 			&i.CreatedAt,
 			&i.Seq,
 			&i.Mentions,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -479,7 +526,7 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 }
 
 const messagesInThread = `-- name: MessagesInThread :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, deleted_at, deleted_by FROM messages
 WHERE thread_id = $1::text AND seq > $2::bigint
 ORDER BY seq
 LIMIT $3
@@ -510,6 +557,8 @@ func (q *Queries) MessagesInThread(ctx context.Context, arg MessagesInThreadPara
 			&i.CreatedAt,
 			&i.Seq,
 			&i.Mentions,
+			&i.DeletedAt,
+			&i.DeletedBy,
 		); err != nil {
 			return nil, err
 		}
@@ -599,7 +648,7 @@ func (q *Queries) ThreadAuthors(ctx context.Context, threadID string) ([]string,
 }
 
 const threadView = `-- name: ThreadView :one
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.deleted_at, m.deleted_by, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.id = $1
 `
@@ -628,6 +677,8 @@ func (q *Queries) ThreadView(ctx context.Context, id string) (ThreadViewRow, err
 		&i.Message.CreatedAt,
 		&i.Message.Seq,
 		&i.Message.Mentions,
+		&i.Message.DeletedAt,
+		&i.Message.DeletedBy,
 		&i.ChannelName,
 	)
 	return i, err

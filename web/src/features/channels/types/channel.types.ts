@@ -23,6 +23,14 @@ export interface Message {
 	readonly body: string;
 	readonly via: Via | null;
 	readonly createdAt: string;
+	/** Set when the message was deleted: it is a tombstone, and `body` is empty (#99). */
+	readonly deleted?: MessageDeletion;
+}
+
+/** Who deleted a message, and when. */
+export interface MessageDeletion {
+	readonly at: string;
+	readonly by: Actor;
 }
 
 export interface ThreadSummary {
@@ -71,4 +79,12 @@ export interface MessagePostedPayload {
 	readonly author_id: string;
 	readonly body: string;
 	readonly mentions?: readonly string[];
+}
+
+/** Payload of the `message.deleted` event (internal/modules/messaging/domain.MessageDeleted); its actor deleted it. */
+export interface MessageDeletedPayload {
+	readonly message_id: string;
+	readonly thread_id: string;
+	readonly space_id: string;
+	readonly author_id: string;
 }

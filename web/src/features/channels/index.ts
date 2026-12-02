@@ -5,7 +5,7 @@ export { registerChannelsFeature } from "./channels.feature";
 export { GetThreadCommand } from "./commands/get-thread.command";
 export { ListChannelsCommand } from "./commands/list-channels.command";
 export { ListThreadsCommand } from "./commands/list-threads.command";
-export { channelEventTypes, MESSAGE_POSTED } from "./store/channel-events";
+export { channelEventTypes, MESSAGE_DELETED, MESSAGE_POSTED } from "./store/channel-events";
 export {
 	type ChannelsRootState,
 	channelsReducer,
@@ -31,6 +31,8 @@ export type {
 	Actor,
 	Channel,
 	Message,
+	MessageDeletedPayload,
+	MessageDeletion,
 	MessagePostedPayload,
 	ThreadSummary,
 	ThreadsPage,

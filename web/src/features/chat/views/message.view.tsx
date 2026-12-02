@@ -19,7 +19,11 @@ export function MessageView({ message }: { message: MessageViewModel }) {
 				)}
 				<time className="text-ink-muted text-xs">{message.time}</time>
 			</header>
-			<Markdown body={message.body} labels={markdownLabels()} />
+			{message.deleted ? (
+				<p className="text-ink-muted text-sm italic">{message.deleted}</p>
+			) : (
+				<Markdown body={message.body} labels={markdownLabels()} />
+			)}
 		</article>
 	);
 }

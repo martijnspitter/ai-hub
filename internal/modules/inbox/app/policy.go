@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
@@ -19,8 +20,11 @@ type Threads interface {
 	ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error)
 }
 
-// typeMessagePosted is messaging's event; its payload is the contract the policy reads.
-const typeMessagePosted = "message.posted"
+// Messaging's events; their payloads are the contract the policy reads.
+const (
+	typeMessagePosted  = "message.posted"
+	typeMessageDeleted = "message.deleted"
+)
 
 // messagePosted is the part of the message.posted payload the inbox needs.
 type messagePosted struct {
@@ -32,7 +36,7 @@ type messagePosted struct {
 }
 
 // Policy creates inbox items for the people and agents a posted message needs, in the same transaction
-// (domain.Recipients decides who).
+// (domain.Recipients decides who), and dismisses a deleted message's open items.
 type Policy struct {
 	threads Threads
 }
@@ -47,9 +51,37 @@ func (Policy) Name() string { return "inbox" }
 
 // React implements eventstore.Policy.
 func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	if e.Type != typeMessagePosted {
-		return nil, nil
+	switch e.Type {
+	case typeMessagePosted:
+		return p.posted(ctx, tx, e)
+	case typeMessageDeleted:
+		return deleted(ctx, tx, e)
 	}
+	return nil, nil
+}
+
+// deleted dismisses the open items of a deleted message (#99).
+func deleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var m struct {
+		MessageID string `json:"message_id"`
+	}
+	if err := e.Decode(&m); err != nil {
+		return nil, err
+	}
+	items, err := store.New(tx).OpenItemsOfMessage(ctx, m.MessageID)
+	if err != nil {
+		return nil, err
+	}
+	var out []eventstore.NewEvent
+	for _, it := range items {
+		for _, ev := range domain.DismissDeleted(domain.Item{Exists: true, ID: it.ID, RecipientID: it.RecipientID, State: it.State}) {
+			out = append(out, itemEvent(it.ID, it.RecipientID, ev))
+		}
+	}
+	return out, nil
+}
+
+func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	var m messagePosted
 	if err := e.Decode(&m); err != nil {
 		return nil, err

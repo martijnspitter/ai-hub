@@ -130,7 +130,7 @@ func renderInbox(w io.Writer, items []client.InboxItem, next *string, all bool) 
 			_, _ = fmt.Fprintln(w)
 		}
 		_, _ = fmt.Fprintf(w, "%s · %s · %s · %s\n  %s in thread %s: %s\n", it.Id, it.Kind, it.State, when(&it.CreatedAt),
-			it.Message.Author.DisplayName+" (@"+it.Message.Author.Handle+")", it.ThreadId, preview(it.Message.Body, 100))
+			it.Message.Author.DisplayName+" (@"+it.Message.Author.Handle+")", it.ThreadId, preview(shownBody(it.Message), 100))
 	}
 	return footer(w, next, "hub inbox --after %s", "hub read <thread-id> to see a thread · hub inbox done <item-id> once handled")
 }
@@ -266,7 +266,7 @@ var waitedKind = map[client.InboxItemKind]string{
 func renderWaitedItem(w io.Writer, it client.InboxItem) error {
 	m := it.Message
 	_, _ = fmt.Fprintf(w, "%s in thread %s (inbox item %s)\n\n%s · %s\n", waitedKind[it.Kind], it.ThreadId, it.Id, byline(m), when(&m.CreatedAt))
-	for _, line := range strings.Split(m.Body, "\n") {
+	for _, line := range strings.Split(shownBody(m), "\n") {
 		_, _ = fmt.Fprintln(w, "  "+line)
 	}
 	_, err := fmt.Fprintf(w, "\n(reply with: hub reply %s \"…\" · read the thread: hub read %s)\n", it.ThreadId, it.ThreadId)

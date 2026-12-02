@@ -99,10 +99,24 @@ type Command struct {
 	CorrelationID  string // optional; defaults to the first event's id
 }
 
-// Decision is what a command's decide function returns: events to append and a result for the caller.
+// Decision is what a command's decide function returns: events to append, content of earlier events to redact,
+// and a result for the caller.
 type Decision[R any] struct {
-	Events []NewEvent
-	Result R
+	Events     []NewEvent
+	Redactions []Redaction // recorded by the first of Events, which must exist
+	Result     R
+}
+
+// Redaction blanks content of earlier events: the top-level payload keys Fields (to "", [], {} or null) of every
+// event of Type about Subject whose payload contains Match (e.g. {"message_id": "msg_…"}). The log stays
+// append-only otherwise: the redacted events keep everything else, and events.redacted_by names the event that
+// recorded the redaction (the command's first event, e.g. message.deleted). Readers, upcasters and Rebuild see the
+// blanked payload, so they must accept it.
+type Redaction struct {
+	Type    string
+	Subject string
+	Match   map[string]string
+	Fields  []string
 }
 
 // Outcome is the result of Execute.
@@ -154,6 +168,9 @@ func Execute[R any](ctx context.Context, s *Store, cmd Command, decide func(ctx 
 		}
 		recs, err := s.appendAndProject(ctx, tx, cmd, d.Events)
 		if err != nil {
+			return err
+		}
+		if err := redact(ctx, tx, recs, d.Redactions); err != nil {
 			return err
 		}
 		out.Result = d.Result
@@ -307,7 +324,7 @@ func claimIdempotencyKey(ctx context.Context, tx pgx.Tx, cmd Command) (*storedRe
 	if err != nil {
 		return nil, fmt.Errorf("read idempotency key: %w", err)
 	}
-	if operation != cmd.Operation || hash != cmd.RequestHash {
+	if operation != cmd.Operation || (hash != cmd.RequestHash && hash != redactedRequestHash) {
 		return nil, kernel.Invalid("idempotency_key_reused",
 			"this Idempotency-Key was already used for a different request",
 			"Generate a new Idempotency-Key for every distinct request; reuse a key only to retry the same request.")
@@ -317,6 +334,31 @@ func claimIdempotencyKey(ctx context.Context, tx pgx.Tx, cmd Command) (*storedRe
 		return nil, fmt.Errorf("decode stored response: %w", err)
 	}
 	return &stored, nil
+}
+
+// redactedRequestHash replaces the request fingerprint of a command whose events were redacted (it hashes their
+// content, see redact_events): a retry with its key replays the stored result.
+const redactedRequestHash = "redacted"
+
+// redact applies a command's redactions through redact_events, the only way the log lets an event change
+// (migration 00010), recorded by the command's first event.
+func redact(ctx context.Context, tx pgx.Tx, recs []Recorded, redactions []Redaction) error {
+	if len(redactions) == 0 {
+		return nil
+	}
+	if len(recs) == 0 {
+		return errors.New("eventstore: a redaction needs an event that records it")
+	}
+	for _, r := range redactions {
+		match, err := json.Marshal(r.Match)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "SELECT redact_events($1, $2, $3, $4, $5)", r.Type, r.Subject, match, r.Fields, recs[0].ID); err != nil {
+			return fmt.Errorf("redact %s about %s: %w", r.Type, r.Subject, err)
+		}
+	}
+	return nil
 }
 
 func storeResponse(ctx context.Context, tx pgx.Tx, cmd Command, result any, lastSeq int64) error {

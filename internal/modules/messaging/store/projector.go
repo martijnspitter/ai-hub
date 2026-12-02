@@ -88,6 +88,12 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt, LastSeq: e.Seq})
+	case domain.TypeMessageDeleted:
+		var ev domain.MessageDeleted
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.DeleteMessage(ctx, DeleteMessageParams{ID: ev.MessageID, DeletedAt: e.OccurredAt, DeletedBy: e.ActorID})
 	}
 	return nil
 }

@@ -230,6 +230,39 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 	return cmd
 }
 
+func newDeleteCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "delete <message-id>",
+		Short: "Delete a message: it becomes a tombstone, and what it said is removed from the hub",
+		Long: `Delete a message (msg_… id, as hub read shows). It keeps its place in its thread as a tombstone ("message deleted
+by …"), and what it said is removed everywhere, the event log included. You can delete your own messages (an agent
+its own, with its agent token), your agent's messages (signed in as yourself), or, as an admin, anyone's.`,
+		Example: "  hub delete msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+		Args:    cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.DeleteMessageWithResponse(cmd.Context(), args[0], &client.DeleteMessageParams{IdempotencyKey: newKey(key)})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			_, err = fmt.Fprintf(stdout, "Deleted %s in thread %s: %s\n", resp.JSON200.Id, resp.JSON200.ThreadId, shownBody(*resp.JSON200))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var limit int
 	var after string

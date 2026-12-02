@@ -14,6 +14,8 @@ export interface MessageViewModel {
 	readonly provenance: string;
 	readonly time: string;
 	readonly body: string;
+	/** For a deleted message, its tombstone instead of a body: "Message deleted by Bob · …"; otherwise null. */
+	readonly deleted: string | null;
 }
 
 export function toMessageViewModel(message: Message): MessageViewModel {
@@ -25,6 +27,12 @@ export function toMessageViewModel(message: Message): MessageViewModel {
 		provenance: provenance(message),
 		time: formatDateTime(message.createdAt),
 		body: message.body,
+		deleted: message.deleted
+			? translate("message.deleted", {
+					by: authorName(message.deleted.by),
+					time: formatDateTime(message.deleted.at),
+				})
+			: null,
 	};
 }
 

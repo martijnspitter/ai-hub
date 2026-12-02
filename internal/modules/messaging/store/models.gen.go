@@ -18,6 +18,8 @@ type Message struct {
 	CreatedAt time.Time
 	Seq       int64
 	Mentions  []string
+	DeletedAt *time.Time
+	DeletedBy *string
 }
 
 type Space struct {

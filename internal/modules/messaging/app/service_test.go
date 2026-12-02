@@ -54,6 +54,13 @@ func (d directory) Unit(_ context.Context, id string) ([]string, error) {
 	return []string{id}, nil
 }
 
+// admins stands in for the identity module behind the Admins port: these people are admins.
+type admins map[string]bool
+
+func (a admins) IsAdmin(_ context.Context, actor auth.Actor) (bool, error) {
+	return actor.Credential == auth.CredentialPerson && a[actor.ID], nil
+}
+
 var people = directory{
 	"anna": {Kind: "user", ID: "usr_anna", Handle: "anna", DisplayName: "Anna"}, "anna/agent": {Kind: "agent", ID: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"},
 	"bob": {Kind: "user", ID: "usr_bob", Handle: "bob", DisplayName: "Bob"}, "bob/agent": {Kind: "agent", ID: "agt_bob", Handle: "bob/agent", DisplayName: "Bob's agent"},
@@ -77,7 +84,7 @@ func setup(t *testing.T) (*app.Service, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	events := eventstore.New(pool, eventstore.Options{Projectors: store.Projectors()})
-	return app.New(events, pool, people), pool
+	return app.New(events, pool, people, admins{"usr_carol": true}), pool
 }
 
 func TestCanSeeScopeFollowsTheParticipantsUnits(t *testing.T) {

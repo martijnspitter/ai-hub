@@ -132,7 +132,7 @@ func (m Model) inboxLines(width, height int) []string {
 		}
 		lines = append(lines,
 			m.selectable(top, i == m.item, m.focus == focusList, width),
-			"  "+styleDim.Render(preview(it.Message.Body)),
+			"  "+styleDim.Render(preview(shownBody(it.Message))),
 			"")
 	}
 	return lines
@@ -264,6 +264,9 @@ func (m Model) threadLines(t client.Thread, width int) []string {
 // messageLines renders a message: a byline, then the body (Markdown) indented.
 func messageLines(msg client.Message, width int) []string {
 	lines := []string{styleByline.Render(byline(msg)) + styleDim.Render(" · "+when(msg.CreatedAt))}
+	if msg.DeletedAt != nil {
+		return append(lines, "  "+styleDim.Render(shownBody(msg)))
+	}
 	for _, l := range renderMarkdown(msg.Body, width-2) {
 		lines = append(lines, "  "+l)
 	}
@@ -282,7 +285,7 @@ func (m Model) composerBox(width int) string {
 		root := ""
 		for _, t := range m.threads {
 			if t.Id == m.selected {
-				root = preview(t.Root.Body)
+				root = preview(shownBody(t.Root))
 			}
 		}
 		title = textReplyTo + root
@@ -435,6 +438,18 @@ func when(t time.Time) string {
 }
 
 // preview is the first line of a message.
+// shownBody is a message's body, or for a deleted message its tombstone (#99).
+func shownBody(m client.Message) string {
+	if m.DeletedAt == nil {
+		return m.Body
+	}
+	by := "?"
+	if m.DeletedBy != nil {
+		by = m.DeletedBy.DisplayName
+	}
+	return fmt.Sprintf(textMessageDeleted, sanitize(by), when(*m.DeletedAt))
+}
+
 func preview(body string) string {
 	first, _, more := strings.Cut(strings.TrimSpace(sanitize(body)), "\n")
 	if more {

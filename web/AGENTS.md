@@ -4,7 +4,8 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
 ([ADR-0019](../docs/adr/0019-i18n-from-day-one.md)), our own design system ([ADR-0003](../docs/adr/0003-independent-of-any-company-codebase.md)).
 `features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter);
 `features/channels` is the reference event projection.
-`features/channels` projects threads and messages of every space (channels and direct conversations); `features/chat`
+`features/channels` projects threads and messages of every space (channels and direct conversations; a
+`message.deleted` turns a message into a tombstone that an older snapshot never brings back); `features/chat`
 shows them as chats and posts (optimistic `messageSending`, confirmed by `message.posted`); `features/inbox` projects
 `inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
 through the browser notifier while the person has opted in and the app isn't in view. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `

@@ -320,7 +320,24 @@ func toMessage(v app.MessageView) api.Message {
 			m.Via.Label = &v.Via.Label
 		}
 	}
+	if v.DeletedBy != nil {
+		by := toActor(*v.DeletedBy)
+		m.DeletedAt, m.DeletedBy = v.Message.DeletedAt, &by
+	}
 	return m
+}
+
+// DeleteMessage implements delete_message.
+func (h *Messaging) DeleteMessage(ctx context.Context, req api.DeleteMessageRequestObject) (api.DeleteMessageResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.DeleteMessage(ctx, a, req.Params.IdempotencyKey, req.MessageId)
+	if err != nil {
+		return nil, err
+	}
+	return api.DeleteMessage200JSONResponse(toMessage(v)), nil
 }
 
 func toThread(v app.ThreadView) api.Thread {

@@ -2,8 +2,18 @@ import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolk
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type { MessagePostedPayload, ThreadSummary } from "../types/channel.types";
-import { MESSAGE_POSTED, messageFromEvent } from "./channel-events";
+import type {
+	MessageDeletedPayload,
+	MessagePostedPayload,
+	ThreadSummary,
+} from "../types/channel.types";
+import {
+	keepTombstone,
+	MESSAGE_DELETED,
+	MESSAGE_POSTED,
+	messageFromEvent,
+	tombstone,
+} from "./channel-events";
 import {
 	channelThreadsLoaded,
 	olderThreadsLoaded,
@@ -32,12 +42,12 @@ const initialState: ThreadsState = threads.getInitialState({ olderCursor: {} });
 function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
 	const known = state.entities[snapshot.id];
 	if (!known || compareTimestamps(snapshot.lastActivityAt, known.lastActivityAt) >= 0) {
-		threads.setOne(state, snapshot);
+		threads.setOne(state, { ...snapshot, root: keepTombstone(known?.root, snapshot.root) });
 	}
 }
 
 // Thread summaries per space (channel or direct conversation): seeded by `list_threads`,
-// `list_direct_conversation_threads` and `get_thread`, kept live by `message.posted`.
+// `list_direct_conversation_threads` and `get_thread`, kept live by `message.posted` and `message.deleted`.
 const threadsSlice = createSlice({
 	name: "threads",
 	initialState,
@@ -72,6 +82,17 @@ const threadsSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
+						// A deleted root keeps its thread, as a tombstone; deleting a reply changes no summary.
+						const thread = state.entities[event.payload.message_id];
+						if (thread) {
+							threads.updateOne(state, {
+								id: thread.id,
+								changes: { root: tombstone(thread.root, event) },
+							});
+						}
+						continue;
+					}
 					if (!isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
 						continue;
 					}

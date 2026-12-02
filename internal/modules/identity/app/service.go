@@ -314,17 +314,26 @@ var ErrAdminRequired = kernel.Forbidden("admin_required", "only an admin of this
 
 // RequireAdmin returns nil if the actor is a person with the admin role, acting as themselves.
 func (s *Service) RequireAdmin(ctx context.Context, a auth.Actor) error {
-	if a.Kind != auth.KindUser {
-		return ErrAdminRequired
-	}
-	u, err := s.q.UserByID(ctx, a.UserID)
+	admin, err := s.IsAdmin(ctx, a)
 	if err != nil {
 		return err
 	}
-	if u.Role != domain.RoleAdmin {
+	if !admin {
 		return ErrAdminRequired
 	}
 	return nil
+}
+
+// IsAdmin reports whether the actor is a person with the admin role, acting as themselves (never their agent).
+func (s *Service) IsAdmin(ctx context.Context, a auth.Actor) (bool, error) {
+	if a.Kind != auth.KindUser || a.Credential != auth.CredentialPerson {
+		return false, nil
+	}
+	u, err := s.q.UserByID(ctx, a.UserID)
+	if err != nil {
+		return false, err
+	}
+	return u.Role == domain.RoleAdmin, nil
 }
 
 // ListUsers returns a page of people after the cursor (a user id), oldest first.
