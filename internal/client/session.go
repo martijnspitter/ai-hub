@@ -41,3 +41,54 @@ const (
 	StatusConflict           = http.StatusConflict
 	StatusPreconditionFailed = http.StatusPreconditionFailed
 )
+
+// Version headers (api/openapi.yaml, info.description): clients send the API version they were built against, the
+// hub refuses an incompatible one (409 client_incompatible) and reports its own versions on every response.
+const (
+	ClientVersionHeader = "Hub-Client-Version"
+	APIVersionHeader    = "Hub-API-Version"
+	VersionHeader       = "Hub-Version"
+)
+
+// ClientVersion identifies a client to the hub.
+type ClientVersion struct {
+	APIVersion string // the API version (info.version) the client was built against: Hub-Client-Version
+	UserAgent  string // the client's name and version, e.g. "hub-cli/v0.2.0"
+}
+
+// HubVersions are the versions a hub reports on every response.
+type HubVersions struct {
+	APIVersion string // Hub-API-Version
+	Version    string // Hub-Version: the hub binary's version
+}
+
+// WithClientVersion sends v on every request, and passes the versions the hub reports on each response to observe
+// (when not nil). Apply it after WithHTTPClient, if both are used.
+func WithClientVersion(v ClientVersion, observe func(HubVersions)) ClientOption {
+	return func(c *Client) error {
+		next := c.Client
+		if next == nil {
+			next = &http.Client{}
+		}
+		c.Client = versionDoer{next: next, version: v, observe: observe}
+		return nil
+	}
+}
+
+type versionDoer struct {
+	next    HttpRequestDoer
+	version ClientVersion
+	observe func(HubVersions)
+}
+
+func (d versionDoer) Do(req *http.Request) (*http.Response, error) {
+	req.Header.Set(ClientVersionHeader, d.version.APIVersion)
+	if d.version.UserAgent != "" {
+		req.Header.Set("User-Agent", d.version.UserAgent)
+	}
+	resp, err := d.next.Do(req)
+	if err == nil && d.observe != nil && resp.Header.Get(APIVersionHeader) != "" {
+		d.observe(HubVersions{APIVersion: resp.Header.Get(APIVersionHeader), Version: resp.Header.Get(VersionHeader)})
+	}
+	return resp, err
+}

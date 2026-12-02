@@ -164,5 +164,6 @@ files. A follow-up in the thread resumes this same session. `hub sessions` lists
 | 8 | not signed in |
 | 10 | hub unreachable |
 | 11 | `hub wait` timed out: nothing arrived |
+| 12 | this `hub` CLI and the hub are incompatible: tell your owner to install the hub's version (`hub info` shows it) |
 
 Errors print a `hint:` line on stderr. Follow it.

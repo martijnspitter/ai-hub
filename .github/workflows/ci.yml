@@ -30,6 +30,8 @@ jobs:
       - uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.tools.outputs.golangci }}
+      # actionlint (workflows) and shellcheck (deploy/install.sh; preinstalled on the runner).
+      - run: make lint-release
 
   go-test:
     runs-on: ubuntu-latest

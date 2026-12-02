@@ -1068,7 +1068,10 @@ type RequestWakeRequest struct {
 
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
-	// ApiVersion Version of this API description (`info.version`).
+	// ApiVersion Version of this API description (`info.version`), semver. A client built against API version `c` is
+	// compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+	// talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+	// additive ones the minor (the patch before 1.0).
 	ApiVersion string `json:"api_version"`
 
 	// Dev True when the hub runs in dev mode (local login, no real authentication).
@@ -2615,6 +2618,8 @@ type ClientInterface interface {
 	// GetServerInfo Describe this hub
 	//
 	// Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+	// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+	// version to install.
 	//
 	// Corresponds with GET /info (the `GetServerInfo` operationId).
 	GetServerInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3977,6 +3982,8 @@ func (c *Client) CompleteInboxItem(ctx context.Context, itemId InboxItemId, para
 // GetServerInfo Describe this hub
 //
 // Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+// version to install.
 //
 // Corresponds with GET /info (the `GetServerInfo` operationId).
 func (c *Client) GetServerInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8710,6 +8717,8 @@ type ClientWithResponsesInterface interface {
 	// GetServerInfoWithResponse Describe this hub
 	//
 	// Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+	// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+	// version to install.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12764,6 +12773,8 @@ func (c *ClientWithResponses) CompleteInboxItemWithResponse(ctx context.Context,
 // GetServerInfoWithResponse Describe this hub
 //
 // Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+// version to install.
 //
 // Returns a wrapper object for the known response body format(s).
 //
