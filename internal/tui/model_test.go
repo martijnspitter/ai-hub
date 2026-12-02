@@ -436,6 +436,24 @@ func TestADeletedMessageShowsAsATombstone(t *testing.T) {
 }
 
 // A message's cards show below its body as their text version: aligned key-value lines (#86).
+// A table card keeps one line per row in a narrow chat: the columns that don't fit are cut (#89).
+func TestTableCardsCutColumnsThatDontFit(t *testing.T) {
+	text := "Slowest tests\n  Test         Time   Runs\n  -----------  -----  ----\n  TestRebuild  4.2s   3"
+	msg := client.Message{Cards: &[]client.Card{{Type: "table", Version: 1, Text: text}}}
+	lines := cardLines(msg, 20)
+	if len(lines) != 4 {
+		t.Fatalf("want one line per row, got %d: %q", len(lines), lines)
+	}
+	for _, l := range lines {
+		if w := ansi.StringWidth(l); w > 4+18 {
+			t.Errorf("line wider than the chat (%d): %q", w, l)
+		}
+	}
+	if plain := ansi.Strip(lines[1]); !strings.HasPrefix(plain, "  ▎   Test") || !strings.HasSuffix(plain, "…") {
+		t.Errorf("the header row should be cut: %q", plain)
+	}
+}
+
 func TestCardsShowAsAlignedLines(t *testing.T) {
 	hub := startHub(t)
 	anna := signIn(t, hub, "Anna", client.Credentials{})

@@ -94,3 +94,94 @@ test("a card that arrives live draws too", async ({ page }) => {
 	stream.publish(messagePosted(1, update));
 	await expect(chat(page).getByRole("region", { name: "Facts" })).toContainText("all green");
 });
+
+test("a link, a table and a chart card draw as a link, a real table and a chart (#89)", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	const report = {
+		...message(
+			"msg_1",
+			"msg_1",
+			annasAgent,
+			"PR #42 is up; tests got faster.",
+			"2026-12-01T10:01:00Z",
+		),
+		cards: [
+			{
+				type: "link",
+				version: 1,
+				data: {
+					kind: "pull_request",
+					title: "agent CLI",
+					url: "https://github.com/acme/web-app/pull/42",
+					state: "open",
+					repo: "acme/web-app",
+					number: 42,
+				},
+				text: "Pull request acme/web-app#42: agent CLI (open)\n  https://github.com/acme/web-app/pull/42",
+			},
+			{
+				type: "table",
+				version: 1,
+				data: {
+					caption: "Slowest tests",
+					columns: ["Test", "Time"],
+					rows: [
+						["TestRebuild", "4.2s"],
+						["TestAsks", "2.9s"],
+					],
+				},
+				text: "Slowest tests",
+			},
+			{
+				type: "chart",
+				version: 1,
+				data: {
+					title: "Build time",
+					summary: "Build time fell from 9 to 6 minutes.",
+					spec: {
+						data: {
+							values: [
+								{ day: "Mon", minutes: 9 },
+								{ day: "Fri", minutes: 6 },
+							],
+						},
+						mark: "bar",
+						encoding: {
+							x: { field: "day", type: "ordinal" },
+							y: { field: "minutes", type: "quantitative" },
+						},
+					},
+				},
+				text: "Chart: Build time\n  Build time fell from 9 to 6 minutes.",
+			},
+		] as Card[],
+	};
+	await mockChannelThreads(page, dev, [thread(report, 0, report.created_at)]);
+	await page.goto("/channels/dev");
+
+	const article = chat(page).getByRole("article").first();
+	const link = article.getByRole("region", { name: "Link" });
+	await expect(link).toContainText("Pull request");
+	await expect(link).toContainText("acme/web-app#42");
+	await expect(link).toContainText("Open");
+	await expect(link.getByRole("link", { name: "agent CLI" })).toHaveAttribute(
+		"href",
+		"https://github.com/acme/web-app/pull/42",
+	);
+
+	const table = article.getByRole("region", { name: "Table" }).getByRole("table");
+	await expect(table.getByRole("caption")).toHaveText("Slowest tests");
+	await expect(table.getByRole("columnheader")).toHaveText(["Test", "Time"]);
+	await expect(table.getByRole("row")).toHaveCount(3);
+	await expect(table.getByRole("cell")).toHaveText(["TestRebuild", "4.2s", "TestAsks", "2.9s"]);
+
+	const chart = article.getByRole("region", { name: "Chart" });
+	await expect(chart).toContainText("Build time fell from 9 to 6 minutes.");
+	await expect(chart.locator('[data-visualization="vega-lite"]')).toHaveAttribute(
+		"data-state",
+		"drawn",
+	);
+	await expect(chart.locator("svg .mark-rect path")).toHaveCount(2);
+});
