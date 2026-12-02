@@ -10,7 +10,11 @@ import { HubProblemError, HubUnreachableError, type ThreadWithMessages } from ".
 export interface InboxSource {
 	readonly server: string;
 	getMe(signal?: AbortSignal): Promise<Me>;
-	nextInboxItem(waitSeconds: number, signal?: AbortSignal): Promise<InboxItem | undefined>;
+	nextInboxItem(
+		waitSeconds: number,
+		signal?: AbortSignal,
+		holder?: string,
+	): Promise<InboxItem | undefined>;
 	ackInboxItem(itemId: string, signal?: AbortSignal): Promise<unknown>;
 	completeInboxItem(itemId: string, signal?: AbortSignal): Promise<unknown>;
 	getThread(threadId: string, signal?: AbortSignal): Promise<ThreadWithMessages>;
@@ -40,6 +44,13 @@ export interface BridgeDeps {
 	connect: () => InboxSource;
 	/** Injects the item into the conversation. Throwing leaves the item acked but not done. */
 	deliver: (delivery: { item: InboxItem; me: Me; thread: ThreadWithMessages | undefined }) => void;
+	/**
+	 * Whose threads to take: items only of threads whose session this holder holds (this session's own, #83), or
+	 * every thread when it returns undefined. Read on every poll.
+	 */
+	holder?: () => string | undefined;
+	/** Runs after every poll (an item or none), e.g. to renew holds; a failure is reported as a warning. */
+	afterPoll?: (signal: AbortSignal) => Promise<void>;
 	onStatus?: (status: BridgeStatus) => void;
 	/** A non-fatal problem with one item (thread, ack or done failed); the loop carries on. */
 	onWarning?: (message: string) => void;
@@ -121,10 +132,15 @@ export class HubBridge {
 				const item = await source.nextInboxItem(
 					this.deps.waitSeconds ?? defaultWaitSeconds,
 					signal,
+					this.deps.holder?.(),
 				);
 				backoff = minBackoff;
 				if (item !== undefined) {
 					await this.handle(source, me, item);
+				}
+				const afterPoll = this.deps.afterPoll;
+				if (afterPoll) {
+					await this.tryStep("keep this session's threads", () => afterPoll(signal));
 				}
 			} catch (err) {
 				if (signal.aborted) {

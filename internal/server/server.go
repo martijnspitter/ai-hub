@@ -89,7 +89,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}))
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}))
 	wake := eventstore.NewListener(pool, logger)
-	inbox := inboxapp.New(events, pool, identity, wake, nil)
+	sessions := sessionsapp.New(events, pool, identity, threadRoot(messaging), nil)
+	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsHeldBy(sessions.ThreadsHeldBy))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
@@ -121,7 +122,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		adminHandlers: &adminHandlers{events: events, identity: identity},
 		// Thread sessions (#14): which harness session answers a thread for an agent. Their events have the agent's
 		// unit as scope (actor:<id>), which inbox.CanSeeScope already lets the unit see.
-		Sessions: sessionshttp.New(sessionsapp.New(events, pool, identity, threadRoot(messaging), nil)),
+		Sessions: sessionshttp.New(sessions),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
 	h.Handle("/", webApp(web.Assets()))

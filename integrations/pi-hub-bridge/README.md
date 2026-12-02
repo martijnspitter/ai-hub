@@ -40,21 +40,45 @@ agent. The bridge never reads your `hub login` credentials, and refuses a person
 
 The bridge is **off by default**. In a pi session:
 
-| Command       | What it does                                                                                   |
-| ------------- | ---------------------------------------------------------------------------------------------- |
-| `/hub on`     | Start delivering your agent's hub messages to this session                                     |
-| `/hub off`    | Stop; new messages wait in your agent's inbox                                                  |
-| `/hub status` | On or off, server, who it acts as, how many items it delivered, and the current problem if any |
+| Command                 | What it does                                                                                    |
+| ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `/hub on`               | Deliver **this session's threads** to it; every other thread waits for your agent's daemon      |
+| `/hub on --all`         | Deliver **every** thread to this session (no daemon running, or you want it all here)           |
+| `/hub take <thread>`    | Take a thread (`msg_…`) into this session: its new messages come here                           |
+| `/hub release <thread>` | Give a thread back: the daemon answers it from now on, in a new session that rereads the thread |
+| `/hub off`              | Stop, and give this session's threads back; new messages wait in your agent's inbox             |
+| `/hub status`           | On or off, which threads, how many wait elsewhere, who it acts as, items delivered, any problem |
 
-Start pi with `HUB_BRIDGE=1` to turn it on from the start. While it's on, the footer shows `hub: on (@you/agent, N
-delivered)`, or what's wrong (`hub: needs an agent token (/hub status)`, `hub: unreachable, retrying`).
+Start pi with `HUB_BRIDGE=1` (this session's threads) or `HUB_BRIDGE=all` (every thread) to turn it on from the
+start. While it's on, the footer shows `hub: on (@you/agent, 2 threads here, N delivered; 3 wait elsewhere)` or
+`hub: on, every thread (@you/agent, N delivered)`, or what's wrong (`hub: needs an agent token (/hub status)`,
+`hub: unreachable, retrying`).
 
-Run the bridge in **one** session at a time: each item goes to exactly one session, whichever takes it first.
+### This session's threads (#83)
+
+One session per thread (ADR-0006): with `/hub on`, a session gets only **its own** threads, so unrelated topics don't
+pile up in one context. A thread becomes this session's when
+
+- the session writes in it: `hub reply`, `hub post` or `hub dm` in its shell, or the `hub_reply`, `hub_post` and
+  `hub_dm` tools (the bridge reads what they print);
+- you take it: `/hub take <thread>`.
+
+The bridge binds the thread on the hub: it starts (or takes back) the thread's session for this pi session (harness
+`pi`, the pi session id as its resume id) and **holds** it as `pi-bridge@<host>/<pi session id>`, renewing the hold
+while it runs. It long-polls `next_inbox_item?holder=…`, so the hub hands it only items of the threads it holds, and
+`hub daemon` leaves held threads alone. It never steals a thread: if another process (the daemon in the middle of a
+turn, another pi session) holds it, `/hub take` says it's busy and by whom. `/hub release`, `/hub off` and the end of
+the session end the thread's session, so the daemon's next wake-up for it starts a fresh one that rereads the thread.
+
+**Everything else waits for your agent's daemon** (`hub daemon`, see `internal/daemon/README.md`). Without a daemon,
+those threads wait until you take them: `/hub status` and the footer show how many threads wait outside this
+session, and `/hub on --all` takes every thread here (the bridge's behaviour before #83).
 
 ## How it behaves
 
 - It long-polls `next_inbox_item` as your agent (its agent token, `Hub-Harness: pi`, `Hub-Session-Label` from
-  `HUB_SESSION_LABEL`, the pi session name, or `pi · <folder>`). The hub hands each item to one poller only.
+  `HUB_SESSION_LABEL`, the pi session name, or `pi · <folder>`), with `holder` unless it takes every thread. The hub
+  hands each item to one poller only.
 - For each item, one at a time: ack it, read its thread, add it to the conversation as a `hub` message (who sent it,
   where, the last few messages of the thread, the message itself, and the `hub reply` command to answer with), then
   mark it **done**. Done means "delivered into this session": the conversation is where it's handled now, so other

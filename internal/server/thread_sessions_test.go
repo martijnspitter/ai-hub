@@ -150,3 +150,48 @@ func TestNextInboxItemWithMinAgeLeavesFreshItemsToOthers(t *testing.T) {
 		t.Fatalf("min_age long-poll: %+v after %s", it, time.Since(start))
 	}
 }
+
+// A live session takes only the items of threads whose session it holds (#83); the rest stays for the runner.
+func TestNextInboxItemWithHolderTakesOnlyThatHoldersThreads(t *testing.T) {
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	createChannel(t, anna, "dev")
+	mine := post(t, anna, "dev", "@anna/agent what does the migration do?")
+	other := post(t, anna, "dev", "@anna/agent rerun CI please")
+	const live = "pi-bridge@laptop/3f0c2a8e"
+
+	// Holding no thread's session, the live session gets nothing.
+	if it := nextItem(t, annasAgent, client.NextInboxItemParams{Holder: ptr(live)}); it != nil {
+		t.Fatalf("a holder of nothing got %+v", it)
+	}
+	// It takes the thread: its items come to it, the other thread's don't.
+	s := startSession(t, annasAgent, mine.Id, "pi", "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", live)
+	if it := nextItem(t, annasAgent, client.NextInboxItemParams{Holder: ptr(live)}); it == nil || it.ThreadId != mine.Id {
+		t.Fatalf("the holder's thread: %+v", it)
+	}
+	if it := nextItem(t, annasAgent, client.NextInboxItemParams{Holder: ptr(live)}); it != nil {
+		t.Fatalf("another thread's item went to the holder: %+v", it)
+	}
+	// A long-poll wakes for a thread it takes while it waits.
+	go func() {
+		time.Sleep(500 * time.Millisecond)
+		_, _ = annasAgent.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
+			client.StartThreadSessionRequest{ThreadId: other.Id, Harness: "pi", ResumeId: "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", Mode: client.WakeModeTalk, Holder: live})
+	}()
+	start := time.Now()
+	if it := nextItem(t, annasAgent, client.NextInboxItemParams{Holder: ptr(live), Wait: ptr(10)}); it == nil || it.ThreadId != other.Id || time.Since(start) > 5*time.Second {
+		t.Fatalf("after taking the other thread: %+v after %s", it, time.Since(start))
+	}
+	// Once it gives a thread up (or its hold expires), the thread's new items aren't the holder's any more.
+	if r := releaseSession(annasAgent, s.Id, live, client.ReleaseThreadSessionStateEnded); r.JSON200 == nil {
+		t.Fatalf("release: %s", r.Body)
+	}
+	reply(t, anna, mine.Id, "@anna/agent and is it safe?")
+	if it := nextItem(t, annasAgent, client.NextInboxItemParams{Holder: ptr(live)}); it != nil {
+		t.Fatalf("a released thread's item went to the holder: %+v", it)
+	}
+	if it := nextItem(t, annasAgent, client.NextInboxItemParams{}); it == nil || it.ThreadId != mine.Id {
+		t.Fatalf("the runner's item: %+v", it)
+	}
+}

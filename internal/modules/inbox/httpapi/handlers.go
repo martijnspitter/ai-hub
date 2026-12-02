@@ -84,6 +84,9 @@ func (h *Inbox) NextInboxItem(ctx context.Context, req api.NextInboxItemRequestO
 	if req.Params.MinAge != nil {
 		f.MinAge = time.Duration(*req.Params.MinAge) * time.Second
 	}
+	if req.Params.Holder != nil {
+		f.Holder = *req.Params.Holder
+	}
 	var wait time.Duration
 	if req.Params.Wait != nil {
 		wait = time.Duration(*req.Params.Wait) * time.Second

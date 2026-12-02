@@ -3890,6 +3890,12 @@ export interface operations {
                  *     as soon as it is old enough.
                  */
                 min_age?: number;
+                /**
+                 * @description Only items in threads whose open thread session this holder holds (start_thread_session,
+                 *     hold_thread_session; a hold that expired doesn't count), so a live session takes only its own threads
+                 *     and leaves the rest to the runner (#83). Holding no thread's session, it gets nothing.
+                 */
+                holder?: components["schemas"]["ThreadSessionHolder"];
             };
             header?: {
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
