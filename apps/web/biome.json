@@ -1,0 +1,416 @@
+{
+	"$schema": "https://biomejs.dev/schemas/2.6.9/schema.json",
+	"vcs": {
+		"enabled": true,
+		"clientKind": "git",
+		"useIgnoreFile": true,
+		"root": "../.."
+	},
+	"files": {
+		"ignoreUnknown": false,
+		"includes": ["**", "!dist", "!playwright-report", "!test-results", "!**/*.gen.ts"]
+	},
+	"formatter": {
+		"enabled": true,
+		"indentStyle": "tab",
+		"lineWidth": 100
+	},
+	"linter": {
+		"enabled": true,
+		"rules": {
+			"preset": "recommended"
+		}
+	},
+	"javascript": {
+		"formatter": {
+			"quoteStyle": "double"
+		}
+	},
+	"css": {
+		"parser": {
+			"tailwindDirectives": true
+		}
+	},
+	"assist": {
+		"enabled": true,
+		"actions": {
+			"source": {
+				"organizeImports": "on"
+			}
+		}
+	},
+	"overrides": [
+		{
+			"includes": ["src/**/*.tsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noJsxLiterals": {
+							"level": "error"
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/**", "!src/**/adapters/**", "!src/**/*.test.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedGlobals": {
+							"level": "error",
+							"options": {
+								"deniedGlobals": {
+									"fetch": "Only adapters do I/O (ADR-0018): call an adapter.",
+									"EventSource": "Only adapters do I/O (ADR-0018): use the event stream adapter.",
+									"WebSocket": "The hub's realtime mechanism is SSE (ADR-0016), through the event stream adapter.",
+									"XMLHttpRequest": "Only adapters do I/O (ADR-0018): call an adapter.",
+									"localStorage": "Only adapters do I/O (ADR-0018): use the storage adapter.",
+									"sessionStorage": "Only adapters do I/O (ADR-0018): use the storage adapter."
+								}
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features/*/**"],
+										"message": "Import another feature only through its index.ts: @/features/<name> (ADR-0018)."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/features/*/adapters/**", "src/features/*/types/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features/*/**"],
+										"message": "Import another feature only through its index.ts: @/features/<name> (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/core/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									},
+									{
+										"group": ["@/features", "@/features/**", "@/app", "@/app/**"],
+										"message": "core never imports features or app (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/core/types/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features", "@/features/**", "@/app", "@/app/**"],
+										"message": "core never imports features or app (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/core/adapters/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features", "@/features/**", "@/app", "@/app/**"],
+										"message": "core never imports features or app (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/core/adapters/hub-api.adapter.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features", "@/features/**", "@/app", "@/app/**"],
+										"message": "core never imports features or app (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/shared/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									},
+									{
+										"group": [
+											"@/core",
+											"@/core/**",
+											"@/features",
+											"@/features/**",
+											"@/app",
+											"@/app/**"
+										],
+										"message": "shared is the bottom layer: it never imports core, features or app."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/shared/api/**"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": [
+											"@/core",
+											"@/core/**",
+											"@/features",
+											"@/features/**",
+											"@/app",
+											"@/app/**"
+										],
+										"message": "shared is the bottom layer: it never imports core, features or app."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/**/*.view.tsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"react": {
+										"importNames": [
+											"use",
+											"useState",
+											"useReducer",
+											"useEffect",
+											"useLayoutEffect",
+											"useMemo",
+											"useCallback",
+											"useRef",
+											"useContext",
+											"useSyncExternalStore"
+										],
+										"message": "Views are pure JSX over a viewModel (ADR-0018): state and effects belong in the use case."
+									},
+									"react-redux": "Views never touch the store: read through the use case (ADR-0018).",
+									"@reduxjs/toolkit": "Views never touch the store: read through the use case (ADR-0018)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features/*/**"],
+										"message": "Import another feature only through its index.ts: @/features/<name> (ADR-0018)."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									},
+									{
+										"group": [
+											"**/store/**",
+											"**/services/**",
+											"**/adapters/**",
+											"**/repositories/**",
+											"**/commands/**",
+											"@/core/di/**"
+										],
+										"message": "Views import their use case, other views, translate() and shared/ui only (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/**/*.use-case.ts", "src/**/*.service.ts"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"react-redux": "Read through a repository and write through a service (ADR-0018).",
+									"@reduxjs/toolkit": "Read through a repository and write through a service (ADR-0018)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features/*/**"],
+										"message": "Import another feature only through its index.ts: @/features/<name> (ADR-0018)."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									},
+									{
+										"group": ["**/store/**", "**/adapters/**"],
+										"message": "Use cases and services reach state through repositories and I/O through commands (ADR-0018)."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		}
+	],
+	"plugins": [
+		{
+			"path": "./lint/no-hardcoded-ui-text.grit",
+			"includes": ["src/**/*.tsx"]
+		}
+	]
+}

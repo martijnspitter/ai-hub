@@ -14,19 +14,35 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 3. [`docs/design/02-architecture.md`](docs/design/02-architecture.md): backend, API and web architecture in detail.
 4. [`docs/design/00-exploration.md`](docs/design/00-exploration.md): how we got here (historical).
 
+## Repository layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md))
+Apps and packages, with no monorepo tool: `make` is the single entry point and the pnpm workspace covers the TS packages.
+
+| Path | What |
+|---|---|
+| `apps/hub/` | the Go module `github.com/martijnspitter/ai-hub/apps/hub`: `cmd/hub`, `internal/`, `migrations/`, `sqlc.yaml`, `tools/` (the Go tools module) |
+| `apps/web/` | the React web app |
+| `packages/api/` | the contract: `openapi.yaml`, `redocly.yaml` |
+| `packages/pi-hub-bridge/` | the pi extension |
+| `skills/` | agent skills (`hub skill`); `skills/hub/SKILL.md` is the source |
+| `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
+
+A Go module can't embed files outside it, so `make gen` copies `packages/api/openapi.yaml` and `skills/hub/SKILL.md`
+into `apps/hub/internal/apispec` and `apps/hub/internal/skills` (`make gen-check` fails when a copy is stale; edit the
+source, never the copy), and `make build` copies the built web app into `apps/hub/internal/webembed` (gitignored).
+
 ## Area guides
 Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit. **Read it before changing code there**
 (Claude Code loads it automatically when you open a file in that directory; other harnesses don't).
 
 | Working on… | Read |
 |---|---|
-| the API contract, adding or changing operations | [`api/AGENTS.md`](api/AGENTS.md) |
-| a module (domain/app/store/httpapi), adding a module | [`internal/modules/AGENTS.md`](internal/modules/AGENTS.md) |
-| the write path, events, projectors, reactors | [`internal/platform/eventstore/AGENTS.md`](internal/platform/eventstore/AGENTS.md) |
-| the `hub` CLI | [`internal/cli/AGENTS.md`](internal/cli/AGENTS.md) |
-| the terminal UI (`hub tui`) | [`internal/tui/AGENTS.md`](internal/tui/AGENTS.md) |
-| the web app (layers, boundaries, i18n, design system) | [`web/AGENTS.md`](web/AGENTS.md) |
-| the pi extension that delivers hub messages to a pi session | [`integrations/pi-hub-bridge/README.md`](integrations/pi-hub-bridge/README.md) |
+| the API contract, adding or changing operations | [`packages/api/AGENTS.md`](packages/api/AGENTS.md) |
+| a module (domain/app/store/httpapi), adding a module | [`apps/hub/internal/modules/AGENTS.md`](apps/hub/internal/modules/AGENTS.md) |
+| the write path, events, projectors, reactors | [`apps/hub/internal/platform/eventstore/AGENTS.md`](apps/hub/internal/platform/eventstore/AGENTS.md) |
+| the `hub` CLI | [`apps/hub/internal/cli/AGENTS.md`](apps/hub/internal/cli/AGENTS.md) |
+| the terminal UI (`hub tui`) | [`apps/hub/internal/tui/AGENTS.md`](apps/hub/internal/tui/AGENTS.md) |
+| the web app (layers, boundaries, i18n, design system) | [`apps/web/AGENTS.md`](apps/web/AGENTS.md) |
+| the pi extension that delivers hub messages to a pi session | [`packages/pi-hub-bridge/README.md`](packages/pi-hub-bridge/README.md) |
 
 How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/0023-how-agent-guidance-is-organised.md).
 
@@ -39,7 +55,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 3. **No work runs on the hub** ([ADR-0006](docs/adr/0006-runners-and-sessions.md)). The server stores and coordinates. Runners execute.
 4. **Decisions live in ADRs** ([ADR-0001](docs/adr/0001-record-architecture-decisions.md)). Don't silently diverge from an ADR. If a
    decision needs to change, propose a new ADR that supersedes it.
-5. **Spec-first API** ([ADR-0016](docs/adr/0016-api-spec-first-conventions.md)): change `api/openapi.yaml` first, then regenerate.
+5. **Spec-first API** ([ADR-0016](docs/adr/0016-api-spec-first-conventions.md)): change `packages/api/openapi.yaml` first, then regenerate.
    Never hand-write HTTP clients or server routing.
 6. **One vocabulary:** `operationId` (`post_message`) = Go command (`messaging.PostMessage`) = web command (`PostMessageCommand`).
 7. **Server decides, clients predict** ([ADR-0018](docs/adr/0018-web-layered-clean-architecture.md)): authorization, visibility,
@@ -50,7 +66,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 
 ## Backend (Go): [ADR-0014](docs/adr/0014-go-backend-typescript-web-single-binary.md), [ADR-0015](docs/adr/0015-postgres-event-sourced-modular-monolith.md)
 - One binary `hub` (`serve`, `daemon`, `tui`, `init`, CLI commands). Postgres is the only datastore.
-- Event-sourced modular monolith: `internal/modules/<module>/{domain,app,store,httpapi}` (see `internal/modules/AGENTS.md`).
+- Event-sourced modular monolith: `apps/hub/internal/modules/<module>/{domain,app,store,httpapi}` (see `apps/hub/internal/modules/AGENTS.md`).
   - `domain` is pure: no IO, no SQL, no other modules.
   - Modules interact only via events or exported `app` interfaces.
   - `httpapi` handlers do decode → app → encode, and nothing else. Auth is declared in the spec (`security: []` = public).
@@ -78,7 +94,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 - Remote commands: call the API adapter plus at most one optimistic dispatch. Real state arrives only through the event stream
   (`eventsReceived(batch)` → slice reducers = client-side projections).
 - TanStack Router routes parse params and render one view. Loaders don't fetch.
-- `web/src/{app,core,features/<feature>/…,shared}`. `core` never imports `features`. Features import each other only via `index.ts`.
+- `apps/web/src/{app,core,features/<feature>/…,shared}`. `core` never imports `features`. Features import each other only via `index.ts`.
 - Our own design system (Tailwind + Radix). Tests: pure Vitest for logic, Playwright for views/use cases, no React Testing Library.
 
 ## Workflow
@@ -98,13 +114,13 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
-  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `integrations/pi-hub-bridge`) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `packages/pi-hub-bridge`) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
-  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web and `integrations/pi-hub-bridge`) |
+  | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web and `packages/pi-hub-bridge`) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
-  | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`, `integrations/pi-hub-bridge/src/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
+  | `make gen` | regenerate the Go server (`apps/hub/internal/api`), Go client (`apps/hub/internal/client`) and TS types (`apps/web/src/shared/api`, `packages/pi-hub-bridge/src/api`) from `packages/api/openapi.yaml`, the sqlc stores, and the hub's embedded copies of the spec and the hub skill. Never edit `*.gen.*` files or the copies. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
-  | `make build` | web build + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
+  | `make build` | web build (copied into `apps/hub/internal/webembed`) + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
   | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` for macOS/Linux × arm64/amd64, the pi bridge, `install.sh`, `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
   | `make dev` | Postgres in Docker, builds the web app, runs `hub serve --dev` from source with the web app on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`) |
@@ -114,8 +130,8 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make docker` | build the self-hosting image (`deploy/Dockerfile`, web app embedded) |
   | `make up` / `make down` | full stack in Docker (dev mode), wait until healthy / stop |
 
-- **Toolchain:** Go (version in `go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
-  `tools/go.mod` and run through `make`, so they never enter the app's `go.mod`.
+- **Toolchain:** Go (version in `apps/hub/go.mod`), Node 26, pnpm (version in root `package.json`), Docker. Go dev tools are pinned in
+  `apps/hub/tools/go.mod` and run through `make`, so they never enter the app's `go.mod`.
 - **Makefile recipes:** escape `$` as `$$` (`$$(git status …)`). A single `$(…)` is a Make variable and silently expands to nothing.
   (Same trap in JavaScript's `String.replace`: `$$`, `$&` and `` $` `` are special in the replacement string; use a function.)
 - **New rules:** when adding a rule here, add (or plan in an issue) the lint/CI check that enforces it.

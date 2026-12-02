@@ -1,0 +1,78 @@
+# api/ — the API contract
+
+`openapi.yaml` (OpenAPI 3.1) is the single contract for every client ([ADR-0016](../../docs/adr/0016-api-spec-first-conventions.md)).
+Change it first; never hand-write routes or clients.
+
+## Adding or changing an operation
+1. Edit `openapi.yaml`. Every operation needs: a snake_case `operationId` (it becomes the Go method name:
+   `get_thread` → `GetThread`), a `description`, an example on every body, and a `default` → `#/components/responses/Problem`.
+2. Writes (`POST`) take `#/components/parameters/IdempotencyKey` plus `Harness`, `SessionLabel`.
+   Exception: operations that issue credentials (a replay would have to store the token).
+3. Public operations say `security: []`. Everything else needs a bearer token or the web session cookie — enforced automatically from the spec
+   (`apps/hub/internal/server/api.go` → `operationRulesOf`), so don't re-check that in handlers beyond `auth.Require`.
+   Owner-only operations (answering asks, policy, admin, tokens, login linking) say `x-person-only: true`: the same
+   middleware refuses agent tokens with 403 `person_only` (ADR-0027), and `TestEverySpecPersonOnlyOperationRefusesAgentTokens`
+   covers every marked operation automatically.
+4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
+5. Test through the generated client in `apps/hub/internal/server/*_test.go`.
+
+## API version (`info.version`)
+`info.version` is the API version (semver). Clients send the one they were built against as `Hub-Client-Version`,
+and the hub refuses an incompatible one with 409 `client_incompatible` before the operation runs
+(`apps/hub/internal/server/api.go` → `requireCompatibleClient`; the CLI exits with code 12). Compatible means the same major
+version, and before 1.0 also the same minor (`apps/hub/internal/platform/buildinfo.APICompatible`). So, in the PR that makes the change:
+- **Breaking** (removing or renaming an operation, field or enum value, a new required input, changed meaning): bump
+  the minor while we're at 0.x (`0.1.3` → `0.2.0`), the major from 1.0.
+- **Additive** (a new operation, optional field or enum value clients may ignore): bump the patch at 0.x, the minor from 1.0.
+- Update the copies clients build with: `apps/web/src/shared/api/api-version.ts` and
+  `packages/pi-hub-bridge/src/api/api-version.ts` (their tests fail until they match). The Go CLI reads the spec.
+- `get_server_info` always answers, whatever the client's version: it's how a refused client learns what to install.
+
+## Browser sessions and CSRF (`cookieAuth`)
+The web app authenticates with the `hub_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/v1`, `Secure` outside dev
+mode), set by `create_dev_session` or `finish_google_login` and cleared by `delete_session`. It holds an API token from the same hashed token
+store as `hub login`; `apps/hub/internal/modules/identity/httpapi.Authenticate` resolves it. Rules:
+- **CSRF: a custom header.** An unsafe request (POST, PUT, PATCH, DELETE) that carries the cookie must send
+  `Hub-CSRF: 1`, or it fails with 403 `csrf_header_missing`. Browsers only send custom headers cross-origin after a CORS
+  preflight, and the hub grants none. The web's API client sends it on every request.
+- `Authorization: Bearer` wins: with it, the cookie is ignored (and so is the CSRF rule).
+- An invalid or expired cookie counts as signed out instead of failing with 401, so public operations (signing in
+  again) still work. A bad bearer token still fails.
+- The web session is always the person: a cookie holding an agent token counts as signed out too (ADR-0027).
+- `delete_session` revokes only the cookie's token, never a bearer token.
+- Header-only CSRF needs no spec parameter: it's documented on the `cookieAuth` scheme, not on every operation.
+- Google sign-in is two GET redirects: `start_google_login` → Google → `finish_google_login`. The `hub_login_state`
+  cookie (`Path=/v1/auth/google`) binds the attempt to the browser (login CSRF); failures a person can act on redirect
+  to `/?login_error=<code>` instead of answering JSON. Generated response headers are single-valued, so a response
+  sets at most one cookie: the state cookie just expires. `hub login` uses the device flow instead
+  (`start_device_login`, `poll_device_login`), brokered by the hub so Google's client secrets never leave it.
+
+## The event stream (`stream_events`, `GET /v1/events`)
+It goes through the generated router and strict handler like every operation (auth from the spec, generated
+parameter parsing), but its handler (`apps/hub/internal/server/events.go`) returns a hand-written `StreamEventsResponseObject`.
+The generated `text/event-stream` response copies an `io.Reader` and flushes only through `http.Flusher`, which our
+middleware hides; ours writes each SSE frame and flushes it with `http.ResponseController`. Consequences:
+- Errors after the first byte can't become a problem response: the stream just ends and the client resumes from its
+  last `seq`. Validate everything (auth, `Last-Event-ID`) before returning the response object.
+- `http.Server.Shutdown` doesn't cancel request contexts, so long-lived handlers also return on `httpserver.Stopping(ctx)`.
+- Clients read it with `client.FollowEvents` (`apps/hub/internal/client/events.go`); the generated `StreamEventsWithResponse`
+  would wait for the body to end. Browsers' `EventSource` can't send `Authorization`: the web app uses the cookie.
+- Events with a scope other than `org` are delivered only if `auth.Visibility` (wired in `apps/hub/internal/server/server.go`)
+  says the actor may see them.
+
+## Cards (ADR-0026)
+The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCardV1`). Adding a type or version:
+1. Add its schema with `x-card`, limits and `examples`, and list it in the `anyOf` of `CardInput.data` and `Card.data`.
+2. Add its entry to `apps/hub/internal/cards` (`catalog`: the schema name, a check that mirrors the schema and refuses control
+   characters, and its text version). `TestCatalogMatchesTheSpec` fails until spec and catalog agree.
+3. Add its component in the web (`shared/ui`, picked by `type@version` in `features/chat/views/card.view.tsx`);
+   other clients print `text`, which the hub renders.
+
+## Pitfalls we hit
+- **`example` is literal.** `$ref` inside an `example` is just data. To reuse an example, use
+  `examples: { name: { $ref: "#/components/examples/X" } }`; inside list examples, write the object out.
+- **Quote YAML strings that contain `: `** (e.g. a description containing `Authorization: Bearer <token>` must be in double quotes).
+- Property names and `operationId`s must be snake_case; Redocly enforces it (`/redocly.yaml`).
+- Never edit `*.gen.*` files; `make gen-check` fails CI on drift.
+- The hub embeds a copy of the document (`apps/hub/internal/apispec`, written by `make gen`; a Go module can't embed files
+  outside it) and serves it at `GET /v1/openapi.json`. Edit `openapi.yaml` here, never the copy.

@@ -1,0 +1,72 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - depguard
+    - errorlint
+    - gocritic
+    - misspell
+    - noctx
+    - nolintlint
+    - revive
+    - unconvert
+    - usestdlibvars
+  settings:
+    depguard:
+      rules:
+        # ADR-0015: domain code is pure — no IO, no SQL, no infrastructure.
+        domain-is-pure:
+          list-mode: strict
+          files:
+            - "**/internal/modules/*/domain/**"
+          allow:
+            - $gostd
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
+          deny:
+            - pkg: net/http
+              desc: "domain is pure (ADR-0015): HTTP belongs in <module>/http"
+            - pkg: database/sql
+              desc: "domain is pure (ADR-0015): SQL belongs in <module>/store"
+            - pkg: github.com/jackc/pgx
+              desc: "domain is pure (ADR-0015): SQL belongs in <module>/store"
+            - pkg: os/exec
+              desc: "domain is pure (ADR-0015)"
+            - pkg: log
+              desc: "domain is pure (ADR-0015): return errors/events, don't log"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db
+              desc: "domain is pure (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore
+              desc: "domain is pure (ADR-0015)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver
+              desc: "domain is pure (ADR-0015)"
+        # ADR-0016: never hand-write HTTP clients; use the generated client.
+        clients-use-generated-client:
+          files:
+            - "**/internal/cli/**"
+            - "**/internal/daemon/**"
+            - "**/internal/tui/**"
+          deny:
+            - pkg: net/http
+              desc: "use the generated client in internal/client (ADR-0016)"
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+  exclusions:
+    presets:
+      - std-error-handling
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/martijnspitter/ai-hub/apps/hub

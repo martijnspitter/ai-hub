@@ -24,12 +24,13 @@ jobs:
       - uses: ./.github/actions/setup-go-cached
         with:
           cache-name: lint
-      # Prebuilt binary instead of compiling it; the version stays pinned in tools/go.mod.
+      # Prebuilt binary instead of compiling it; the version stays pinned in apps/hub/tools/go.mod.
       - id: tools
-        run: echo "golangci=$(cd tools && go list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
+        run: echo "golangci=$(go -C apps/hub/tools list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
       - uses: golangci/golangci-lint-action@v9
         with:
           version: ${{ steps.tools.outputs.golangci }}
+          working-directory: apps/hub
       # actionlint (workflows) and shellcheck (deploy/install.sh; preinstalled on the runner).
       - run: make lint-release
 
@@ -63,7 +64,7 @@ jobs:
       - run: make test-web
       - run: make build-web
       - id: playwright
-        run: echo "version=$(pnpm --dir web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+        run: echo "version=$(pnpm --dir apps/web exec playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
       - id: browsers
         uses: actions/cache@v6
         with:
@@ -71,13 +72,13 @@ jobs:
           key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
       # No --with-deps: the runner image already ships Chromium's system libraries, and apt mirrors are flaky.
       - if: steps.browsers.outputs.cache-hit != 'true'
-        run: pnpm --dir web exec playwright install chromium
+        run: pnpm --dir apps/web exec playwright install chromium
       - run: make e2e
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
-          path: web/playwright-report
+          path: apps/web/playwright-report
           retention-days: 7
 
   docker:

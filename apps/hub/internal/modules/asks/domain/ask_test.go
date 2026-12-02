@@ -1,0 +1,218 @@
+package domain
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel/kerneltest"
+)
+
+const (
+	anna      = "usr_anna"
+	annaAgent = "agt_anna"
+	bob       = "usr_bob"
+	bobAgent  = "agt_bob"
+	carol     = "usr_carol"
+	askID     = "ask_1"
+	question  = "msg_q"
+)
+
+var now = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
+
+// apply folds ask events into the state decisions see, the way the read model does.
+func apply(a Ask, e kernel.Event) Ask {
+	switch ev := e.(type) {
+	case AskCreated:
+		return Ask{
+			Exists: true, ID: ev.AskID, Kind: ev.Kind, State: StateOpen, Options: ev.Options, AskedFor: ev.AskedFor,
+			MessageID: ev.MessageID, ExpiresAt: ev.ExpiresAt,
+		}
+	case AskAnswered:
+		a.State = StateAnswered
+	case AskExpired:
+		a.State = StateExpired
+	case AskCancelled:
+		a.State = StateCancelled
+	}
+	return a
+}
+
+func created(kind string, options []string, expiresAt *time.Time, askedFor ...string) AskCreated {
+	return AskCreated{
+		AskID: askID, Kind: kind, Question: "Ship it?", Options: options, AskedBy: annaAgent, AskedFor: askedFor,
+		MessageID: question, ThreadID: question, SpaceID: "spc_1", ExpiresAt: expiresAt,
+	}
+}
+
+func answer(by, text string, at time.Time) func(Ask) ([]kernel.Event, error) {
+	return func(a Ask) ([]kernel.Event, error) {
+		e, err := Answer(a, by, text, at)
+		if err != nil {
+			return nil, err
+		}
+		return []kernel.Event{e}, nil
+	}
+}
+
+func TestNewAskValidate(t *testing.T) {
+	later := now.Add(time.Hour)
+	ok := NewAsk{ID: askID, Kind: KindApprove, Question: "  Merge #12?  ", AskedBy: annaAgent, AskedFor: []string{anna}, ExpiresAt: &later}
+	got, err := ok.Validate(now)
+	if err != nil || got.Question != "Merge #12?" || len(got.Options) != 2 || got.Options[0] != AnswerApprove || got.Options[1] != AnswerDeny {
+		t.Fatalf("approve ask: %+v %v", got, err)
+	}
+	withConsequence := NewAsk{ID: askID, Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "  Deploys it. ", Irreversible: true}
+	if got, err := withConsequence.Validate(now); err != nil || got.Consequence != "Deploys it." || !got.Irreversible {
+		t.Fatalf("consequence: %+v %v", got, err)
+	}
+	choice := NewAsk{ID: askID, Kind: KindChoice, Question: "Which?", Options: []string{" a ", "b"}, AskedBy: bob, AskedFor: []string{anna, carol}}
+	if got, err := choice.Validate(now); err != nil || got.Options[0] != "a" {
+		t.Fatalf("choice ask: %+v %v", got, err)
+	}
+
+	earlier := now.Add(-time.Minute)
+	for _, tc := range []struct {
+		name string
+		ask  NewAsk
+		code string
+	}{
+		{"empty question", NewAsk{Kind: KindText, Question: " ", AskedBy: bob, AskedFor: []string{anna}}, "empty_question"},
+		{"wake asks are the hub's", NewAsk{Kind: KindWake, Question: "q", AskedBy: annaAgent, AskedFor: []string{anna}}, "invalid_ask_kind"},
+		{"choice needs two options", NewAsk{Kind: KindChoice, Question: "q", Options: []string{"a"}, AskedBy: bob, AskedFor: []string{anna}}, "invalid_options"},
+		{"choice options differ", NewAsk{Kind: KindChoice, Question: "q", Options: []string{"a", "A"}, AskedBy: bob, AskedFor: []string{anna}}, "duplicate_option"},
+		{"text has no options", NewAsk{Kind: KindText, Question: "q", Options: []string{"a", "b"}, AskedBy: bob, AskedFor: []string{anna}}, "options_not_allowed"},
+		{"somebody is asked", NewAsk{Kind: KindText, Question: "q", AskedBy: bob}, "nobody_asked"},
+		{"only people are asked", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{annaAgent}}, "ask_people_only"},
+		{"not yourself", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{bob}}, "cannot_ask_yourself"},
+		{"deadline in the future", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{anna}, ExpiresAt: &earlier}, "invalid_expiry"},
+		{"text asks have no consequence", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "x"}, "consequence_not_allowed"},
+		{"nor are irreversible", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Irreversible: true}, "consequence_not_allowed"},
+		{"consequence is one line", NewAsk{Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "a\nb"}, "invalid_consequence"},
+		{"consequence without bidi controls", NewAsk{Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "a\u202eb"}, "invalid_consequence"},
+		{"consequence is short", NewAsk{Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: strings.Repeat("x", 301)}, "consequence_too_long"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			kerneltest.Given(t, tc.ask, nil).When(func(n NewAsk) ([]kernel.Event, error) {
+				_, err := n.Validate(now)
+				return nil, err
+			}).ThenError(tc.code)
+		})
+	}
+}
+
+func TestAnswer(t *testing.T) {
+	approve := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna, carol)
+	t.Run("one of the people asked answers", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve).When(answer(carol, "Approve", now)).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: carol})
+	})
+	t.Run("nobody else, not the asker", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve).When(answer(annaAgent, "approve", now)).ThenError("not_asked")
+	})
+	t.Run("not the asked person's agent", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, bob)).
+			When(answer(bobAgent, "approve", now)).ThenError("not_asked")
+	})
+	t.Run("an answer is final", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve, AskAnswered{AskID: askID, Answer: AnswerDeny, AnsweredBy: anna}).
+			When(answer(carol, "approve", now)).ThenError("ask_closed")
+	})
+	t.Run("not once its question was deleted", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve, AskCancelled{AskID: askID, MessageID: question}).
+			When(answer(anna, "approve", now)).ThenError("ask_closed")
+	})
+	t.Run("one of the options", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve).When(answer(anna, "maybe", now)).ThenError("invalid_answer")
+	})
+	t.Run("choices keep their spelling", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindChoice, []string{"Postgres", "SQLite"}, nil, anna)).
+			When(answer(anna, "sqlite", now)).Then(AskAnswered{AskID: askID, MessageID: question, Answer: "SQLite", AnsweredBy: anna})
+	})
+	t.Run("text is free, but not empty", func(t *testing.T) {
+		text := created(KindText, nil, nil, anna)
+		kerneltest.Given(t, Ask{}, apply, text).When(answer(anna, "  after lunch ", now)).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: "after lunch", AnsweredBy: anna})
+		kerneltest.Given(t, Ask{}, apply, text).When(answer(anna, " ", now)).ThenError("empty_answer")
+	})
+	t.Run("wake asks: approve as talk-only", func(t *testing.T) {
+		wake := created(KindWake, []string{AnswerApprove, AnswerApproveTalk, AnswerDeny}, nil, anna)
+		kerneltest.Given(t, Ask{}, apply, wake).When(answer(anna, "approve-talk", now)).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApproveTalk, AnsweredBy: anna})
+	})
+	t.Run("not after its deadline", func(t *testing.T) {
+		deadline := now.Add(time.Hour)
+		kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, &deadline, anna)).
+			When(answer(anna, "approve", deadline)).ThenError("ask_closed")
+	})
+	t.Run("unknown asks", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply).When(answer(anna, "approve", now)).ThenError("ask_not_found")
+	})
+}
+
+func TestExpire(t *testing.T) {
+	deadline := now.Add(time.Hour)
+	open := created(KindText, nil, &deadline, anna)
+	expire := func(at time.Time) func(Ask) ([]kernel.Event, error) {
+		return func(a Ask) ([]kernel.Event, error) { return Expire(a, at), nil }
+	}
+	t.Run("at its deadline", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, open).When(expire(deadline)).Then(AskExpired{AskID: askID, MessageID: question})
+	})
+	t.Run("not before", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, open).When(expire(deadline.Add(-time.Second))).ThenNothing()
+	})
+	t.Run("not once answered", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, open, AskAnswered{AskID: askID, Answer: "yes", AnsweredBy: anna}).
+			When(expire(deadline)).ThenNothing()
+	})
+	t.Run("not twice", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, open, AskExpired{AskID: askID}).When(expire(deadline)).ThenNothing()
+	})
+	t.Run("never without a deadline", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna)).When(expire(deadline.Add(1000 * time.Hour))).ThenNothing()
+	})
+}
+
+// Deleting an ask's question cancels it while it is open (#117).
+func TestCancel(t *testing.T) {
+	cancel := func(a Ask) ([]kernel.Event, error) { return Cancel(a), nil }
+	t.Run("an open ask", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)).
+			When(cancel).Then(AskCancelled{AskID: askID, MessageID: question})
+	})
+	t.Run("a wake ask: the agent stays asleep", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindWake, []string{AnswerApprove, AnswerDeny}, nil, anna)).
+			When(cancel).Then(AskCancelled{AskID: askID, MessageID: question})
+	})
+	t.Run("an open ask past its deadline", func(t *testing.T) {
+		deadline := now.Add(-time.Hour)
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, &deadline, anna)).
+			When(cancel).Then(AskCancelled{AskID: askID, MessageID: question})
+	})
+	t.Run("not once answered", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna), AskAnswered{AskID: askID, Answer: "yes", AnsweredBy: anna}).
+			When(cancel).ThenNothing()
+	})
+	t.Run("not once expired", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna), AskExpired{AskID: askID}).When(cancel).ThenNothing()
+	})
+	t.Run("not twice", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna), AskCancelled{AskID: askID}).When(cancel).ThenNothing()
+	})
+	t.Run("unknown asks", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply).When(cancel).ThenNothing()
+	})
+}
+
+// An open ask's question can't be edited (#128); once the ask is closed, or for a message that asks nothing, it can.
+func TestCheckQuestionEdit(t *testing.T) {
+	approve := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)
+	edit := func(a Ask) ([]kernel.Event, error) { return nil, CheckQuestionEdit(a) }
+	kerneltest.Given(t, Ask{}, apply, approve).When(edit).ThenError("ask_question_locked")
+	kerneltest.Given(t, Ask{}, apply, approve, AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna}).
+		When(edit).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, approve, AskExpired{AskID: askID, MessageID: question}).When(edit).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply).When(edit).ThenNothing()
+}

@@ -33,6 +33,10 @@ Three lanes in parallel. Within a lane the order matters; the full table is in e
 | **Team readiness** ([#34](https://github.com/martijnspitter/ai-hub/issues/34)) | #81 handles → #96 event versioning → #97 admin → #99 delete messages → #98 releases → #73 `hub init` → #29 hosting (likely internal k8s behind the VPN) |
 | **Daily-use essentials** ([#64](https://github.com/martijnspitter/ai-hub/issues/64), [#49](https://github.com/martijnspitter/ai-hub/issues/49)) | #88 diagrams/charts → #100 notifications → #63, #62 |
 
+Two refactors run alone, because they touch every path: [#131](https://github.com/martijnspitter/ai-hub/issues/131) the
+repository layout (`apps/`, `packages/`, [ADR-0028](adr/0028-repository-layout-apps-and-packages.md)), then
+[#130](https://github.com/martijnspitter/ai-hub/issues/130) the web app inside `apps/web`.
+
 After that: rich messages ([#91](https://github.com/martijnspitter/ai-hub/issues/91), [ADR-0026](adr/0026-rich-messages-markdown-visualizations-and-typed-cards.md)), agent memory (#84),
 more harnesses ([#78](https://github.com/martijnspitter/ai-hub/issues/78), later).
 

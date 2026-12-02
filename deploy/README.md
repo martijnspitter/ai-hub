@@ -22,5 +22,5 @@ Pushing a `v*` tag on `main` (e.g. `git tag -s v0.2.0 && git push origin v0.2.0`
 publishes them as a GitHub release, and pushes the image (linux/amd64 + linux/arm64) to `ghcr.io/martijnspitter/ai-hub`
 as `<version>` and `<major>.<minor>` (and `latest`). Every pull request runs the same build as a dry run, without publishing.
 
-Versions: the binary's version is the tag. The API version is `info.version` in `api/openapi.yaml`, bumped by the
-changes themselves (`api/AGENTS.md`); clients send it as `Hub-Client-Version`, and a hub refuses incompatible ones.
+Versions: the binary's version is the tag. The API version is `info.version` in `packages/api/openapi.yaml`, bumped by the
+changes themselves (`packages/api/AGENTS.md`); clients send it as `Hub-Client-Version`, and a hub refuses incompatible ones.

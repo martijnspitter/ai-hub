@@ -1,0 +1,149 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+)
+
+const defaultServer = "http://127.0.0.1:8080"
+
+// serverURL resolves the hub base URL: --server, then $HUB_SERVER, then the local default.
+func serverURL(flag string) string {
+	if flag != "" {
+		return strings.TrimRight(flag, "/")
+	}
+	if v := os.Getenv("HUB_SERVER"); v != "" {
+		return strings.TrimRight(v, "/")
+	}
+	return defaultServer
+}
+
+// session is an API client for one server, with the caller's credentials and provenance headers.
+type session struct {
+	server string
+	api    *client.ClientWithResponses
+	token  string
+}
+
+// newSession builds a client. The token decides who it acts as (ADR-0027). It comes from $HUB_TOKEN, else the file
+// $HUB_TOKEN_FILE (agents get an agent token in one of these), else the person token `hub login` stored.
+// Every request says which API version this CLI speaks, so an incompatible hub refuses it (exit code 12) before
+// anything runs, and a CLI older than the hub warns once.
+func newSession(opts *options) (*session, error) {
+	return openSession(opts, true)
+}
+
+// openSession is newSession; without versioned, requests don't say which API version this CLI speaks, so even an
+// incompatible hub answers them (hub logout must always work).
+func openSession(opts *options, versioned bool) (*session, error) {
+	if os.Getenv("HUB_AS") != "" {
+		// Without HUB_TOKEN, an agent following old instructions would act as its owner.
+		return nil, &exitError{
+			code: ExitUsage, msg: "HUB_AS was removed: the token decides who you act as (ADR-0027)",
+			hint: "unset HUB_AS. Agents use the agent token their owner gave them (HUB_TOKEN or HUB_TOKEN_FILE; the owner runs hub agent token)",
+		}
+	}
+	ctx := context.Background()
+	server := serverURL(opts.server)
+	token := os.Getenv("HUB_TOKEN")
+	var err error
+	if token == "" && os.Getenv("HUB_TOKEN_FILE") != "" {
+		token, err = tokenFromFile(os.Getenv("HUB_TOKEN_FILE"))
+	} else if token == "" {
+		token, err = loginToken(ctx, opts.sys, server)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return openSessionOf(opts, server, client.Credentials{Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL")}, versioned)
+}
+
+// openSessionOf builds a client for server with creds; versioned as for openSession.
+func openSessionOf(opts *options, server string, creds client.Credentials, versioned bool) (*session, error) {
+	clientOpts := []client.ClientOption{client.WithCredentials(creds)}
+	if versioned {
+		versionOpt, err := versionOption(opts)
+		if err != nil {
+			return nil, err
+		}
+		clientOpts = append(clientOpts, versionOpt)
+	}
+	api, err := client.NewClientWithResponses(server+"/v1", clientOpts...)
+	if err != nil {
+		return nil, &exitError{code: ExitUsage, msg: err.Error()}
+	}
+	return &session{server: server, api: api, token: creds.Token}, nil
+}
+
+// versionOption makes a client send this CLI's API version and warn when the hub is newer.
+func versionOption(opts *options) (client.ClientOption, error) {
+	v, err := opts.sys.versions()
+	if err != nil {
+		return nil, err
+	}
+	return client.WithClientVersion(v.clientVersion(), warnWhenOlder(v, opts.stderr)), nil
+}
+
+func unreachable(server string, err error) error {
+	return &exitError{
+		code: ExitUnavailable, msg: "cannot reach hub at " + server + ": " + err.Error(),
+		hint: "start one with `make dev`, or pass --server / set HUB_SERVER",
+	}
+}
+
+// problemError turns an API problem into a CLI error with a stable exit code and the API's hint.
+func problemError(p *client.Problem, status int) error {
+	if p == nil {
+		return &exitError{code: ExitError, msg: fmt.Sprintf("unexpected response status %d", status)}
+	}
+	msg := p.Title + " (" + p.Code + ")"
+	if p.Detail != nil && *p.Detail != "" {
+		msg += ": " + *p.Detail
+	}
+	if p.Errors != nil {
+		for _, e := range *p.Errors {
+			msg += "\n  " + e.Field + ": " + e.Detail
+		}
+	}
+	hint := ""
+	if p.Hint != nil {
+		hint = *p.Hint
+	}
+	return &exitError{code: exitCodeFor(p), msg: msg, hint: hint}
+}
+
+func exitCodeFor(p *client.Problem) int {
+	switch {
+	case p.Code == "secret_detected":
+		return ExitSecretDetected
+	case p.Code == "client_incompatible":
+		return ExitIncompatible
+	case p.Code == "rate_limited":
+		return ExitRateLimited
+	case p.Code == "agent_loop_limit" || p.Code == "agent_budget_exceeded":
+		return ExitForbidden // the loop guard (#95): stop, a person's message lets agents answer again
+	case p.Status == client.StatusUnauthorized:
+		return ExitUnauthenticated
+	case p.Status == client.StatusForbidden:
+		return ExitForbidden
+	case p.Status == client.StatusNotFound:
+		return ExitNotFound
+	case p.Status == client.StatusConflict || p.Status == client.StatusPreconditionFailed:
+		return ExitConflict
+	default:
+		return ExitError
+	}
+}
+
+// trigger is the message a woken session reacts to: hub daemon sets HUB_TRIGGER, and writes send it as Hub-Trigger
+// so the loop guard can count (#95). nil without one.
+func trigger() *string {
+	if t := os.Getenv("HUB_TRIGGER"); t != "" {
+		return &t
+	}
+	return nil
+}

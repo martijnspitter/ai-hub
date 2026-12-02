@@ -1,0 +1,148 @@
+package server_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"sync"
+	"testing"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
+)
+
+func TestServeAgainstRealPostgres(t *testing.T) {
+	cfg := config.Defaults()
+	cfg.Dev = true
+	cfg.Database.URL = testpg.Database(t)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	s, err := server.New(ctx, cfg, logger)
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
+	defer s.Close()
+
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln) }()
+
+	base := "http://" + ln.Addr().String()
+	for _, path := range []string{"/healthz", "/readyz"} {
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+path, http.NoBody)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: status %d", path, resp.StatusCode)
+		}
+	}
+
+	// The spec-first API: generated Go client against the generated server.
+	c, err := client.NewClientWithResponses(base + "/v1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := c.GetServerInfoWithResponse(ctx)
+	if err != nil {
+		t.Fatalf("get_server_info: %v", err)
+	}
+	if info.JSON200 == nil || !info.JSON200.Dev || info.JSON200.InstanceId.String() != s.InstanceID || info.JSON200.ApiVersion == "" {
+		t.Fatalf("get_server_info: status %d, body %s", info.StatusCode(), info.Body)
+	}
+	spec, err := c.GetOpenapiSpecWithResponse(ctx)
+	if err != nil || spec.JSON200 == nil || (*spec.JSON200)["openapi"] != "3.1.0" {
+		t.Fatalf("get_openapi_spec: %v, status %d", err, spec.StatusCode())
+	}
+
+	// Unknown operations return a problem, not plain text.
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, base+"/v1/nope", http.NoBody)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var p client.Problem
+	_ = json.NewDecoder(resp.Body).Decode(&p)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound || resp.Header.Get("Content-Type") != "application/problem+json" || p.Code != "not_found" || p.Hint == nil {
+		t.Fatalf("unknown route: status %d, content type %q, problem %+v", resp.StatusCode, resp.Header.Get("Content-Type"), p)
+	}
+
+	// Restarting against the same database is a no-op for migrations and keeps the instance id.
+	s2, err := server.New(ctx, cfg, logger)
+	if err != nil {
+		t.Fatalf("second start: %v", err)
+	}
+	s2.Close()
+	if s2.InstanceID != s.InstanceID {
+		t.Fatalf("instance id changed: %s -> %s", s.InstanceID, s2.InstanceID)
+	}
+
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatalf("serve: %v", err)
+	}
+}
+
+// startServer runs a hub against a fresh database and returns its base URL.
+func startServer(t *testing.T, dev bool) string {
+	t.Helper()
+	base, _ := startServerOn(t, dev, testpg.Database(t))
+	return base
+}
+
+// startServerOn runs a hub against databaseURL and returns its base URL and a func that stops it
+// (waiting for Serve to return); the test's cleanup stops it too.
+func startServerOn(t *testing.T, dev bool, databaseURL string) (string, func()) {
+	t.Helper()
+	return startServerWith(t, dev, databaseURL, func(*config.Config) {})
+}
+
+// startServerWith is startServerOn with configure changing the configuration first.
+func startServerWith(t *testing.T, dev bool, databaseURL string, configure func(*config.Config)) (string, func()) {
+	t.Helper()
+	cfg := config.Defaults()
+	cfg.Dev = dev
+	cfg.Database.URL = databaseURL
+	configure(&cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		cancel()
+		t.Fatalf("new server: %v", err)
+	}
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		cancel()
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- s.Serve(ctx, ln) }()
+	var once sync.Once
+	stop := func() {
+		once.Do(func() {
+			cancel()
+			if err := <-done; err != nil {
+				t.Error(err)
+			}
+			s.Close()
+		})
+	}
+	t.Cleanup(stop)
+	return "http://" + ln.Addr().String(), stop
+}
