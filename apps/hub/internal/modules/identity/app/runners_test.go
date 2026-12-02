@@ -113,7 +113,7 @@ func TestExpiredRunnerTokensAreDeleted(t *testing.T) {
 			t.Fatal(err)
 		}
 		if use {
-			if _, err := svc.Authenticate(ctx, issued.Token, "", ""); err != nil {
+			if _, err := svc.Authenticate(ctx, issued.Token, "", "", ""); err != nil {
 				t.Fatal(err)
 			}
 		}
