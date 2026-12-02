@@ -5,6 +5,7 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { createLoginAdapter, LoginAdapterToken } from "./adapters/login.adapter";
 import { createSessionAdapter, SessionAdapterToken } from "./adapters/session.adapter";
+import { ChangeDevLoginCommand, changeDevLoginHandler } from "./commands/change-dev-login.command";
 import {
 	CreateDevSessionCommand,
 	createCreateDevSessionHandler,
@@ -38,5 +39,6 @@ export function registerSessionFeature(container: Container, bus: CommandBus): v
 		.register(CreateDevSessionCommand, createCreateDevSessionHandler(adapter))
 		.register(DeleteSessionCommand, createDeleteSessionHandler(adapter, eventStream))
 		.register(ListLoginProvidersCommand, createListLoginProvidersHandler(login))
-		.register(TakeLoginErrorCommand, createTakeLoginErrorHandler(login));
+		.register(TakeLoginErrorCommand, createTakeLoginErrorHandler(login))
+		.register(ChangeDevLoginCommand, changeDevLoginHandler);
 }

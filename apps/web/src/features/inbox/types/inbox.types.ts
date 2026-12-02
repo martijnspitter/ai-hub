@@ -35,6 +35,13 @@ export interface InboxItem {
 }
 
 /** Payload of `inbox.item_created` (apps/hub/internal/modules/inbox/domain.ItemCreated). */
+/** An inbox item as the inbox shows it, with where it is. */
+export interface InboxRecord {
+	readonly item: InboxItem;
+	/** The channel's name when the item is in a channel; null for a direct conversation. */
+	readonly channelName: string | null;
+}
+
 export interface InboxItemCreatedPayload {
 	readonly item_id: string;
 	readonly recipient_id: string;
@@ -63,4 +70,11 @@ export interface AskCreatedPayload {
 export interface AskClosedPayload {
 	readonly ask_id: string;
 	readonly message_id: string;
+}
+
+/** An answer that can't be undone, waiting for confirmation (#90): from an inbox item (its id) or a chat's card (null). */
+export interface AskConfirmation {
+	readonly itemId: string | null;
+	readonly askId: string;
+	readonly answer: string;
 }

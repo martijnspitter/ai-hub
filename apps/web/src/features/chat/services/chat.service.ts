@@ -2,6 +2,7 @@ import { type AnyCommand, type CommandResult, withIdempotencyKey } from "@/core/
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import { GetThreadCommand, ListChannelsCommand, ListThreadsCommand } from "@/features/channels";
+import { ChangeDraftCommand } from "../commands/change-draft.command";
 import { CreateDirectConversationCommand } from "../commands/create-direct-conversation.command";
 import { DiscardPendingMessageCommand } from "../commands/discard-pending-message.command";
 import { ListDirectConversationThreadsCommand } from "../commands/list-direct-conversation-threads.command";
@@ -11,7 +12,7 @@ import { PostDirectMessageCommand } from "../commands/post-direct-message.comman
 import { PostMessageCommand } from "../commands/post-message.command";
 import { ReplyToThreadCommand } from "../commands/reply-to-thread.command";
 import { SettlePendingMessageCommand } from "../commands/settle-pending-message.command";
-import type { Actor } from "../types/chat.types";
+import type { Actor, Draft } from "../types/chat.types";
 
 /**
  * Where a message goes: a channel (by id), a direct conversation, or the conversation with your own agent, which is
@@ -48,6 +49,8 @@ export interface IChatService {
 	/** A channel (by name) and its threads. */
 	loadChannel(channel: string): Promise<CommandResult<void>>;
 	loadConversation(conversationId: string): Promise<CommandResult<void>>;
+	/** A chat's threads: its channel (by name), else its direct conversation (by id); nothing while it has neither. */
+	loadSpace(channel: string | null, conversationId: string | null): Promise<CommandResult<void>>;
 	/** The next page of a space's older threads, after `cursor` (from the page before). */
 	loadOlderThreads(space: OlderThreadsSpace, cursor: string): Promise<CommandResult<void>>;
 	loadThread(threadId: string): Promise<CommandResult<void>>;
@@ -56,6 +59,8 @@ export interface IChatService {
 	/** Posts a message: it shows at once, and stays with its problem if the hub refuses it. */
 	send(request: SendRequest): Promise<CommandResult<string>>;
 	discard(clientId: string): Promise<void>;
+	/** The person typed into the composer of a view scope, moved its caret or picked a suggestion. */
+	changeDraft(scope: string, change: Partial<Draft>): Promise<void>;
 }
 
 export const ChatServiceToken = createToken<IChatService>("ChatService");
@@ -87,6 +92,16 @@ export class ChatService implements IChatService {
 
 	loadConversation(conversationId: string): Promise<CommandResult<void>> {
 		return this.#bus.execute(ListDirectConversationThreadsCommand({ conversationId }));
+	}
+
+	async loadSpace(
+		channel: string | null,
+		conversationId: string | null,
+	): Promise<CommandResult<void>> {
+		if (channel !== null) {
+			return this.loadChannel(channel);
+		}
+		return conversationId ? this.loadConversation(conversationId) : { ok: true, value: undefined };
 	}
 
 	loadOlderThreads(space: OlderThreadsSpace, cursor: string): Promise<CommandResult<void>> {
@@ -155,5 +170,9 @@ export class ChatService implements IChatService {
 
 	async discard(clientId: string): Promise<void> {
 		await this.#bus.execute(DiscardPendingMessageCommand({ clientId }));
+	}
+
+	async changeDraft(scope: string, change: Partial<Draft>): Promise<void> {
+		await this.#bus.execute(ChangeDraftCommand({ scope, change }));
 	}
 }

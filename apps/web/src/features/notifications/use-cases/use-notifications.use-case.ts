@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { useInboxArrivalsRepository } from "../repositories/use-inbox-arrivals.repository";
 import { useNotificationSettingsRepository } from "../repositories/use-notification-settings.repository";
@@ -15,17 +15,16 @@ export function useNotifications() {
 	const service = useInjected(NotificationsServiceToken);
 	const { enabled, permission } = useNotificationSettingsRepository();
 	const arrivals = useInboxArrivalsRepository();
-	const notified = useRef(new Set<string>());
 
 	useEffect(() => {
 		void service.loadSettings();
 	}, [service]);
 
 	useEffect(() => {
+		// Showing one takes it out of the queue at once (show_inbox_notification is local), so each shows once. The
+		// message usually arrives in the same batch; until it does there is nothing to show yet.
 		for (const record of arrivals) {
-			// The message usually arrives in the same batch; until it does there is nothing to show yet.
-			if (record.message && !notified.current.has(record.arrival.itemId)) {
-				notified.current.add(record.arrival.itemId);
+			if (record.message) {
 				void service.notify(record);
 			}
 		}

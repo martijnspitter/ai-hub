@@ -7,10 +7,14 @@ import {
 import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import { CommandBus, CommandBusToken, type Middleware } from "@/core/commands/command-bus";
+import { EndViewScopeCommand, endViewScopeHandler } from "@/core/commands/end-view-scope.command";
+import { SettleRequestCommand, settleRequestHandler } from "@/core/commands/settle-request.command";
+import { StartRequestCommand, startRequestHandler } from "@/core/commands/start-request.command";
 import { Container } from "@/core/di/container";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
+import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { agentEventTypes, registerAgentFeature } from "@/features/agent";
 import { channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import { chatEventTypes, registerChatFeature } from "@/features/chat";
@@ -48,7 +52,12 @@ export function bootstrapApp() {
 				],
 			}),
 		)
-		.register(StorageAdapterToken, () => createStorageAdapter());
+		.register(StorageAdapterToken, () => createStorageAdapter())
+		.register(ViewScopeServiceToken, (c) => new ViewScopeService(c.resolve(CommandBusToken)));
+	bus
+		.register(StartRequestCommand, startRequestHandler)
+		.register(SettleRequestCommand, settleRequestHandler)
+		.register(EndViewScopeCommand, endViewScopeHandler);
 
 	registerServerInfoFeature(container, bus);
 	registerNoticesFeature(container, bus);

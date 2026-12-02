@@ -3,6 +3,7 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { ChatAdapterToken, createChatAdapter } from "./adapters/chat.adapter";
+import { ChangeDraftCommand, changeDraftHandler } from "./commands/change-draft.command";
 import {
 	CreateDirectConversationCommand,
 	createCreateDirectConversationHandler,
@@ -53,5 +54,6 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 		.register(ReplyToThreadCommand, createReplyToThreadHandler(adapter))
 		.register(ListUsersCommand, createListUsersHandler(adapter))
 		.register(SettlePendingMessageCommand, settlePendingMessageHandler)
-		.register(DiscardPendingMessageCommand, discardPendingMessageHandler);
+		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
+		.register(ChangeDraftCommand, changeDraftHandler);
 }

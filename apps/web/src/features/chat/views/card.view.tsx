@@ -1,12 +1,12 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
-import { ApprovalCard } from "@/shared/ui/approval-card";
-import { ChartCard } from "@/shared/ui/chart-card";
-import { FactsCard } from "@/shared/ui/facts-card";
-import { LinkCard } from "@/shared/ui/link-card";
-import { StatusCard } from "@/shared/ui/status-card";
-import { TableCard } from "@/shared/ui/table-card";
-import type { ApprovalHandlers, CardViewModel } from "../use-cases/card.view-model";
+import type { ApprovalHandlers, CardViewModel } from "../types/card.types";
+import { ApprovalCardView } from "./approval-card.view";
+import { ChartCardView } from "./chart-card.view";
+import { FactsCardView } from "./facts-card.view";
+import { LinkCardView } from "./link-card.view";
+import { StatusCardView } from "./status-card.view";
+import { TableCardView } from "./table-card.view";
 
 /**
  * A message's card, drawn by the design-system component for its type@version (ADR-0026). An approval card's buttons
@@ -16,7 +16,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 	switch (card.kind) {
 		case "approval@1":
 			return (
-				<ApprovalCard
+				<ApprovalCardView
 					aria-label={translate("card.approval")}
 					state={card.state.label}
 					tone={card.state.tone}
@@ -37,10 +37,12 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 				/>
 			);
 		case "facts@1":
-			return <FactsCard aria-label={translate("card.facts")} title={card.title} rows={card.rows} />;
+			return (
+				<FactsCardView aria-label={translate("card.facts")} title={card.title} rows={card.rows} />
+			);
 		case "status@1":
 			return (
-				<StatusCard
+				<StatusCardView
 					aria-label={translate("card.status")}
 					title={card.title}
 					state={card.state}
@@ -51,7 +53,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 			);
 		case "link@1":
 			return (
-				<LinkCard
+				<LinkCardView
 					aria-label={translate("card.link")}
 					kind={card.linkKind}
 					where={card.where}
@@ -62,7 +64,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 			);
 		case "table@1":
 			return (
-				<TableCard
+				<TableCardView
 					aria-label={translate("card.table")}
 					caption={card.caption}
 					columns={card.columns}
@@ -71,7 +73,7 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 			);
 		case "chart@1":
 			return (
-				<ChartCard
+				<ChartCardView
 					aria-label={translate("card.chart")}
 					title={card.title}
 					summary={card.summary}

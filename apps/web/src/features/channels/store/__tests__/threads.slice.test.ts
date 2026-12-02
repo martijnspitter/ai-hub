@@ -1,0 +1,272 @@
+import { describe, expect, it } from "vitest";
+import { eventsReceived, type HubEvent } from "@/core/store/events";
+import { signedOut } from "@/core/store/session";
+import type { Message, ThreadSummary } from "../../types/channel.types";
+import {
+	channelThreadsLoaded,
+	olderThreadsLoaded,
+	spaceThreadsLoaded,
+	threadLoaded,
+} from "../snapshots";
+import {
+	selectOlderThreadsCursor,
+	selectThread,
+	selectThreadsInChannel,
+	threadsReducer,
+} from "../threads.slice";
+
+const agent = {
+	type: "agent",
+	id: "agt_anna",
+	handle: "anna/agent",
+	display_name: "Anna's agent",
+} as const;
+
+let seq = 0;
+function posted(
+	messageId: string,
+	threadId: string,
+	at: string,
+	spaceId = "spc_dev",
+	body = "Hello",
+): HubEvent {
+	seq++;
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.posted",
+		occurred_at: at,
+		actor: agent,
+		via: { harness: "pi", label: "#26 web" },
+		subject: `thread:${threadId}`,
+		payload: {
+			message_id: messageId,
+			thread_id: threadId,
+			space_id: spaceId,
+			author_id: agent.id,
+			body,
+		},
+	};
+}
+
+function message(id: string, at: string): Message {
+	return {
+		id,
+		threadId: id,
+		channelId: "spc_dev",
+		author: agent,
+		body: "Root",
+		via: null,
+		createdAt: at,
+		version: 1,
+	};
+}
+
+function summary(id: string, replyCount: number, lastActivityAt: string): ThreadSummary {
+	return {
+		id,
+		channelId: "spc_dev",
+		root: message(id, "2026-12-01T10:00:00Z"),
+		replyCount,
+		lastActivityAt,
+	};
+}
+
+const loaded = (...threads: ThreadSummary[]) =>
+	channelThreadsLoaded({
+		channel: { id: "spc_dev", name: "dev", topic: "" },
+		threads,
+		nextCursor: null,
+	});
+
+const inDev = (state: ReturnType<typeof threadsReducer>) =>
+	selectThreadsInChannel({ threads: state }, "spc_dev");
+
+describe("threads slice", () => {
+	it("pages back: the first page sets the older cursor once, older pages move it until none are left", () => {
+		const cursor = (state: ReturnType<typeof threadsReducer>, spaceId = "spc_dev") =>
+			selectOlderThreadsCursor({ threads: state }, spaceId);
+		const first = (nextCursor: string | null) =>
+			channelThreadsLoaded({
+				channel: { id: "spc_dev", name: "dev", topic: "" },
+				threads: [summary("msg_b", 0, "2026-12-01T10:20:00Z")],
+				nextCursor,
+			});
+		const older = (nextCursor: string | null) =>
+			olderThreadsLoaded({
+				spaceId: "spc_dev",
+				threads: [summary("msg_a", 0, "2026-12-01T10:00:00Z")],
+				nextCursor,
+			});
+
+		expect(cursor(threadsReducer(undefined, { type: "init" }))).toBeUndefined();
+		let state = threadsReducer(undefined, first("c1"));
+		expect(cursor(state)).toBe("c1");
+		state = threadsReducer(state, older("c2"));
+		expect(inDev(state).map((thread) => thread.id)).toEqual(["msg_b", "msg_a"]);
+		expect(cursor(state)).toBe("c2");
+		// Reopening the channel loads the first page again; the pages already loaded stay counted.
+		state = threadsReducer(state, first("c1"));
+		expect(cursor(state)).toBe("c2");
+		state = threadsReducer(state, older(null));
+		expect(cursor(state)).toBeNull();
+
+		const dm = threadsReducer(
+			undefined,
+			spaceThreadsLoaded({ spaceId: "spc_dm", threads: [], nextCursor: "d1" }),
+		);
+		expect(cursor(dm, "spc_dm")).toBe("d1");
+		expect(cursor(threadsReducer(dm, signedOut()), "spc_dm")).toBeUndefined();
+	});
+
+	it("lists a channel's threads latest activity first", () => {
+		const state = threadsReducer(
+			undefined,
+			loaded(
+				summary("msg_a", 0, "2026-12-01T10:00:00Z"),
+				summary("msg_b", 2, "2026-12-01T10:20:00Z"),
+			),
+		);
+
+		expect(inDev(state).map((thread) => thread.id)).toEqual(["msg_b", "msg_a"]);
+		expect(selectThreadsInChannel({ threads: state }, "spc_other")).toEqual([]);
+	});
+
+	it("adds new threads and counts replies from message.posted, moving them to the top", () => {
+		let state = threadsReducer(
+			undefined,
+			loaded(
+				summary("msg_a", 1, "2026-12-01T10:10:00Z"),
+				summary("msg_b", 0, "2026-12-01T10:20:00Z"),
+			),
+		);
+		state = threadsReducer(
+			state,
+			eventsReceived([
+				posted("msg_c", "msg_c", "2026-12-01T10:30:00.000001Z", "spc_dev", "New thread"),
+				posted("msg_r", "msg_a", "2026-12-01T10:30:00.000002Z"),
+			]),
+		);
+
+		expect(inDev(state).map((thread) => [thread.id, thread.replyCount])).toEqual([
+			["msg_a", 2],
+			["msg_c", 0],
+			["msg_b", 0],
+		]);
+		expect(selectThread({ threads: state }, "msg_c")?.root).toEqual({
+			id: "msg_c",
+			threadId: "msg_c",
+			channelId: "spc_dev",
+			author: agent,
+			body: "New thread",
+			via: { harness: "pi", label: "#26 web" },
+			createdAt: "2026-12-01T10:30:00.000001Z",
+			version: 1,
+		});
+	});
+
+	it("counts a reply once, even when delivered twice or already in the snapshot", () => {
+		const reply = posted("msg_r", "msg_a", "2026-12-01T10:10:00Z");
+		let state = threadsReducer(undefined, loaded(summary("msg_a", 1, "2026-12-01T10:10:00Z")));
+		state = threadsReducer(state, eventsReceived([reply]));
+		state = threadsReducer(
+			state,
+			eventsReceived([posted("msg_s", "msg_a", "2026-12-01T10:11:00Z")]),
+		);
+		state = threadsReducer(
+			state,
+			eventsReceived([posted("msg_s", "msg_a", "2026-12-01T10:11:00Z")]),
+		);
+
+		expect(selectThread({ threads: state }, "msg_a")?.replyCount).toBe(2);
+	});
+
+	it("ignores replies to threads it doesn't know, and keeps events newer than a late snapshot", () => {
+		let state = threadsReducer(
+			undefined,
+			eventsReceived([posted("msg_r", "msg_unknown", "2026-12-01T10:00:00Z")]),
+		);
+		expect(selectThread({ threads: state }, "msg_unknown")).toBeNull();
+
+		state = threadsReducer(
+			state,
+			threadLoaded({ thread: summary("msg_a", 3, "2026-12-01T10:30:00Z"), messages: [] }),
+		);
+		state = threadsReducer(state, loaded(summary("msg_a", 2, "2026-12-01T10:20:00Z")));
+		expect(selectThread({ threads: state }, "msg_a")?.replyCount).toBe(3);
+
+		state = threadsReducer(state, loaded(summary("msg_a", 4, "2026-12-01T10:40:00Z")));
+		expect(selectThread({ threads: state }, "msg_a")?.replyCount).toBe(4);
+	});
+
+	it("forgets everything on sign-out", () => {
+		const state = threadsReducer(
+			threadsReducer(undefined, loaded(summary("msg_a", 0, "2026-12-01T10:00:00Z"))),
+			signedOut(),
+		);
+
+		expect(inDev(state)).toEqual([]);
+	});
+	it("keeps a deleted root's thread as a tombstone, also when an older snapshot lands", () => {
+		let state = threadsReducer(undefined, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+		state = threadsReducer(
+			state,
+			eventsReceived([
+				{
+					seq: ++seq,
+					id: `evt_${seq}`,
+					type: "message.deleted",
+					occurred_at: "2026-12-01T10:07:00Z",
+					actor: agent,
+					subject: "thread:msg_1",
+					payload: {
+						message_id: "msg_1",
+						thread_id: "msg_1",
+						space_id: "spc_dev",
+						author_id: agent.id,
+					},
+				},
+			]),
+		);
+		state = threadsReducer(state, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+
+		const thread = selectThread({ threads: state }, "msg_1");
+		expect(thread?.root.body).toBe("");
+		expect(thread?.root.deleted?.by).toEqual(agent);
+		expect(thread?.replyCount).toBe(1);
+	});
+
+	it("edits a root in place: the thread keeps its place and activity, and an older snapshot doesn't undo it", () => {
+		let state = threadsReducer(undefined, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+		state = threadsReducer(
+			state,
+			eventsReceived([
+				{
+					seq: ++seq,
+					id: `evt_${seq}`,
+					type: "message.edited",
+					occurred_at: "2026-12-01T10:40:00Z",
+					actor: agent,
+					subject: "thread:msg_1",
+					payload: {
+						message_id: "msg_1",
+						thread_id: "msg_1",
+						space_id: "spc_dev",
+						author_id: agent.id,
+						body: "Root, edited",
+						version: 2,
+					},
+				},
+			]),
+		);
+		state = threadsReducer(state, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+
+		const thread = selectThread({ threads: state }, "msg_1");
+		expect(thread?.root).toMatchObject({
+			body: "Root, edited",
+			version: 2,
+			editedAt: "2026-12-01T10:40:00Z",
+		});
+		expect(thread?.lastActivityAt).toBe("2026-12-01T10:05:00Z");
+	});
+});

@@ -1,5 +1,6 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
+import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
 import { type AgentRootState, agentReducer } from "@/features/agent";
 import {
@@ -13,15 +14,27 @@ import {
 import {
 	type ConversationsRootState,
 	conversationsReducer,
+	type DraftsRootState,
+	draftsReducer,
 	type PendingMessagesRootState,
 	type PeopleRootState,
 	pendingMessagesReducer,
 	peopleReducer,
 } from "@/features/chat";
-import { type InboxRootState, inboxReducer } from "@/features/inbox";
+import {
+	type AskConfirmationsRootState,
+	askConfirmationsReducer,
+	type InboxRootState,
+	inboxReducer,
+} from "@/features/inbox";
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
-import { type SessionRootState, sessionReducer } from "@/features/session";
+import {
+	type DevLoginRootState,
+	devLoginReducer,
+	type SessionRootState,
+	sessionReducer,
+} from "@/features/session";
 
 /**
  * Selectors take a slice-local root state (`ServerInfoRootState`, …). Naming them all here makes the store fail to
@@ -29,15 +42,19 @@ import { type SessionRootState, sessionReducer } from "@/features/session";
  */
 export type RootState = SyncRootState &
 	NoticesRootState &
+	RequestsRootState &
 	ServerInfoRootState &
 	SessionRootState &
+	DevLoginRootState &
 	ChannelsRootState &
 	ThreadsRootState &
 	MessagesRootState &
 	ConversationsRootState &
 	PeopleRootState &
 	PendingMessagesRootState &
+	DraftsRootState &
 	InboxRootState &
+	AskConfirmationsRootState &
 	NotificationsRootState &
 	AgentRootState;
 
@@ -46,15 +63,19 @@ export function createAppStore() {
 		reducer: {
 			sync: syncReducer,
 			notices: noticesReducer,
+			requests: requestsReducer,
 			serverInfo: serverInfoReducer,
 			session: sessionReducer,
+			devLogin: devLoginReducer,
 			channels: channelsReducer,
 			threads: threadsReducer,
 			messages: messagesReducer,
 			conversations: conversationsReducer,
 			people: peopleReducer,
 			pendingMessages: pendingMessagesReducer,
+			drafts: draftsReducer,
 			inbox: inboxReducer,
+			askConfirmations: askConfirmationsReducer,
 			notifications: notificationsReducer,
 			agent: agentReducer,
 		},

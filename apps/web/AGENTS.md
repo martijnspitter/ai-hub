@@ -11,7 +11,9 @@ shows them as chats and posts (optimistic `messageSending`, confirmed by `messag
 `inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
 through the browser notifier while the person has opted in and the app isn't in view. `features/agent` projects `runner.*` and
 `thread_session.*` into your agent's cockpit (`/agent`); others' agents' presence is read with `get_agent_presence` and read
-again when `runner.presence_changed` marks it stale (an agent's presence is the best of all its runners'). Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
+again when `runner.presence_changed` marks it stale (an agent's presence is the best of all its runners'). `features/shell`
+is the app's frame (sidebar, navigation, connection badge, placeholder pages); the cards a message carries are drawn
+by `features/chat/views/*-card.view.tsx`. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
 and ` ```vega-lite ` fences are drawn by `shared/ui/visualization.tsx` (ADR-0026): the libraries load only by
 dynamic import (`*-renderer.ts`, never import them statically), and their locked-down settings and the inline-only
 spec check live in `shared/lib/visualizations.ts` with tests.
@@ -29,8 +31,9 @@ spec check live in `shared/lib/visualizations.ts` with tests.
   `?login_error=<code>`, shown as a notice) and/or dev login, as `list_login_providers` says. Every
   projection slice resets on `signedOut`. The browser is authenticated by the `hub_session` cookie, and the API client
   sends `Hub-CSRF: 1` on every request (the hub rejects unsafe cookie requests without it; see `packages/api/AGENTS.md`).
-- **At most one dispatch per handler.** The bus throws on a second one, and every `*.command.ts` needs a sibling
-  `*.command.test.ts` asserting the dispatch count (`lint/architecture.test.ts`). Middleware may dispatch more.
+- **At most one dispatch per handler.** The bus throws on a second one, and every `commands/<name>.command.ts` needs a
+  `commands/__tests__/<name>.command.test.ts` asserting the dispatch count (`lint/architecture.test.ts`). Middleware
+  may dispatch more.
 - **One vocabulary:** a remote command's `type` is the operationId (`get_server_info`), its factory is
   `GetServerInfoCommand`, its handler `createGetServerInfoHandler`.
 - **Only adapters do I/O.** `fetch`, `EventSource`, `localStorage`… are denied outside `adapters/`; `openapi-fetch` only
@@ -38,10 +41,26 @@ spec check live in `shared/lib/visualizations.ts` with tests.
   Adapters throw `HubApiProblem` / `HubUnreachable`; the problem middleware turns them into a failed `CommandResult`
   plus a notice. Never catch them in handlers.
 - **Boundaries** (Biome `noRestrictedImports`, see `biome.json`): `core` and `shared` never import `features` or `app`;
-  `shared` imports nothing from `core`. Features import each other only via `@/features/<name>` (their `index.ts`).
+  `shared` imports nothing from `core` or the generated API types, and `shared/ui` holds primitives only (button, badge,
+  card, textarea, markdown, visualization): anything that knows a feature's data is a view of that feature. `app/`
+  holds the composition root, router, store and styles: no folders, use cases or views. Features import each other only via `@/features/<name>` (their `index.ts`).
   Cross-folder imports use the `@/` alias; `../../` is rejected so the rules can see the real target.
 - **Views** use one use case and no other hooks, store, services or DI. Static copy is `translate("key")` in the view;
   anything data-dependent arrives formatted in the `viewModel`. Use cases and services never touch Redux or adapters.
+  View-model types a view needs (`MessageViewModel`) live in `types/`, because views can't import `services/`.
+- **Use cases hold no state.** They wire repositories (reads), services (writes) and handlers. Biome denies `useState`,
+  `useReducer`, `useRef`, `useLayoutEffect`, `useContext`, `useSyncExternalStore`, `use`… in `*.use-case.ts`,
+  `*.service.ts` and `*.mapper.ts`; a use case may call `useEffect` (start a read, end its view scope), `useCallback`,
+  `useMemo` and `useId`, and at most three `useEffect`/`useCallback`/`useMemo` in all. A use-case file defines one
+  function, its hook (`lint/architecture.test.ts`).
+- **State for one view lives in a slice, by view scope.** A use case takes a scope with `useId()` and ends it on
+  unmount (`IViewScopeService.end` → `viewScopeEnded`); scoped slices drop the scope's entries then, so the state lives
+  exactly as long as the view did with `useState`. A read's or write's status: `IViewScopeService.track(scope, name,
+  request)` and `useRequestStatusRepository` / `useLoadStatusRepository` (only the latest run settles it). A draft,
+  form or pending confirmation: a feature slice keyed by scope (`drafts`, `devLogin`, `askConfirmations`) changed by a
+  local `change_*` command. DOM work a primitive can own (placing a caret) goes into `shared/ui` (`Textarea`).
+- **Mappers are services.** Pure functions that turn store models into view models (and predict, e.g. suggestions)
+  live in `services/<name>.mapper.ts`, tested in `services/__tests__/`. A use case calls them; it doesn't map inline.
 - **No hardcoded user-facing text.** Biome `noJsxLiterals` catches JSX text; `lint/no-hardcoded-ui-text.grit` catches
   literals in JSX children and in `aria-label`/`title`/`placeholder`/`alt`/`label`. It can't see strings a use case
   builds without `translate()`: reviewers check those. Translate API problems with `problem.<code>` keys.
@@ -52,12 +71,16 @@ spec check live in `shared/lib/visualizations.ts` with tests.
 ## Adding a feature
 
 1. `src/features/<name>/{adapters,commands,repositories,services,store,use-cases,views,types}` as needed, plus
-   `index.ts` (public surface) and `<name>.feature.ts` (registers tokens and handlers). The layout is checked.
+   `index.ts` (public surface) and `<name>.feature.ts` (registers tokens and handlers). The layout is checked:
+   `use-cases/` holds only `use-<name>.use-case.ts`, `views/` only `<name>.view.tsx`, `services/` only
+   `<name>.service.ts` and `<name>.mapper.ts`.
 2. Register it in `app/bootstrap.ts`; add its reducer to `RootState` and `createAppStore` in `app/store.ts`.
 3. Projecting events? Export the types (`channelEventTypes`) and pass them to the SSE adapter in `app/bootstrap.ts`.
    Reset the slice on `signedOut`; seed it from `bootstrapReceived` or a snapshot action if it needs history.
 4. Copy goes into `core/i18n/en.ts` as `<area>.<thing>` keys.
-5. Vitest for handlers (dispatch count), services, reducers (given events → state); Playwright for the view.
+5. Vitest for handlers (dispatch count), services and mappers, reducers (given events → state), each in a
+   `__tests__/` folder inside the layer folder it tests (`store/__tests__/x.slice.test.ts`); a test reaches the rest
+   of its feature with `../../<layer>/…`. Playwright for the view and its use case.
 
 ## Pitfalls we hit
 
@@ -68,6 +91,10 @@ spec check live in `shared/lib/visualizations.ts` with tests.
 - **`unwrap` needs a body:** use `unwrapNoContent` for 204 operations (`delete_session`).
 - **StrictMode runs effects twice in dev**, so a use case that loads on mount executes its command twice. Keep reads
   safe to repeat, and never execute a remote write from an effect (each execution gets a fresh idempotency key).
+- **Controlled inputs over store state need a synchronous dispatch:** a draft's `onChange` executes a local command,
+  and the bus reaches its handler (and the dispatch) before the first `await`, so React re-renders the input in the
+  same event and the caret stays put. Don't put an `await` in front of a local handler's dispatch, in middleware or
+  in the handler.
 - **Biome overrides don't merge rule options:** for the same rule the last matching override wins. A new
   `noRestrictedImports` override must repeat the base patterns or it silently drops them.
 - **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.

@@ -3,7 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
 import { Markdown } from "@/shared/ui/markdown";
-import type { PendingMessageViewModel } from "../use-cases/message.view-model";
+import type { PendingMessageViewModel } from "../types/message.types";
 
 /** A message on its way (dimmed), or one the hub refused: its problem, the hint, and retry or discard. */
 export function PendingMessageView({

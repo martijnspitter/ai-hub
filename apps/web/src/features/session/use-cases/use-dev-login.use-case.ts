@@ -1,26 +1,21 @@
-import { type ChangeEvent, type FormEvent, useState } from "react";
+import { type ChangeEvent, type FormEvent, useEffect, useId } from "react";
 import { useInjected } from "@/core/di/use-injected";
+import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
+import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useDevLoginRepository } from "../repositories/use-dev-login.repository";
 import { SessionServiceToken } from "../services/session.service";
 
 /** The dev login form (ADR-0011): an email and, for new people, a display name. No password. */
 export function useDevLogin() {
 	const service = useInjected(SessionServiceToken);
-	const [email, setEmail] = useState("");
-	const [displayName, setDisplayName] = useState("");
-	const [submitting, setSubmitting] = useState(false);
+	const scopes = useInjected(ViewScopeServiceToken);
+	const scope = useId();
+	const { email, displayName } = useDevLoginRepository(scope);
+	const signIn = useRequestStatusRepository(scope, "signIn");
+	// On success the session gate swaps this screen for the app, so the form stays disabled.
+	const submitting = signIn === "pending" || signIn === "done";
 
-	const onSubmit = async (event: FormEvent<HTMLFormElement>) => {
-		event.preventDefault();
-		if (submitting) {
-			return;
-		}
-		setSubmitting(true);
-		const result = await service.signIn({ email, displayName });
-		// On success the session gate swaps this screen for the app.
-		if (!result.ok) {
-			setSubmitting(false);
-		}
-	};
+	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 
 	return {
 		viewModel: {
@@ -30,10 +25,16 @@ export function useDevLogin() {
 			canSubmit: email.trim() !== "" && !submitting,
 		},
 		handlers: {
-			onEmailChange: (event: ChangeEvent<HTMLInputElement>) => setEmail(event.target.value),
+			onEmailChange: (event: ChangeEvent<HTMLInputElement>) =>
+				void service.changeDevLogin(scope, { email: event.target.value }),
 			onDisplayNameChange: (event: ChangeEvent<HTMLInputElement>) =>
-				setDisplayName(event.target.value),
-			onSubmit,
+				void service.changeDevLogin(scope, { displayName: event.target.value }),
+			onSubmit: (event: FormEvent<HTMLFormElement>) => {
+				event.preventDefault();
+				if (!submitting) {
+					void scopes.track(scope, "signIn", () => service.signIn({ email, displayName }));
+				}
+			},
 		},
 	};
 }

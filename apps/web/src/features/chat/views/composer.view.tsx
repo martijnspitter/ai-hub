@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
 import { SuggestionsView } from "./suggestions.view";
 
@@ -14,8 +15,8 @@ export function ComposerView(props: ComposerProps) {
 				suggestions={viewModel.suggestions}
 				onPick={handlers.onPick}
 			/>
-			<textarea
-				ref={viewModel.inputRef}
+			<Textarea
+				caret={viewModel.caretAfterRender}
 				aria-label={viewModel.label}
 				placeholder={viewModel.label}
 				role="combobox"

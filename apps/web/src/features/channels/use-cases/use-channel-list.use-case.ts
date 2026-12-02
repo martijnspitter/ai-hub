@@ -1,7 +1,6 @@
-import { useCallback } from "react";
+import { useEffect } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { useLoad } from "@/core/use-cases/use-load";
 import { useChannelsRepository } from "../repositories/use-channels.repository";
 import { ChannelsServiceToken } from "../services/channels.service";
 
@@ -17,7 +16,9 @@ export interface ChannelListItemViewModel {
 export function useChannelList() {
 	const service = useInjected(ChannelsServiceToken);
 	const channels = useChannelsRepository();
-	useLoad(useCallback(() => service.loadChannels(), [service]));
+	useEffect(() => {
+		void service.loadChannels();
+	}, [service]);
 	const items: readonly ChannelListItemViewModel[] = channels.map((channel) => ({
 		id: channel.id,
 		name: channel.name,

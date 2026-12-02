@@ -1,13 +1,12 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { useLoad } from "@/core/use-cases/use-load";
 import { InboxServiceToken, useUnreadRepository } from "@/features/inbox";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
 import { ChatServiceToken } from "../services/chat.service";
-import { conversationLabel } from "./conversation-label";
+import { conversationLabel } from "../services/conversation-label.mapper";
 
 export interface NavEntryViewModel {
 	/** The space id (`spc_…`); empty for the conversation with your agent before it exists. */
@@ -29,7 +28,9 @@ export function useChatNav() {
 	const channels = useChatChannelsRepository();
 	const unread = useUnreadRepository();
 
-	useLoad(useCallback(() => service.loadChannels(), [service]));
+	useEffect(() => {
+		void service.loadChannels();
+	}, [service]);
 	// A conversation an event announced names actors by id only: the list brings their profiles.
 	const unknown = conversations
 		.flatMap((conversation) => conversation.participantIds)

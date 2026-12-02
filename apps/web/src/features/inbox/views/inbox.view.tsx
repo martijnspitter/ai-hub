@@ -4,11 +4,8 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Markdown } from "@/shared/ui/markdown";
-import {
-	type InboxAskViewModel,
-	type InboxItemTarget,
-	useInbox,
-} from "../use-cases/use-inbox.use-case";
+import type { InboxAskViewModel, InboxItemTarget } from "../types/inbox-item.types";
+import { useInbox } from "../use-cases/use-inbox.use-case";
 
 /** What needs you: asks, mentions, direct messages and replies, newest first. */
 export function InboxView() {
