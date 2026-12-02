@@ -14,6 +14,11 @@
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
   data and passes unchanged; `hub serve` logs to the raw stderr.
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
+- **`hub init`** (`init.go`) writes a hosted hub's configuration, which holds secrets: questions on stderr, answers
+  on stdin, refused when stdin isn't a terminal; secrets read without echo (`system.readSecret`) and never shown back;
+  the env file is 0600 and never inside a git working tree; the Kubernetes Secret is never printed to a terminal.
+  It validates the answers with the server's own rules (`config.Load`). Tests use fake values that don't look like
+  credentials and must not print them, even in failure messages.
 - **The token decides who the CLI acts as** (ADR-0027): `HUB_TOKEN`, else `HUB_TOKEN_FILE`, else the person token from
   `hub login`. There is no `--as`; a set `HUB_AS` is refused, because an agent following old instructions would act
   as its owner.
