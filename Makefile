@@ -45,13 +45,22 @@ lint-api:
 # Migrations are forward-only (ADR-0015): one that is on main may have been applied, so it is never edited, renamed or
 # deleted. Compares the working tree with where this branch left $(MIGRATIONS_BASE) (CI needs the history: fetch-depth 0).
 MIGRATIONS_BASE ?= origin/main
-lint-migrations: ## Fail if a migration that is on main was edited, renamed or deleted
+lint-migrations: ## Fail if a migration on main was changed, or a new one isn't numbered above main's newest
 	@changed="$$(git diff --name-only --diff-filter=MDRT --merge-base $(MIGRATIONS_BASE) -- 'migrations/*.sql')" || exit 1; \
 	if [ -n "$$changed" ]; then \
 		echo "error: migrations already on $(MIGRATIONS_BASE) were changed:"; echo "$$changed" | sed 's/^/  /'; \
 		echo "hint: never edit an applied migration; undo the change and add a new migration instead (migrations/README.md)"; \
 		exit 1; \
-	fi
+	fi; \
+	top="$$(git ls-tree --name-only $(MIGRATIONS_BASE) migrations/ | sed -n 's|^migrations/\([0-9]*\)_.*\.sql$$|\1|p' | sort | tail -1)"; \
+	for f in $$(git diff --name-only --diff-filter=A --merge-base $(MIGRATIONS_BASE) -- 'migrations/*.sql'); do \
+		n="$$(basename "$$f" | sed 's/_.*//')"; \
+		if [ "$$(expr "$$n" \> "$$top")" != 1 ]; then \
+			echo "error: $$f is numbered at or below the newest migration on $(MIGRATIONS_BASE) ($$top)"; \
+			echo "hint: databases that already ran $$top refuse an older-numbered migration; renumber it above $$top"; \
+			exit 1; \
+		fi; \
+	done
 
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
