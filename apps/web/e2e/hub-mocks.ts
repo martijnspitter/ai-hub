@@ -1,4 +1,4 @@
-// Hub API mocks for Playwright, typed from the generated spec types so they can't drift from api/openapi.yaml.
+// Hub API mocks for Playwright, typed from the generated spec types so they can't drift from packages/api/openapi.yaml.
 // The app runs against `vite preview`; every /v1 request in a test is answered here.
 import type { Page, Request } from "@playwright/test";
 import type { HubBootstrap, HubEvent } from "../src/core/types/hub-event.types";
@@ -19,7 +19,7 @@ type RunnerPresence = components["schemas"]["RunnerPresence"];
 type Runner = components["schemas"]["Runner"];
 type ThreadSession = components["schemas"]["ThreadSession"];
 
-/** The `get_server_info` example from api/openapi.yaml. */
+/** The `get_server_info` example from packages/api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
 	version: "0.1.0",
 	api_version: "0.1.0",

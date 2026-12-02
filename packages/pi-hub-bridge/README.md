@@ -16,9 +16,9 @@ pi install ~/.local/share/ai-hub/pi-hub-bridge
 From a checkout of this repository (after `make setup`):
 
 ```sh
-pi install ./integrations/pi-hub-bridge          # for all your pi sessions (~/.pi/agent/settings.json)
-pi install -l ./integrations/pi-hub-bridge       # or only for this project (.pi/settings.json)
-pi -e ./integrations/pi-hub-bridge               # or just once, without changing any settings
+pi install ./packages/pi-hub-bridge          # for all your pi sessions (~/.pi/agent/settings.json)
+pi install -l ./packages/pi-hub-bridge       # or only for this project (.pi/settings.json)
+pi -e ./packages/pi-hub-bridge               # or just once, without changing any settings
 ```
 
 ## Give your agent a token
@@ -70,7 +70,7 @@ while it runs. It long-polls `next_inbox_item?holder=…`, so the hub hands it o
 turn, another pi session) holds it, `/hub take` says it's busy and by whom. `/hub release`, `/hub off` and the end of
 the session end the thread's session, so the daemon's next wake-up for it starts a fresh one that rereads the thread.
 
-**Everything else waits for your agent's daemon** (`hub daemon`, see `internal/daemon/README.md`). Without a daemon,
+**Everything else waits for your agent's daemon** (`hub daemon`, see `apps/hub/internal/daemon/README.md`). Without a daemon,
 those threads wait until you take them: `/hub status` and the footer show how many threads wait outside this
 session, and `/hub on --all` takes every thread here (the bridge's behaviour before #83).
 
@@ -131,7 +131,7 @@ as `User-Agent`; a hub it's incompatible with answers `client_incompatible`, whi
 ## Develop
 
 `make lint-web` and `make test-web` include this package (Biome, TypeScript, Vitest). The API types in
-`src/api/schema.gen.ts` come from `api/openapi.yaml` via `make gen`. pi's extension API is declared structurally in
+`src/api/schema.gen.ts` come from `packages/api/openapi.yaml` via `make gen`. pi's extension API is declared structurally in
 `src/pi-api.ts` (the subset the bridge uses), so the workspace doesn't install pi.
 
 To try it against a scratch hub without touching your own credentials:
@@ -141,6 +141,6 @@ HUB_DATABASE_URL=… hub serve --dev --addr 127.0.0.1:8100 &
 export HUB_SERVER=http://127.0.0.1:8100 HUB_CONFIG_DIR=$(mktemp -d)
 hub login --email anna@acme.test --name Anna
 hub agent token --name pi --out "$HUB_CONFIG_DIR/agent-token"
-HUB_TOKEN_FILE="$HUB_CONFIG_DIR/agent-token" HUB_BRIDGE=1 pi -e ./integrations/pi-hub-bridge   # in one terminal
+HUB_TOKEN_FILE="$HUB_CONFIG_DIR/agent-token" HUB_BRIDGE=1 pi -e ./packages/pi-hub-bridge   # in one terminal
 hub dm anna/agent "What's 17 times 3? Answer in this thread."   # in another
 ```

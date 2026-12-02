@@ -1,5 +1,5 @@
 // Makes text from the hub safe for pi's terminal and the model's prompt (#116), with the same rules as the hub
-// CLI and TUI (internal/termsafe in Go; both test suites read internal/termsafe/testdata/vectors.json): C0 and C1
+// CLI and TUI (apps/hub/internal/termsafe in Go; both test suites read apps/hub/internal/termsafe/testdata/vectors.json): C0 and C1
 // control characters and DEL (newline and tab excepted) and the Unicode bidi controls show visibly as <U+XXXX>, so
 // an escape sequence can't drive the terminal and a right-to-left override can't make text display differently
 // from how it reads. A carriage return before a newline is dropped.

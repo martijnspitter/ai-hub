@@ -79,7 +79,7 @@ export interface ChannelWithThreads {
 	readonly nextCursor: string | null;
 }
 
-/** Payload of the `channel.created` event (internal/modules/messaging/domain.ChannelCreated). */
+/** Payload of the `channel.created` event (apps/hub/internal/modules/messaging/domain.ChannelCreated). */
 export interface ChannelCreatedPayload {
 	readonly space_id: string;
 	readonly name: string;
@@ -87,7 +87,7 @@ export interface ChannelCreatedPayload {
 	readonly created_by: string;
 }
 
-/** Payload of the `message.posted` event (internal/modules/messaging/domain.MessagePosted). */
+/** Payload of the `message.posted` event (apps/hub/internal/modules/messaging/domain.MessagePosted). */
 export interface MessagePostedPayload {
 	readonly message_id: string;
 	readonly thread_id: string;
@@ -98,7 +98,7 @@ export interface MessagePostedPayload {
 	readonly cards?: readonly Card[];
 }
 
-/** Payload of the `message.edited` event (internal/modules/messaging/domain.MessageEdited): the message as it is now. */
+/** Payload of the `message.edited` event (apps/hub/internal/modules/messaging/domain.MessageEdited): the message as it is now. */
 export interface MessageEditedPayload {
 	readonly message_id: string;
 	readonly thread_id: string;
@@ -111,7 +111,7 @@ export interface MessageEditedPayload {
 }
 
 /**
- * Payload of the `message.card_updated` event (internal/modules/messaging/domain.MessageCardUpdated): the hub updated
+ * Payload of the `message.card_updated` event (apps/hub/internal/modules/messaging/domain.MessageCardUpdated): the hub updated
  * one of its own cards on the message (an ask's approval card, #90). Not an edit by the author: no edited time.
  */
 export interface MessageCardUpdatedPayload {
@@ -123,7 +123,7 @@ export interface MessageCardUpdatedPayload {
 	readonly version: number;
 }
 
-/** Payload of the `message.deleted` event (internal/modules/messaging/domain.MessageDeleted); its actor deleted it. */
+/** Payload of the `message.deleted` event (apps/hub/internal/modules/messaging/domain.MessageDeleted); its actor deleted it. */
 export interface MessageDeletedPayload {
 	readonly message_id: string;
 	readonly thread_id: string;

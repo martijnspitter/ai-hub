@@ -11,7 +11,7 @@ import (
 )
 
 // cliVersions is what this CLI was built as: its release version and the API version it speaks (info.version of
-// the api/openapi.yaml it was built from). It sends the API version on every request (Hub-Client-Version), and the
+// the packages/api/openapi.yaml it was built from). It sends the API version on every request (Hub-Client-Version), and the
 // hub refuses it with client_incompatible when the two aren't compatible.
 type cliVersions struct {
 	version    string

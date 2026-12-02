@@ -1,6 +1,6 @@
 # internal/platform/eventstore — the write path
 
-Every state change in the hub goes through `Execute` ([ADR-0015](../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)).
+Every state change in the hub goes through `Execute` ([ADR-0015](../../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)).
 
 ## Invariants — do not break
 - **Write only through `Execute`.** `decide` may read through its `tx` but must not write; projectors and policies do the writing.

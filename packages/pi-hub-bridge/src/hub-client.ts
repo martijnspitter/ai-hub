@@ -12,7 +12,7 @@ import type {
 } from "./api/types.ts";
 import { agentTokenHint } from "./credentials.ts";
 
-// A small fetch client for the few operations the bridge needs (api/openapi.yaml). Its agent token decides that
+// A small fetch client for the few operations the bridge needs (packages/api/openapi.yaml). Its agent token decides that
 // every request acts as the person's own agent (ADR-0027); it records provenance like `HUB_HARNESS=pi hub …`.
 
 export interface HubClientOptions {
@@ -320,7 +320,7 @@ export class HubClient {
 			Accept: "application/json",
 			Authorization: `Bearer ${this.token}`,
 			"Hub-Harness": harness,
-			// An incompatible hub refuses the request (client_incompatible) before it runs (api/AGENTS.md).
+			// An incompatible hub refuses the request (client_incompatible) before it runs (packages/api/AGENTS.md).
 			"Hub-Client-Version": apiVersion,
 			"User-Agent": `pi-hub-bridge/${bridgeVersion}`,
 		};

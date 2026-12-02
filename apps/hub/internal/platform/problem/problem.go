@@ -1,5 +1,5 @@
 // Package problem writes RFC 9457 problem details with a stable code and an actionable hint (ADR-0016).
-// The JSON shape matches the Problem schema in api/openapi.yaml.
+// The JSON shape matches the Problem schema in packages/api/openapi.yaml.
 package problem
 
 import (

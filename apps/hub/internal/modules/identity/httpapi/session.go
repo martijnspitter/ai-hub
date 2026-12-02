@@ -9,7 +9,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
-// The web app's session (cookieAuth in api/openapi.yaml): an API token from the same hashed token store as the CLI's,
+// The web app's session (cookieAuth in packages/api/openapi.yaml): an API token from the same hashed token store as the CLI's,
 // carried in an HttpOnly cookie because browsers' EventSource can't send an Authorization header.
 const (
 	// SessionCookie is the name of the session cookie.

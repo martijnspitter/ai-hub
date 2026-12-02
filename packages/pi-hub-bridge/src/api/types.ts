@@ -1,6 +1,6 @@
 import type { components } from "./schema.gen.ts";
 
-// The API shapes the bridge uses, generated from api/openapi.yaml (`make gen`).
+// The API shapes the bridge uses, generated from packages/api/openapi.yaml (`make gen`).
 type Schemas = components["schemas"];
 
 export type Actor = Schemas["Actor"];

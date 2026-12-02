@@ -1,11 +1,11 @@
 # internal/daemon
 
-`hub daemon`: your agent's runner on your machine ([ADR-0006](../../docs/adr/0006-runners-and-sessions.md), #14).
+`hub daemon`: your agent's runner on your machine ([ADR-0006](../../../../docs/adr/0006-runners-and-sessions.md), #14).
 It turns the agent's inbox items into **headless harness turns**, one session per thread, and manages session
 lifecycle only: the hub stores and coordinates, the harness does the work.
 
 ## Set it up
-The daemon acts as **your agent**, never with your own sign-in ([ADR-0027](../../docs/adr/0027-agents-never-act-as-their-owner.md)).
+The daemon acts as **your agent**, never with your own sign-in ([ADR-0027](../../../../docs/adr/0027-agents-never-act-as-their-owner.md)).
 Register the machine as a **runner** once (#11), then start it:
 
 ```sh
@@ -23,7 +23,7 @@ HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 ```
 
 `hub` must be on the harness's `PATH` (`make install`). pi also needs the pi hub bridge (`install.sh --pi-bridge`,
-or `--pi-bridge ./integrations/pi-hub-bridge` from a checkout): pi sessions talk to the hub only through its tools. Woken sessions get the token through `HUB_TOKEN_FILE`
+or `--pi-bridge ./packages/pi-hub-bridge` from a checkout): pi sessions talk to the hub only through its tools. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` or a runner key the daemon writes a private copy and removes it on
 exit), plus `HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness
 answered, and `HUB_TRIGGER` for the loop guard (below).
@@ -70,11 +70,11 @@ waits and joins the thread's session in the next turn, which covers everything q
 | Claude Code 2.1.322 | `claude -p <prompt> --session-id <uuid> --permission-mode dontAsk --tools Read,Grep,Glob,Bash --allowedTools "Read,Grep,Glob,Bash(hub *)"` | `--resume <uuid>` instead of `--session-id` | Read, Grep, Glob and `Bash(hub *)`; everything else denied |
 
 pi can't allow `bash` for one command only, so a pi talk session gets **no bash** (#127): it reaches the hub through
-the `hub_*` tools of the pi hub bridge (`integrations/pi-hub-bridge`), which act as the agent with the token in
+the `hub_*` tools of the pi hub bridge (`packages/pi-hub-bridge`), which act as the agent with the token in
 `HUB_TOKEN_FILE`, send `HUB_TRIGGER` as `Hub-Trigger`, and frame and sanitize what they return like the bridge's
 deliveries. The daemon loads the bridge with `-e` from `--pi-bridge` (default `~/.local/share/ai-hub/pi-hub-bridge`,
 or `$XDG_DATA_HOME/ai-hub/pi-hub-bridge`: where `install.sh --pi-bridge` puts it; from a checkout pass
-`--pi-bridge ./integrations/pi-hub-bridge`). Before it starts, it checks that the bridge's `package.json` lists every
+`--pi-bridge ./packages/pi-hub-bridge`). Before it starts, it checks that the bridge's `package.json` lists every
 tool of the recipe (`aiHub.tools`); a missing bridge or one from before #127 means `hub daemon --harness pi` refuses
 to start with that hint, instead of falling back to bash. `--no-mcp` keeps MCP tools out (`--tools` would keep
 them). The tools are registered inactive, so interactive pi sessions with the bridge installed don't get them unless

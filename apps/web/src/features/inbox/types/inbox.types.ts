@@ -34,7 +34,7 @@ export interface InboxItem {
 	readonly ask: InboxAsk | null;
 }
 
-/** Payload of `inbox.item_created` (internal/modules/inbox/domain.ItemCreated). */
+/** Payload of `inbox.item_created` (apps/hub/internal/modules/inbox/domain.ItemCreated). */
 export interface InboxItemCreatedPayload {
 	readonly item_id: string;
 	readonly recipient_id: string;
@@ -50,7 +50,7 @@ export interface InboxItemChangedPayload {
 	readonly recipient_id: string;
 }
 
-/** Payload of `ask.created` (internal/modules/asks/domain.AskCreated), the part the inbox shows. */
+/** Payload of `ask.created` (apps/hub/internal/modules/asks/domain.AskCreated), the part the inbox shows. */
 export interface AskCreatedPayload {
 	readonly ask_id: string;
 	readonly kind: AskKind;

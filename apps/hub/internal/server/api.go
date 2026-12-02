@@ -76,7 +76,7 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 	h.Handle("/v1/", versionHeaders(info)(identityhttp.Authenticate(identity, writeErr)(mux)))
 }
 
-// Version headers (api/openapi.yaml, info.description): clients send the API version they were built against, and
+// Version headers (packages/api/openapi.yaml, info.description): clients send the API version they were built against, and
 // every /v1 response says which versions the hub runs.
 const (
 	clientVersionHeader = "Hub-Client-Version"

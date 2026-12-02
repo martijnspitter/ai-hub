@@ -122,7 +122,7 @@ func TestLatestVersion(t *testing.T) {
 	}
 }
 
-// TestCatalogMatchesTheSpec keeps the catalog in step with api/openapi.yaml: every schema marked x-card is in the
+// TestCatalogMatchesTheSpec keeps the catalog in step with packages/api/openapi.yaml: every schema marked x-card is in the
 // catalog under that schema name and the other way round, every example in those schemas is valid here, and the
 // facts@1 limits are the schema's.
 func TestCatalogMatchesTheSpec(t *testing.T) {

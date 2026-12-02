@@ -53,7 +53,7 @@ const (
 	StatusPreconditionFailed = http.StatusPreconditionFailed
 )
 
-// Version headers (api/openapi.yaml, info.description): clients send the API version they were built against, the
+// Version headers (packages/api/openapi.yaml, info.description): clients send the API version they were built against, the
 // hub refuses an incompatible one (409 client_incompatible) and reports its own versions on every response.
 const (
 	ClientVersionHeader = "Hub-Client-Version"

@@ -30,13 +30,13 @@ export class HubUnreachable extends Error {
 
 /**
  * Sent on every request. The session cookie authenticates the web app, and the hub rejects unsafe requests that carry
- * it without this header (CSRF protection, `cookieAuth` in api/openapi.yaml).
+ * it without this header (CSRF protection, `cookieAuth` in packages/api/openapi.yaml).
  */
 export const csrfHeaders = { "Hub-CSRF": "1" } as const;
 
 /**
  * Sent on every request: the API version this build speaks, so a hub it's incompatible with (a tab left open across a
- * hub upgrade) refuses with `client_incompatible` before anything runs (api/AGENTS.md).
+ * hub upgrade) refuses with `client_incompatible` before anything runs (packages/api/AGENTS.md).
  */
 export const clientVersionHeaders = { "Hub-Client-Version": apiVersion } as const;
 

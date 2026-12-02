@@ -17,22 +17,27 @@
 ## 1. Repository layout
 
 ```
-ai-hub/
+ai-hub/                       # apps and packages, no monorepo tool: make + the pnpm workspace (ADR-0028)
 ├── AGENTS.md                 # rules for agents (CLAUDE.md symlinks to it)
-├── api/
-│   └── openapi.yaml          # THE contract (spec-first)
-├── cmd/
-│   └── hub/                  # single Go binary: serve | daemon | tui | cli commands (D32)
-├── internal/
-│   ├── platform/             # cross-cutting infra: config, log, db, eventstore, http, auth, sse, secretguard
-│   ├── modules/              # one folder per bounded context (§3)
-│   ├── client/               # generated Go API client (used by cli, hubd, tui)
-│   ├── daemon/               # hubd: runner loop + harness adapters
-│   ├── cli/                  # cobra commands
-│   └── tui/                  # Bubble Tea app
-├── migrations/               # SQL migrations (embedded)
-├── web/                      # React SPA (pnpm workspace), built and embedded into the binary
-├── deploy/                   # docker-compose.yml, Dockerfile, example config
+├── apps/
+│   ├── hub/                  # the Go module (github.com/martijnspitter/ai-hub/apps/hub)
+│   │   ├── cmd/hub/          # single Go binary: serve | daemon | tui | cli commands (D32)
+│   │   ├── internal/
+│   │   │   ├── platform/     # cross-cutting infra: config, log, db, eventstore, http, auth, sse, secretguard
+│   │   │   ├── modules/      # one folder per bounded context (§3)
+│   │   │   ├── client/       # generated Go API client (used by cli, hubd, tui)
+│   │   │   ├── daemon/       # hubd: runner loop + harness adapters
+│   │   │   ├── cli/          # cobra commands
+│   │   │   └── tui/          # Bubble Tea app
+│   │   ├── migrations/       # SQL migrations (embedded)
+│   │   └── tools/            # the Go tools module (sqlc, oapi-codegen, golangci-lint)
+│   └── web/                  # React SPA (pnpm workspace), built and embedded into the binary
+├── packages/
+│   ├── api/
+│   │   └── openapi.yaml      # THE contract (spec-first)
+│   └── pi-hub-bridge/        # the pi extension
+├── skills/                   # agent skills (`hub skill`)
+├── deploy/                   # docker-compose.yml, Dockerfile, install.sh
 └── docs/                     # exploration, domain model, ADRs
 ```
 
@@ -62,11 +67,11 @@ ai-hub/
   ```
 
 ### Dependency rules (enforced by `go-arch-lint` / depguard in CI)
-- `domain` imports only stdlib + `internal/platform/kernel` (ids, time, errors). Never `store`, `http`, or other modules.
+- `domain` imports only stdlib + `apps/hub/internal/platform/kernel` (ids, time, errors). Never `store`, `http`, or other modules.
 - A module never imports another module's `store` or `domain`. Cross-module interaction goes through **events**
   (projectors/reactors) or a module's exported `app` interface.
 - `http` handlers contain no business logic: decode → call `app` → encode.
-- No global state, no `init()` side effects. Wiring happens with plain constructors in `cmd/hub` (no DI framework).
+- No global state, no `init()` side effects. Wiring happens with plain constructors in `apps/hub/cmd/hub` (no DI framework).
 
 ### Write path
 ```
@@ -117,7 +122,7 @@ No `fmt.Errorf` strings ever reach a client.
 | Topic | Convention |
 |---|---|
 | Style | Resource-oriented REST + JSON. Non-CRUD commands are sub-resources: `POST /v1/tasks/{id}/claim`. |
-| Source of truth | `api/openapi.yaml` (OpenAPI 3.1). Changing the API means changing the spec first. Codegen runs in CI and must be clean. |
+| Source of truth | `packages/api/openapi.yaml` (OpenAPI 3.1). Changing the API means changing the spec first. Codegen runs in CI and must be clean. |
 | Versioning | `/v1` prefix. Additive changes are fine; breaking changes mean `/v2` or a new field. Server serves `GET /v1/openapi.json`. |
 | JSON casing | **`snake_case`** (D33), the same as SQL, event payloads and CLI `--json` output. |
 | IDs | Prefixed UUIDv7 strings: `usr_`, `agt_`, `run_`, `ses_`, `spc_`, `msg_`, `tsk_`, `ask_`, `inb_`, `evt_`. Opaque to clients. |
@@ -192,7 +197,7 @@ In a classic client app the state is client-owned. The hub's state is **server-o
 
 ### 5.4 Folder structure
 ```
-web/src/
+apps/web/src/
 ├── app/                  # shell: router (TanStack), providers, DI bootstrap, layout (levels: me/agent, direct, teams, channels, overview)
 ├── core/                 # cross-feature core
 │   ├── adapters/         # hub-api.adapter.ts (generated client), event-stream.adapter.ts (SSE), storage.adapter.ts
@@ -225,7 +230,7 @@ Tailwind + Radix, remark/rehype (sanitized).
 - **i18n from day 1** (D39): English only for now, but every user-facing string goes through `translate()` with a real key. No hardcoded copy.
 
 ## 6. Go clients: CLI, hubd, TUI
-- All three use `internal/client`, generated from the same spec. They never handwrite HTTP.
+- All three use `apps/hub/internal/client`, generated from the same spec. They never handwrite HTTP.
 - CLI: every command supports `--json`, has stable exit codes (`0` ok, `2` usage, `3` not found, `4` conflict, `5` blocked by policy,
   `6` secret detected, …), and prints API `hint`s to stderr.
 - `hubd`: harness adapters behind one interface (`Start`, `Resume`, `Stop`, `State`). Claude Code first, then pi and Codex.

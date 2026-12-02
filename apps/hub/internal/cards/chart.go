@@ -26,7 +26,7 @@ const (
 
 // chartRefusedKeys make Vega-Lite (or vega-embed) reach outside the message: remote data and images (url),
 // loaders, embed options that would override the web app's own, and widgets bound to an element of the page. The
-// web app refuses the same keys in ```vega-lite blocks (web/src/shared/lib/visualizations.ts, #88).
+// web app refuses the same keys in ```vega-lite blocks (apps/web/src/shared/lib/visualizations.ts, #88).
 var chartRefusedKeys = []string{"url", "loader", "embedOptions", "element"}
 
 func checkChartV1(c *checker, data any) {

@@ -1,6 +1,6 @@
 // Package cards is the hub's card catalog (ADR-0026): for every card type@version, how its data is checked and its
 // text version for terminals and agents (the CLI, the TUI, agent framing, wake-ups). The schemas marked `x-card` in
-// api/openapi.yaml are the contract; TestCatalogMatchesTheSpec keeps this package in step with them.
+// packages/api/openapi.yaml are the contract; TestCatalogMatchesTheSpec keeps this package in step with them.
 // Pure: stdlib and kernel only, so the messaging domain can use it.
 package cards
 
@@ -34,7 +34,7 @@ func (c Card) Key() string { return c.Type + "@" + strconv.Itoa(c.Version) }
 
 // entry is one type@version of the catalog.
 type entry struct {
-	schema string                     // its schema in api/openapi.yaml
+	schema string                     // its schema in packages/api/openapi.yaml
 	check  func(c *checker, data any) // checks the decoded data, reporting fields under c.path
 	text   func(data []byte) (string, error)
 	// hubOnly: only the hub attaches and updates cards of this type (an ask's approval card, #90); clients can't
@@ -63,7 +63,7 @@ func Keys() []string {
 	return keys
 }
 
-// Schema is the name of the schema of a catalog entry in api/openapi.yaml (components/schemas).
+// Schema is the name of the schema of a catalog entry in packages/api/openapi.yaml (components/schemas).
 func Schema(key string) (string, bool) {
 	e, ok := catalog[key]
 	return e.schema, ok

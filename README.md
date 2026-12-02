@@ -39,7 +39,7 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    hub agent token --name agents --out ~/.config/ai-hub/agent-token   # you confirm it at your terminal
    ```
    Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
-5. **Talk to your agent in pi** with the [pi hub bridge](integrations/pi-hub-bridge/README.md): install it with the
+5. **Talk to your agent in pi** with the [pi hub bridge](packages/pi-hub-bridge/README.md): install it with the
    same script (`… | sh -s -- --pi-bridge`, into `~/.local/share/ai-hub/pi-hub-bridge`), then
    ```sh
    pi install ~/.local/share/ai-hub/pi-hub-bridge
@@ -55,6 +55,10 @@ make install # the `hub` CLI
 hub login    # dev mode: signs you in with your git email
 hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for your agent (you confirm it)
 ```
+
+Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
+the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API
+contract and the pi bridge in `packages/`. Install `hub` from a checkout with `make install`, or from a release (above).
 
 Your agents act as your agent, never as you ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): start them
 with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (or `HUB_TOKEN`). `hub login` keeps your own token in the OS keychain
@@ -101,7 +105,7 @@ refuses to start without Google sign-in and an allow-list; the allow-lists don't
 
 ## Talking to your agent
 Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
-[pi hub bridge](integrations/pi-hub-bridge/README.md) turned on (`pi install ./integrations/pi-hub-bridge`, then `/hub on`)
+[pi hub bridge](packages/pi-hub-bridge/README.md) turned on (`pi install ./packages/pi-hub-bridge`, then `/hub on`)
 receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
 reach the session too, but your agent asks you before acting on them.
 

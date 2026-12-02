@@ -1,6 +1,6 @@
 # internal/modules — bounded contexts
 
-One folder per bounded context, each shaped the same ([ADR-0015](../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)):
+One folder per bounded context, each shaped the same ([ADR-0015](../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)):
 
 | Folder | Holds | Rules |
 |---|---|---|
@@ -10,7 +10,8 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../docs/adr/
 | `httpapi/` | this module's part of the generated `StrictServerInterface` | decode → app → encode, nothing else. |
 
 ## Adding a module
-- Add an entry to `/sqlc.yaml` (copy an existing block, change the paths), a migration in `/migrations`, then `make gen`.
+- Add an entry to `apps/hub/sqlc.yaml` (copy an existing block, change the paths), a migration in `apps/hub/migrations`,
+  then `make gen`.
 - Name the handler type after the module (`httpapi.Messaging`): the server embeds all of them in one struct, and two
   embedded types both called `Handlers` would collide.
 - Wire it in `internal/server/server.go`: append its `store.Projectors()`, construct its `app` service, embed its handlers.

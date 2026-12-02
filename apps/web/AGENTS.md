@@ -1,7 +1,7 @@
 # web/ — the React app
 
-Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-architecture.md)), i18n from day one
-([ADR-0019](../docs/adr/0019-i18n-from-day-one.md)), our own design system ([ADR-0003](../docs/adr/0003-independent-of-any-company-codebase.md)).
+Layered clean architecture ([ADR-0018](../../docs/adr/0018-web-layered-clean-architecture.md)), i18n from day one
+([ADR-0019](../../docs/adr/0019-i18n-from-day-one.md)), our own design system ([ADR-0003](../../docs/adr/0003-independent-of-any-company-codebase.md)).
 `features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter);
 `features/channels` is the reference event projection.
 `features/channels` projects threads and messages of every space (channels and direct conversations; a
@@ -28,7 +28,7 @@ spec check live in `shared/lib/visualizations.ts` with tests.
   with Google" (a plain link to `/v1/auth/google/start`; the hub redirects back with the cookie set, or with
   `?login_error=<code>`, shown as a notice) and/or dev login, as `list_login_providers` says. Every
   projection slice resets on `signedOut`. The browser is authenticated by the `hub_session` cookie, and the API client
-  sends `Hub-CSRF: 1` on every request (the hub rejects unsafe cookie requests without it; see `api/AGENTS.md`).
+  sends `Hub-CSRF: 1` on every request (the hub rejects unsafe cookie requests without it; see `packages/api/AGENTS.md`).
 - **At most one dispatch per handler.** The bus throws on a second one, and every `*.command.ts` needs a sibling
   `*.command.test.ts` asserting the dispatch count (`lint/architecture.test.ts`). Middleware may dispatch more.
 - **One vocabulary:** a remote command's `type` is the operationId (`get_server_info`), its factory is
@@ -75,4 +75,5 @@ spec check live in `shared/lib/visualizations.ts` with tests.
   `schema.gen.ts`); `mockSession` signs the page in. Playwright answers a request only as a whole, so
   `mockLiveEventStream` publishes events on the browser's next reconnect (a short `retry`). `make dev-web` proxies `/v1`
   to `HUB_SERVER` (default `http://127.0.0.1:8080`), so the session cookie is same-origin. `make build` embeds the
-  built app into `bin/hub` (`hub serve` serves it at `/`; package `web`, build tag `webembed`).
+  built app into `bin/hub` (`hub serve` serves it at `/`; `make build-web` copies `dist/` into the hub's package
+  `webembed`, build tag `webembed`).

@@ -32,3 +32,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0025](0025-data-stays-disposable-until-shared.md) | Hub data stays disposable until there is a shared instance (amends 0022) | — |
 | [0026](0026-rich-messages-markdown-visualizations-and-typed-cards.md) | Rich messages: Markdown visualizations and typed cards from a hub catalog | — |
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
+| [0028](0028-repository-layout-apps-and-packages.md) | Repository layout: apps and packages | — |
