@@ -6,7 +6,8 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
 `features/channels` is the reference event projection.
 `features/channels` projects threads and messages of every space (channels and direct conversations); `features/chat`
 shows them as chats and posts (optimistic `messageSending`, confirmed by `message.posted`); `features/inbox` projects
-`inbox.*`. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
+`inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
+through the browser notifier while the person has opted in and the app isn't in view. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
 and ` ```vega-lite ` fences are drawn by `shared/ui/visualization.tsx` (ADR-0026): the libraries load only by
 dynamic import (`*-renderer.ts`, never import them statically), and their locked-down settings and the inline-only
 spec check live in `shared/lib/visualizations.ts` with tests.
