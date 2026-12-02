@@ -1,3 +1,4 @@
+import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import type { Card } from "@/features/channels";
 import type { BadgeTone } from "@/shared/ui/badge";
@@ -47,6 +48,7 @@ export type CardViewModel =
 			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
 			readonly spec: string;
 	  }
+	| ApprovalCardViewModel
 	| {
 			readonly kind: "status@1";
 			readonly key: string;
@@ -66,12 +68,62 @@ export interface StatusStepViewModel {
 	readonly tone: BadgeTone;
 }
 
-export function toCardViewModels(cards: readonly Card[] | undefined): readonly CardViewModel[] {
+/**
+ * The `approval@1` card (#90): an ask the hub shows with buttons. Buttons only for the people asked while it is open
+ * (the hub decides again when one is pressed); an answer that can't be undone asks for a confirmation first.
+ */
+export interface ApprovalCardViewModel {
+	readonly kind: "approval@1";
+	readonly key: string;
+	readonly askId: string;
+	/** "Waiting for an answer", "Approved", "Expired"… and its tone. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** "Anna's agent asks Anna". */
+	readonly asked: string;
+	/** What happens: the asker's words ("Anna's agent says: …"), or the hub's for a wake-up; null without. */
+	readonly consequence: string | null;
+	/** The answer buttons, for you only while it is open; empty otherwise. */
+	readonly options: readonly ApprovalOptionViewModel[];
+	/** Open: who it waits for and until when; answered: who answered what, when; expired: that nobody did. */
+	readonly status: string;
+	/** The answer waiting for your confirmation, as a question; null when none is. */
+	readonly confirming: string | null;
+}
+
+export interface ApprovalOptionViewModel {
+	readonly answer: string;
+	readonly label: string;
+	readonly variant: "primary" | "secondary";
+	/** It can't be undone: pressing it asks for a confirmation first. */
+	readonly confirm: boolean;
+}
+
+/** What an approval card's buttons call: answer (or ask to confirm first), confirm, or cancel the confirmation. */
+export interface ApprovalHandlers {
+	readonly onAnswer: (askId: string, answer: string, confirm: boolean) => void;
+	readonly onConfirmAnswer: () => void;
+	readonly onCancelAnswer: () => void;
+}
+
+/** What drawing cards needs beyond their data: who is looking, and an answer waiting for confirmation. */
+export interface CardContext {
+	readonly meId: string | null;
+	readonly confirming: { readonly askId: string; readonly answer: string } | null;
+}
+
+const noContext: CardContext = { meId: null, confirming: null };
+
+export function toCardViewModels(
+	cards: readonly Card[] | undefined,
+	context: CardContext = noContext,
+): readonly CardViewModel[] {
 	const out: CardViewModel[] = [];
 	(cards ?? []).forEach((card, index) => {
 		const key = `${card.type}@${card.version}`;
-		const draw = drawers[key];
-		const drawn = draw ? draw(card.data, `${index}`) : null;
+		const drawn =
+			key === "approval@1"
+				? toApprovalV1(card.data, `${index}`, context)
+				: (drawers[key]?.(card.data, `${index}`) ?? null);
 		if (drawn) {
 			out.push(drawn);
 		}
@@ -254,6 +306,118 @@ function toStatusV1(data: unknown, key: string): CardViewModel | null {
 		tone: state.tone,
 		steps,
 		link,
+	};
+}
+
+// The fixed answers of approve and wake asks in words; a choice's answers are the asker's own.
+const approvalAnswers = {
+	approve: "card.approval.approve",
+	approve_talk: "card.approval.approve_talk",
+	deny: "card.approval.deny",
+} as const;
+
+const approvalOutcomes = {
+	approve: { label: "card.approval.approved", tone: "success" },
+	approve_talk: { label: "card.approval.approvedTalk", tone: "success" },
+	deny: { label: "card.approval.denied", tone: "danger" },
+} as const;
+
+interface ApprovalActor {
+	readonly id: string;
+	readonly display_name: string;
+}
+
+function isApprovalActor(value: unknown): value is ApprovalActor {
+	return isRecord(value) && typeof value.id === "string" && typeof value.display_name === "string";
+}
+
+function toApprovalV1(data: unknown, key: string, context: CardContext): CardViewModel | null {
+	if (
+		!isRecord(data) ||
+		typeof data.ask_id !== "string" ||
+		(data.kind !== "approve" && data.kind !== "choice" && data.kind !== "wake") ||
+		(data.state !== "open" && data.state !== "answered" && data.state !== "expired") ||
+		!isApprovalActor(data.asked_by) ||
+		!Array.isArray(data.asked_for) ||
+		!data.asked_for.every(isApprovalActor) ||
+		!Array.isArray(data.options) ||
+		!data.options.every((o) => isRecord(o) && typeof o.answer === "string")
+	) {
+		return null;
+	}
+	const askId = data.ask_id;
+	const kind = data.kind;
+	const askedBy = data.asked_by;
+	const askedFor = data.asked_for as readonly ApprovalActor[];
+	const words = (answer: string) =>
+		kind !== "choice" && isKeyOf(approvalAnswers, answer)
+			? translate(approvalAnswers[answer])
+			: answer;
+	const people = askedFor.map((p) => p.display_name).join(", ");
+	const consequence =
+		typeof data.consequence === "string" && data.consequence !== "" ? data.consequence : null;
+
+	let state: ApprovalCardViewModel["state"];
+	let status: string;
+	const answer = typeof data.answer === "string" ? data.answer : "";
+	switch (data.state) {
+		case "open":
+			state = { label: translate("card.approval.open"), tone: "accent" };
+			status =
+				typeof data.expires_at === "string"
+					? translate("card.approval.waitingUntil", {
+							people,
+							time: formatDateTime(data.expires_at),
+						})
+					: translate("card.approval.waiting", { people });
+			break;
+		case "answered": {
+			const outcome =
+				kind !== "choice" && isKeyOf(approvalOutcomes, answer) ? approvalOutcomes[answer] : null;
+			state = outcome
+				? { label: translate(outcome.label), tone: outcome.tone }
+				: { label: translate("card.approval.answered"), tone: "success" };
+			status = translate("card.approval.answeredBy", {
+				answer: outcome ? translate(outcome.label) : translate("card.approval.chose", { answer }),
+				name: isApprovalActor(data.answered_by) ? data.answered_by.display_name : "",
+				time: typeof data.answered_at === "string" ? formatDateTime(data.answered_at) : "",
+			});
+			break;
+		}
+		default:
+			state = { label: translate("card.approval.expired"), tone: "neutral" };
+			status = translate("card.approval.noAnswer");
+	}
+
+	const mayAnswer =
+		data.state === "open" && context.meId !== null && askedFor.some((p) => p.id === context.meId);
+	const options: ApprovalOptionViewModel[] = mayAnswer
+		? (data.options as readonly Record<string, unknown>[]).map((o, index) => ({
+				answer: o.answer as string,
+				label: words(o.answer as string),
+				variant: index === 0 ? "primary" : "secondary",
+				confirm: o.confirm === true,
+			}))
+		: [];
+	const waiting = context.confirming?.askId === askId ? context.confirming.answer : null;
+	return {
+		kind: "approval@1",
+		key,
+		askId,
+		state,
+		asked: translate("card.approval.asks", { asker: askedBy.display_name, people }),
+		consequence:
+			consequence === null
+				? null
+				: kind === "wake"
+					? translate("card.approval.whatHappens", { text: consequence })
+					: translate("card.approval.says", { name: askedBy.display_name, text: consequence }),
+		options,
+		status,
+		confirming:
+			mayAnswer && waiting !== null
+				? translate("card.approval.confirm", { answer: words(waiting) })
+				: null,
 	};
 }
 

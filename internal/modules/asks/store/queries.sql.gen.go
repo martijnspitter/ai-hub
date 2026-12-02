@@ -11,7 +11,7 @@ import (
 )
 
 const askByID = `-- name: AskByID :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE id = $1
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE id = $1
 `
 
 func (q *Queries) AskByID(ctx context.Context, id string) (Ask, error) {
@@ -40,12 +40,14 @@ func (q *Queries) AskByID(ctx context.Context, id string) (Ask, error) {
 		&i.WakeTriggerAuthorID,
 		&i.CreatedAt,
 		&i.Seq,
+		&i.Consequence,
+		&i.Irreversible,
 	)
 	return i, err
 }
 
 const askOfQuestion = `-- name: AskOfQuestion :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE message_id = $1
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE message_id = $1
 `
 
 func (q *Queries) AskOfQuestion(ctx context.Context, messageID string) (Ask, error) {
@@ -74,6 +76,8 @@ func (q *Queries) AskOfQuestion(ctx context.Context, messageID string) (Ask, err
 		&i.WakeTriggerAuthorID,
 		&i.CreatedAt,
 		&i.Seq,
+		&i.Consequence,
+		&i.Irreversible,
 	)
 	return i, err
 }
@@ -91,7 +95,7 @@ func (q *Queries) AskedForMessage(ctx context.Context, messageID string) ([]stri
 }
 
 const asksByMessageIDs = `-- name: AsksByMessageIDs :many
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE message_id = ANY($1::text[])
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE message_id = ANY($1::text[])
 `
 
 func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]Ask, error) {
@@ -126,6 +130,8 @@ func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]
 			&i.WakeTriggerAuthorID,
 			&i.CreatedAt,
 			&i.Seq,
+			&i.Consequence,
+			&i.Irreversible,
 		); err != nil {
 			return nil, err
 		}
@@ -138,7 +144,7 @@ func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]
 }
 
 const blankAskQuestion = `-- name: BlankAskQuestion :exec
-UPDATE asks SET question = '', options = '{}' WHERE message_id = $1
+UPDATE asks SET question = '', options = '{}', consequence = '' WHERE message_id = $1
 `
 
 // The ask's question was deleted (#117): what it said goes, the ask stays.
@@ -179,11 +185,12 @@ func (q *Queries) DueAsks(ctx context.Context, arg DueAsksParams) ([]string, err
 
 const insertAsk = `-- name: InsertAsk :exec
 INSERT INTO asks (id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at,
-                  wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq)
+                  wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq,
+                  consequence, irreversible)
 VALUES ($1, $2, 'open', $3, $4::text[], $5, $6::text[],
         $7, $8, $9, $10, $11,
         $12, $13, $14, $15, $16,
-        $17, $18)
+        $17, $18, $19, $20)
 `
 
 type InsertAskParams struct {
@@ -205,6 +212,8 @@ type InsertAskParams struct {
 	WakeTriggerAuthorID *string
 	CreatedAt           time.Time
 	Seq                 int64
+	Consequence         string
+	Irreversible        bool
 }
 
 func (q *Queries) InsertAsk(ctx context.Context, arg InsertAskParams) error {
@@ -227,6 +236,8 @@ func (q *Queries) InsertAsk(ctx context.Context, arg InsertAskParams) error {
 		arg.WakeTriggerAuthorID,
 		arg.CreatedAt,
 		arg.Seq,
+		arg.Consequence,
+		arg.Irreversible,
 	)
 	return err
 }
@@ -270,7 +281,7 @@ func (q *Queries) InsertWakeRequest(ctx context.Context, arg InsertWakeRequestPa
 }
 
 const listAsks = `-- name: ListAsks :many
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks
 WHERE ($1::text = ANY(asked_for) OR asked_by = $1::text)
   AND state = ANY($2::text[]) AND seq < $3::bigint
 ORDER BY seq DESC
@@ -322,6 +333,8 @@ func (q *Queries) ListAsks(ctx context.Context, arg ListAsksParams) ([]Ask, erro
 			&i.WakeTriggerAuthorID,
 			&i.CreatedAt,
 			&i.Seq,
+			&i.Consequence,
+			&i.Irreversible,
 		); err != nil {
 			return nil, err
 		}
@@ -334,7 +347,7 @@ func (q *Queries) ListAsks(ctx context.Context, arg ListAsksParams) ([]Ask, erro
 }
 
 const lockAsk = `-- name: LockAsk :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE id = $1 FOR UPDATE
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE id = $1 FOR UPDATE
 `
 
 // Locks the ask for an answer or its expiry, before the append lock, so two of them queue up instead of deadlocking.
@@ -364,12 +377,14 @@ func (q *Queries) LockAsk(ctx context.Context, id string) (Ask, error) {
 		&i.WakeTriggerAuthorID,
 		&i.CreatedAt,
 		&i.Seq,
+		&i.Consequence,
+		&i.Irreversible,
 	)
 	return i, err
 }
 
 const lockAskOfQuestion = `-- name: LockAskOfQuestion :one
-SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE message_id = $1 FOR UPDATE
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE message_id = $1 FOR UPDATE
 `
 
 // Locks the ask whose question is this message, before the append lock, so deleting the question and answering
@@ -400,6 +415,8 @@ func (q *Queries) LockAskOfQuestion(ctx context.Context, messageID string) (Ask,
 		&i.WakeTriggerAuthorID,
 		&i.CreatedAt,
 		&i.Seq,
+		&i.Consequence,
+		&i.Irreversible,
 	)
 	return i, err
 }

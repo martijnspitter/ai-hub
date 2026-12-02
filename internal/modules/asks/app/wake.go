@@ -69,7 +69,8 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 	expiresAt := s.Clock.Now().Add(WakeAskExpiry)
 	r := domain.WakeRequest{
 		RequestID: requestID, AskID: askID, Agent: wakee, Mode: mode, ExpiresAt: &expiresAt,
-		Question: wakeQuestion(author, trigger.ThreadID, mode, askID),
+		Question:    wakeQuestion(author, trigger.ThreadID, mode, askID),
+		Consequence: wakeConsequence(agent, author, trigger.ThreadID, mode),
 	}
 	messageID, spaceID, noticeID := kernel.NewID("msg"), kernel.NewID("spc"), kernel.NewID("msg")
 
@@ -100,7 +101,11 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 			events := []eventstore.NewEvent{agentEvent(a.ID, requested)}
 			if ask != nil {
 				// The owner's wake ask goes to the direct conversation between them and their agent.
-				placed, err := s.Threads.PostDirectAs(ctx, tx, a.ID, ask.AskedFor, spaceID, messageID, ask.Question, ask.AskedFor)
+				hubCards, err := openCard(*ask, wakeProfiles(agent))
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				placed, err := s.Threads.PostDirectAs(ctx, tx, a.ID, ask.AskedFor, spaceID, messageID, ask.Question, ask.AskedFor, hubCards)
 				if err != nil {
 					return eventstore.Decision[string]{}, err
 				}
@@ -181,6 +186,26 @@ func wakeQuestion(author auth.Profile, threadID, mode, askID string) string {
 	}
 	return fmt.Sprintf("May I wake up %s? %s (@%s) wrote to me in thread %s (hub read %s).\n\nAnswer with: hub ask answer %s %s",
 		what, author.DisplayName, author.Handle, threadID, threadID, askID, answers)
+}
+
+// wakeConsequence is what approving a wake ask does, in the hub's words, for its approval card (#90). The daemon
+// wakes agents in talk mode only (read-only); work mode is said as such.
+func wakeConsequence(agent, author auth.Profile, threadID, mode string) string {
+	if mode == domain.ModeWork {
+		return fmt.Sprintf("%s wakes up in work mode (may change code) for %s's message in thread %s. Approve talk only keeps it read-only.",
+			agent.DisplayName, author.DisplayName, threadID)
+	}
+	return fmt.Sprintf("%s wakes up in talk mode (read-only: it reads and replies, changes no files) for %s's message in thread %s.",
+		agent.DisplayName, author.DisplayName, threadID)
+}
+
+// wakeProfiles are the agent and its owner, whom a wake ask's card names.
+func wakeProfiles(agent auth.Profile) map[string]auth.Profile {
+	out := map[string]auth.Profile{agent.ID: agent}
+	if agent.OnBehalfOf != nil {
+		out[agent.OnBehalfOf.ID] = *agent.OnBehalfOf
+	}
+	return out
 }
 
 // deniedNotice tells the author of a message that the agent won't pick it up, and why.

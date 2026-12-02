@@ -151,7 +151,7 @@ func TestCatalogMatchesTheSpec(t *testing.T) {
 			raw, _ := json.Marshal(ex)
 			v := 0
 			_ = json.Unmarshal([]byte(version), &v)
-			if _, err := Validate([]Card{{Type: typ, Version: v, Data: raw}}); err != nil {
+			if _, err := ValidateHub([]Card{{Type: typ, Version: v, Data: raw}}); err != nil {
 				t.Errorf("%s example %d: %v", name, i, err)
 			}
 		}

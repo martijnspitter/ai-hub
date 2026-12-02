@@ -803,3 +803,19 @@ func (q *Queries) TouchSpace(ctx context.Context, arg TouchSpaceParams) error {
 	_, err := q.db.Exec(ctx, touchSpace, arg.ID, arg.LastActivityAt, arg.LastSeq)
 	return err
 }
+
+const updateMessageCards = `-- name: UpdateMessageCards :exec
+UPDATE messages SET cards = $1, version = $2 WHERE id = $3
+`
+
+type UpdateMessageCardsParams struct {
+	Cards   []byte
+	Version int32
+	ID      string
+}
+
+// The hub updated its own card on the message (#90): its cards and version change, not its edited time.
+func (q *Queries) UpdateMessageCards(ctx context.Context, arg UpdateMessageCardsParams) error {
+	_, err := q.db.Exec(ctx, updateMessageCards, arg.Cards, arg.Version, arg.ID)
+	return err
+}

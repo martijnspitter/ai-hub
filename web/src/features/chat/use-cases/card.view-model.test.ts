@@ -157,4 +157,94 @@ describe("toCardViewModels", () => {
 		).toEqual([]);
 		expect(toCardViewModels(undefined)).toEqual([]);
 	});
+	describe("approval@1 (#90)", () => {
+		const anna = { id: "usr_anna", handle: "anna", display_name: "Anna" };
+		const agent = { id: "agt_anna", handle: "anna/agent", display_name: "Anna's agent" };
+		const approval = (data: Record<string, unknown>) => [
+			{
+				type: "approval",
+				version: 1,
+				data: {
+					ask_id: "ask_1",
+					kind: "approve",
+					state: "open",
+					consequence: "Deploys v2.",
+					asked_by: agent,
+					asked_for: [anna],
+					options: [{ answer: "approve", confirm: true }, { answer: "deny" }],
+					...data,
+				},
+			},
+		];
+
+		it("gives the people asked buttons while it is open; an irreversible answer is marked", () => {
+			const [card] = toCardViewModels(approval({}), { meId: "usr_anna", confirming: null });
+			expect(card).toMatchObject({
+				kind: "approval@1",
+				askId: "ask_1",
+				state: { label: "Waiting for an answer", tone: "accent" },
+				asked: "Anna's agent asks Anna",
+				consequence: "Anna's agent says: Deploys v2.",
+				options: [
+					{ answer: "approve", label: "Approve", variant: "primary", confirm: true },
+					{ answer: "deny", label: "Deny", variant: "secondary", confirm: false },
+				],
+				status: "Waiting for Anna",
+				confirming: null,
+			});
+		});
+
+		it("gives nobody else buttons, and asks you to confirm an answer that can't be undone", () => {
+			const [other] = toCardViewModels(approval({}), { meId: "usr_bob", confirming: null });
+			expect(other).toMatchObject({ options: [], confirming: null });
+			const [confirming] = toCardViewModels(approval({}), {
+				meId: "usr_anna",
+				confirming: { askId: "ask_1", answer: "approve" },
+			});
+			expect(confirming).toMatchObject({ confirming: "“Approve” can't be undone. Answer it?" });
+		});
+
+		it("shows the answer once answered, and that nobody answered once expired, without buttons", () => {
+			const [answered] = toCardViewModels(
+				approval({
+					state: "answered",
+					answer: "deny",
+					answered_by: anna,
+					answered_at: "2026-12-01T10:40:00Z",
+				}),
+				{ meId: "usr_anna", confirming: null },
+			);
+			expect(answered).toMatchObject({
+				state: { label: "Denied", tone: "danger" },
+				options: [],
+			});
+			expect((answered as { status: string }).status).toMatch(/^Denied by Anna · /);
+			const [expired] = toCardViewModels(approval({ state: "expired" }), {
+				meId: "usr_anna",
+				confirming: null,
+			});
+			expect(expired).toMatchObject({
+				state: { label: "Expired" },
+				status: "Expired without an answer",
+			});
+		});
+
+		it("shows a wake-up's consequence as the hub's, a choice's options as they are, and leaves bad data out", () => {
+			const [wake] = toCardViewModels(approval({ kind: "wake", consequence: "It wakes up." }));
+			expect(wake).toMatchObject({ consequence: "What happens: It wakes up.", options: [] });
+			const [choice] = toCardViewModels(
+				approval({
+					kind: "choice",
+					consequence: undefined,
+					options: [{ answer: "deny" }, { answer: "b" }],
+				}),
+				{ meId: "usr_anna", confirming: null },
+			);
+			expect(choice).toMatchObject({
+				consequence: null,
+				options: [{ label: "deny" }, { label: "b" }],
+			});
+			expect(toCardViewModels(approval({ state: "cancelled" }))).toEqual([]);
+		});
+	});
 });

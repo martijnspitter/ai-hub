@@ -114,6 +114,20 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return q.EditMessage(ctx, EditMessageParams{
 			ID: ev.MessageID, Body: ev.Body, Mentions: mentions, Cards: cards, Version: int32(ev.Version), EditedAt: e.OccurredAt,
 		})
+	case domain.TypeMessageCardUpdated:
+		var ev domain.MessageCardUpdated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		cards := []byte("[]")
+		if len(ev.Cards) > 0 {
+			var err error
+			if cards, err = json.Marshal(ev.Cards); err != nil {
+				return err
+			}
+		}
+		// Not the author's edit: the message keeps its edited time, and the thread its place.
+		return q.UpdateMessageCards(ctx, UpdateMessageCardsParams{ID: ev.MessageID, Cards: cards, Version: int32(ev.Version)})
 	case domain.TypeMessageDeleted:
 		var ev domain.MessageDeleted
 		if err := e.Decode(&ev); err != nil {

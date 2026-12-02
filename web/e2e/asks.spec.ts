@@ -140,3 +140,26 @@ test("an ask that arrives live shows its options, and closes when someone answer
 	);
 	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
 });
+
+test("an irreversible ask asks to confirm Approve in the inbox too (#90)", async ({ page }) => {
+	await mockLiveEventStream(page);
+	const deploy: Ask = {
+		...wakeAsk,
+		id: "ask_deploy",
+		kind: "approve",
+		options: ["approve", "deny"],
+		irreversible: true,
+	};
+	await mockInbox(page, [askItem("inb_deploy", deploy, question)]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await entry.getByRole("button", { name: "Approve" }).click();
+	const confirm = entry.getByRole("alertdialog");
+	await expect(confirm).toContainText("“Approve” can't be undone. Answer it?");
+	expect(answers).toHaveLength(0);
+	await confirm.getByRole("button", { name: "Yes, answer" }).click();
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve" });
+});

@@ -1783,6 +1783,11 @@ paths:
         and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
         any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
         (request_wake), never here.
+
+        Approve asks, and choice asks with up to 4 options, show as an `approval@1` card on the question message
+        (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
+        or expires. `consequence` says on the card what happens when it is approved (shown as your words);
+        `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
@@ -1855,7 +1860,9 @@ paths:
         ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
         fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
         `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-        answered `deny` is reported in the thread that would have woken the agent.
+        answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+        has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
+        the question's author).
       parameters:
         - $ref: "#/components/parameters/AskId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2612,7 +2619,8 @@ components:
         name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
         goes through the secret check, and control characters (terminal escape sequences) and bidi controls
         (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-        up to 10,000 bytes as JSON.
+        up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+        `card_type_reserved`.
       properties:
         type:
           type: string
@@ -2648,6 +2656,7 @@ components:
             - $ref: "#/components/schemas/LinkCardV1"
             - $ref: "#/components/schemas/TableCardV1"
             - $ref: "#/components/schemas/ChartCardV1"
+            - $ref: "#/components/schemas/ApprovalCardV1"
         text:
           type: string
           description: |
@@ -2898,6 +2907,115 @@ components:
               y:
                 field: minutes
                 type: quantitative
+    ApprovalCardV1:
+      x-card: approval@1
+      type: object
+      additionalProperties: false
+      required: [ask_id, kind, state, asked_by, asked_for, options]
+      description: |
+        The `approval@1` card: an ask with buttons, on the message that asks its question (#90). Only the hub
+        attaches it (approve asks, choice asks with up to 4 options, wake asks) and updates it in place when the
+        ask is answered or expires; clients can't send it (`card_type_reserved`). The question is the message's
+        body. A button answers the ask with answer_ask (`answer` as the answer); the hub decides who may: only the
+        people in `asked_for`, as themselves. An option with `confirm` can't be undone: ask for a confirmation first.
+      properties:
+        ask_id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The ask (`ask_…`) the buttons answer.
+        kind:
+          type: string
+          enum: [approve, choice, wake]
+          x-enum-varnames: [ApprovalCardV1KindApprove, ApprovalCardV1KindChoice, ApprovalCardV1KindWake]
+          description: The ask's kind. `approve` and `wake` answers are fixed words (show them translated); `choice` answers are the asker's options.
+        state:
+          type: string
+          enum: [open, answered, expired]
+          x-enum-varnames: [ApprovalCardV1StateOpen, ApprovalCardV1StateAnswered, ApprovalCardV1StateExpired]
+          description: Buttons only while `open`. (An ask whose question is deleted is cancelled, and the card goes with the message.)
+        consequence:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: What happens when it is approved or chosen. The asker's words (show them as such), except for `wake`, where the hub says it.
+        asked_by:
+          $ref: "#/components/schemas/ApprovalCardV1Actor"
+        asked_for:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: The people who may answer.
+          items:
+            $ref: "#/components/schemas/ApprovalCardV1Actor"
+        options:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/ApprovalCardV1Option"
+        expires_at:
+          type: string
+          format: date-time
+          description: When the ask expires unanswered, if it does.
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The answer, once answered.
+        answered_by:
+          $ref: "#/components/schemas/ApprovalCardV1Actor"
+        answered_at:
+          type: string
+          format: date-time
+      examples:
+        - ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4hr
+          kind: approve
+          state: open
+          consequence: Merges PR #42 into main and deploys it.
+          asked_by:
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: anna/agent
+            display_name: Anna's agent
+          asked_for:
+            - id: usr_01jd7k6n9fexbr5q2w8y3zt4ht
+              handle: anna
+              display_name: Anna
+          options:
+            - answer: approve
+              confirm: true
+            - answer: deny
+          expires_at: "2026-12-02T10:00:00Z"
+    ApprovalCardV1Actor:
+      type: object
+      additionalProperties: false
+      required: [id, handle, display_name]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 100
+        handle:
+          type: string
+          minLength: 1
+          maxLength: 100
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ApprovalCardV1Option:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What the button sends as answer_ask's `answer`.
+        confirm:
+          type: boolean
+          description: The answer can't be undone; ask for a confirmation before sending it.
     User:
       type: object
       additionalProperties: false
@@ -3474,6 +3592,12 @@ components:
           format: date-time
         wake:
           $ref: "#/components/schemas/AskWakeContext"
+        consequence:
+          type: [string, "null"]
+          description: What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted.
+        irreversible:
+          type: boolean
+          description: Answering it (other than deny) can't be undone; clients ask for a confirmation first.
         created_at:
           type: string
           format: date-time
@@ -3529,6 +3653,14 @@ components:
           minimum: 60
           maximum: 2592000
           description: Seconds until it expires unanswered. Without it, it never expires.
+        consequence:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "`approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words."
+        irreversible:
+          type: boolean
+          description: "`approve` and `choice` only: the answer (approve, or any choice) can't be undone, so the approval card asks for a confirmation first."
     AnswerAskRequest:
       type: object
       additionalProperties: false

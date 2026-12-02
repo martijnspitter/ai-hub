@@ -164,3 +164,39 @@ func TestAgentPolicyIsOwnerOnly(t *testing.T) {
 		t.Fatalf("the agent changing its policy: %d %s", code, errOut)
 	}
 }
+
+// An approve ask shows as an approval card (#90): `hub read` prints its text version, which names the command that
+// answers it, and after the answer what was decided.
+func TestAnApprovalCardNamesTheAnswerCommand(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	agentToken := mintAgentToken(t)
+	t.Setenv("HUB_TOKEN", agentToken)
+	code, out, errOut := run(t, "ask", "create", "--to", "anna", "--kind", "approve", "--consequence", "Deploys v2 to production.",
+		"--irreversible", "--json", "May I deploy?")
+	var asked client.Ask
+	if code != ExitOK || json.Unmarshal([]byte(out), &asked) != nil || deref(asked.Consequence) != "Deploys v2 to production." {
+		t.Fatalf("hub ask create: %d %s %s", code, out, errOut)
+	}
+	code, out, errOut = run(t, "read", asked.ThreadId)
+	if code != ExitOK || !strings.Contains(out, "Approval · open") || !strings.Contains(out, "Anna's agent says: Deploys v2 to production.") ||
+		!strings.Contains(out, "Approve (can't be undone)") || !strings.Contains(out, "Answer with: hub ask answer "+asked.Id+" approve|deny") {
+		t.Fatalf("hub read: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "ask", "show", asked.Id); code != ExitOK || !strings.Contains(out, "what happens: Deploys v2") || !strings.Contains(out, "can't be undone") {
+		t.Fatalf("hub ask show: %s", out)
+	}
+	t.Setenv("HUB_TOKEN", "")
+	if code, out, errOut := runAtTerminal(t, "yes\n", "ask", "answer", asked.Id, "approve"); code != ExitOK {
+		t.Fatalf("hub ask answer: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := run(t, "read", asked.ThreadId); code != ExitOK || !strings.Contains(out, "Approval · answered") ||
+		!strings.Contains(out, "Approved by Anna (@anna)") || strings.Contains(out, "Answer with") || strings.Contains(out, "edited") {
+		t.Fatalf("hub read after the answer: %d %s %s", code, out, errOut)
+	}
+}

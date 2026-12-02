@@ -866,6 +866,11 @@ export interface paths {
          *     and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
          *     any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
          *     (request_wake), never here.
+         *
+         *     Approve asks, and choice asks with up to 4 options, show as an `approval@1` card on the question message
+         *     (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
+         *     or expires. `consequence` says on the card what happens when it is approved (shown as your words);
+         *     `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
          */
         post: operations["create_ask"];
         delete?: never;
@@ -911,7 +916,9 @@ export interface paths {
          *     ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
          *     fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
          *     `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-         *     answered `deny` is reported in the thread that would have woken the agent.
+         *     answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+         *     has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
+         *     the question's author).
          */
         post: operations["answer_ask"];
         delete?: never;
@@ -1318,7 +1325,8 @@ export interface components {
          *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
          *     goes through the secret check, and control characters (terminal escape sequences) and bidi controls
          *     (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-         *     up to 10,000 bytes as JSON.
+         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+         *     `card_type_reserved`.
          */
         CardInput: {
             /** @description e.g. `facts`. */
@@ -1333,7 +1341,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
              *     framing). Several lines, no trailing newline.
@@ -1527,6 +1535,82 @@ export interface components {
             summary: string;
             /** @description A Vega-Lite spec with inline data (`"data": {"values": [...]}`). */
             spec: Record<string, never>;
+        };
+        /**
+         * @description The `approval@1` card: an ask with buttons, on the message that asks its question (#90). Only the hub
+         *     attaches it (approve asks, choice asks with up to 4 options, wake asks) and updates it in place when the
+         *     ask is answered or expires; clients can't send it (`card_type_reserved`). The question is the message's
+         *     body. A button answers the ask with answer_ask (`answer` as the answer); the hub decides who may: only the
+         *     people in `asked_for`, as themselves. An option with `confirm` can't be undone: ask for a confirmation first.
+         * @example {
+         *       "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4hr",
+         *       "kind": "approve",
+         *       "state": "open",
+         *       "consequence": "Merges PR",
+         *       "asked_by": {
+         *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hs",
+         *         "handle": "anna/agent",
+         *         "display_name": "Anna's agent"
+         *       },
+         *       "asked_for": [
+         *         {
+         *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4ht",
+         *           "handle": "anna",
+         *           "display_name": "Anna"
+         *         }
+         *       ],
+         *       "options": [
+         *         {
+         *           "answer": "approve",
+         *           "confirm": true
+         *         },
+         *         {
+         *           "answer": "deny"
+         *         }
+         *       ],
+         *       "expires_at": "2026-12-02T10:00:00Z"
+         *     }
+         */
+        ApprovalCardV1: {
+            /** @description The ask (`ask_…`) the buttons answer. */
+            ask_id: string;
+            /**
+             * @description The ask's kind. `approve` and `wake` answers are fixed words (show them translated); `choice` answers are the asker's options.
+             * @enum {string}
+             */
+            kind: "approve" | "choice" | "wake";
+            /**
+             * @description Buttons only while `open`. (An ask whose question is deleted is cancelled, and the card goes with the message.)
+             * @enum {string}
+             */
+            state: "open" | "answered" | "expired";
+            /** @description What happens when it is approved or chosen. The asker's words (show them as such), except for `wake`, where the hub says it. */
+            consequence?: string;
+            asked_by: components["schemas"]["ApprovalCardV1Actor"];
+            /** @description The people who may answer. */
+            asked_for: components["schemas"]["ApprovalCardV1Actor"][];
+            options: components["schemas"]["ApprovalCardV1Option"][];
+            /**
+             * Format: date-time
+             * @description When the ask expires unanswered, if it does.
+             */
+            expires_at?: string;
+            /** @description The answer, once answered. */
+            answer?: string;
+            answered_by?: components["schemas"]["ApprovalCardV1Actor"];
+            /** Format: date-time */
+            answered_at?: string;
+        };
+        ApprovalCardV1Actor: {
+            id: string;
+            handle: string;
+            display_name: string;
+        };
+        ApprovalCardV1Option: {
+            /** @description What the button sends as answer_ask's `answer`. */
+            answer: string;
+            /** @description The answer can't be undone; ask for a confirmation before sending it. */
+            confirm?: boolean;
         };
         User: {
             /** @description `usr_…` */
@@ -1913,6 +1997,10 @@ export interface components {
             /** Format: date-time */
             answered_at?: string | null;
             wake?: components["schemas"]["AskWakeContext"];
+            /** @description What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted. */
+            consequence?: string | null;
+            /** @description Answering it (other than deny) can't be undone; clients ask for a confirmation first. */
+            irreversible?: boolean;
             /** Format: date-time */
             created_at: string;
         };
@@ -1938,6 +2026,10 @@ export interface components {
             options?: string[];
             /** @description Seconds until it expires unanswered. Without it, it never expires. */
             expires_in?: number;
+            /** @description `approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words. */
+            consequence?: string;
+            /** @description `approve` and `choice` only: the answer (approve, or any choice) can't be undone, so the approval card asks for a confirmation first. */
+            irreversible?: boolean;
         };
         AnswerAskRequest: {
             /** @description Free text for `text` asks, otherwise one of the ask's `options`. */

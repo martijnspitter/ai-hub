@@ -1,6 +1,7 @@
 import type { HubEvent } from "@/core/store/events";
 import type {
 	Message,
+	MessageCardUpdatedPayload,
 	MessageDeletedPayload,
 	MessageDeletion,
 	MessageEditedPayload,
@@ -11,12 +12,14 @@ export const CHANNEL_CREATED = "channel.created";
 export const MESSAGE_POSTED = "message.posted";
 export const MESSAGE_DELETED = "message.deleted";
 export const MESSAGE_EDITED = "message.edited";
+export const MESSAGE_CARD_UPDATED = "message.card_updated";
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */
 export const channelEventTypes = [
 	CHANNEL_CREATED,
 	MESSAGE_POSTED,
 	MESSAGE_EDITED,
+	MESSAGE_CARD_UPDATED,
 	MESSAGE_DELETED,
 ] as const;
 
@@ -59,6 +62,22 @@ export function edited(
 		version,
 		editedAt: event.occurred_at,
 	};
+}
+
+/**
+ * The message after a `message.card_updated` event: the hub updated its own card in place (an ask's approval card,
+ * #90). The body and the edited time stay: the author didn't edit it. An older update, or a tombstone, changes nothing.
+ */
+export function cardUpdated(
+	message: Message,
+	event: HubEvent & { readonly payload: MessageCardUpdatedPayload },
+): Message {
+	const { cards, version } = event.payload;
+	if (message.deleted || version <= message.version) {
+		return message;
+	}
+	const { cards: _cards, ...rest } = message;
+	return { ...rest, ...(cards?.length ? { cards } : {}), version };
 }
 
 /** The tombstone a `message.deleted` event leaves: what the message said is gone, who deleted it and when stay. */

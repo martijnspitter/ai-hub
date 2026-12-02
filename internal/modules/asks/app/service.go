@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/internal/modules/asks/store"
 	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
@@ -29,8 +30,10 @@ import (
 // Threads posts the messages asks need (the question, the answer, a notice) inside the ask's command, and reads who
 // wrote a message. The messaging module implements it (messagingapp.TxThreads).
 type Threads interface {
-	ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string) (messagingapp.Placed, error)
-	PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string) (messagingapp.Placed, error)
+	ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
+	PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
+	// UpdateHubCard updates the hub's card on a message in place: an ask's approval card (#90).
+	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
 	PostNotice(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string) (messagingapp.Placed, error)
 	MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error)
 	// ReplyLimit is the loop guard's verdict (#95) on agentID's reply to trigger in threadID: "" or a reason.
@@ -139,6 +142,9 @@ type CreateAsk struct {
 	ThreadRef string   // any message in the thread to ask in; empty: the direct conversation with the people asked
 	Options   []string
 	ExpiresIn time.Duration // 0: no deadline
+	// Consequence and Irreversible (approve and choice asks) are shown on the approval card (#90).
+	Consequence  string
+	Irreversible bool
 }
 
 // Create asks people a question: it is posted as a message (a reply in the thread, or a new thread in the direct
@@ -149,7 +155,10 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 		return AskView{}, err
 	}
 	now := s.Clock.Now()
-	n := domain.NewAsk{ID: kernel.NewID("ask"), Kind: in.Kind, Question: in.Question, Options: in.Options, AskedBy: a.ID, AskedFor: askedFor}
+	n := domain.NewAsk{
+		ID: kernel.NewID("ask"), Kind: in.Kind, Question: in.Question, Options: in.Options, AskedBy: a.ID, AskedFor: askedFor,
+		Consequence: in.Consequence, Irreversible: in.Irreversible,
+	}
 	if in.ExpiresIn > 0 {
 		deadline := now.Add(in.ExpiresIn)
 		n.ExpiresAt = &deadline
@@ -171,16 +180,24 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 	if err != nil {
 		return AskView{}, err
 	}
+	profiles, err := s.resolve(ctx, append([]string{a.ID}, askedFor...))
+	if err != nil {
+		return AskView{}, err
+	}
+	hubCards, err := openCard(n, profiles)
+	if err != nil {
+		return AskView{}, err
+	}
 	messageID, spaceID := kernel.NewID("msg"), kernel.NewID("spc")
-	hash := eventstore.HashRequest(in.Kind, in.Question, in.For, in.ThreadRef, in.Options, in.ExpiresIn.Seconds())
+	hash := eventstore.HashRequest(in.Kind, in.Question, in.For, in.ThreadRef, in.Options, in.ExpiresIn.Seconds(), in.Consequence, in.Irreversible)
 	out, err := eventstore.Execute(ctx, s.events, a.Command("create_ask", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			var placed messagingapp.Placed
 			var err error
 			if in.ThreadRef != "" {
-				placed, err = s.Threads.ReplyAs(ctx, tx, a.ID, unit, in.ThreadRef, messageID, n.Question, mentions)
+				placed, err = s.Threads.ReplyAs(ctx, tx, a.ID, unit, in.ThreadRef, messageID, n.Question, mentions, hubCards)
 			} else {
-				placed, err = s.Threads.PostDirectAs(ctx, tx, a.ID, askedFor, spaceID, messageID, n.Question, mentions)
+				placed, err = s.Threads.PostDirectAs(ctx, tx, a.ID, askedFor, spaceID, messageID, n.Question, mentions, hubCards)
 			}
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -235,6 +252,10 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 		view.WakeTriggerAuthor.ID != eventstore.SystemActor {
 		notice = deniedNotice(*view.WakeTriggerAuthor, *view.WakeAgent, ownerDeclined(*view.WakeAgent, *view.Ask.WakeMode))
 	}
+	answerer, err := s.resolve(ctx, []string{a.ID})
+	if err != nil {
+		return AskView{}, err
+	}
 	now := s.Clock.Now()
 	replyID, noticeID := kernel.NewID("msg"), kernel.NewID("msg")
 	_, err = eventstore.Execute(ctx, s.events, a.Command("answer_ask", idemKey, eventstore.HashRequest(askID, answer)),
@@ -251,8 +272,18 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events := []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}
+			// The approval card shows the answer (#90): the hub's update, after the ask's lock, as deleting does.
+			facts := approvalFacts(view, row)
+			facts.State, facts.Answer, facts.AnsweredAt = domain.StateAnswered, answered.Answer, &now
+			by := cardActor(answerer[a.ID])
+			facts.AnsweredBy = &by
+			updated, err := s.updateCard(ctx, tx, row.MessageID, facts)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events = append(events, updated...)
 			if row.Kind != domain.KindWake {
-				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID, answerBody(row.Kind, answered.Answer), nil)
+				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID, answerBody(row.Kind, answered.Answer), nil, nil)
 				if err != nil {
 					return eventstore.Decision[string]{}, err
 				}
@@ -457,6 +488,15 @@ func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 	}
 	expired := 0
 	for _, id := range ids {
+		// Who the approval card names, read before the command (no pool reads while it holds the append lock).
+		before, err := s.q.AskByID(ctx, id)
+		if err != nil {
+			return expired, fmt.Errorf("expire %s: %w", id, err)
+		}
+		views, err := s.views(ctx, []store.Ask{before})
+		if err != nil {
+			return expired, fmt.Errorf("expire %s: %w", id, err)
+		}
 		cmd := eventstore.Command{ActorID: eventstore.SystemActor, Operation: "expire_ask"}
 		out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[bool], error) {
 			row, err := store.New(tx).LockAsk(ctx, id)
@@ -467,6 +507,15 @@ func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 			out := make([]eventstore.NewEvent, len(events))
 			for i, e := range events {
 				out[i] = askEvent(row.ID, row.Scope, e)
+			}
+			if len(out) > 0 {
+				facts := approvalFacts(views[0], row)
+				facts.State = domain.StateExpired
+				updated, err := s.updateCard(ctx, tx, row.MessageID, facts)
+				if err != nil {
+					return eventstore.Decision[bool]{}, err
+				}
+				out = append(out, updated...)
 			}
 			return eventstore.Decision[bool]{Events: out, Result: len(out) > 0}, nil
 		})

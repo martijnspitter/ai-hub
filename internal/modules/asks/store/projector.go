@@ -34,6 +34,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			AskedFor: nonNil(ev.AskedFor), MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID,
 			// The ask is as visible as its question, which was posted in the same command with the same scope.
 			Scope: e.Scope, ExpiresAt: ev.ExpiresAt, CreatedAt: e.OccurredAt, Seq: e.Seq,
+			Consequence: ev.Consequence, Irreversible: ev.Irreversible,
 		}
 		if w := ev.Wake; w != nil {
 			params.WakeAgentID, params.WakeMode, params.WakeItemID = &w.AgentID, &w.Mode, &w.ItemID

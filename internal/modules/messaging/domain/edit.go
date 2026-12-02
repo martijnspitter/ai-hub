@@ -62,7 +62,8 @@ func checkVersion(m Message, ifMatch *int) error {
 }
 
 // EditMessage edits a message for editorID, who must be its author, at the version they read (ifMatch). The new
-// body and cards are checked like a post. An edit that changes nothing records nothing.
+// body and cards are checked like a post. The hub's own cards on it stay as they are (the author can neither change
+// nor remove them). An edit that changes nothing records nothing.
 func EditMessage(m Message, editorID string, ifMatch int, e Edit) ([]kernel.Event, error) {
 	if !m.Exists {
 		return nil, ErrThreadNotFound
@@ -79,7 +80,8 @@ func EditMessage(m Message, editorID string, ifMatch int, e Edit) ([]kernel.Even
 	if e.Body == nil && e.Cards == nil {
 		return nil, errNothingToEdit
 	}
-	body, mentions, attached := m.Body, m.Mentions, m.Cards
+	// The hub's cards (an ask's approval card, #90) stay: the author's cards are the ones an edit replaces.
+	body, mentions, attached := m.Body, m.Mentions, authorCards(m.Cards)
 	if e.Body != nil {
 		body, mentions = *e.Body, e.Mentions
 	}
@@ -89,6 +91,12 @@ func EditMessage(m Message, editorID string, ifMatch int, e Edit) ([]kernel.Even
 	body, attached, err := checkContent(body, attached)
 	if err != nil {
 		return nil, err
+	}
+	if hub := hubCards(m.Cards); len(hub) > 0 {
+		if len(attached)+len(hub) > cards.MaxPerMessage {
+			return nil, errTooManyCards
+		}
+		attached = append(attached, hub...)
 	}
 	if body == m.Body && sameCards(attached, m.Cards) {
 		return nil, nil

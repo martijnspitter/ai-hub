@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
@@ -31,9 +31,20 @@ export interface InboxAskViewModel {
 		readonly answer: string;
 		readonly label: string;
 		readonly variant: "primary" | "secondary";
+		/** It can't be undone: pressing it asks for a confirmation first (#90). */
+		readonly confirm: boolean;
 	}[];
 	/** Text asks are answered in words: where to do that. */
 	readonly textHint: string | null;
+	/** The answer waiting for your confirmation, as a question; null when none is. */
+	readonly confirming: string | null;
+}
+
+/** An answer that can't be undone, waiting for confirmation. */
+interface Confirming {
+	readonly itemId: string;
+	readonly askId: string;
+	readonly answer: string;
 }
 
 const kinds: Record<InboxItemKind, TranslationKey> = {
@@ -58,21 +69,41 @@ export function useInbox() {
 	const service = useInjected(InboxServiceToken);
 	const { items, loaded } = useInboxRepository();
 	const load = useCallback(() => service.load(), [service]);
+	const [confirming, setConfirming] = useState<Confirming | null>(null);
 	useEffect(() => {
 		void load();
 	}, [load]);
 	return {
-		viewModel: { items: items.map(toItem), loaded, isEmpty: loaded && items.length === 0 },
+		viewModel: {
+			items: items.map((record) => toItem(record, confirming)),
+			loaded,
+			isEmpty: loaded && items.length === 0,
+		},
 		handlers: {
 			onDone: (itemId: string) => service.complete([itemId]),
-			onAnswer: (itemId: string, askId: string, answer: string) => {
+			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => {
+				if (confirm) {
+					setConfirming({ itemId, askId, answer });
+					return;
+				}
+				setConfirming(null);
 				void service.answer(itemId, askId, answer);
 			},
+			onConfirmAnswer: () => {
+				if (confirming) {
+					setConfirming(null);
+					void service.answer(confirming.itemId, confirming.askId, confirming.answer);
+				}
+			},
+			onCancelAnswer: () => setConfirming(null),
 		},
 	};
 }
 
-function toItem({ item, channelName }: InboxRecord): InboxItemViewModel {
+function toItem(
+	{ item, channelName }: InboxRecord,
+	confirming: Confirming | null,
+): InboxItemViewModel {
 	return {
 		id: item.id,
 		why: translate(item.ask?.kind === "wake" ? "inbox.kind.wake" : kinds[item.kind]),
@@ -87,22 +118,31 @@ function toItem({ item, channelName }: InboxRecord): InboxItemViewModel {
 			channelName === null
 				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
 				: { kind: "channel", channel: channelName, threadId: item.threadId },
-		ask: item.ask && item.ask.state === "open" ? toAsk(item.ask) : null,
+		ask:
+			item.ask && item.ask.state === "open"
+				? toAsk(item.ask, confirming?.itemId === item.id ? confirming.answer : null)
+				: null,
 	};
 }
 
-function toAsk(ask: InboxAsk): InboxAskViewModel {
+function toAsk(ask: InboxAsk, confirming: string | null): InboxAskViewModel {
 	const fixed = ask.kind === "approve" || ask.kind === "wake";
+	const label = (answer: string) => {
+		const key = answerLabels[answer];
+		return fixed && key ? translate(key) : answer;
+	};
 	return {
 		id: ask.id,
-		answers: ask.options.map((answer) => {
-			const key = answerLabels[answer];
-			return {
-				answer,
-				label: fixed && key ? translate(key) : answer,
-				variant: answer === "deny" ? "secondary" : "primary",
-			};
-		}),
+		answers: ask.options.map((answer) => ({
+			answer,
+			label: label(answer),
+			variant: answer === "deny" ? "secondary" : "primary",
+			confirm: ask.irreversible && answer !== "deny",
+		})),
 		textHint: ask.kind === "text" ? translate("inbox.ask.textHint", { id: ask.id }) : null,
+		confirming:
+			confirming === null
+				? null
+				: translate("card.approval.confirm", { answer: label(confirming) }),
 	};
 }
