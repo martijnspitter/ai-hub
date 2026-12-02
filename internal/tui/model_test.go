@@ -334,8 +334,8 @@ func TestChangesRefetchWhatIsOnScreen(t *testing.T) {
 	}
 }
 
-func TestSanitizeDropsEscapeSequences(t *testing.T) {
-	if got := sanitize("a\x1b[2Jb\tc\nd\x07"); got != "a[2Jb c\nd" {
+func TestSanitizeShowsEscapeSequencesAndBidiControls(t *testing.T) {
+	if got := sanitize("a\x1b[2Jb\tc\nd\x07 \u202enimda"); got != "a<U+001B>[2Jb c\nd<U+0007> <U+202E>nimda" {
 		t.Fatalf("got %q", got)
 	}
 }

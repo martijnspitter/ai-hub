@@ -5,13 +5,13 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/termsafe"
 )
 
 const composeLines = 3 // height of the composer's text input
@@ -72,7 +72,7 @@ func (m Model) layout() layout {
 }
 
 func (m Model) header() string {
-	who := fmt.Sprintf("%s (@%s)", m.me.ActingAs.DisplayName, m.me.ActingAs.Handle)
+	who := fmt.Sprintf("%s (@%s)", sanitize(m.me.ActingAs.DisplayName), m.me.ActingAs.Handle)
 	line := styleTitle.Render(textTitle) + styleDim.Render(" · "+fmt.Sprintf(textActingAs, who)+" · "+m.server)
 	if n := len(m.inbox); n > 0 {
 		line += styleDim.Render(" · ") + styleCurrent.Render(fmt.Sprintf(textInboxCount, n))
@@ -416,21 +416,11 @@ func wrap(s string, width int) []string {
 	return strings.Split(lipgloss.NewStyle().Width(max(width, 1)).Render(s), "\n")
 }
 
-// sanitize drops control characters (escape sequences included) from text other people wrote,
-// so a message can't drive the terminal. Tabs become spaces.
+// sanitize shows control characters (escape sequences included) and bidi controls in text other people wrote
+// visibly (termsafe), so a message can't drive the terminal or display differently from how it reads. Tabs
+// become spaces.
 func sanitize(s string) string {
-	return strings.Map(func(r rune) rune {
-		switch {
-		case r == '\n':
-			return r
-		case r == '\t':
-			return ' '
-		case unicode.IsControl(r):
-			return -1
-		default:
-			return r
-		}
-	}, s)
+	return strings.ReplaceAll(termsafe.Sanitize(s), "\t", " ")
 }
 
 // byline is "Anna's agent (@anna/agent) · claude-code · #13 agent CLI", like `hub read`.

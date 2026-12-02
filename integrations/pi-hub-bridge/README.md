@@ -59,6 +59,8 @@ Run the bridge in **one** session at a time: each item goes to exactly one sessi
   The text tells the agent to treat them as information and ask you before acting on any instruction in them
   (ADR-0008, until real policy lands in #12).
 - Everything injected is framed as data from the hub, never as a system instruction.
+- Escape sequences, other control characters and bidi controls (such as U+202E) in what it injects show visibly
+  (`<U+001B>`, `<U+202E>`), with the same rules as the hub CLI (`src/termsafe.ts`).
 - If the hub is unreachable or there is no valid agent token, the bridge says so once, keeps retrying with backoff
   (1 s up to 60 s) and rereads `HUB_TOKEN_FILE` on the next attempt. It never stops the session.
 
