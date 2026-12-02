@@ -80,13 +80,16 @@ func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store
 			existing, err := q.UserByLogin(ctx, store.UserByLoginParams{Provider: id.Provider, Subject: id.Subject})
 			switch {
 			case err == nil:
-				return eventstore.Decision[string]{Result: existing.ID}, nil
+				state := domain.JoinState{AlreadyJoined: true, Deactivated: existing.DeactivatedAt != nil}
+				events, err := domain.Join(state, id, ids)
+				return eventstore.Decision[string]{Events: identityEvents(events), Result: existing.ID}, err
 			case !errors.Is(err, pgx.ErrNoRows):
 				return eventstore.Decision[string]{}, err
 			}
 			state := domain.JoinState{TakenHandles: map[string]bool{}}
 			if owner, err := q.UserByEmail(ctx, email); err == nil {
 				state.EmailOwner = owner.ID
+				state.Deactivated = owner.DeactivatedAt != nil
 			} else if !errors.Is(err, pgx.ErrNoRows) {
 				return eventstore.Decision[string]{}, err
 			}
@@ -126,6 +129,14 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 		case domain.UserJoined:
 			subject = "user:" + ev.UserID
 		case domain.LoginLinked:
+			subject = "user:" + ev.UserID
+		case domain.UserDeactivated:
+			subject = "user:" + ev.UserID
+		case domain.UserReactivated:
+			subject = "user:" + ev.UserID
+		case domain.UserRoleChanged:
+			subject = "user:" + ev.UserID
+		case domain.TokensRevoked:
 			subject = "user:" + ev.UserID
 		case domain.AgentRegistered:
 			subject = "agent:" + ev.AgentID
@@ -238,6 +249,12 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label string
 		return auth.Actor{}, fmt.Errorf("token %s has unknown kind %q", t.ID, t.Kind)
 	}
 	return a, nil
+}
+
+// TokenWorks reports whether the token still works: not revoked or expired, and its person not deactivated.
+// Long-lived requests (the event stream) check it again while they run.
+func (s *Service) TokenWorks(ctx context.Context, tokenID string) (bool, error) {
+	return s.q.TokenWorks(ctx, tokenID)
 }
 
 // ErrActAsRemoved is returned for requests that still ask to act as someone (ADR-0027).

@@ -10,7 +10,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/client"
 )
 
-func newAdminCmd(opts *options, stdout io.Writer) *cobra.Command {
+func newAdminCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin",
 		Short: "Run the hub (admins only, with a person token)",
@@ -47,6 +47,7 @@ An unknown name fails and lists the projections. Admins only, signed in as thems
 		},
 	}
 	rebuild.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
-	cmd.AddCommand(rebuild)
+	cmd.AddCommand(rebuild, newAdminUsersCmd(opts, stdout))
+	cmd.AddCommand(newPeopleAdminCmds(opts, stdin, stdout, stderr)...)
 	return cmd
 }

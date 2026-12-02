@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/martijnspitter/ai-hub/internal/api"
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 )
 
@@ -50,10 +51,7 @@ func (h *Identity) ListTokens(ctx context.Context, req api.ListTokensRequestObje
 	}
 	out := api.ListTokens200JSONResponse{Data: make([]api.ApiToken, len(tokens))}
 	for i, t := range tokens {
-		out.Data[i] = api.ApiToken{
-			Id: t.ID, Kind: api.ApiTokenKind(t.Kind), Name: t.Name, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
-			LastUsedAt: t.LastUsedAt, Current: t.ID == a.TokenID,
-		}
+		out.Data[i] = toAPIToken(t, a)
 	}
 	if next != "" {
 		out.NextCursor = &next
@@ -71,4 +69,12 @@ func (h *Identity) RevokeToken(ctx context.Context, req api.RevokeTokenRequestOb
 		return nil, err
 	}
 	return api.RevokeToken204Response{}, nil
+}
+
+// toAPIToken is a token without its secret; Current says whether a's request came with it.
+func toAPIToken(t store.ApiToken, a auth.Actor) api.ApiToken {
+	return api.ApiToken{
+		Id: t.ID, Kind: api.ApiTokenKind(t.Kind), Name: t.Name, CreatedAt: t.CreatedAt, ExpiresAt: t.ExpiresAt,
+		LastUsedAt: t.LastUsedAt, Current: t.ID == a.TokenID,
+	}
 }

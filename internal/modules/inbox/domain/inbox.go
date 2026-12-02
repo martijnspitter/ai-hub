@@ -91,10 +91,11 @@ func (ItemDismissed) EventType() string { return TypeItemDismissed }
 // Posted is what the inbox needs to know about a posted message to decide whose attention it needs.
 type Posted struct {
 	AuthorID      string
-	Mentions      []string // mentioned actor ids, in order
-	Direct        bool     // whether the message is in a direct conversation
-	Participants  []string // the direct conversation's participants
-	ThreadAuthors []string // everyone who has posted in the thread, this message included
+	Mentions      []string        // mentioned actor ids, in order
+	Direct        bool            // whether the message is in a direct conversation
+	Participants  []string        // the direct conversation's participants
+	ThreadAuthors []string        // everyone who has posted in the thread, this message included
+	Deactivated   map[string]bool // deactivated people and agents among them (#97): they get nothing
 }
 
 // Recipient is who gets an item, and why.
@@ -112,10 +113,11 @@ type Recipient struct {
 //
 // Only the actor addressed gets an item: a message to a person never pings their agent, nor the other way round
 // (silent participant, ADR-0008). That holds because every rule names exact actor ids and never expands to units.
+// Deactivated people and agents get no items.
 func Recipients(p Posted) []Recipient {
 	var out []Recipient
 	add := func(id, kind string) {
-		if id == p.AuthorID || slices.ContainsFunc(out, func(r Recipient) bool { return r.ActorID == id }) {
+		if id == p.AuthorID || p.Deactivated[id] || slices.ContainsFunc(out, func(r Recipient) bool { return r.ActorID == id }) {
 			return
 		}
 		out = append(out, Recipient{ActorID: id, Kind: kind})

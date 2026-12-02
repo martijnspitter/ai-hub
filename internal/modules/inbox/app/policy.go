@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,6 +18,13 @@ type Threads interface {
 	DirectParticipants(ctx context.Context, tx pgx.Tx, spaceID string) ([]string, error)
 	// ThreadAuthors returns everyone who has posted in the thread.
 	ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error)
+}
+
+// Actors is what the policy reads about recipients, through the command's transaction. The identity module
+// implements it.
+type Actors interface {
+	// Deactivated returns which of these people and agents are deactivated (#97).
+	Deactivated(ctx context.Context, tx pgx.Tx, ids []string) (map[string]bool, error)
 }
 
 // typeMessagePosted is messaging's event; its payload is the contract the policy reads.
@@ -35,12 +43,15 @@ type messagePosted struct {
 // (domain.Recipients decides who).
 type Policy struct {
 	threads Threads
+	actors  Actors
 }
 
 var _ eventstore.Policy = Policy{}
 
 // NewPolicy creates the policy.
-func NewPolicy(threads Threads) Policy { return Policy{threads: threads} }
+func NewPolicy(threads Threads, actors Actors) Policy {
+	return Policy{threads: threads, actors: actors}
+}
 
 // Name implements eventstore.Policy.
 func (Policy) Name() string { return "inbox" }
@@ -62,8 +73,13 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	if err != nil {
 		return nil, err
 	}
+	deactivated, err := p.actors.Deactivated(ctx, tx, slices.Concat(m.Mentions, participants, authors))
+	if err != nil {
+		return nil, err
+	}
 	posted := domain.Posted{
 		AuthorID: m.AuthorID, Mentions: m.Mentions, Direct: participants != nil, Participants: participants, ThreadAuthors: authors,
+		Deactivated: deactivated,
 	}
 	var out []eventstore.NewEvent
 	for _, r := range domain.Recipients(posted) {
