@@ -14,13 +14,24 @@ type Credentials struct {
 	Token   string // API token (hubt_…)
 	Harness string // e.g. "claude-code"
 	Label   string // short session label
+
+	// TokenSource, when set, gives the token for each request instead of Token: a runner's short-lived agent
+	// tokens change while it runs (#11). Its error fails the request.
+	TokenSource func(ctx context.Context) (string, error)
 }
 
 // WithCredentials adds Authorization and the Hub-* provenance headers to every request.
 func WithCredentials(c Credentials) ClientOption {
-	return WithRequestEditorFn(func(_ context.Context, req *http.Request) error {
-		if c.Token != "" {
-			req.Header.Set("Authorization", "Bearer "+c.Token)
+	return WithRequestEditorFn(func(ctx context.Context, req *http.Request) error {
+		token := c.Token
+		if c.TokenSource != nil {
+			var err error
+			if token, err = c.TokenSource(ctx); err != nil {
+				return err
+			}
+		}
+		if token != "" {
+			req.Header.Set("Authorization", "Bearer "+token)
 		}
 		if c.Harness != "" {
 			req.Header.Set("Hub-Harness", c.Harness)

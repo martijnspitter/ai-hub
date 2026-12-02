@@ -35,6 +35,18 @@ type Config struct {
 	Poll        time.Duration // the inbox long-poll (default 30s)
 	MaxAttempts int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger      *slog.Logger
+
+	// Runner, when set, makes the daemon report its status as a runner (#11): working while turns run, else idle,
+	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
+	Runner      *RunnerInventory
+	StatusEvery time.Duration // default 30s: the hub marks a runner offline after 90s without a request
+}
+
+// RunnerInventory is what a runner reports it can run: harness names and repos as normalised remotes
+// (NormalizeRemote), never local paths.
+type RunnerInventory struct {
+	Harnesses []string
+	Repos     []string
 }
 
 func (c Config) withDefaults() Config {
@@ -55,6 +67,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxAttempts <= 0 {
 		c.MaxAttempts = 3
+	}
+	if c.StatusEvery <= 0 {
+		c.StatusEvery = 30 * time.Second
 	}
 	if c.Logger == nil {
 		c.Logger = slog.New(slog.DiscardHandler)
@@ -79,7 +94,10 @@ type Daemon struct {
 	tracked  map[string]bool         // items taken and not yet settled: a redelivery of one starts nothing new
 	threads  map[string]*threadQueue // threads with items waiting for, or in, a turn
 	attempts map[string]int          // failed turns per item
+	turns    int                     // turns running now: the runner is working while there are any
 	wg       sync.WaitGroup
+
+	turnsChanged chan struct{} // signals the status reporter that turns started or ended
 }
 
 // threadQueue is a thread's approved items, waiting for its next turn. One turn at a time per thread: items that
@@ -94,7 +112,7 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	return &Daemon{
 		cfg: cfg, log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		tracked: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{},
+		tracked: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
 	}
 }
 
@@ -109,14 +127,27 @@ var errStop = errors.New("stop")
 func (d *Daemon) Run(ctx context.Context) error {
 	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge,
 		"workdir", d.cfg.Workdir)
+	stopReporting := func() {}
+	if d.cfg.Runner != nil {
+		reportCtx, cancel := context.WithCancel(ctx)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			d.reportStatus(reportCtx)
+		}()
+		stopReporting = func() { cancel(); <-done }
+	}
 	defer func() {
 		d.wg.Wait()
+		stopReporting()
 		d.log.Info("hub daemon stopped")
 	}()
 	retry := time.Second
 	for ctx.Err() == nil {
 		it, err := d.next(ctx)
 		switch {
+		case errors.Is(err, errStop) && d.cfg.Runner != nil, errors.Is(err, ErrRunnerRefused):
+			return fmt.Errorf("the hub refused this runner (revoked, or its owner deactivated): register it again with hub daemon login")
 		case errors.Is(err, errStop):
 			return fmt.Errorf("the hub refused the agent token: mint a new one with hub agent token")
 		case err != nil && ctx.Err() == nil:
@@ -345,7 +376,9 @@ const (
 // after a failed or busy one they come back when their lease expires, until MaxAttempts failed turns.
 func (d *Daemon) turn(ctx context.Context, threadID string, items []client.InboxItem) {
 	log := d.log.With("thread", threadID, "items", len(items))
+	d.countTurn(1)
 	res, err := d.runTurn(ctx, threadID, items[len(items)-1])
+	d.countTurn(-1)
 	if ctx.Err() != nil {
 		return // shutting down: the items' leases run out and they come back after a restart
 	}
@@ -375,5 +408,57 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 			}
 			d.settle(it.Id)
 		}
+	}
+}
+
+// countTurn records that a turn started (1) or ended (-1), for the runner's status.
+func (d *Daemon) countTurn(delta int) {
+	d.mu.Lock()
+	d.turns += delta
+	d.mu.Unlock()
+	select {
+	case d.turnsChanged <- struct{}{}:
+	default:
+	}
+}
+
+// presence is the runner's presence now: working while a turn runs, else idle.
+func (d *Daemon) presence() client.RunnerPresence {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.turns > 0 {
+		return client.RunnerPresenceWorking
+	}
+	return client.RunnerPresenceIdle
+}
+
+// reportStatus reports the runner's presence and inventory every StatusEvery and whenever turns start or end, until
+// ctx is cancelled; then it reports offline.
+func (d *Daemon) reportStatus(ctx context.Context) {
+	tick := time.NewTicker(d.cfg.StatusEvery)
+	defer tick.Stop()
+	for {
+		d.report(ctx, d.presence())
+		select {
+		case <-ctx.Done():
+			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+			defer cancel()
+			d.report(stopCtx, client.RunnerPresenceOffline)
+			return
+		case <-tick.C:
+		case <-d.turnsChanged:
+		}
+	}
+}
+
+func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
+	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), append([]string{}, d.cfg.Runner.Repos...)
+	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
+		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos})
+	if err == nil && resp.JSON200 == nil {
+		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	}
+	if err != nil && ctx.Err() == nil {
+		d.log.WarnContext(ctx, "couldn't report the runner's status", "presence", presence, "error", err)
 	}
 }

@@ -1045,7 +1045,7 @@ export interface paths {
         /**
          * Deactivate a person
          * @description Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
-         *     tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+         *     tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
          *     Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
          *     messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
          *     deactivated, not even by themselves: 409 `last_admin`.
@@ -1120,8 +1120,8 @@ export interface paths {
         post?: never;
         /**
          * Revoke all of a person's tokens
-         * @description Revokes every token the person has (person and agent tokens); they stop working at once and open event
-         *     streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+         * @description Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+         *     working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
          *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
          */
         delete: operations["revoke_user_tokens"];

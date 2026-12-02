@@ -5,19 +5,45 @@ It turns the agent's inbox items into **headless harness turns**, one session pe
 lifecycle only: the hub stores and coordinates, the harness does the work.
 
 ## Set it up
-The daemon acts as **your agent**, with an agent token, never with your own sign-in ([ADR-0027](../../docs/adr/0027-agents-never-act-as-their-owner.md)):
+The daemon acts as **your agent**, never with your own sign-in ([ADR-0027](../../docs/adr/0027-agents-never-act-as-their-owner.md)).
+Register the machine as a **runner** once (#11), then start it:
 
 ```sh
-hub agent token --name daemon --out ~/.config/ai-hub/daemon-token     # owner-only, confirms at the terminal
-cd ~/src/acme/web-app                                                  # the checkout sessions read (talk mode)
-HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code   # or --harness pi
+hub daemon login                    # owner-only, confirms at the terminal; makes this machine's runner key
+cd ~/src/acme/web-app               # the checkout sessions read (talk mode)
+hub daemon --harness claude-code    # or --harness pi
+```
+
+The simple path still works: with `HUB_TOKEN` or `HUB_TOKEN_FILE` set, the daemon runs on that agent token instead
+and doesn't report as a runner:
+
+```sh
+hub agent token --name daemon --out ~/.config/ai-hub/daemon-token
+HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 ```
 
 `hub` must be on the harness's `PATH` (`make install`). pi also needs the pi hub bridge (`install.sh --pi-bridge`,
 or `--pi-bridge ./integrations/pi-hub-bridge` from a checkout): pi sessions talk to the hub only through its tools. Woken sessions get the token through `HUB_TOKEN_FILE`
-(never in argv or the prompt; with `HUB_TOKEN` the daemon writes a private copy and removes it on exit), plus
-`HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness answered, and
-`HUB_TRIGGER` for the loop guard (below).
+(never in argv or the prompt; with `HUB_TOKEN` or a runner key the daemon writes a private copy and removes it on
+exit), plus `HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness
+answered, and `HUB_TRIGGER` for the loop guard (below).
+
+## Runners (#11)
+- **Registration:** `hub daemon login` makes an Ed25519 keypair. The private key stays in the config dir
+  (`runners.json`, `0600`, per hub server) and never leaves the machine; the public key is registered for your agent
+  (`register_runner`, owner-only). Logging in again replaces the machine's runner and revokes the old one.
+- **Tokens:** the daemon signs a short assertion (a compact JWT, `alg` EdDSA, `aud` = the hub's `instance_id`, a
+  one-time `jti`, valid a minute; `internal/runnerauth`) and trades it for an agent token valid an hour
+  (`create_runner_token`), renewed 20 minutes before it expires. Each new token is written to the sessions' token
+  file. The tokens act only as your agent, and every event they write records the runner (`via.runner_id`).
+- **Presence:** every 30 seconds and whenever turns start or end, the daemon reports `working` (a turn runs) or
+  `idle`, and `offline` when it stops (`report_runner_status`), with its inventory: the harnesses on `PATH` and the
+  workdir's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
+  machine. A runner the hub hasn't heard from for 90 seconds is marked offline. The agent's presence (working,
+  idle, offline) is the best of its runners' (`get_agent_presence`, `runner.presence_changed` on the stream).
+- **Revoking:** `hub runners` lists your agent's runners; `hub runners revoke <id>` (owner-only) stops one: its
+  tokens fail on their next request and it gets no new ones, so the daemon exits. Deactivating a person or an
+  admin's `hub admin revoke <person> --all` revokes their runners too.
 
 ## What it does
 For each item in the agent's inbox (`next_inbox_item`, a long-poll):
@@ -91,7 +117,8 @@ daemon's. (`/hub on --all` takes every thread into the live session.)
 - "Context too large" isn't detected: restart the thread's session with `hub sessions restart <thread>`.
 - Repo selection: sessions run in `--workdir`; messages don't carry repo refs yet.
 - Run one daemon per agent: a harness keeps its sessions on the machine that ran them, so a second daemon (another
-  machine) could take a thread whose session it doesn't have. Choosing between runners is #11.
+  machine) could take a thread whose session it doesn't have. Runners are registered and visible (#11), but the
+  hub doesn't route a thread to the runner that has its session yet.
 
 ## Tests
 `daemon_test.go` drives the loop against a real hub with `testdata/fakeharness`, a small Go program that stands in for

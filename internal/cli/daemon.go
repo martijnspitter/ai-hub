@@ -2,6 +2,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -19,7 +20,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/daemon"
 )
 
-func newDaemonCmd(opts *options, stderr io.Writer) *cobra.Command {
+func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
 		harness, workdir, bin string
 		piBridge              string
@@ -34,10 +35,14 @@ says so) whether it may wake up, and run one headless turn of the harness per th
 thread, the thread's session resumed for a follow-up. The session reads the thread with hub read and answers with
 hub reply; its own final output reaches nobody. Sessions run in talk mode (read-only) in --workdir.
 
-The daemon acts as your agent with an agent token, never with your own sign-in (ADR-0027):
-  hub agent token --name daemon --out ~/.config/ai-hub/daemon-token
-  HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
-Woken sessions get the same token through HUB_TOKEN_FILE, and HUB_HARNESS and HUB_SESSION_LABEL to say who answered.
+The daemon acts as your agent, never with your own sign-in (ADR-0027). Register this machine as a runner once:
+  hub daemon login
+  hub daemon --harness claude-code
+It then gets short-lived agent tokens with the runner's key (renewed as it runs) and reports its presence
+(working, idle, offline) and inventory (harnesses, repos as normalised remotes) to the hub; see hub runners.
+The simple path still works: with HUB_TOKEN or HUB_TOKEN_FILE set, it runs on that agent token instead
+(hub agent token --name daemon --out ~/.config/ai-hub/daemon-token), without reporting as a runner.
+Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS and HUB_SESSION_LABEL to say who answered.
 
 pi has no way to allow bash for hub commands only, so pi sessions get no bash: they reach the hub through the
 hub_* tools of the pi hub bridge, loaded from --pi-bridge (where install.sh --pi-bridge puts it; from a checkout,
@@ -74,17 +79,18 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 			if err != nil {
 				return &exitError{code: ExitUsage, msg: err.Error()}
 			}
-			tokenFile, cleanup, err := daemonTokenFile()
+			creds, err := daemonCredentials(cmd.Context(), opts)
 			if err != nil {
 				return err
 			}
-			defer cleanup()
-			s, err := newSession(opts)
-			if err != nil {
-				return err
-			}
+			defer creds.cleanup()
+			s := creds.session
 			if err := requireAgent(cmd.Context(), s); err != nil {
 				return err
+			}
+			var inventory *daemon.RunnerInventory
+			if creds.runner {
+				inventory = runnerInventory(cmd.Context(), recipe, dir)
 			}
 			var handler slog.Handler = slog.NewTextHandler(stderr, nil)
 			if opts.json {
@@ -93,8 +99,8 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{
-				API: s.api, Server: s.server, TokenFile: tokenFile, Recipe: recipe, Workdir: dir, Env: os.Environ(),
-				MaxParallel: maxParallel, MinAge: minAge, FreshFor: freshFor, Logger: slog.New(handler),
+				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Workdir: dir, Env: os.Environ(),
+				MaxParallel: maxParallel, MinAge: minAge, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
 			})
 			return d.Run(ctx)
 		},
@@ -106,7 +112,75 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
 	cmd.Flags().DurationVar(&minAge, "min-age", daemon.DefaultMinAge, "only take items at least this old, so live sessions get them first")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
+	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
 	return cmd
+}
+
+// daemonCreds is what hub daemon acts with: an agent token from HUB_TOKEN / HUB_TOKEN_FILE, or the short-lived
+// tokens of the runner registered from this machine (hub daemon login). Woken sessions read tokenFile.
+type daemonCreds struct {
+	session   *session
+	tokenFile string
+	runner    bool // the tokens come from this machine's runner key, so the daemon reports as that runner
+	cleanup   func()
+}
+
+// daemonCredentials picks the daemon's credentials: an explicit agent token wins (the simple path); otherwise this
+// machine's runner key for the server. Never the owner's sign-in (ADR-0027).
+func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) {
+	if os.Getenv("HUB_TOKEN") != "" || os.Getenv("HUB_TOKEN_FILE") != "" {
+		tokenFile, cleanup, err := daemonTokenFile()
+		if err != nil {
+			return daemonCreds{}, err
+		}
+		s, err := newSession(opts)
+		if err != nil {
+			cleanup()
+			return daemonCreds{}, err
+		}
+		return daemonCreds{session: s, tokenFile: tokenFile, cleanup: cleanup}, nil
+	}
+	server := serverURL(opts.server)
+	key, ok, err := runnerKeyFor(server)
+	if err != nil {
+		return daemonCreds{}, err
+	}
+	if !ok {
+		return daemonCreds{}, &exitError{
+			code: ExitUnauthenticated, msg: "hub daemon runs as your agent, not with your own sign-in",
+			hint: "register this machine as your agent's runner once: hub daemon login. " +
+				"Or give it an agent token: hub agent token --name daemon --out ~/.config/ai-hub/daemon-token, then HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon",
+		}
+	}
+	dir, err := os.MkdirTemp("", "hub-daemon-")
+	if err != nil {
+		return daemonCreds{}, err
+	}
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	public, err := client.NewClientWithResponses(server+"/v1", client.WithCredentials(client.Credentials{}))
+	if err != nil {
+		cleanup()
+		return daemonCreds{}, &exitError{code: ExitUsage, msg: err.Error()}
+	}
+	tokens := daemon.NewRunnerTokens(key, public, filepath.Join(dir, "agent-token"))
+	if _, err := tokens.Token(ctx); err != nil {
+		cleanup()
+		if errors.Is(err, daemon.ErrRunnerRefused) {
+			return daemonCreds{}, &exitError{
+				code: ExitUnauthenticated, msg: "the hub refused this machine's runner " + key.RunnerID + ": it was revoked, or its key doesn't match",
+				hint: "register this machine again: hub daemon login",
+			}
+		}
+		return daemonCreds{}, unreachable(server, err)
+	}
+	s, err := openSessionOf(opts, server, client.Credentials{
+		TokenSource: tokens.Token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
+	}, true)
+	if err != nil {
+		cleanup()
+		return daemonCreds{}, err
+	}
+	return daemonCreds{session: s, tokenFile: filepath.Join(dir, "agent-token"), runner: true, cleanup: cleanup}, nil
 }
 
 // daemonTokenFile is the file holding the agent token for woken sessions: HUB_TOKEN_FILE, or a private copy of

@@ -59,9 +59,12 @@ func openSession(opts *options, versioned bool) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	clientOpts := []client.ClientOption{client.WithCredentials(client.Credentials{
-		Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
-	})}
+	return openSessionOf(opts, server, client.Credentials{Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL")}, versioned)
+}
+
+// openSessionOf builds a client for server with creds; versioned as for openSession.
+func openSessionOf(opts *options, server string, creds client.Credentials, versioned bool) (*session, error) {
+	clientOpts := []client.ClientOption{client.WithCredentials(creds)}
 	if versioned {
 		versionOpt, err := versionOption(opts)
 		if err != nil {
@@ -73,7 +76,7 @@ func openSession(opts *options, versioned bool) (*session, error) {
 	if err != nil {
 		return nil, &exitError{code: ExitUsage, msg: err.Error()}
 	}
-	return &session{server: server, api: api, token: token}, nil
+	return &session{server: server, api: api, token: creds.Token}, nil
 }
 
 // versionOption makes a client send this CLI's API version and warn when the hub is newer.

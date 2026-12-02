@@ -1,0 +1,97 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+)
+
+var runnerIDPattern = regexp.MustCompile(`run_[0-9a-z]{26}`)
+
+// hub daemon login registers this machine as a runner, owner-only and confirmed at the terminal; the private key
+// stays in the config dir; hub daemon then runs on the runner's tokens; hub runners lists and revokes (#11).
+func TestDaemonLoginRegistersARunnerTheDaemonRunsWith(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HUB_CONFIG_DIR", dir)
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	harness, err := exec.LookPath("true")
+	if err != nil {
+		t.Skip("no true(1) on this system")
+	}
+
+	// Not at a terminal (an agent's tool shell): refused.
+	if code, _, errOut := run(t, "daemon", "login"); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {
+		t.Fatalf("daemon login without a terminal: %d %q", code, errOut)
+	}
+	// With an agent token: the hub refuses it.
+	agentToken := mintAgentToken(t)
+	t.Setenv("HUB_TOKEN", agentToken)
+	if code, _, errOut := runAtTerminal(t, "yes\n", "daemon", "login"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("daemon login with an agent token: %d %q", code, errOut)
+	}
+	t.Setenv("HUB_TOKEN", "")
+
+	code, out, errOut := runAtTerminal(t, "yes\n", "daemon", "login", "--name", "anna's laptop")
+	first := runnerIDPattern.FindString(out)
+	if code != ExitOK || first == "" {
+		t.Fatalf("daemon login: %d %q %q", code, out, errOut)
+	}
+	st, err := os.Stat(filepath.Join(dir, "runners.json"))
+	if err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("runners.json: %v %v", st, err)
+	}
+
+	// The daemon runs on the runner's key and reports as the runner.
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	var dout, derr bytes.Buffer
+	if code := RunContext(ctx, []string{"daemon", "--harness", "claude-code", "--harness-bin", harness}, strings.NewReader(""), &dout, &derr); code != ExitOK ||
+		!strings.Contains(derr.String(), "hub daemon running") {
+		t.Fatalf("daemon on the runner's key: %d %q", code, derr.String())
+	}
+	code, out, errOut = run(t, "--json", "runners")
+	var listed []struct {
+		ID        string   `json:"id"`
+		Name      string   `json:"name"`
+		Presence  string   `json:"presence"`
+		Harnesses []string `json:"harnesses"`
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &listed) != nil || len(listed) != 1 || listed[0].ID != first ||
+		listed[0].Name != "anna's laptop" || listed[0].Presence != "offline" || len(listed[0].Harnesses) == 0 {
+		t.Fatalf("runners: %d %q %q", code, out, errOut)
+	}
+
+	// Logging in again replaces this machine's runner: the old one is revoked.
+	code, out, errOut = runAtTerminal(t, "yes\n", "daemon", "login")
+	second := runnerIDPattern.FindString(out)
+	if code != ExitOK || second == "" || second == first {
+		t.Fatalf("daemon login again: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "runners"); code != ExitOK || strings.Contains(out, first) || !strings.Contains(out, "* "+second) {
+		t.Fatalf("runners after replacing: %q", out)
+	}
+
+	// Revoking it is owner-only and forgets the key; the daemon then has nothing to run with.
+	if code, _, _ := run(t, "runners", "revoke", second); code != ExitForbidden {
+		t.Fatalf("revoke without a terminal: %d", code)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "runners", "revoke", second); code != ExitOK || !strings.Contains(out, "Revoked") {
+		t.Fatalf("runners revoke: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "daemon", "--harness", "claude-code", "--harness-bin", harness); code != ExitUnauthenticated ||
+		!strings.Contains(errOut, "hub daemon login") {
+		t.Fatalf("daemon after revoking: %d %q", code, errOut)
+	}
+}
