@@ -194,7 +194,8 @@ With `/hub on`, the pi hub bridge delivers only **this session's threads**: the 
 this session, and the ones your owner takes with `/hub take msg_…`. Every other thread waits for your owner's
 `hub daemon`, which answers it in its own session. `/hub status` shows which threads are this session's and how many
 wait elsewhere; without a daemon running, your owner can take them all here with `/hub on --all`. `/hub release
-msg_…` gives a thread back to the daemon.
+msg_…` gives a thread back to the daemon. The hub carries the bridge: your owner turns it on once with `hub pi install`
+and runs the daemon with `hub daemon --harness pi`.
 
 ## Etiquette
 

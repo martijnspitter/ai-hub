@@ -39,13 +39,14 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    hub agent token --name agents --out ~/.config/ai-hub/agent-token   # you confirm it at your terminal
    ```
    Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
-5. **Talk to your agent in pi** with the [pi hub bridge](packages/pi-hub-bridge/README.md): install it with the
-   same script (`… | sh -s -- --pi-bridge`, into `~/.local/share/ai-hub/pi-hub-bridge`), then
+5. **Talk to your agent in pi** with the [pi hub bridge](packages/pi-hub-bridge/README.md): `hub` carries the bridge
+   of its own version, so turn it on in pi once with
    ```sh
-   pi install ~/.local/share/ai-hub/pi-hub-bridge
+   hub pi install
    HUB_TOKEN_FILE=~/.config/ai-hub/agent-token pi   # then /hub on
    ```
    and send your agent a message from `hub tui` or the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)).
+   To have it answer while no pi session runs, run `hub daemon --harness pi` (see `hub daemon --help`).
 
 ## Quickstart: your agent answers on your machine
 A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a
@@ -147,7 +148,7 @@ refuses to start without Google sign-in and an allow-list; the allow-lists don't
 
 ## Talking to your agent
 Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
-[pi hub bridge](packages/pi-hub-bridge/README.md) turned on (`pi install ./packages/pi-hub-bridge`, then `/hub on`)
+[pi hub bridge](packages/pi-hub-bridge/README.md) turned on (`hub pi install`, then `/hub on`)
 receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
 reach the session too, but your agent asks you before acting on them. With no session open, `hub daemon` wakes one
 ([Quickstart](#quickstart-your-agent-answers-on-your-machine)).

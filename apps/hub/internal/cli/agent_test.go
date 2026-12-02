@@ -19,6 +19,7 @@ func TestMain(m *testing.M) {
 		panic(err)
 	}
 	_ = os.Setenv("HUB_CONFIG_DIR", dir)
+	_ = os.Setenv("XDG_DATA_HOME", filepath.Join(dir, "data")) // hub daemon and hub pi extract the pi hub bridge there
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

@@ -125,8 +125,11 @@ var errStop = errors.New("stop")
 // Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
 // ctx stops them). It fails at once when the hub refuses the token.
 func (d *Daemon) Run(ctx context.Context) error {
-	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge,
-		"workdir", d.cfg.Workdir)
+	attrs := []any{"holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge, "workdir", d.cfg.Workdir}
+	if d.cfg.Recipe.Extension != "" {
+		attrs = append(attrs, "pi_bridge", d.cfg.Recipe.Extension)
+	}
+	d.log.InfoContext(ctx, "hub daemon running", attrs...)
 	stopReporting := func() {}
 	if d.cfg.Runner != nil {
 		reportCtx, cancel := context.WithCancel(ctx)

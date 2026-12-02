@@ -24,6 +24,7 @@ jobs:
       - uses: ./.github/actions/setup-go-cached
         with:
           cache-name: lint
+      - run: make assets # the files the hub embeds are build output (#142)
       # Prebuilt binary instead of compiling it; the version stays pinned in apps/hub/tools/go.mod.
       - id: tools
         run: echo "golangci=$(go -C apps/hub/tools list -m -f '{{.Version}}' github.com/golangci/golangci-lint/v2)" >> "$GITHUB_OUTPUT"
