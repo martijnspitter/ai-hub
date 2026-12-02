@@ -10,6 +10,9 @@
 - Message text: args, or stdin with `-` / when piped (agents use heredocs). Cards: `--card <type>=@file.json` or
   `=-` (then the text must be in args). Output prints a card's `text` from the hub; `hub watch` reads event payloads,
   which hold only card data, so it renders them with `internal/cards` (the one text renderer).
+- **Text from the hub is sanitized** (`internal/termsafe`, #116): `runWith` wraps stdout and stderr, so control
+  characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
+  data and passes unchanged; `hub serve` logs to the raw stderr.
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
 - **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
   incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on

@@ -65,7 +65,7 @@ func TestDetectWithoutAToolIsUnavailable(t *testing.T) {
 }
 
 func TestCleanPutsTextOnOneLineWithoutControlCharacters(t *testing.T) {
-	if got := clean("PR is up:\n\n\thttps://example.test \x1b[2Jdone\x07", 100); got != "PR is up: https://example.test [2Jdone" {
+	if got := clean("PR is up:\n\n\thttps://example.test \x1b[2Jdone\x07 \u202enimda", 100); got != "PR is up: https://example.test [2Jdone nimda" {
 		t.Fatalf("got %q", got)
 	}
 	got := clean(strings.Repeat("x", 300), maxBody)

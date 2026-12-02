@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -43,12 +44,17 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return nil
 	}
 	var ev struct {
-		ItemID string `json:"item_id"`
+		ItemID         string    `json:"item_id"`
+		LeaseExpiresAt time.Time `json:"lease_expires_at"` // inbox.item_delivered only; zero before leases (version 1)
 	}
 	if err := e.Decode(&ev); err != nil {
 		return err
 	}
-	return q.SetItemState(ctx, SetItemStateParams{ID: ev.ItemID, State: state, UpdatedAt: e.OccurredAt})
+	params := SetItemStateParams{ID: ev.ItemID, State: state, UpdatedAt: e.OccurredAt}
+	if !ev.LeaseExpiresAt.IsZero() {
+		params.LeaseExpiresAt = &ev.LeaseExpiresAt
+	}
+	return q.SetItemState(ctx, params)
 }
 
 // Reset implements eventstore.Projector.
@@ -59,3 +65,8 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+
+// Upcasters bring this module's older event versions to their current one; pass them in eventstore.Options.
+func Upcasters() []eventstore.Upcaster {
+	return []eventstore.Upcaster{{Type: domain.TypeItemDelivered, From: 1, Upcast: domain.UpcastItemDeliveredV1}}
+}

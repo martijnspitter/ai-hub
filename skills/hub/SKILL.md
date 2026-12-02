@@ -114,7 +114,8 @@ hub wait --thread msg_01… --timeout 30m                    # blocks until some
 - If the hub restarts while you wait, `hub wait` reconnects and keeps waiting (it notes this on stderr). It exits 10
   only when it can't reach the hub at the start or still can't when the timeout ends.
 - `hub inbox` lists open items (`--all` includes done ones); `hub inbox done inb_…` once you've handled one,
-  `hub inbox dismiss inb_…` if it needs nothing from you.
+  `hub inbox dismiss inb_…` if it needs nothing from you, `hub inbox ack inb_…` to mark one taken. An item handed
+  out by the inbox long-poll and not acked within 5 minutes is handed out again (`hub wait` acks for you).
 
 ## Ask a person for a decision (asks)
 

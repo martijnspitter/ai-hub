@@ -3,7 +3,8 @@ INSERT INTO inbox_items (id, recipient_id, kind, state, message_id, thread_id, s
 VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $7, $8);
 
 -- name: SetItemState :exec
-UPDATE inbox_items SET state = $2, updated_at = $3 WHERE id = $1;
+-- Moves an item to a state; lease_expires_at is set while it is delivered, NULL otherwise.
+UPDATE inbox_items SET state = $2, updated_at = $3, lease_expires_at = sqlc.narg(lease_expires_at) WHERE id = $1;
 
 -- name: ItemByID :one
 SELECT * FROM inbox_items WHERE id = $1;
@@ -12,11 +13,13 @@ SELECT * FROM inbox_items WHERE id = $1;
 -- Locks the item for a state change, before the append lock, so two changes to one item queue up instead of deadlocking.
 SELECT * FROM inbox_items WHERE id = $1 FOR UPDATE;
 
--- name: LockNextPending :one
--- The recipient's oldest pending item matching the filters, locked; items another poller has locked are skipped,
--- so two pollers never get the same one.
+-- name: LockNextDeliverable :one
+-- The recipient's oldest deliverable item matching the filters, locked: pending, or delivered with a lease that
+-- expired at now (domain.Item.Deliverable). Items another poller has locked are skipped, so two pollers never get
+-- the same one.
 SELECT * FROM inbox_items
-WHERE recipient_id = sqlc.arg(recipient_id)::text AND state = 'pending'
+WHERE recipient_id = sqlc.arg(recipient_id)::text
+  AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= sqlc.arg(now)::timestamptz)))
   AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
   AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
 ORDER BY seq

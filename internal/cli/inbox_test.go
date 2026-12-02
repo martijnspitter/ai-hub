@@ -122,8 +122,17 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 		got.State != client.InboxItemStateAcked || got.Message.Body != "@anna/agent can you also rerun CI?" {
 		t.Fatalf("wait --mentions --json: %d %q", code, out)
 	}
-	if code, out, _ := run(t, "inbox"); code != ExitOK || !strings.Contains(out, "reply · pending") {
+	code, out, _ = run(t, "inbox")
+	skipped := regexp.MustCompile(`(inb_[0-9a-z]{26}) · reply · pending`).FindStringSubmatch(out)
+	if code != ExitOK || skipped == nil {
 		t.Fatalf("the reply --mentions skipped stays pending: %d\n%s", code, out)
+	}
+	// hub inbox ack takes it by hand (#61): it is never handed out again.
+	if code, out, _ := run(t, "inbox", "ack", skipped[1]); code != ExitOK || out != skipped[1]+" is acked\n" {
+		t.Fatalf("inbox ack: %d %q", code, out)
+	}
+	if code, _, _ := run(t, "wait", "--thread", thread, "--timeout", "1s"); code != ExitTimeout {
+		t.Fatalf("an acked item isn't waited for again: %d", code)
 	}
 
 	// Nothing else is coming in this thread: wait gives up with its own exit code and a hint.

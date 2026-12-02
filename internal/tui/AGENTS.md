@@ -10,7 +10,8 @@
   thread). A change naming a thread refetches it even when its activity didn't move (a deleted message keeps its
   place). `Poller` is a fallback source kept for tests and hubs without the stream.
 - **Strings live in `text.go`** so they can be translated later (ADR-0019).
-- **Text from other people is sanitized** (`sanitize`) before it reaches the terminal: no escape sequences.
+- **Text from other people is sanitized** (`sanitize`, which uses `internal/termsafe`) before it reaches the
+  terminal: escape sequences and bidi controls show visibly (`<U+001B>`, `<U+202E>`) instead of acting.
   Message bodies go through `renderMarkdown` (`markdown.go`), which sanitizes first and styles word by word, so a
   style never spills over a line break or into the borders.
   Cards (ADR-0026) show below the body as the text version the hub renders (`cardLines`), never drawn from their data.

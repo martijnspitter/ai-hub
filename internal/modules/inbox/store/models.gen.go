@@ -9,14 +9,15 @@ import (
 )
 
 type InboxItem struct {
-	ID          string
-	RecipientID string
-	Kind        string
-	State       string
-	MessageID   string
-	ThreadID    string
-	SpaceID     string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-	Seq         int64
+	ID             string
+	RecipientID    string
+	Kind           string
+	State          string
+	MessageID      string
+	ThreadID       string
+	SpaceID        string
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	Seq            int64
+	LeaseExpiresAt *time.Time
 }

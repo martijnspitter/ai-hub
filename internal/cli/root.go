@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/internal/platform/buildinfo"
+	"github.com/martijnspitter/ai-hub/internal/termsafe"
 )
 
 type options struct {
@@ -44,8 +45,13 @@ func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	return runWith(ctx, osSystem(), args, stdin, stdout, stderr)
 }
 
-func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	root := newRootCmd(sys, stdin, stdout, stderr)
+func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, rawStdout, rawStderr io.Writer) int {
+	opts := &options{sys: sys}
+	safeStdout, stderr := termsafe.NewWriter(rawStdout), termsafe.NewWriter(rawStderr)
+	opts.stderr = stderr
+	defer func() { _, _ = safeStdout.Flush(), stderr.Flush() }()
+	stdout := terminalOutput{opts: opts, raw: rawStdout, safe: safeStdout}
+	root := newRootCmd(opts, stdin, stdout, stderr, rawStderr)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -66,8 +72,24 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, st
 	return code
 }
 
-func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	opts := &options{sys: sys, stderr: stderr}
+// terminalOutput is the CLI's stdout: what it prints for people and agents is sanitized (termsafe, #116), since it
+// holds text other people wrote; --json output is data and passes unchanged (encoding/json escapes control characters).
+type terminalOutput struct {
+	opts *options
+	raw  io.Writer
+	safe *termsafe.Writer
+}
+
+func (o terminalOutput) Write(p []byte) (int, error) {
+	if o.opts.json {
+		return o.raw.Write(p)
+	}
+	return o.safe.Write(p)
+}
+
+// newRootCmd builds the command tree. stdout and stderr are sanitized; serverLog is the raw stderr for `hub serve`,
+// whose logs escape what they quote.
+func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Writer) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "hub",
 		Short:         "AI Hub: a collaboration hub for people and their coding agents",
@@ -91,7 +113,7 @@ func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Co
 		newConversationsCmd(opts, stdout),
 		newWatchCmd(opts, stdout, stderr),
 		newSkillCmd(stdout),
-		newServeCmd(stderr),
+		newServeCmd(serverLog),
 		newHealthcheckCmd(),
 		newDaemonCmd(),
 		newTUICmd(opts),

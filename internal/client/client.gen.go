@@ -579,8 +579,9 @@ type Card_Data struct {
 // CardInput A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
 // `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
-// goes through the secret check, and control characters (terminal escape sequences) are refused. The data
-// may take up to 10,000 bytes as JSON.
+// goes through the secret check, and control characters (terminal escape sequences) and bidi controls
+// (such as U+202E, which make text display differently from how it reads) are refused. The data may take
+// up to 10,000 bytes as JSON.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
 	Data CardInput_Data `json:"data"`
@@ -798,8 +799,13 @@ type InboxItem struct {
 	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
 	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
-	Kind    InboxItemKind `json:"kind"`
-	Message Message       `json:"message"`
+	Kind InboxItemKind `json:"kind"`
+
+	// LeaseExpiresAt Items in state `delivered` only: when the taker's delivery lease ends. Unless the item is acked, done or
+	// dismissed by then, `next_inbox_item` hands it out again. Absent for deliveries from before leases (they
+	// have expired).
+	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
+	Message        Message    `json:"message"`
 
 	// MessageId The message that needs your attention.
 	MessageId string `json:"message_id"`
@@ -807,7 +813,8 @@ type InboxItem struct {
 	// Recipient Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Recipient Actor `json:"recipient"`
 
-	// State `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+	// State `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
+	// acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
 	State InboxItemState `json:"state"`
 
 	// ThreadId The thread it is in (its root message's id).
@@ -823,7 +830,8 @@ type InboxItem struct {
 // dm over reply.
 type InboxItemKind string
 
-// InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+// InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
+// acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
 type InboxItemState string
 
 // LoginProvider defines model for LoginProvider.
@@ -2293,14 +2301,21 @@ type ClientInterface interface {
 	// Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
 	// (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
 	// to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
-	// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+	// agent whose runner is offline is delivered when it next polls.
+	//
+	// Delivery is a **lease of 5 minutes** (`lease_expires_at`): acknowledge what you take with `ack_inbox_item`
+	// (or mark it done or dismissed) before it expires. An item still `delivered` when its lease expires (the
+	// response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
+	// lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
+	// work by the item id).
 	//
 	// Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
 	NextInboxItem(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// AckInboxItem Acknowledge an item
 	//
-	// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+	// Marks the item `acked` (you've taken it): it is never handed out by `next_inbox_item` again. Ack what
+	// `next_inbox_item` gave you before its lease expires. Acking an acked, done or dismissed item changes nothing.
 	//
 	// Corresponds with POST /inbox/{item_id}/ack (the `AckInboxItem` operationId).
 	AckInboxItem(ctx context.Context, itemId InboxItemId, params *AckInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3526,7 +3541,13 @@ func (c *Client) ListInbox(ctx context.Context, params *ListInboxParams, reqEdit
 // Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
 // (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
 // to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
-// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+// agent whose runner is offline is delivered when it next polls.
+//
+// Delivery is a **lease of 5 minutes** (`lease_expires_at`): acknowledge what you take with `ack_inbox_item`
+// (or mark it done or dismissed) before it expires. An item still `delivered` when its lease expires (the
+// response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
+// lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
+// work by the item id).
 //
 // Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
 func (c *Client) NextInboxItem(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3543,7 +3564,8 @@ func (c *Client) NextInboxItem(ctx context.Context, params *NextInboxItemParams,
 
 // AckInboxItem Acknowledge an item
 //
-// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+// Marks the item `acked` (you've taken it): it is never handed out by `next_inbox_item` again. Ack what
+// `next_inbox_item` gave you before its lease expires. Acking an acked, done or dismissed item changes nothing.
 //
 // Corresponds with POST /inbox/{item_id}/ack (the `AckInboxItem` operationId).
 func (c *Client) AckInboxItem(ctx context.Context, itemId InboxItemId, params *AckInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -7732,7 +7754,13 @@ type ClientWithResponsesInterface interface {
 	// Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
 	// (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
 	// to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
-	// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+	// agent whose runner is offline is delivered when it next polls.
+	//
+	// Delivery is a **lease of 5 minutes** (`lease_expires_at`): acknowledge what you take with `ack_inbox_item`
+	// (or mark it done or dismissed) before it expires. An item still `delivered` when its lease expires (the
+	// response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
+	// lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
+	// work by the item id).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -7741,7 +7769,8 @@ type ClientWithResponsesInterface interface {
 
 	// AckInboxItemWithResponse Acknowledge an item
 	//
-	// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+	// Marks the item `acked` (you've taken it): it is never handed out by `next_inbox_item` again. Ack what
+	// `next_inbox_item` gave you before its lease expires. Acking an acked, done or dismissed item changes nothing.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -11469,7 +11498,13 @@ func (c *ClientWithResponses) ListInboxWithResponse(ctx context.Context, params 
 // Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
 // (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
 // to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
-// agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+// agent whose runner is offline is delivered when it next polls.
+//
+// Delivery is a **lease of 5 minutes** (`lease_expires_at`): acknowledge what you take with `ack_inbox_item`
+// (or mark it done or dismissed) before it expires. An item still `delivered` when its lease expires (the
+// response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
+// lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
+// work by the item id).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11484,7 +11519,8 @@ func (c *ClientWithResponses) NextInboxItemWithResponse(ctx context.Context, par
 
 // AckInboxItemWithResponse Acknowledge an item
 //
-// Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+// Marks the item `acked` (you've taken it): it is never handed out by `next_inbox_item` again. Ack what
+// `next_inbox_item` gave you before its lease expires. Acking an acked, done or dismissed item changes nothing.
 //
 // Returns a wrapper object for the known response body format(s).
 //

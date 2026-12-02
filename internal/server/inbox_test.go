@@ -158,8 +158,11 @@ func TestNextInboxItemDeliversEachPendingItemOnce(t *testing.T) {
 	if it == nil || it.Id != items[0].Id || it.State != client.InboxItemStateDelivered || it.Message.Id != first.Id {
 		t.Fatalf("next_inbox_item delivers the pending item: %+v", it)
 	}
+	if it.LeaseExpiresAt == nil || it.LeaseExpiresAt.Sub(it.UpdatedAt).Round(time.Second) != 5*time.Minute {
+		t.Fatalf("delivery is a 5-minute lease (#61): %v from %v", it.LeaseExpiresAt, it.UpdatedAt)
+	}
 	if again := nextItem(t, bobsAgent, client.NextInboxItemParams{}); again != nil {
-		t.Fatalf("a delivered item is not delivered again: %+v", again)
+		t.Fatalf("while its lease lasts, a delivered item is not delivered again: %+v", again)
 	}
 
 	// Long-poll: a waiting poller gets the item as soon as it is created.
@@ -213,8 +216,9 @@ func TestNextInboxItemDeliversEachPendingItemOnce(t *testing.T) {
 		r.ApplicationproblemJSONDefault == nil || r.ApplicationproblemJSONDefault.Code != "inbox_item_not_found" {
 		t.Fatalf("bob acking his agent's item: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := bobsAgent.AckInboxItemWithResponse(ctx, it.Id, &client.AckInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil || r.JSON200.State != client.InboxItemStateAcked {
-		t.Fatalf("ack_inbox_item: %d %s", r.StatusCode(), r.Body)
+	if r, _ := bobsAgent.AckInboxItemWithResponse(ctx, it.Id, &client.AckInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil ||
+		r.JSON200.State != client.InboxItemStateAcked || r.JSON200.LeaseExpiresAt != nil {
+		t.Fatalf("ack_inbox_item ends the lease: %d %s", r.StatusCode(), r.Body)
 	}
 	if r, _ := bobsAgent.CompleteInboxItemWithResponse(ctx, it.Id, &client.CompleteInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil || r.JSON200.State != client.InboxItemStateDone {
 		t.Fatalf("complete_inbox_item: %d %s", r.StatusCode(), r.Body)
