@@ -2,8 +2,6 @@ package cards
 
 import (
 	"encoding/json"
-	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -93,16 +91,8 @@ func checkStatusV1Link(c *checker, v any) {
 	if label, ok := link["label"]; ok {
 		c.at("label", func(c *checker) { c.text(label, 1, statusMaxLinkLabel) })
 	}
-	if raw, ok := link["url"]; ok {
-		c.at("url", func(c *checker) {
-			s, ok := c.text(raw, 1, statusMaxLinkURL)
-			if !ok {
-				return
-			}
-			if u, err := url.Parse(s); err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Host == "" {
-				c.fail("invalid_url", "must be an http or https URL")
-			}
-		})
+	if u, ok := link["url"]; ok {
+		c.at("url", func(c *checker) { c.webURL(u, statusMaxLinkURL) })
 	}
 }
 
@@ -130,16 +120,4 @@ func statusV1Text(data []byte) (string, error) {
 		lines = append(lines, "  "+s.Link.Label+" ("+s.Link.URL+")")
 	}
 	return strings.Join(lines, "\n"), nil
-}
-
-// oneOf checks that v is one of the allowed strings.
-func (c *checker) oneOf(v any, allowed []string) {
-	s, ok := v.(string)
-	if !ok {
-		c.fail("wrong_type", "must be a string")
-		return
-	}
-	if !slices.Contains(allowed, s) {
-		c.fail("invalid_value", "must be one of: "+strings.Join(allowed, ", "))
-	}
 }
