@@ -69,10 +69,10 @@ func setup(t *testing.T) hub {
 		Upcasters: inboxstore.Upcasters(),
 	})
 	identity := identityapp.New(events, pool, c)
-	messaging := messagingapp.New(events, pool, identity, identity)
+	messaging := messagingapp.New(events, pool, identity, identity, messagingapp.WithLimits(app.TxAsks{}))
 	asks := app.New(events, pool, app.Deps{
 		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
-		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Clock: c,
+		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, LimitOwners: messaging.LimitOwners, Clock: c,
 	})
 	return hub{asks: asks, inbox: inboxapp.New(events, pool, identity, nil, c), identity: identity, pool: pool, clock: c}
 }

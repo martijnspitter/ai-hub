@@ -9,13 +9,15 @@ import (
 )
 
 type AgentPolicy struct {
-	AgentID        string
-	AnyoneMayWake  bool
-	AllowedSenders []string
-	WakeTalk       string
-	WakeWork       string
-	AwayCover      bool
-	UpdatedAt      time.Time
+	AgentID           string
+	AnyoneMayWake     bool
+	AllowedSenders    []string
+	WakeTalk          string
+	WakeWork          string
+	AwayCover         bool
+	UpdatedAt         time.Time
+	MaxAgentHops      int32
+	AgentThreadBudget int32
 }
 
 type Ask struct {

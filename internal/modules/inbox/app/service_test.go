@@ -101,7 +101,7 @@ func TestNextHandsOutAnUnackedItemAgainOnceItsLeaseExpires(t *testing.T) {
 	if _, err := h.messaging.CreateChannel(ctx, anna, "c1", "dev", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := h.messaging.Post(ctx, anna, "p1", "dev", "@bob can you review the migration?", nil); err != nil {
+	if _, err := h.messaging.Post(ctx, anna, "p1", "dev", "@bob can you review the migration?", nil, ""); err != nil {
 		t.Fatal(err)
 	}
 

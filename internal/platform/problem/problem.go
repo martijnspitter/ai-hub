@@ -24,6 +24,8 @@ type Details struct {
 	RequestID string       `json:"request_id,omitempty"`
 	DocsURL   string       `json:"docs_url,omitempty"`
 	Errors    []FieldError `json:"errors,omitempty"`
+	// RetryAfter is, with 429 rate_limited, the seconds until a retry can succeed.
+	RetryAfter int `json:"retry_after,omitempty"`
 }
 
 // FieldError is a field-level validation error.
@@ -51,6 +53,7 @@ var kindStatus = map[kernel.Kind]int{
 	kernel.KindForbidden:       http.StatusForbidden,
 	kernel.KindUnauthenticated: http.StatusUnauthorized,
 	kernel.KindPrecondition:    http.StatusPreconditionFailed,
+	kernel.KindLimit:           http.StatusTooManyRequests,
 }
 
 // FromError maps err to a problem: typed domain errors (kernel.Error) keep their code and hint;

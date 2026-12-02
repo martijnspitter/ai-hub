@@ -12,6 +12,7 @@ const (
 	KindForbidden                       // the actor may not do this (403)
 	KindUnauthenticated                 // no or bad credentials (401)
 	KindPrecondition                    // If-Match / version mismatch (412)
+	KindLimit                           // a limit stops the action, e.g. the agent loop guard (429)
 )
 
 // Error is a typed domain error with a stable machine-readable code and a hint for the caller (ADR-0016).
@@ -57,3 +58,6 @@ func Unauthenticated(code, msg, hint string) *Error {
 func PreconditionFailed(code, msg, hint string) *Error {
 	return newErr(KindPrecondition, code, msg, hint)
 }
+
+// Limit reports an action a limit stops, e.g. an agent past its hop limit.
+func Limit(code, msg, hint string) *Error { return newErr(KindLimit, code, msg, hint) }

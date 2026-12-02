@@ -81,7 +81,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		if err := q.InsertMessage(ctx, InsertMessageParams{
 			ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
-			Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq,
+			Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq, Hop: int32(ev.Hop),
 		}); err != nil {
 			return err
 		}

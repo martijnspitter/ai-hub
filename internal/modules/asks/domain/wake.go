@@ -32,6 +32,15 @@ const (
 	ReasonPolicy           = "policy"             // the policy's rule for the mode
 	ReasonSenderNotAllowed = "sender_not_allowed" // the policy doesn't take wake-ups from this sender
 	ReasonNoOwner          = "no_owner"           // ask_owner, but the agent has no owner to ask
+	// The loop guard (#95): the agent's answer would be past its hop limit or its thread budget.
+	ReasonAgentLoopLimit      = "agent_loop_limit"
+	ReasonAgentBudgetExceeded = "agent_budget_exceeded"
+)
+
+// Loop guard limits (#95) until the owner changes them.
+const (
+	DefaultMaxAgentHops      = 4
+	DefaultAgentThreadBudget = 20
 )
 
 // Policy is an agent's behaviour policy (ADR-0008).
@@ -41,12 +50,19 @@ type Policy struct {
 	WakeTalk       string   // WakeAuto, WakeAskOwner or WakeDeny
 	WakeWork       string
 	AwayCover      bool // answer in talk mode while the owner is away; off until the owner turns it on
+	// The loop guard's limits (#95): the highest hop the agent may post at, and how many agent messages a thread
+	// may get within an hour without a person's message.
+	MaxAgentHops      int
+	AgentThreadBudget int
 }
 
 // DefaultPolicy is every agent's policy until its owner changes it (ADR-0008): anyone may ask, waking for talk or
 // work asks the owner, away cover is off.
 func DefaultPolicy() Policy {
-	return Policy{AnyoneMayWake: true, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner}
+	return Policy{
+		AnyoneMayWake: true, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner,
+		MaxAgentHops: DefaultMaxAgentHops, AgentThreadBudget: DefaultAgentThreadBudget,
+	}
 }
 
 // Wakee is the agent a wake request is for.
@@ -94,6 +110,9 @@ type PolicyChanged struct {
 	WakeTalk       string   `json:"wake_talk"`
 	WakeWork       string   `json:"wake_work"`
 	AwayCover      bool     `json:"away_cover"`
+	// The loop guard's limits (#95); absent before #95: the defaults.
+	MaxAgentHops      int `json:"max_agent_hops,omitempty"`
+	AgentThreadBudget int `json:"agent_thread_budget,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -101,11 +120,13 @@ func (PolicyChanged) EventType() string { return TypePolicyChanged }
 
 // PolicyChange is what the owner changes; nil fields stay as they are.
 type PolicyChange struct {
-	AnyoneMayWake  *bool
-	AllowedSenders []string // with AnyoneMayWake false: who may wake the agent (the owner always may)
-	WakeTalk       *string
-	WakeWork       *string
-	AwayCover      *bool
+	AnyoneMayWake     *bool
+	AllowedSenders    []string // with AnyoneMayWake false: who may wake the agent (the owner always may)
+	WakeTalk          *string
+	WakeWork          *string
+	AwayCover         *bool
+	MaxAgentHops      *int // 1–20
+	AgentThreadBudget *int // 1–1000
 }
 
 // MaxAllowedSenders bounds the senders a policy lists.
@@ -149,13 +170,29 @@ func ChangePolicy(agentID string, current Policy, change PolicyChange) ([]kernel
 	if change.AwayCover != nil {
 		next.AwayCover = *change.AwayCover
 	}
+	if n := change.MaxAgentHops; n != nil {
+		if *n < 1 || *n > 20 {
+			return nil, Policy{}, kernel.Invalid("invalid_max_agent_hops", "max_agent_hops is 1 to 20",
+				"Agents answering each other stop at this hop; 4 is the default.")
+		}
+		next.MaxAgentHops = *n
+	}
+	if n := change.AgentThreadBudget; n != nil {
+		if *n < 1 || *n > 1000 {
+			return nil, Policy{}, kernel.Invalid("invalid_agent_thread_budget", "agent_thread_budget is 1 to 1000",
+				"Agent messages per thread per hour without a person's message; 20 is the default.")
+		}
+		next.AgentThreadBudget = *n
+	}
 	if next.AnyoneMayWake == current.AnyoneMayWake && slices.Equal(next.AllowedSenders, current.AllowedSenders) &&
-		next.WakeTalk == current.WakeTalk && next.WakeWork == current.WakeWork && next.AwayCover == current.AwayCover {
+		next.WakeTalk == current.WakeTalk && next.WakeWork == current.WakeWork && next.AwayCover == current.AwayCover &&
+		next.MaxAgentHops == current.MaxAgentHops && next.AgentThreadBudget == current.AgentThreadBudget {
 		return nil, current, nil
 	}
 	return []kernel.Event{PolicyChanged{
 		AgentID: agentID, AnyoneMayWake: next.AnyoneMayWake, AllowedSenders: next.AllowedSenders,
 		WakeTalk: next.WakeTalk, WakeWork: next.WakeWork, AwayCover: next.AwayCover,
+		MaxAgentHops: next.MaxAgentHops, AgentThreadBudget: next.AgentThreadBudget,
 	}}, next, nil
 }
 
@@ -206,6 +243,9 @@ type WakeRequest struct {
 	Mode      string
 	Question  string     // the wake ask's question
 	ExpiresAt *time.Time // the wake ask's deadline
+	// LoopGuard is the loop guard's verdict on the agent's answer to the trigger (#95): "" when it may answer,
+	// else ReasonAgentLoopLimit or ReasonAgentBudgetExceeded, which deny the wake-up whatever the policy says.
+	LoopGuard string
 }
 
 // RequestWake decides a wake request with the agent's policy: it records the request, and with ask_owner a wake ask
@@ -219,6 +259,9 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 			"Use talk (read-only) or work (may change code).")
 	}
 	out := Evaluate(p, r.Agent, r.Trigger.AuthorID, r.Mode)
+	if r.LoopGuard != "" {
+		out = Outcome{Decision: WakeDeny, Reason: r.LoopGuard}
+	}
 	requested := WakeRequested{
 		RequestID: r.RequestID, AgentID: r.Agent.AgentID, ItemID: r.Trigger.ItemID, Mode: r.Mode,
 		Decision: out.Decision, Reason: out.Reason, MessageID: r.Trigger.MessageID, ThreadID: r.Trigger.ThreadID,
@@ -250,3 +293,9 @@ func WakeContextOf(r WakeRequested) *WakeContext {
 
 // DeniesWake reports whether the answer to a wake ask means the agent stays asleep, so the trigger's author is told.
 func DeniesWake(kind, answer string) bool { return kind == KindWake && answer == AnswerDeny }
+
+// LoopGuarded reports whether the loop guard (not the policy) denied a wake-up: the owners are told, not the
+// trigger's author (who may be the other agent).
+func LoopGuarded(reason string) bool {
+	return reason == ReasonAgentLoopLimit || reason == ReasonAgentBudgetExceeded
+}

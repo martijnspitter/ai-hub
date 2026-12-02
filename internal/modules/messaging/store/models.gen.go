@@ -21,6 +21,7 @@ type Message struct {
 	Cards     []byte
 	DeletedAt *time.Time
 	DeletedBy *string
+	Hop       int32
 }
 
 type Space struct {

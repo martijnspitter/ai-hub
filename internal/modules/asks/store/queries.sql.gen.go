@@ -325,7 +325,7 @@ func (q *Queries) LockAsk(ctx context.Context, id string) (Ask, error) {
 }
 
 const policyOf = `-- name: PolicyOf :one
-SELECT agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at FROM agent_policies WHERE agent_id = $1
+SELECT agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at, max_agent_hops, agent_thread_budget FROM agent_policies WHERE agent_id = $1
 `
 
 func (q *Queries) PolicyOf(ctx context.Context, agentID string) (AgentPolicy, error) {
@@ -339,6 +339,8 @@ func (q *Queries) PolicyOf(ctx context.Context, agentID string) (AgentPolicy, er
 		&i.WakeWork,
 		&i.AwayCover,
 		&i.UpdatedAt,
+		&i.MaxAgentHops,
+		&i.AgentThreadBudget,
 	)
 	return i, err
 }
@@ -374,20 +376,23 @@ func (q *Queries) SetAskExpired(ctx context.Context, id string) error {
 }
 
 const upsertPolicy = `-- name: UpsertPolicy :exec
-INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at,
+                            max_agent_hops, agent_thread_budget)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (agent_id) DO UPDATE SET anyone_may_wake = $2, allowed_senders = $3, wake_talk = $4, wake_work = $5,
-                                     away_cover = $6, updated_at = $7
+                                     away_cover = $6, updated_at = $7, max_agent_hops = $8, agent_thread_budget = $9
 `
 
 type UpsertPolicyParams struct {
-	AgentID        string
-	AnyoneMayWake  bool
-	AllowedSenders []string
-	WakeTalk       string
-	WakeWork       string
-	AwayCover      bool
-	UpdatedAt      time.Time
+	AgentID           string
+	AnyoneMayWake     bool
+	AllowedSenders    []string
+	WakeTalk          string
+	WakeWork          string
+	AwayCover         bool
+	UpdatedAt         time.Time
+	MaxAgentHops      int32
+	AgentThreadBudget int32
 }
 
 func (q *Queries) UpsertPolicy(ctx context.Context, arg UpsertPolicyParams) error {
@@ -399,6 +404,8 @@ func (q *Queries) UpsertPolicy(ctx context.Context, arg UpsertPolicyParams) erro
 		arg.WakeWork,
 		arg.AwayCover,
 		arg.UpdatedAt,
+		arg.MaxAgentHops,
+		arg.AgentThreadBudget,
 	)
 	return err
 }

@@ -147,7 +147,10 @@ func (h *Asks) SetAgentPolicy(ctx context.Context, req api.SetAgentPolicyRequest
 	if err != nil {
 		return nil, err
 	}
-	in := app.SetPolicy{AnyoneMayWake: req.Body.AnyoneMayWake, AwayCover: req.Body.AwayCover}
+	in := app.SetPolicy{
+		AnyoneMayWake: req.Body.AnyoneMayWake, AwayCover: req.Body.AwayCover,
+		MaxAgentHops: req.Body.MaxAgentHops, AgentThreadBudget: req.Body.AgentThreadBudget,
+	}
 	if req.Body.AllowedSenders != nil {
 		in.Senders = *req.Body.AllowedSenders
 	}
@@ -170,6 +173,7 @@ func toPolicy(v app.PolicyView) api.AgentPolicy {
 	out := api.AgentPolicy{
 		Agent: toActor(v.Agent), AnyoneMayWake: v.Policy.AnyoneMayWake, AllowedSenders: make([]api.Actor, len(v.AllowedSenders)),
 		WakeTalk: api.WakeRule(v.Policy.WakeTalk), WakeWork: api.WakeRule(v.Policy.WakeWork), AwayCover: v.Policy.AwayCover,
+		MaxAgentHops: v.Policy.MaxAgentHops, AgentThreadBudget: v.Policy.AgentThreadBudget,
 		UpdatedAt: v.UpdatedAt,
 	}
 	for i, p := range v.AllowedSenders {

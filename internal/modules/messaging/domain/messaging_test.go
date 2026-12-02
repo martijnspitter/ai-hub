@@ -66,7 +66,7 @@ func TestJoinAndLeaveAreIdempotent(t *testing.T) {
 func TestPostStartsAThreadAndJoinsTheAuthor(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply, created).
 		When(func(c Channel) ([]kernel.Event, error) {
-			return Post(c, agent, "msg_1", "  Starting on #13  ", nil, nil)
+			return Post(c, agent, "msg_1", "  Starting on #13  ", nil, nil, 0)
 		}).
 		Then(MemberJoined{SpaceID: dev, ActorID: agent}, MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dev, AuthorID: agent, Body: "Starting on #13"})
 }
@@ -74,14 +74,14 @@ func TestPostStartsAThreadAndJoinsTheAuthor(t *testing.T) {
 func TestReplyGoesIntoTheThread(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply, created, MemberJoined{SpaceID: dev, ActorID: agent}).
 		When(func(c Channel) ([]kernel.Event, error) {
-			return Reply(c, "msg_1", agent, "msg_2", "PR is up", nil, nil)
+			return Reply(c, "msg_1", agent, "msg_2", "PR is up", nil, nil, 0)
 		}).
 		Then(MessagePosted{MessageID: "msg_2", ThreadID: "msg_1", SpaceID: dev, AuthorID: agent, Body: "PR is up"})
 }
 
 func TestMessageRules(t *testing.T) {
 	post := func(body string) func(Channel) ([]kernel.Event, error) {
-		return func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", body, nil, nil) }
+		return func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", body, nil, nil, 0) }
 	}
 	kerneltest.Given(t, Channel{}, apply, created).When(post("   ")).ThenError("empty_message")
 	kerneltest.Given(t, Channel{}, apply, created).When(post(strings.Repeat("ä", 10001))).ThenError("message_too_long")
@@ -94,7 +94,9 @@ func TestMessagesCarryCardsFromTheCatalog(t *testing.T) {
 		return []cards.Card{{Type: typ, Version: version, Data: json.RawMessage(data)}}
 	}
 	reply := func(body string, attached []cards.Card) func(Channel) ([]kernel.Event, error) {
-		return func(c Channel) ([]kernel.Event, error) { return Reply(c, "msg_1", agent, "msg_2", body, attached, nil) }
+		return func(c Channel) ([]kernel.Event, error) {
+			return Reply(c, "msg_1", agent, "msg_2", body, attached, nil, 0)
+		}
 	}
 	joined := MemberJoined{SpaceID: dev, ActorID: agent}
 
@@ -114,6 +116,6 @@ func TestMessagesCarryCardsFromTheCatalog(t *testing.T) {
 		When(reply("  ", card("facts", 1, `{"rows": [{"label": "PR", "value": "#42"}]}`))).ThenError("empty_message")
 	kerneltest.Given(t, Channel{}, apply, created).
 		When(func(c Channel) ([]kernel.Event, error) {
-			return Post(c, agent, "msg_1", "hi", card("facts", 9, `{}`), nil)
+			return Post(c, agent, "msg_1", "hi", card("facts", 9, `{}`), nil, 0)
 		}).ThenError("unknown_card_type")
 }

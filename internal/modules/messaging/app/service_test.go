@@ -98,7 +98,7 @@ func TestCanSeeScopeFollowsTheParticipantsUnits(t *testing.T) {
 	if err != nil || !created {
 		t.Fatalf("start direct: %v %v", created, err)
 	}
-	if _, err := svc.PostDirect(ctx, actor("anna/agent"), "k3", dm.Space.ID, "Can you review?", nil); err != nil {
+	if _, err := svc.PostDirect(ctx, actor("anna/agent"), "k3", dm.Space.ID, "Can you review?", nil, ""); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,7 +130,7 @@ func TestCanSeeScopeFollowsTheParticipantsUnits(t *testing.T) {
 	}
 
 	// A mention pulls Carol in; from then on she sees the conversation's events.
-	if _, err := svc.PostDirect(ctx, actor("bob"), "k4", dm.Space.ID, "@carol/agent can you help?", nil); err != nil {
+	if _, err := svc.PostDirect(ctx, actor("bob"), "k4", dm.Space.ID, "@carol/agent can you help?", nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := svc.CanSeeScope(ctx, actor("carol"), "space:"+dm.Space.ID); !got {
