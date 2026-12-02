@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"charm.land/bubbles/v2/textarea"
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/client"
 	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
 )
@@ -284,36 +286,94 @@ type pendingAnswer struct {
 	askID, answer, asker string
 }
 
-// selectedAsk is the ask of the selected inbox item, if it is one.
-func (m Model) selectedAsk() *client.Ask {
-	if !m.inboxView || m.item >= len(m.inbox) || m.inbox[m.item].Kind != client.InboxItemKindAsk {
-		return nil
-	}
-	return m.inbox[m.item].Ask
+// openAsk is an open ask the caller can answer here: the selected inbox item's, or the one whose approval card
+// (#90) is in the selected thread.
+type openAsk struct {
+	id, kind, asker string
+	options         []string
+	irreversible    []string // the options that can't be undone
 }
 
-// showAskKeys says how to answer the selected item when it is an open ask, and stops saying it otherwise.
+// selectedAsk is the open ask of the selected inbox item, or in the chat the newest open approval card for the
+// caller in the selected thread.
+func (m Model) selectedAsk() *openAsk {
+	if m.inboxView && m.focus != focusChat {
+		if m.item >= len(m.inbox) || m.inbox[m.item].Kind != client.InboxItemKindAsk {
+			return nil
+		}
+		a := m.inbox[m.item].Ask
+		if a == nil || a.State != client.AskStateOpen {
+			return nil
+		}
+		return &openAsk{id: a.Id, kind: string(a.Kind), asker: a.AskedBy.DisplayName, options: a.Options}
+	}
+	if m.focus != focusChat || m.selected == "" {
+		return nil
+	}
+	thread := m.messages[m.selected]
+	if len(thread) == 0 {
+		if i := m.threadIndex(m.selected); i >= 0 {
+			thread = []client.Message{m.timeline()[i].Root}
+		}
+	}
+	for i := len(thread) - 1; i >= 0; i-- {
+		if a := approvalFor(thread[i], m.me.ActingAs.Id); a != nil {
+			return a
+		}
+	}
+	return nil
+}
+
+// approvalFor is the open ask of the approval card on msg, if it is for me.
+func approvalFor(msg client.Message, me string) *openAsk {
+	if msg.Cards == nil || msg.DeletedAt != nil {
+		return nil
+	}
+	for _, c := range *msg.Cards {
+		if c.Type != "approval" || c.Version != 1 {
+			continue
+		}
+		raw, err := json.Marshal(c.Data)
+		var card cards.ApprovalV1
+		if err != nil || json.Unmarshal(raw, &card) != nil || card.State != "open" ||
+			!slices.ContainsFunc(card.AskedFor, func(p cards.ApprovalV1Actor) bool { return p.ID == me }) {
+			continue
+		}
+		a := &openAsk{id: card.AskID, kind: card.Kind, asker: card.AskedBy.DisplayName}
+		for _, o := range card.Options {
+			a.options = append(a.options, o.Answer)
+			if o.Confirm {
+				a.irreversible = append(a.irreversible, o.Answer)
+			}
+		}
+		return a
+	}
+	return nil
+}
+
+// showAskKeys says how to answer the selected item or thread when it has an open ask, and stops saying it
+// otherwise.
 func (m *Model) showAskKeys() {
 	a := m.selectedAsk()
-	if a == nil || a.State != client.AskStateOpen {
+	if a == nil {
 		if m.askHint {
 			m.setStatus("")
 		}
 		return
 	}
 	defer func() { m.askHint = true }()
-	if len(a.Options) == 0 {
-		m.setStatus(fmt.Sprintf(textAskTextOnly, a.Id))
+	if len(a.options) == 0 {
+		m.setStatus(fmt.Sprintf(textAskTextOnly, a.id))
 		return
 	}
 	var keys []string
 	for _, k := range answerKeyLabels {
-		if slices.Contains(a.Options, answerKeys[k[0]]) {
+		if slices.Contains(a.options, answerKeys[k[0]]) {
 			keys = append(keys, k[0]+" "+k[1])
 		}
 	}
-	if a.Kind == client.AskKindChoice {
-		for i, o := range a.Options {
+	if a.kind == string(client.AskKindChoice) {
+		for i, o := range a.options {
 			keys = append(keys, fmt.Sprintf("%d %s", i+1, sanitize(o)))
 		}
 	}
@@ -323,21 +383,25 @@ func (m *Model) showAskKeys() {
 // answerKey starts answering the selected ask with the answer key pressed; y then confirms it.
 func (m Model) answerKey(key string) (tea.Model, tea.Cmd) {
 	a := m.selectedAsk()
-	if a == nil || a.State != client.AskStateOpen {
+	if a == nil {
 		return m, nil
 	}
 	answer, ok := answerKeys[key]
-	if a.Kind == client.AskKindChoice {
+	if a.kind == string(client.AskKindChoice) {
 		n, err := strconv.Atoi(key)
-		if ok = err == nil && n >= 1 && n <= len(a.Options); ok {
-			answer = a.Options[n-1]
+		if ok = err == nil && n >= 1 && n <= len(a.options); ok {
+			answer = a.options[n-1]
 		}
 	}
-	if !ok || !slices.Contains(a.Options, answer) {
+	if !ok || !slices.Contains(a.options, answer) {
 		return m, nil
 	}
-	m.answering = &pendingAnswer{askID: a.Id, answer: answer, asker: a.AskedBy.DisplayName}
-	m.setStatus(fmt.Sprintf(textConfirmAnswer, answer, sanitize(a.AskedBy.DisplayName)))
+	m.answering = &pendingAnswer{askID: a.id, answer: answer, asker: a.asker}
+	confirm := textConfirmAnswer
+	if slices.Contains(a.irreversible, answer) {
+		confirm = textConfirmIrreversible
+	}
+	m.setStatus(fmt.Sprintf(confirm, answer, sanitize(a.asker)))
 	return m, nil
 }
 
@@ -379,6 +443,8 @@ func (m Model) chatKey(key string) (tea.Model, tea.Cmd) {
 	case "i":
 		m.inboxView, m.focus = true, focusList
 		return m, loadInbox(m.ctx, m.api)
+	default:
+		return m.answerKey(key) // an approval card in the selected thread (#90)
 	}
 	return m, nil
 }
@@ -574,9 +640,11 @@ func (m Model) selectThread(delta int) (tea.Model, tea.Cmd) {
 	m.scrollBack = 0
 	if i >= len(order) {
 		m.selected = ""
+		m.showAskKeys()
 		return m, nil
 	}
 	m.selected = order[max(i, 0)].Id
+	m.showAskKeys() // the selected thread may hold an approval card for you (#90)
 	if _, ok := m.messages[m.selected]; !ok && order[max(i, 0)].ReplyCount > 0 {
 		return m, m.reloadSpace(m.selected)
 	}

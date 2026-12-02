@@ -6,8 +6,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
 
@@ -77,6 +79,11 @@ type AskCreated struct {
 	SpaceID   string       `json:"space_id"`
 	ExpiresAt *time.Time   `json:"expires_at,omitempty"`
 	Wake      *WakeContext `json:"wake,omitempty"`
+	// Consequence is what happens when it is approved or chosen (#90): the asker's words, or the hub's for a wake
+	// ask. It is part of what the question says, so deleting the question redacts it (QuestionFields).
+	Consequence string `json:"consequence,omitempty"`
+	// Irreversible: answering it (other than deny) can't be undone, so its approval card asks to confirm.
+	Irreversible bool `json:"irreversible,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -114,7 +121,7 @@ func (AskCancelled) EventType() string { return TypeAskCancelled }
 
 // QuestionFields are the ask.created payload keys that hold what its question said: deleting the question message
 // redacts them (#117), like the message's own content (messaging/domain.ContentFields).
-var QuestionFields = []string{"question", "options"}
+var QuestionFields = []string{"question", "options", "consequence"}
 
 // Ask is what decisions need to know about an ask.
 type Ask struct {
@@ -153,6 +160,9 @@ type NewAsk struct {
 	AskedBy   string
 	AskedFor  []string // the people asked, resolved to ids
 	ExpiresAt *time.Time
+	// Consequence (approve and choice asks, and the hub's wake asks) is shown on the approval card (#90).
+	Consequence  string
+	Irreversible bool // approve and choice asks only
 }
 
 // Validate checks an ask someone creates and returns it normalized: trimmed question, approve's fixed options.
@@ -185,6 +195,9 @@ func (n NewAsk) Validate(now time.Time) (NewAsk, error) {
 	if err := checkAskedFor(n.AskedBy, n.AskedFor); err != nil {
 		return NewAsk{}, err
 	}
+	if n.Consequence, err = checkConsequence(n.Kind, n.Consequence, n.Irreversible); err != nil {
+		return NewAsk{}, err
+	}
 	if n.ExpiresAt != nil && !n.ExpiresAt.After(now) {
 		return NewAsk{}, kernel.Invalid("invalid_expiry", "the ask would expire before it is asked",
 			"Give it a deadline in the future, or none.")
@@ -197,6 +210,7 @@ func (n NewAsk) Created(messageID, threadID, spaceID string, wake *WakeContext) 
 	return AskCreated{
 		AskID: n.ID, Kind: n.Kind, Question: n.Question, Options: n.Options, AskedBy: n.AskedBy, AskedFor: n.AskedFor,
 		MessageID: messageID, ThreadID: threadID, SpaceID: spaceID, ExpiresAt: n.ExpiresAt, Wake: wake,
+		Consequence: n.Consequence, Irreversible: n.Irreversible,
 	}
 }
 
@@ -210,6 +224,29 @@ func checkQuestion(q string) (string, error) {
 			"Shorten it; put the details in the thread and ask about them.")
 	}
 	return q, nil
+}
+
+// checkConsequence checks what an approve or choice ask says happens when it is answered: one line of at most 300
+// characters, without control or bidi control characters (it is shown on the approval card, in terminals too).
+func checkConsequence(kind, consequence string, irreversible bool) (string, error) {
+	consequence = strings.TrimSpace(consequence)
+	if kind == KindText && (consequence != "" || irreversible) {
+		return "", kernel.Invalid("consequence_not_allowed", "text asks have no approval card, so no consequence or irreversible",
+			"Drop them, or use kind approve or choice.")
+	}
+	n := 0
+	for _, r := range consequence {
+		n++
+		if r < 0x20 || r >= 0x7f && r <= 0x9f || unicode.Is(unicode.Bidi_Control, r) {
+			return "", kernel.Invalid("invalid_consequence", "the consequence must be one line without control characters",
+				"Say in one plain line what happens when it is approved.")
+		}
+	}
+	if n > cards.ApprovalMaxConsequence {
+		return "", kernel.Invalid("consequence_too_long", "the consequence is longer than 300 characters",
+			"Say it in one short line; put the details in the question.")
+	}
+	return consequence, nil
 }
 
 func checkOptions(raw []string) ([]string, error) {

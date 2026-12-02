@@ -15,6 +15,8 @@ func applyMessage(m Message, e kernel.Event) Message {
 		m.Body, m.Mentions, m.Cards, m.Version = ev.Body, ev.Mentions, ev.Cards, 1
 	case MessageEdited:
 		m.Body, m.Mentions, m.Cards, m.Version = ev.Body, ev.Mentions, ev.Cards, ev.Version
+	case MessageCardUpdated:
+		m.Cards, m.Version = ev.Cards, ev.Version
 	case MessageDeleted:
 		m.Deleted = true
 	}

@@ -2,12 +2,13 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 
-	"github.com/martijnspitter/ai-hub/internal/cards"
-
 	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/internal/cards"
 
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
@@ -26,16 +27,37 @@ type Placed struct {
 }
 
 // ReplyAs posts body by actorID (whose unit is unit) as a reply in the thread of ref (any message in it), with the
-// rules of reply_to_thread, through another module's command transaction.
+// rules of reply_to_thread, through another module's command transaction. hubCards are the hub's own cards on it,
+// such as an ask's approval card (#90).
 // Its hop counts the agent messages that end the thread (#95); asks are for people, so the loop guard's limits don't
 // apply.
-func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string) (Placed, error) {
+func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card) (Placed, error) {
 	q := store.New(tx)
 	hop := func(threadID string) (int, error) {
 		trailing, _, err := threadLoad(ctx, q, threadID)
 		return domain.Hop(actorID, trailing, -1), err
 	}
-	return replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, hop)
+	placed, err := replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, hop)
+	if err != nil || len(hubCards) == 0 {
+		return placed, err
+	}
+	return withHubCards(placed, hubCards)
+}
+
+// withHubCards attaches the hub's cards to the message placed posts.
+func withHubCards(placed Placed, hubCards []cards.Card) (Placed, error) {
+	events := make([]kernel.Event, len(placed.Events))
+	for i, e := range placed.Events {
+		events[i] = e.Data
+	}
+	events, err := domain.WithHubCards(events, placed.MessageID, hubCards)
+	if err != nil {
+		return Placed{}, err
+	}
+	for i, e := range events {
+		placed.Events[i].Data = e
+	}
+	return placed, nil
 }
 
 // replyAs posts a reply; hop gives the reply's hop for its thread, or refuses it (the loop guard).
@@ -88,8 +110,9 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 }
 
 // PostDirectAs starts a thread by actorID in the direct conversation between actorID and others, through another
-// module's command transaction. Without such a conversation it starts one, with the id newSpaceID.
-func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string) (Placed, error) {
+// module's command transaction. Without such a conversation it starts one, with the id newSpaceID. hubCards are the
+// hub's own cards on the message, such as an ask's approval card (#90).
+func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (Placed, error) {
 	q := store.New(tx)
 	participants := []string{actorID}
 	for _, id := range others {
@@ -113,6 +136,9 @@ func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, ot
 	}
 	posted, err := domain.PostDirect(d, []string{actorID}, actorID, messageID, body, nil, mentions, domain.Hop(actorID, 0, -1))
 	if err != nil {
+		return Placed{}, err
+	}
+	if posted, err = domain.WithHubCards(posted, messageID, hubCards); err != nil {
 		return Placed{}, err
 	}
 	scope := "space:" + d.ID
@@ -152,4 +178,35 @@ func (TxThreads) MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string)
 		return "", false, err
 	}
 	return m.AuthorID, true, nil
+}
+
+// UpdateHubCard updates the hub's own card on a message in place (domain.UpdateHubCard), through another module's
+// command transaction: e.g. an ask's approval card once the ask is answered (#90). It locks the message; callers
+// lock their own rows first (an ask, then its question), as deleting the message does. A deleted message, or one
+// without such a card, gets no events.
+func (TxThreads) UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error) {
+	q := store.New(tx)
+	locked, err := q.LockMessage(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	sp, err := q.SpaceByID(ctx, locked.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	var attached []cards.Card
+	if err := json.Unmarshal(locked.Cards, &attached); err != nil {
+		return nil, err
+	}
+	events, err := domain.UpdateHubCard(domain.Message{
+		Exists: true, ID: locked.ID, ThreadID: locked.ThreadID, SpaceID: locked.SpaceID, AuthorID: locked.AuthorID,
+		Deleted: locked.DeletedAt != nil, Version: int(locked.Version), Cards: attached,
+	}, card)
+	if err != nil {
+		return nil, err
+	}
+	return toEvents(scopeOf(sp), events), nil
 }

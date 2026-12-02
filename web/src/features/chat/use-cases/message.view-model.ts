@@ -2,7 +2,7 @@ import { formatDateTime } from "@/core/i18n/format";
 import { isTranslationKey, translate } from "@/core/i18n/translate";
 import type { Message } from "@/features/channels";
 import type { PendingMessage } from "../types/chat.types";
-import { type CardViewModel, toCardViewModels } from "./card.view-model";
+import { type CardContext, type CardViewModel, toCardViewModels } from "./card.view-model";
 
 /** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · label · time. */
 export interface MessageViewModel {
@@ -23,7 +23,8 @@ export interface MessageViewModel {
 	readonly deleted: string | null;
 }
 
-export function toMessageViewModel(message: Message): MessageViewModel {
+/** context: who is looking and an answer waiting for confirmation, for approval cards (#90). */
+export function toMessageViewModel(message: Message, context?: CardContext): MessageViewModel {
 	return {
 		id: message.id,
 		author: authorName(message.author),
@@ -36,7 +37,7 @@ export function toMessageViewModel(message: Message): MessageViewModel {
 				? translate("message.edited", { time: formatDateTime(message.editedAt) })
 				: null,
 		body: message.body,
-		cards: toCardViewModels(message.cards),
+		cards: toCardViewModels(message.cards, context),
 		deleted: message.deleted
 			? translate("message.deleted", {
 					by: authorName(message.deleted.by),

@@ -241,8 +241,10 @@ type WakeRequest struct {
 	Agent     Wakee
 	Trigger   Trigger
 	Mode      string
-	Question  string     // the wake ask's question
-	ExpiresAt *time.Time // the wake ask's deadline
+	Question  string // the wake ask's question
+	// Consequence is what approving does, in the hub's words, for the wake ask's approval card (#90).
+	Consequence string
+	ExpiresAt   *time.Time // the wake ask's deadline
 	// LoopGuard is the loop guard's verdict on the agent's answer to the trigger (#95): "" when it may answer,
 	// else ReasonAgentLoopLimit or ReasonAgentBudgetExceeded, which deny the wake-up whatever the policy says.
 	LoopGuard string
@@ -281,7 +283,7 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 	}
 	ask := &NewAsk{
 		ID: r.AskID, Kind: KindWake, Question: question, Options: options, AskedBy: r.Agent.AgentID,
-		AskedFor: []string{r.Agent.OwnerID}, ExpiresAt: r.ExpiresAt,
+		AskedFor: []string{r.Agent.OwnerID}, ExpiresAt: r.ExpiresAt, Consequence: r.Consequence,
 	}
 	return requested, ask, out, nil
 }

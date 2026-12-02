@@ -3,14 +3,17 @@ import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
+	MessageCardUpdatedPayload,
 	MessageDeletedPayload,
 	MessageEditedPayload,
 	MessagePostedPayload,
 	ThreadSummary,
 } from "../types/channel.types";
 import {
+	cardUpdated,
 	edited,
 	keepNewer,
+	MESSAGE_CARD_UPDATED,
 	MESSAGE_DELETED,
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
@@ -93,6 +96,17 @@ const threadsSlice = createSlice({
 							threads.updateOne(state, {
 								id: thread.id,
 								changes: { root: edited(thread.root, event) },
+							});
+						}
+						continue;
+					}
+					if (isEventOfType<MessageCardUpdatedPayload>(event, MESSAGE_CARD_UPDATED)) {
+						// The hub updated a card on a root (#90): in place, like an edit.
+						const thread = state.entities[event.payload.message_id];
+						if (thread) {
+							threads.updateOne(state, {
+								id: thread.id,
+								changes: { root: cardUpdated(thread.root, event) },
 							});
 						}
 						continue;

@@ -70,15 +70,17 @@ func newAskCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.
 
 func newAskCreateCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	var (
-		to      []string
-		thread  string
-		kind    string
-		options []string
-		expires time.Duration
-		key     string
+		to           []string
+		thread       string
+		kind         string
+		options      []string
+		expires      time.Duration
+		consequence  string
+		irreversible bool
+		key          string
 	)
 	cmd := &cobra.Command{
-		Use:   "create --to <handle>[,<handle>] [--thread <msg_…>] [--kind text|choice|approve] [--option …] [question… | -]",
+		Use:   "create --to <handle>[,<handle>] [--thread <msg_…>] [--kind text|choice|approve] [--option …] [--consequence …] [--irreversible] [question… | -]",
 		Short: "Ask people a question that waits for their answer",
 		Long: `Ask people a question that waits for their answer. It is posted as your message: a reply in --thread, or a new
 thread in your direct conversation with the people asked. They get it in their inbox and answer with
@@ -86,8 +88,11 @@ hub ask answer; their answer comes back to you as their reply in the thread (wai
 
   hub ask create --to anna --kind approve "May I merge #12 now that CI is green?"
   hub ask create --to anna,bob --kind choice --option Postgres --option SQLite --thread msg_… "Which database?"
+  hub ask create --to anna --kind approve --consequence "Deploys v2 to production." --irreversible "May I deploy?"
 
-Asks are for people: agents never answer them.`,
+Approve asks, and choice asks with up to 4 options, show as an approval card with buttons: --consequence says on
+it what happens when it is approved (as your words), --irreversible makes the card ask to confirm an answer that
+can't be undone. Asks are for people: agents never answer them.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if len(to) == 0 {
 				return &exitError{code: ExitUsage, msg: "--to is required", hint: "name the people to ask, e.g. --to anna"}
@@ -110,6 +115,12 @@ Asks are for people: agents never answer them.`,
 			if expires > 0 {
 				req.ExpiresIn = intp(int(math.Ceil(expires.Seconds())))
 			}
+			if consequence != "" {
+				req.Consequence = &consequence
+			}
+			if irreversible {
+				req.Irreversible = &irreversible
+			}
 			resp, err := s.api.CreateAskWithResponse(cmd.Context(), &client.CreateAskParams{IdempotencyKey: newKey(key)}, req)
 			if err != nil {
 				return unreachable(s.server, err)
@@ -131,6 +142,8 @@ Asks are for people: agents never answer them.`,
 	cmd.Flags().StringVar(&kind, "kind", "text", "text, choice or approve")
 	cmd.Flags().StringArrayVar(&options, "option", nil, "an option to choose from (--kind choice; repeat for each)")
 	cmd.Flags().DurationVar(&expires, "expires", 0, "expire unanswered after this long, e.g. 4h (default: never)")
+	cmd.Flags().StringVar(&consequence, "consequence", "", "approve and choice asks: what happens when it is approved, in one line (shown on the approval card)")
+	cmd.Flags().BoolVar(&irreversible, "irreversible", false, "approve and choice asks: the answer can't be undone, so the approval card asks to confirm it")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
 }
@@ -259,6 +272,12 @@ func renderAsk(w io.Writer, a client.Ask) error {
 	}
 	if len(a.Options) > 0 {
 		_, _ = fmt.Fprintf(w, "  options: %s\n", strings.Join(answerWords(a.Options), " | "))
+	}
+	if c := deref(a.Consequence); c != "" {
+		_, _ = fmt.Fprintf(w, "  what happens: %s\n", c)
+	}
+	if a.Irreversible != nil && *a.Irreversible {
+		_, _ = fmt.Fprintln(w, "  can't be undone")
 	}
 	return nil
 }

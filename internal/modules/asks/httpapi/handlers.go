@@ -69,6 +69,12 @@ func (h *Asks) CreateAsk(ctx context.Context, req api.CreateAskRequestObject) (a
 	if req.Body.ExpiresIn != nil {
 		in.ExpiresIn = time.Duration(*req.Body.ExpiresIn) * time.Second
 	}
+	if req.Body.Consequence != nil {
+		in.Consequence = *req.Body.Consequence
+	}
+	if req.Body.Irreversible != nil {
+		in.Irreversible = *req.Body.Irreversible
+	}
 	v, err := h.svc.Create(ctx, a, req.Params.IdempotencyKey, in)
 	if err != nil {
 		return nil, err
@@ -189,7 +195,10 @@ func ToAsk(v app.AskView) api.Ask {
 		Id: r.ID, Kind: api.AskKind(r.Kind), State: api.AskState(r.State), Question: r.Question, Options: r.Options,
 		AskedBy: toActor(v.AskedBy), AskedFor: make([]api.Actor, len(v.AskedFor)), MessageId: r.MessageID,
 		ThreadId: r.ThreadID, ChannelId: r.SpaceID, ExpiresAt: r.ExpiresAt, Answer: r.Answer, AnsweredAt: r.AnsweredAt,
-		CreatedAt: r.CreatedAt,
+		CreatedAt: r.CreatedAt, Irreversible: &r.Irreversible,
+	}
+	if r.Consequence != "" {
+		out.Consequence = &r.Consequence
 	}
 	if out.Options == nil {
 		out.Options = []string{}

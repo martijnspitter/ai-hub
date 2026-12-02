@@ -29,6 +29,8 @@ func (MessageDeleted) EventType() string { return TypeMessageDeleted }
 var ContentFields = map[string][]string{
 	TypeMessagePosted: {"body", "mentions", "cards"},
 	TypeMessageEdited: {"body", "mentions", "cards"},
+	// The hub's update of its own card on the message, e.g. an ask's approval card (#90).
+	TypeMessageCardUpdated: {"cards"},
 }
 
 // Message is what deciding about a message needs to know.

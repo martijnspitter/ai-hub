@@ -87,13 +87,14 @@ const inboxSlice = createSlice({
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
 					if (isEventOfType<AskCreatedPayload>(event, ASK_CREATED)) {
-						const { ask_id, kind, options, message_id } = event.payload;
+						const { ask_id, kind, options, message_id, irreversible } = event.payload;
 						state.asks[message_id] = {
 							id: ask_id,
 							kind,
 							state: "open",
 							options: [...(options ?? [])],
 							messageId: message_id,
+							irreversible: irreversible === true,
 						};
 						continue;
 					}

@@ -54,7 +54,7 @@ events, through the SQL function `redact_events` (migration 00012), and records 
 - Readers (`ReadAfter`, the SSE stream's replay), upcasters and `Rebuild` see the blanked payload, so projectors and
   upcasters must accept it; a rebuild then reproduces the tombstone, not the content.
 - Which keys hold content is listed per event type in one place: `messaging/domain.ContentFields` (body, mentions,
-  cards of `message.posted` and `message.edited`). A new event type or key that carries message content must be
+  cards of `message.posted` and `message.edited`, cards of `message.card_updated`). A new event type or key that carries message content must be
   added there, and its read-model copies blanked by the deleting projector.
 - Another module's event that copies a message's content (an ask's question in `ask.created`, #117) is redacted
   through `messagingapp.ContentCopies`: the owning module returns the redactions (it knows the subject and the keys,

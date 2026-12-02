@@ -37,6 +37,9 @@ type entry struct {
 	schema string                     // its schema in api/openapi.yaml
 	check  func(c *checker, data any) // checks the decoded data, reporting fields under c.path
 	text   func(data []byte) (string, error)
+	// hubOnly: only the hub attaches and updates cards of this type (an ask's approval card, #90); clients can't
+	// send them (Validate refuses them, ValidateHub takes them).
+	hubOnly bool
 }
 
 var catalog = map[string]entry{
@@ -45,6 +48,9 @@ var catalog = map[string]entry{
 	"link@1":   {schema: "LinkCardV1", check: checkLinkV1, text: linkV1Text},
 	"table@1":  {schema: "TableCardV1", check: checkTableV1, text: tableV1Text},
 	"chart@1":  {schema: "ChartCardV1", check: checkChartV1, text: chartV1Text},
+	"approval@1": {
+		schema: "ApprovalCardV1", check: checkApprovalV1, text: approvalV1Text, hubOnly: true,
+	},
 }
 
 // Keys lists the catalog's entries, sorted ("facts@1", …).
@@ -76,10 +82,29 @@ func Latest(cardType string) int {
 	return latest
 }
 
-// Validate checks a message's cards: at most MaxPerMessage, each one in the catalog, with data that matches its
-// schema and holds no control or bidi control characters (they would reach terminals and agents, #116). It returns the cards with their
-// data compacted. Field errors point into the request, e.g. /cards/0/data/rows/2/label.
+// HubOnly reports whether only the hub attaches cards of this catalog entry (e.g. "approval@1").
+func HubOnly(key string) bool { return catalog[key].hubOnly }
+
+// Validate checks the cards a client sends with a message: at most MaxPerMessage, each one in the catalog and not
+// the hub's own (HubOnly), with data that matches its schema and holds no control or bidi control characters (they
+// would reach terminals and agents, #116). It returns the cards with their data compacted. Field errors point into
+// the request, e.g. /cards/0/data/rows/2/label.
 func Validate(cs []Card) ([]Card, error) {
+	for i, c := range cs {
+		if HubOnly(c.Key()) {
+			return nil, kernel.Invalid("card_type_reserved", fmt.Sprintf("card %d: only the hub attaches %s cards", i+1, c.Key()),
+				"Drop it. To ask for an approval, create an ask (POST /v1/asks, hub ask create --kind approve): the hub "+
+					"shows it as an approval card and keeps the card up to date.")
+		}
+	}
+	return validate(cs)
+}
+
+// ValidateHub checks cards the hub attaches itself, such as an ask's approval card: like Validate, but cards of
+// the hub's own types are allowed.
+func ValidateHub(cs []Card) ([]Card, error) { return validate(cs) }
+
+func validate(cs []Card) ([]Card, error) {
 	if len(cs) > MaxPerMessage {
 		return nil, kernel.Invalid("too_many_cards", fmt.Sprintf("a message can carry at most %d cards", MaxPerMessage),
 			"Put the rest in a follow-up message, or combine them into one card.")
@@ -91,7 +116,7 @@ func Validate(cs []Card) ([]Card, error) {
 		e, ok := catalog[c.Key()]
 		if !ok {
 			return nil, kernel.Invalid("unknown_card_type", fmt.Sprintf("card %d: the catalog has no card type %s", i+1, c.Key()),
-				"Use one of: "+strings.Join(Keys(), ", ")+". Their schemas are marked x-card in GET /v1/openapi.json.")
+				"Use one of: "+strings.Join(slices.DeleteFunc(Keys(), HubOnly), ", ")+". Their schemas are marked x-card in GET /v1/openapi.json.")
 		}
 		path := "/cards/" + strconv.Itoa(i) + "/data"
 		ch := &checker{path: path}

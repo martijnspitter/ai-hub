@@ -134,6 +134,7 @@ describe("inbox slice", () => {
 			state: "open",
 			options: ["approve", "deny"],
 			messageId: "msg_q",
+			irreversible: false,
 		});
 		expect(selectInboxItems(root(state)).map((it) => it.kind)).toEqual(["ask"]);
 		expect(selectInboxItemIdsBySpace(root(state))).toEqual({});

@@ -46,7 +46,8 @@ func TestAnOpenAsksQuestionCantBeEdited(t *testing.T) {
 	if r := answerAsk(anna, ask.Id, "approve"); r.JSON200 == nil {
 		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
 	}
-	if r := editMessage(annasAgent, ask.MessageId, `"1"`, client.EditMessageRequest{Body: &changed}); r.JSON200 == nil || r.JSON200.Body != changed {
+	// (Version 2: the hub updated the question's approval card with the answer, #90.)
+	if r := editMessage(annasAgent, ask.MessageId, `"2"`, client.EditMessageRequest{Body: &changed}); r.JSON200 == nil || r.JSON200.Body != changed {
 		t.Fatalf("editing an answered ask's question: %d %s", r.StatusCode(), r.Body)
 	}
 	if got, _ := anna.GetAskWithResponse(ctx, ask.Id, &client.GetAskParams{}); got.JSON200 == nil || got.JSON200.Question != same {

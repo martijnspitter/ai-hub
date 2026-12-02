@@ -112,6 +112,10 @@ UPDATE messages SET body = sqlc.arg(body), mentions = sqlc.arg(mentions)::text[]
                     edited_at = sqlc.arg(edited_at)::timestamptz
 WHERE id = sqlc.arg(id);
 
+-- name: UpdateMessageCards :exec
+-- The hub updated its own card on the message (#90): its cards and version change, not its edited time.
+UPDATE messages SET cards = sqlc.arg(cards), version = sqlc.arg(version) WHERE id = sqlc.arg(id);
+
 -- name: LockMessage :one
 -- Locks a message for deleting, before the append lock, so two deletes of one message queue up.
 SELECT * FROM messages WHERE id = $1 FOR UPDATE;

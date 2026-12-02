@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -62,6 +63,10 @@ func TestNewAskValidate(t *testing.T) {
 	if err != nil || got.Question != "Merge #12?" || len(got.Options) != 2 || got.Options[0] != AnswerApprove || got.Options[1] != AnswerDeny {
 		t.Fatalf("approve ask: %+v %v", got, err)
 	}
+	withConsequence := NewAsk{ID: askID, Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "  Deploys it. ", Irreversible: true}
+	if got, err := withConsequence.Validate(now); err != nil || got.Consequence != "Deploys it." || !got.Irreversible {
+		t.Fatalf("consequence: %+v %v", got, err)
+	}
 	choice := NewAsk{ID: askID, Kind: KindChoice, Question: "Which?", Options: []string{" a ", "b"}, AskedBy: bob, AskedFor: []string{anna, carol}}
 	if got, err := choice.Validate(now); err != nil || got.Options[0] != "a" {
 		t.Fatalf("choice ask: %+v %v", got, err)
@@ -82,6 +87,11 @@ func TestNewAskValidate(t *testing.T) {
 		{"only people are asked", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{annaAgent}}, "ask_people_only"},
 		{"not yourself", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{bob}}, "cannot_ask_yourself"},
 		{"deadline in the future", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{anna}, ExpiresAt: &earlier}, "invalid_expiry"},
+		{"text asks have no consequence", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "x"}, "consequence_not_allowed"},
+		{"nor are irreversible", NewAsk{Kind: KindText, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Irreversible: true}, "consequence_not_allowed"},
+		{"consequence is one line", NewAsk{Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "a\nb"}, "invalid_consequence"},
+		{"consequence without bidi controls", NewAsk{Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: "a\u202eb"}, "invalid_consequence"},
+		{"consequence is short", NewAsk{Kind: KindApprove, Question: "q", AskedBy: bob, AskedFor: []string{anna}, Consequence: strings.Repeat("x", 301)}, "consequence_too_long"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			kerneltest.Given(t, tc.ask, nil).When(func(n NewAsk) ([]kernel.Event, error) {
