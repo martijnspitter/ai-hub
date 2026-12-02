@@ -32,3 +32,19 @@ The web UI is realtime and driven by a server-side event log. It will be written
 ## Consequences
 - There's more ceremony than a plain React app, but structure is predictable for agents and reviewers.
 - Server events become the shared language between Go projectors and TS reducers.
+
+## Amended (2026-12, #130)
+- **Tests live in a `__tests__/` folder inside the layer folder they test** (`services/__tests__/chat.service.test.ts`,
+  `commands/__tests__/…`, `store/__tests__/…`), not next to the code (owner's decision). Every command has its handler
+  test in `commands/__tests__/`.
+- **Mappers are services.** Pure functions that turn store models into view models live in
+  `services/<name>.mapper.ts`; `use-cases/` holds only `use-<name>.use-case.ts`, and a use-case file defines only its
+  hook. View-model types that views need live in `types/`.
+- **Use cases hold no state.** They wire repositories, services and handlers, with `useEffect`, `useCallback`,
+  `useMemo` and `useId` only (`useState`, `useReducer`, `useRef`, `useLayoutEffect`… are denied). State for one view
+  lives in a slice keyed by the view's scope (`useId()`), dropped when the view unmounts (`viewScopeEnded`); the status
+  of the requests a view started is kept the same way (core `requests` slice). DOM work belongs in a `shared/ui`
+  primitive.
+- `shared/ui` holds primitives only; components that know a feature's data are views of that feature. The app shell is
+  a feature (`features/shell`); `app/` keeps the composition root, router, store and styles.
+- The rules are checked by Biome (`apps/web/biome.json`) and `apps/web/lint/architecture.test.ts`.
