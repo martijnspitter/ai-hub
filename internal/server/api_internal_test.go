@@ -17,12 +17,13 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	rules := operationRulesOf(doc)
 	want := []string{
 		"AnswerAsk", "CreateAgentToken", "DeactivateUser", "GetAgentPolicy", "ListTokens", "ListUserTokens", "ReactivateUser",
-		"RebuildProjections", "RevokeToken", "RevokeUserToken", "RevokeUserTokens", "SetAgentPolicy", "SetUserRole",
+		"RebuildProjections", "RegisterRunner", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens", "SetAgentPolicy",
+		"SetUserRole",
 	}
 	if got := slices.Sorted(maps.Keys(rules.personOnly)); !slices.Equal(got, want) {
 		t.Fatalf("person-only operations: %v, want %v", got, want)
 	}
-	for _, op := range []string{"GetServerInfo", "CreateDevToken", "PollDeviceLogin"} {
+	for _, op := range []string{"GetServerInfo", "CreateDevToken", "PollDeviceLogin", "CreateRunnerToken"} {
 		if !rules.public[op] {
 			t.Errorf("%s should be public", op)
 		}

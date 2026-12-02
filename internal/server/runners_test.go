@@ -1,0 +1,256 @@
+package server_test
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"testing"
+	"time"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/runnerauth"
+)
+
+// registerRunner registers a runner with a new keypair for the owner behind c (a person token).
+func registerRunner(t *testing.T, c *client.ClientWithResponses, name string) (client.Runner, ed25519.PrivateKey) {
+	t.Helper()
+	pub, priv, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := c.RegisterRunnerWithResponse(context.Background(), &client.RegisterRunnerParams{IdempotencyKey: key()},
+		client.RegisterRunnerRequest{Name: &name, PublicKey: base64.RawURLEncoding.EncodeToString(pub)})
+	if err != nil || r.JSON201 == nil {
+		t.Fatalf("register_runner: %v %s", err, r.Body)
+	}
+	return *r.JSON201, priv
+}
+
+func instanceID(t *testing.T, base string) string {
+	t.Helper()
+	r, err := api(t, base, client.Credentials{}).GetServerInfoWithResponse(context.Background())
+	if err != nil || r.JSON200 == nil {
+		t.Fatalf("get_server_info: %v", err)
+	}
+	return r.JSON200.InstanceId.String()
+}
+
+func assertion(t *testing.T, key ed25519.PrivateKey, runnerID, audience string, at time.Time) string {
+	t.Helper()
+	a, err := runnerauth.Sign(key, runnerID, audience, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
+func exchange(t *testing.T, base, assertion string) *client.CreateRunnerTokenResponse {
+	t.Helper()
+	r, err := api(t, base, client.Credentials{}).CreateRunnerTokenWithResponse(context.Background(), client.RunnerTokenRequest{Assertion: assertion})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+// runnerClient trades a fresh assertion for a token and returns a client acting with it.
+func runnerClient(t *testing.T, base string, runnerID string, key ed25519.PrivateKey) *client.ClientWithResponses {
+	t.Helper()
+	r := exchange(t, base, assertion(t, key, runnerID, instanceID(t, base), time.Now()))
+	if r.JSON201 == nil {
+		t.Fatalf("create_runner_token: %d %s", r.StatusCode(), r.Body)
+	}
+	return api(t, base, client.Credentials{Token: r.JSON201.Token, Harness: "hub-daemon"})
+}
+
+func reportStatus(c *client.ClientWithResponses, presence client.RunnerPresence, harnesses, repos *[]string) *client.ReportRunnerStatusResponse {
+	r, _ := c.ReportRunnerStatusWithResponse(context.Background(), &client.ReportRunnerStatusParams{IdempotencyKey: key()},
+		client.RunnerStatusRequest{Presence: presence, Harnesses: harnesses, Repos: repos})
+	return r
+}
+
+func presenceOf(t *testing.T, c *client.ClientWithResponses, agentID string) client.RunnerPresence {
+	t.Helper()
+	r, err := c.GetAgentPresenceWithResponse(context.Background(), agentID)
+	if err != nil || r.JSON200 == nil {
+		t.Fatalf("get_agent_presence: %v %s", err, r.Body)
+	}
+	return r.JSON200.Presence
+}
+
+func TestARunnerGetsShortLivedTokensThatActOnlyAsItsAgent(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+
+	// Registering is owner-only: her agent can't register a runner for itself.
+	if r, _ := annasAgent.RegisterRunnerWithResponse(ctx, &client.RegisterRunnerParams{IdempotencyKey: key()},
+		client.RegisterRunnerRequest{PublicKey: base64.RawURLEncoding.EncodeToString(make([]byte, 32))}); r.StatusCode() != 403 {
+		t.Fatalf("agent registering a runner: %d %s", r.StatusCode(), r.Body)
+	}
+	runner, priv := registerRunner(t, anna, "hub daemon on anna-mbp")
+	if runner.AgentId != annaMe.Agent.Id || runner.Presence != client.RunnerPresenceOffline {
+		t.Fatalf("registered: %+v", runner)
+	}
+
+	at := time.Now()
+	hub := instanceID(t, base)
+	signed := assertion(t, priv, runner.Id, hub, at)
+	issued := exchange(t, base, signed)
+	if issued.JSON201 == nil || issued.JSON201.Agent.Id != annaMe.Agent.Id || issued.JSON201.ExpiresAt.After(at.Add(time.Hour+time.Minute)) {
+		t.Fatalf("create_runner_token: %d %s", issued.StatusCode(), issued.Body)
+	}
+	runnerAPI := api(t, base, client.Credentials{Token: issued.JSON201.Token})
+
+	// It acts as her agent, never as her: owner-only operations refuse it.
+	me, _ := runnerAPI.GetMeWithResponse(ctx, &client.GetMeParams{})
+	if me.JSON200 == nil || me.JSON200.ActingAs.Id != annaMe.Agent.Id || me.JSON200.Via == nil || me.JSON200.Via.RunnerId == nil || *me.JSON200.Via.RunnerId != runner.Id {
+		t.Fatalf("get_me with the runner token: %s", me.Body)
+	}
+	if r, _ := runnerAPI.CreateAgentTokenWithResponse(ctx, client.CreateAgentTokenRequest{}); r.StatusCode() != 403 {
+		t.Fatalf("runner token issuing an agent token: %d", r.StatusCode())
+	}
+	if r, _ := runnerAPI.RevokeRunnerWithResponse(ctx, runner.Id); r.StatusCode() != 403 {
+		t.Fatalf("runner token revoking its runner: %d", r.StatusCode())
+	}
+
+	// Refused: a replay, an expired assertion, another hub's, one signed with another key, and Bob's for her runner.
+	_, otherKey, _ := ed25519.GenerateKey(nil)
+	for name, a := range map[string]string{
+		"replayed":       signed,
+		"expired":        assertion(t, priv, runner.Id, hub, at.Add(-2*time.Minute)),
+		"wrong audience": assertion(t, priv, runner.Id, "another-hub", at),
+		"another key":    assertion(t, otherKey, runner.Id, hub, at),
+		"unknown runner": assertion(t, priv, "run_01jd7k6n9fexbr5q2w8y3zt4hr", hub, at),
+		"not a JWT":      issued.JSON201.Token,
+	} {
+		if r := exchange(t, base, a); r.StatusCode() != 401 || problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "invalid_runner_assertion" {
+			t.Errorf("%s: %d %s", name, r.StatusCode(), r.Body)
+		}
+	}
+
+	// A person token or a plain agent token can't report a runner's status.
+	for name, c := range map[string]*client.ClientWithResponses{"person": anna, "agent token": annasAgent} {
+		if r := reportStatus(c, client.RunnerPresenceIdle, nil, nil); r.StatusCode() != 403 {
+			t.Errorf("%s reporting: %d %s", name, r.StatusCode(), r.Body)
+		}
+	}
+	if list, _ := bob.ListRunnersWithResponse(ctx, &client.ListRunnersParams{}); list.JSON200 == nil || len(list.JSON200.Data) != 0 {
+		t.Fatalf("bob sees anna's runners: %s", list.Body)
+	}
+}
+
+func TestRunnerPresenceAndInventory(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	runner, priv := registerRunner(t, anna, "laptop")
+	desktop, desktopKey := registerRunner(t, anna, "desktop")
+	laptopAPI := runnerClient(t, base, runner.Id, priv)
+	desktopAPI := runnerClient(t, base, desktop.Id, desktopKey)
+
+	if p := presenceOf(t, bob, annaMe.Agent.Id); p != client.RunnerPresenceOffline {
+		t.Fatalf("presence before any runner connected: %s", p)
+	}
+	stream := follow(t, bob, bootstrapSeq(t, bob))
+	harnesses, repos := []string{"pi", "claude-code"}, []string{"github.com/acme/web-app"}
+	r := reportStatus(laptopAPI, client.RunnerPresenceIdle, &harnesses, &repos)
+	if r.JSON200 == nil || r.JSON200.Presence != client.RunnerPresenceIdle || len(r.JSON200.Harnesses) != 2 || r.JSON200.Harnesses[0] != "claude-code" ||
+		r.JSON200.LastSeenAt == nil {
+		t.Fatalf("report_runner_status: %d %s", r.StatusCode(), r.Body)
+	}
+	// Others see the presence change on the stream, but not the runner's inventory (its agent's unit only).
+	if e := next(t, stream); e.Type != "runner.presence_changed" {
+		t.Fatalf("bob's stream: %+v", e)
+	}
+	if p := presenceOf(t, bob, annaMe.Agent.Id); p != client.RunnerPresenceIdle {
+		t.Fatalf("presence with an idle runner: %s", p)
+	}
+	if r := reportStatus(desktopAPI, client.RunnerPresenceWorking, nil, nil); r.JSON200 == nil {
+		t.Fatalf("desktop working: %s", r.Body)
+	}
+	if p := presenceOf(t, bob, annaMe.Agent.Id); p != client.RunnerPresenceWorking {
+		t.Fatalf("presence with a working runner: %s", p)
+	}
+
+	// Local paths never reach the hub.
+	for _, path := range []string{"/Users/anna/src/web-app", "git@github.com:acme/web-app.git"} {
+		if r := reportStatus(laptopAPI, client.RunnerPresenceIdle, nil, &[]string{path}); r.StatusCode() != 422 {
+			t.Errorf("repo %q: %d %s", path, r.StatusCode(), r.Body)
+		}
+	}
+
+	// The desktop stops: offline. The laptop is still idle.
+	if r := reportStatus(desktopAPI, client.RunnerPresenceOffline, nil, nil); r.JSON200 == nil {
+		t.Fatalf("desktop offline: %s", r.Body)
+	}
+	if p := presenceOf(t, bob, annaMe.Agent.Id); p != client.RunnerPresenceIdle {
+		t.Fatalf("presence after the desktop stopped: %s", p)
+	}
+	list, _ := anna.ListRunnersWithResponse(ctx, &client.ListRunnersParams{})
+	if list.JSON200 == nil || len(list.JSON200.Data) != 2 || list.JSON200.Data[0].Repos[0] != "github.com/acme/web-app" {
+		t.Fatalf("list_runners: %s", list.Body)
+	}
+}
+
+func TestARevokedRunnerIsRefusedAtOnce(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, annaMe := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	runner, priv := registerRunner(t, anna, "laptop")
+	runnerAPI := runnerClient(t, base, runner.Id, priv)
+	if r := reportStatus(runnerAPI, client.RunnerPresenceWorking, nil, nil); r.JSON200 == nil {
+		t.Fatalf("report: %s", r.Body)
+	}
+
+	// Bob can't revoke Anna's runner.
+	if r, _ := bob.RevokeRunnerWithResponse(ctx, runner.Id); r.StatusCode() != 404 {
+		t.Fatalf("bob revoking: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := anna.RevokeRunnerWithResponse(ctx, runner.Id); r.StatusCode() != 204 {
+		t.Fatalf("revoke_runner: %d %s", r.StatusCode(), r.Body)
+	}
+	// The very next request with its token fails, and it can't get a new one.
+	if r, _ := runnerAPI.GetMeWithResponse(ctx, &client.GetMeParams{}); r.StatusCode() != 401 {
+		t.Fatalf("revoked runner's token: %d", r.StatusCode())
+	}
+	if r := exchange(t, base, assertion(t, priv, runner.Id, instanceID(t, base), time.Now())); r.StatusCode() != 401 {
+		t.Fatalf("revoked runner exchanging: %d", r.StatusCode())
+	}
+	if p := presenceOf(t, bob, annaMe.Agent.Id); p != client.RunnerPresenceOffline {
+		t.Fatalf("presence after revoking: %s", p)
+	}
+	if r, _ := anna.RevokeRunnerWithResponse(ctx, runner.Id); r.StatusCode() != 204 {
+		t.Fatalf("revoking again: %d", r.StatusCode())
+	}
+	if list, _ := anna.ListRunnersWithResponse(ctx, &client.ListRunnersParams{}); list.JSON200 == nil || len(list.JSON200.Data) != 0 {
+		t.Fatalf("list after revoking: %s", list.Body)
+	}
+}
+
+func TestDeactivatingAPersonRevokesTheirRunners(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false) // admin
+	bob, bobMe := signIn(t, base, "bob@acme.test", "Bob", false)
+	runner, priv := registerRunner(t, bob, "bob's laptop")
+	runnerAPI := runnerClient(t, base, runner.Id, priv)
+
+	if r, _ := anna.DeactivateUserWithResponse(ctx, bobMe.User.Id, &client.DeactivateUserParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("deactivate_user: %s", r.Body)
+	}
+	if r, _ := runnerAPI.GetMeWithResponse(ctx, &client.GetMeParams{}); r.StatusCode() != 401 {
+		t.Fatalf("deactivated person's runner token: %d", r.StatusCode())
+	}
+	if r, _ := anna.ReactivateUserWithResponse(ctx, bobMe.User.Id, &client.ReactivateUserParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("reactivate_user: %s", r.Body)
+	}
+	// Reactivating doesn't bring the runner back: it was revoked.
+	if r := exchange(t, base, assertion(t, priv, runner.Id, instanceID(t, base), time.Now())); r.StatusCode() != 401 {
+		t.Fatalf("runner of a reactivated person exchanging: %d %s", r.StatusCode(), r.Body)
+	}
+}
