@@ -1,0 +1,379 @@
+// Package daemon is `hub daemon`: it turns the agent's inbox items into headless harness turns (#14, ADR-0006).
+// For each item the agent's policy decides whether it may wake (request_wake, waiting on the owner's wake ask when
+// it says ask_owner); then the item's thread gets one turn in its own session, started or resumed by a Recipe.
+// It manages session lifecycle only: the hub stores and coordinates, the harness does the work.
+package daemon
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/google/uuid"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+)
+
+// Config is how a daemon runs. Zero durations and counts take the defaults.
+type Config struct {
+	API       *client.ClientWithResponses // acts as the agent: built from an agent token, never the owner's
+	Server    string                      // the hub's base URL, for woken sessions (HUB_SERVER)
+	TokenFile string                      // a file holding the agent token, for woken sessions (HUB_TOKEN_FILE)
+	Recipe    Recipe
+	Workdir   string   // where sessions run (talk mode reads this checkout)
+	Env       []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
+	Holder    string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
+
+	MaxParallel int           // turns that run at once, in different threads (default 2)
+	MinAge      time.Duration // only take items at least this old, so a live session gets them first (default 15s)
+	FreshFor    time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
+	Hold        time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
+	Poll        time.Duration // the inbox long-poll (default 30s)
+	MaxAttempts int           // failed turns for an item before the daemon gives up on it (default 3)
+	Logger      *slog.Logger
+}
+
+func (c Config) withDefaults() Config {
+	if c.MaxParallel <= 0 {
+		c.MaxParallel = 2
+	}
+	if c.MinAge < 0 {
+		c.MinAge = 0
+	}
+	if c.FreshFor <= 0 {
+		c.FreshFor = 12 * time.Hour
+	}
+	if c.Hold <= 0 {
+		c.Hold = 2 * time.Minute
+	}
+	if c.Poll <= 0 {
+		c.Poll = 30 * time.Second
+	}
+	if c.MaxAttempts <= 0 {
+		c.MaxAttempts = 3
+	}
+	if c.Logger == nil {
+		c.Logger = slog.New(slog.DiscardHandler)
+	}
+	if c.Holder == "" {
+		host, _ := os.Hostname()
+		c.Holder = fmt.Sprintf("hub-daemon@%s/%d-%s", host, os.Getpid(), uuid.NewString()[:8])
+	}
+	return c
+}
+
+// DefaultMinAge is how old an item must be before the daemon takes it, unless configured otherwise.
+const DefaultMinAge = 15 * time.Second
+
+// Daemon is one running hub daemon.
+type Daemon struct {
+	cfg   Config
+	log   *slog.Logger
+	slots chan struct{} // one per turn that may run at once
+
+	mu       sync.Mutex
+	tracked  map[string]bool         // items taken and not yet settled: a redelivery of one starts nothing new
+	threads  map[string]*threadQueue // threads with items waiting for, or in, a turn
+	attempts map[string]int          // failed turns per item
+	wg       sync.WaitGroup
+}
+
+// threadQueue is a thread's approved items, waiting for its next turn. One turn at a time per thread: items that
+// arrive during a turn wait for the next one, which resumes the same session.
+type threadQueue struct {
+	items   []client.InboxItem
+	running bool
+}
+
+// New creates a daemon.
+func New(cfg Config) *Daemon {
+	cfg = cfg.withDefaults()
+	return &Daemon{
+		cfg: cfg, log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
+		tracked: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{},
+	}
+}
+
+// Holder is this process's name on the hub's session holds.
+func (d *Daemon) Holder() string { return d.cfg.Holder }
+
+// errStop ends Run: the hub refused the daemon's credentials.
+var errStop = errors.New("stop")
+
+// Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
+// ctx stops them). It fails at once when the hub refuses the token.
+func (d *Daemon) Run(ctx context.Context) error {
+	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge,
+		"workdir", d.cfg.Workdir)
+	defer func() {
+		d.wg.Wait()
+		d.log.Info("hub daemon stopped")
+	}()
+	retry := time.Second
+	for ctx.Err() == nil {
+		it, err := d.next(ctx)
+		switch {
+		case errors.Is(err, errStop):
+			return fmt.Errorf("the hub refused the agent token: mint a new one with hub agent token")
+		case err != nil && ctx.Err() == nil:
+			d.log.WarnContext(ctx, "inbox poll failed; retrying", "error", err, "in", retry)
+			sleep(ctx, retry)
+			retry = min(retry*2, 30*time.Second)
+			continue
+		case it == nil:
+			retry = time.Second
+			continue
+		}
+		retry = time.Second
+		d.mu.Lock()
+		seen := d.tracked[it.Id]
+		d.tracked[it.Id] = true
+		d.mu.Unlock()
+		if seen {
+			continue // a redelivery of an item we already work on: its lease ran out while it waited
+		}
+		d.wg.Add(1)
+		go func() {
+			defer d.wg.Done()
+			d.admit(ctx, *it)
+		}()
+	}
+	return nil
+}
+
+func sleep(ctx context.Context, d time.Duration) {
+	select {
+	case <-ctx.Done():
+	case <-time.After(d):
+	}
+}
+
+// next long-polls the inbox for an item at least MinAge old; nil when none arrived.
+func (d *Daemon) next(ctx context.Context) (*client.InboxItem, error) {
+	wait, minAge := int(d.cfg.Poll.Seconds()), int(d.cfg.MinAge.Seconds())
+	resp, err := d.cfg.API.NextInboxItemWithResponse(ctx, &client.NextInboxItemParams{Wait: &wait, MinAge: &minAge})
+	switch {
+	case err != nil:
+		return nil, err
+	case resp.JSON200 != nil:
+		return resp.JSON200, nil
+	case resp.StatusCode() == client.StatusNoContent:
+		return nil, nil
+	case resp.StatusCode() == client.StatusUnauthorized:
+		return nil, errStop
+	}
+	return nil, problemError("next_inbox_item", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+}
+
+func problemError(op string, status int, p *client.Problem) error {
+	if p == nil {
+		return fmt.Errorf("%s: status %d", op, status)
+	}
+	return fmt.Errorf("%s: %s (%s)", op, p.Title, p.Code)
+}
+
+// settle forgets an item: a later delivery of it is new work.
+func (d *Daemon) settle(id string) {
+	d.mu.Lock()
+	delete(d.tracked, id)
+	d.mu.Unlock()
+}
+
+// admit asks whether the agent may wake for the item (ADR-0008) and queues it for its thread's next turn when it
+// may. An item whose wake-up is denied is dismissed: the hub has told its author. While an owner's answer is
+// pending, the item waits here and other threads keep flowing.
+func (d *Daemon) admit(ctx context.Context, it client.InboxItem) {
+	log := d.log.With("item", it.Id, "thread", it.ThreadId)
+	approved, err := d.wake(ctx, it)
+	switch {
+	case ctx.Err() != nil:
+		return // shutting down: the item's lease runs out and it comes back after a restart
+	case err != nil:
+		log.WarnContext(ctx, "wake request failed; the item comes back when its lease expires", "error", err)
+		d.settle(it.Id)
+	case !approved:
+		log.InfoContext(ctx, "wake-up denied; dismissing the item")
+		d.transition(ctx, it.Id, "dismiss")
+		d.settle(it.Id)
+	default:
+		d.enqueue(ctx, it)
+	}
+}
+
+// wake requests a talk-mode wake-up for the item and, when the owner is asked, waits for the answer.
+func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (bool, error) {
+	resp, err := d.cfg.API.RequestWakeWithResponse(ctx, &client.RequestWakeParams{IdempotencyKey: "wake-" + it.Id + "-talk"},
+		client.RequestWakeRequest{ItemId: it.Id, Mode: client.WakeModeTalk})
+	if err != nil {
+		return false, err
+	}
+	if resp.JSON200 == nil {
+		return false, problemError("request_wake", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+	}
+	w := resp.JSON200
+	switch w.Decision {
+	case client.WakeRuleAuto:
+		return true, nil
+	case client.WakeRuleDeny:
+		return false, nil
+	}
+	if w.Ask == nil {
+		return false, fmt.Errorf("request_wake: ask_owner without an ask")
+	}
+	d.log.InfoContext(ctx, "waiting for the owner's approval", "item", it.Id, "ask", w.Ask.Id)
+	ask := *w.Ask
+	for ask.State == client.AskStateOpen {
+		wait := 60
+		r, err := d.cfg.API.GetAskWithResponse(ctx, ask.Id, &client.GetAskParams{Wait: &wait})
+		if err != nil {
+			if ctx.Err() != nil {
+				return false, err
+			}
+			d.log.WarnContext(ctx, "waiting for the wake ask failed; retrying", "ask", ask.Id, "error", err)
+			sleep(ctx, 5*time.Second)
+			continue
+		}
+		if r.JSON200 == nil {
+			return false, problemError("get_ask", r.StatusCode(), r.ApplicationproblemJSONDefault)
+		}
+		ask = *r.JSON200
+	}
+	// approve wakes in the requested mode (talk), approve_talk in talk mode; deny or no answer in time: no wake-up.
+	return ask.State == client.AskStateAnswered && ask.Answer != nil && (*ask.Answer == "approve" || *ask.Answer == "approve_talk"), nil
+}
+
+// transition moves an item along (ack, done or dismiss), logging failures: the item stays open, nothing is lost.
+func (d *Daemon) transition(ctx context.Context, id, to string) {
+	var (
+		status int
+		p      *client.Problem
+		err    error
+	)
+	key := to + "-" + id
+	switch to {
+	case "ack":
+		var r *client.AckInboxItemResponse
+		if r, err = d.cfg.API.AckInboxItemWithResponse(ctx, id, &client.AckInboxItemParams{IdempotencyKey: key}); err == nil && r.JSON200 == nil {
+			status, p = r.StatusCode(), r.ApplicationproblemJSONDefault
+		}
+	case "done":
+		var r *client.CompleteInboxItemResponse
+		if r, err = d.cfg.API.CompleteInboxItemWithResponse(ctx, id, &client.CompleteInboxItemParams{IdempotencyKey: key}); err == nil && r.JSON200 == nil {
+			status, p = r.StatusCode(), r.ApplicationproblemJSONDefault
+		}
+	case "dismiss":
+		var r *client.DismissInboxItemResponse
+		if r, err = d.cfg.API.DismissInboxItemWithResponse(ctx, id, &client.DismissInboxItemParams{IdempotencyKey: key}); err == nil && r.JSON200 == nil {
+			status, p = r.StatusCode(), r.ApplicationproblemJSONDefault
+		}
+	}
+	if err == nil && status != 0 {
+		err = problemError(to+"_inbox_item", status, p)
+	}
+	if err != nil {
+		d.log.WarnContext(ctx, "couldn't update the inbox item", "item", id, "to", to, "error", err)
+	}
+}
+
+// enqueue adds an approved item to its thread's queue and starts the thread's worker if none runs.
+func (d *Daemon) enqueue(ctx context.Context, it client.InboxItem) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	q := d.threads[it.ThreadId]
+	if q == nil {
+		q = &threadQueue{}
+		d.threads[it.ThreadId] = q
+	}
+	q.items = append(q.items, it)
+	if q.running {
+		return
+	}
+	q.running = true
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.work(ctx, it.ThreadId)
+	}()
+}
+
+// work runs the thread's turns, one at a time, while it has items: each turn takes every item queued so far.
+func (d *Daemon) work(ctx context.Context, threadID string) {
+	for {
+		select {
+		case d.slots <- struct{}{}:
+		case <-ctx.Done():
+			d.stopWorking(threadID)
+			return
+		}
+		d.mu.Lock()
+		q := d.threads[threadID]
+		batch := q.items
+		q.items = nil
+		if len(batch) == 0 {
+			q.running = false
+			delete(d.threads, threadID)
+			d.mu.Unlock()
+			<-d.slots
+			return
+		}
+		d.mu.Unlock()
+		d.turn(ctx, threadID, batch)
+		<-d.slots
+	}
+}
+
+func (d *Daemon) stopWorking(threadID string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	delete(d.threads, threadID)
+}
+
+// outcome is how a turn went.
+type outcome int
+
+const (
+	turnDone   outcome = iota // the harness exited 0
+	turnFailed                // it didn't
+	turnBusy                  // another process holds the thread's session
+)
+
+// turn runs one turn of the thread's session for the items, then settles them: done after a successful turn;
+// after a failed or busy one they come back when their lease expires, until MaxAttempts failed turns.
+func (d *Daemon) turn(ctx context.Context, threadID string, items []client.InboxItem) {
+	log := d.log.With("thread", threadID, "items", len(items))
+	res, err := d.runTurn(ctx, threadID, items[len(items)-1])
+	if ctx.Err() != nil {
+		return // shutting down: the items' leases run out and they come back after a restart
+	}
+	switch res {
+	case turnDone:
+		log.InfoContext(ctx, "turn done")
+		for _, it := range items {
+			d.transition(ctx, it.Id, "done")
+			d.settle(it.Id)
+		}
+	case turnBusy:
+		log.InfoContext(ctx, "another process holds the thread's session; leaving its items for later")
+		for _, it := range items {
+			d.settle(it.Id)
+		}
+	case turnFailed:
+		for _, it := range items {
+			d.mu.Lock()
+			d.attempts[it.Id]++
+			n := d.attempts[it.Id]
+			d.mu.Unlock()
+			if n >= d.cfg.MaxAttempts {
+				log.ErrorContext(ctx, "giving up on the item after failed turns; it stays in the inbox as acked", "item", it.Id, "attempts", n, "error", err)
+				d.transition(ctx, it.Id, "ack")
+			} else {
+				log.WarnContext(ctx, "turn failed; the item comes back when its lease expires", "item", it.Id, "attempt", n, "error", err)
+			}
+			d.settle(it.Id)
+		}
+	}
+}

@@ -15,16 +15,28 @@ SELECT * FROM inbox_items WHERE id = $1 FOR UPDATE;
 
 -- name: LockNextDeliverable :one
 -- The recipient's oldest deliverable item matching the filters, locked: pending, or delivered with a lease that
--- expired at now (domain.Item.Deliverable). Items another poller has locked are skipped, so two pollers never get
--- the same one.
+-- expired at now (domain.Item.Deliverable), and created at or before created_before (next_inbox_item's min_age).
+-- Items another poller has locked are skipped, so two pollers never get the same one.
 SELECT * FROM inbox_items
 WHERE recipient_id = sqlc.arg(recipient_id)::text
   AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= sqlc.arg(now)::timestamptz)))
+  AND created_at <= sqlc.arg(created_before)::timestamptz
   AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
   AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
+
+-- name: OldestTooYoungPending :one
+-- When the oldest pending item matching the filters that is still younger than min_age (created after
+-- created_before) was created, so a long-poll with min_age knows when it becomes deliverable.
+SELECT created_at FROM inbox_items
+WHERE recipient_id = sqlc.arg(recipient_id)::text AND state = 'pending'
+  AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
+  AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
+  AND created_at > sqlc.arg(created_before)::timestamptz
+ORDER BY created_at
+LIMIT 1;
 
 -- name: ListItems :many
 -- The recipient's items in any of these states, newest first.

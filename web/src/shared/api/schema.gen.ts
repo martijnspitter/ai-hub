@@ -1117,6 +1117,83 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/thread-sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my agent's thread sessions
+         * @description The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+         *     a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+         *     with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+         *     left out.
+         */
+        get: operations["list_thread_sessions"];
+        put?: never;
+        /**
+         * Start a new session for a thread
+         * @description Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+         *     `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+         *     the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+         *     resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+         *     thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+         */
+        post: operations["start_thread_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/thread-sessions/{session_id}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take or renew the hold on a session
+         * @description Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+         *     session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+         *     `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+         *     `thread_session_ended` once it ended (start a new one). Agent tokens only.
+         */
+        post: operations["hold_thread_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/thread-sessions/{session_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Release a session (idle) or end it
+         * @description Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+         *     starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+         *     end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+         *     holder holds it. Releasing an ended session changes nothing.
+         */
+        post: operations["release_thread_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1908,6 +1985,75 @@ export interface components {
             wake_work?: components["schemas"]["WakeRule"];
             away_cover?: boolean;
         };
+        /**
+         * @description `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+         *     e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+         * @enum {string}
+         */
+        ThreadSessionState: "starting" | "working" | "waiting" | "idle" | "ended";
+        /** @description A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time. */
+        ThreadSession: {
+            /** @description `ses_…` */
+            id: string;
+            agent: components["schemas"]["Actor"];
+            /** @description The thread (its root message's id). */
+            thread_id: string;
+            /** @description The harness that runs it, e.g. `pi` or `claude-code`. */
+            harness: string;
+            /** @description The harness's own session id, to resume it (`pi --session-id`, `claude --resume`). */
+            resume_id: string;
+            mode: components["schemas"]["WakeMode"];
+            state: components["schemas"]["ThreadSessionState"];
+            /** @description The process that holds it (runs it) until `held_until`; null when nobody does. */
+            holder: string | null;
+            /**
+             * Format: date-time
+             * @description When the hold expires unless renewed; after that anyone may take it.
+             */
+            held_until: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When it was last held, released or reported on.
+             */
+            updated_at: string;
+        };
+        StartThreadSessionRequest: {
+            /** @description Any message in the thread; the session is bound to the thread. */
+            thread_id: string;
+            /** @description The harness that runs it, e.g. `pi` or `claude-code`. */
+            harness: string;
+            /** @description The harness's session id you start it with. */
+            resume_id: string;
+            mode: components["schemas"]["WakeMode"];
+            holder: components["schemas"]["ThreadSessionHolder"];
+            hold_seconds?: components["schemas"]["ThreadSessionHoldSeconds"];
+        };
+        HoldThreadSessionRequest: {
+            holder: components["schemas"]["ThreadSessionHolder"];
+            /**
+             * @description The session's state while you hold it.
+             * @enum {string}
+             */
+            state: "starting" | "working" | "waiting" | "idle";
+            hold_seconds?: components["schemas"]["ThreadSessionHoldSeconds"];
+        };
+        ReleaseThreadSessionRequest: {
+            holder?: components["schemas"]["ThreadSessionHolder"];
+            /**
+             * @description `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
+             * @enum {string}
+             */
+            state: "idle" | "ended";
+        };
+        /** @description Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder. */
+        ThreadSessionHolder: string;
+        /**
+         * @description How long the hold lasts unless renewed.
+         * @default 300
+         */
+        ThreadSessionHoldSeconds: number;
     };
     responses: {
         /** @description An error, as RFC 9457 problem details. */
@@ -1932,6 +2078,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Thread session id (`ses_…`). */
+        ThreadSessionId: string;
         /** @description Ask id (`ask_…`). */
         AskId: string;
         /** @description Inbox item id (`inb_…`). */
@@ -3689,6 +3837,12 @@ export interface operations {
                 kind?: components["schemas"]["InboxItemKind"];
                 /** @description Only items in this thread (the root message's id, see `Thread.id`). */
                 thread_id?: string;
+                /**
+                 * @description Only items created at least this many seconds ago. A runner (`hub daemon`) passes it so that a live
+                 *     session polling without it gets fresh items first (live sessions win, #14); a long-poll returns the item
+                 *     as soon as it is old enough.
+                 */
+                min_age?: number;
             };
             header?: {
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
@@ -4382,6 +4536,194 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_thread_sessions: {
+        parameters: {
+            query?: {
+                /** @description Only the sessions of this thread (its root message's id, see `Thread.id`). */
+                thread_id?: string;
+                /** @description Only sessions in these states (repeat the parameter for several). Defaults to every state but `ended`. */
+                state?: components["schemas"]["ThreadSessionState"][];
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of thread sessions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "harness": "claude-code",
+                     *           "resume_id": "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93",
+                     *           "mode": "talk",
+                     *           "state": "idle",
+                     *           "holder": null,
+                     *           "held_until": null,
+                     *           "created_at": "2026-12-01T10:31:00Z",
+                     *           "updated_at": "2026-12-01T10:33:40Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["ThreadSession"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    start_thread_session: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                 *       "harness": "claude-code",
+                 *       "resume_id": "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93",
+                 *       "mode": "talk",
+                 *       "holder": "hub-daemon@annas-laptop/4711",
+                 *       "hold_seconds": 120
+                 *     }
+                 */
+                "application/json": components["schemas"]["StartThreadSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description The new session, held by you. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hold_thread_session: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "holder": "hub-daemon@annas-laptop/4711",
+                 *       "state": "working",
+                 *       "hold_seconds": 120
+                 *     }
+                 */
+                "application/json": components["schemas"]["HoldThreadSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description The session, held by you. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    release_thread_session: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "holder": "hub-daemon@annas-laptop/4711",
+                 *       "state": "idle"
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReleaseThreadSessionRequest"];
+            };
+        };
+        responses: {
+            /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadSession"];
+                };
             };
             default: components["responses"]["Problem"];
         };

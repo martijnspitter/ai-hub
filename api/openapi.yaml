@@ -48,6 +48,8 @@ tags:
     description: Running the hub. Admins only.
   - name: asks
     description: Questions that wait for a person's answer, and agents' wake approvals (ADR-0008).
+  - name: sessions
+    description: Which harness session answers a thread for an agent, and who holds it (ADR-0006).
 security:
   - bearerAuth: []
   - cookieAuth: []
@@ -1601,6 +1603,18 @@ paths:
           description: Only items in this thread (the root message's id, see `Thread.id`).
           schema:
             type: string
+        - name: min_age
+          in: query
+          required: false
+          description: |
+            Only items created at least this many seconds ago. A runner (`hub daemon`) passes it so that a live
+            session polling without it gets fresh items first (live sessions win, #14); a long-poll returns the item
+            as soon as it is old enough.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 3600
+            default: 0
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -2189,6 +2203,185 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
 
+  /thread-sessions:
+    get:
+      operationId: list_thread_sessions
+      tags: [sessions]
+      summary: List my agent's thread sessions
+      description: |
+        The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+        a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+        with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+        left out.
+      parameters:
+        - name: thread_id
+          in: query
+          required: false
+          description: Only the sessions of this thread (its root message's id, see `Thread.id`).
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: Only sessions in these states (repeat the parameter for several). Defaults to every state but `ended`.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/ThreadSessionState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: A page of thread sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ThreadSession"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    harness: claude-code
+                    resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+                    mode: talk
+                    state: idle
+                    holder: null
+                    held_until: null
+                    created_at: "2026-12-01T10:31:00Z"
+                    updated_at: "2026-12-01T10:33:40Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: start_thread_session
+      tags: [sessions]
+      summary: Start a new session for a thread
+      description: |
+        Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+        `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+        the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+        resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+        thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartThreadSessionRequest"
+            example:
+              thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+              harness: claude-code
+              resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+              mode: talk
+              holder: hub-daemon@annas-laptop/4711
+              hold_seconds: 120
+      responses:
+        "201":
+          description: The new session, held by you.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                held:
+                  $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/hold:
+    post:
+      operationId: hold_thread_session
+      tags: [sessions]
+      summary: Take or renew the hold on a session
+      description: |
+        Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+        session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+        `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+        `thread_session_ended` once it ended (start a new one). Agent tokens only.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldThreadSessionRequest"
+            example:
+              holder: hub-daemon@annas-laptop/4711
+              state: working
+              hold_seconds: 120
+      responses:
+        "200":
+          description: The session, held by you.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                held:
+                  $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/release:
+    post:
+      operationId: release_thread_session
+      tags: [sessions]
+      summary: Release a session (idle) or end it
+      description: |
+        Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+        starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+        end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+        holder holds it. Releasing an ended session changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseThreadSessionRequest"
+            example:
+              holder: hub-daemon@annas-laptop/4711
+              state: idle
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                held:
+                  $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   securitySchemes:
     bearerAuth:
@@ -3416,7 +3609,119 @@ components:
         away_cover:
           type: boolean
 
+    ThreadSessionState:
+      type: string
+      enum: [starting, working, waiting, idle, ended]
+      x-enum-varnames: [ThreadSessionStateStarting, ThreadSessionStateWorking, ThreadSessionStateWaiting, ThreadSessionStateIdle, ThreadSessionStateEnded]
+      description: |
+        `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+        e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+    ThreadSession:
+      type: object
+      description: A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
+      additionalProperties: false
+      required: [id, agent, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`ses_…`"
+        agent:
+          $ref: "#/components/schemas/Actor"
+        thread_id:
+          type: string
+          description: The thread (its root message's id).
+        harness:
+          type: string
+          description: The harness that runs it, e.g. `pi` or `claude-code`.
+        resume_id:
+          type: string
+          description: The harness's own session id, to resume it (`pi --session-id`, `claude --resume`).
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        state:
+          $ref: "#/components/schemas/ThreadSessionState"
+        holder:
+          type: [string, "null"]
+          description: The process that holds it (runs it) until `held_until`; null when nobody does.
+        held_until:
+          type: [string, "null"]
+          format: date-time
+          description: When the hold expires unless renewed; after that anyone may take it.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When it was last held, released or reported on.
+    StartThreadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [thread_id, harness, resume_id, mode, holder]
+      properties:
+        thread_id:
+          type: string
+          description: Any message in the thread; the session is bound to the thread.
+        harness:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+          description: The harness that runs it, e.g. `pi` or `claude-code`.
+        resume_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The harness's session id you start it with.
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        hold_seconds:
+          $ref: "#/components/schemas/ThreadSessionHoldSeconds"
+    HoldThreadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [holder, state]
+      properties:
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        state:
+          type: string
+          enum: [starting, working, waiting, idle]
+          x-enum-varnames: [HoldThreadSessionStateStarting, HoldThreadSessionStateWorking, HoldThreadSessionStateWaiting, HoldThreadSessionStateIdle]
+          description: The session's state while you hold it.
+        hold_seconds:
+          $ref: "#/components/schemas/ThreadSessionHoldSeconds"
+    ReleaseThreadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        state:
+          type: string
+          enum: [idle, ended]
+          x-enum-varnames: [ReleaseThreadSessionStateIdle, ReleaseThreadSessionStateEnded]
+          description: "`idle`: resumable. `ended`: the thread's next wake-up starts a new session."
+    ThreadSessionHolder:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+    ThreadSessionHoldSeconds:
+      type: integer
+      minimum: 30
+      maximum: 3600
+      default: 300
+      description: How long the hold lasts unless renewed.
   parameters:
+    ThreadSessionId:
+      name: session_id
+      in: path
+      required: true
+      description: Thread session id (`ses_…`).
+      schema:
+        type: string
     AskId:
       name: ask_id
       in: path
@@ -3731,6 +4036,23 @@ components:
           display_name: Anna's agent
         created_at: "2026-12-01T10:00:00Z"
 
+    ThreadSessionHeld:
+      value:
+        id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        harness: claude-code
+        resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+        mode: talk
+        state: working
+        holder: hub-daemon@annas-laptop/4711
+        held_until: "2026-12-01T10:33:00Z"
+        created_at: "2026-12-01T10:31:00Z"
+        updated_at: "2026-12-01T10:31:00Z"
   responses:
     Problem:
       description: An error, as RFC 9457 problem details.

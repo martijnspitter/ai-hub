@@ -1,0 +1,29 @@
+-- name: InsertSession :exec
+INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10);
+
+-- name: SetHeld :exec
+UPDATE thread_sessions SET holder = $2, held_until = $3, state = $4, updated_at = $5 WHERE id = $1;
+
+-- name: SetReleased :exec
+UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, updated_at = $3 WHERE id = $1;
+
+-- name: SessionByID :one
+SELECT * FROM thread_sessions WHERE id = $1;
+
+-- name: LockSession :one
+-- Locks the session for a change, before the append lock, so two changes to one session queue up.
+SELECT * FROM thread_sessions WHERE id = $1 FOR UPDATE;
+
+-- name: LockOpenSessionOfThread :one
+-- The agent's open session of the thread, locked.
+SELECT * FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE;
+
+-- name: ListSessions :many
+-- The agent's sessions in any of these states, optionally of one thread, newest first.
+SELECT * FROM thread_sessions
+WHERE agent_id = sqlc.arg(agent_id)::text AND state = ANY(sqlc.arg(states)::text[])
+  AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
+  AND seq < sqlc.arg(before_seq)::bigint
+ORDER BY seq DESC
+LIMIT sqlc.arg(max_rows);

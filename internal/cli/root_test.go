@@ -50,18 +50,6 @@ func TestUnknownCommandIsUsageError(t *testing.T) {
 	}
 }
 
-func TestStubsReportNotImplementedWithHint(t *testing.T) {
-	for _, cmd := range []string{"daemon"} {
-		code, _, errOut := run(t, cmd)
-		if code != ExitNotImplemented {
-			t.Errorf("%s: exit code = %d, want %d", cmd, code, ExitNotImplemented)
-		}
-		if !strings.Contains(errOut, "hint:") {
-			t.Errorf("%s: stderr should contain a hint, got %q", cmd, errOut)
-		}
-	}
-}
-
 func TestServeWithInvalidConfigExitsWithConfigCode(t *testing.T) {
 	t.Setenv("HUB_DATABASE_URL", "")
 	code, _, errOut := run(t, "serve", "--dev", "--addr", "0.0.0.0:8080")

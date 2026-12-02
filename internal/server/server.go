@@ -25,6 +25,9 @@ import (
 	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
 	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
 	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
+	sessionsapp "github.com/martijnspitter/ai-hub/internal/modules/sessions/app"
+	sessionshttp "github.com/martijnspitter/ai-hub/internal/modules/sessions/httpapi"
+	sessionsstore "github.com/martijnspitter/ai-hub/internal/modules/sessions/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
@@ -74,8 +77,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...),
+		Projectors: append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117).
 		Policies:  []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}), asksapp.Policy{}},
@@ -116,6 +119,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage),
 		Asks:          asksHandlers,
 		adminHandlers: &adminHandlers{events: events, identity: identity},
+		// Thread sessions (#14): which harness session answers a thread for an agent. Their events have the agent's
+		// unit as scope (actor:<id>), which inbox.CanSeeScope already lets the unit see.
+		Sessions: sessionshttp.New(sessionsapp.New(events, pool, identity, threadRoot(messaging), nil)),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info)
 	h.Handle("/", webApp(web.Assets()))
@@ -123,6 +129,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, InstanceID: instanceID}, nil
+}
+
+// threadRoot resolves a message to its thread's id for the sessions module, through messaging.
+func threadRoot(messaging *messagingapp.Service) sessionsapp.ThreadRoot {
+	return func(ctx context.Context, a auth.Actor, ref string) (string, error) {
+		t, _, _, err := messaging.Thread(ctx, a, ref, "", 1)
+		return t.Thread.ID, err
+	}
 }
 
 // loginConfig says how people sign in: dev login in dev mode, Google when configured (ADR-0011).

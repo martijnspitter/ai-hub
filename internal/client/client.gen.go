@@ -164,6 +164,30 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for HoldThreadSessionRequestState.
+const (
+	HoldThreadSessionStateIdle     HoldThreadSessionRequestState = "idle"
+	HoldThreadSessionStateStarting HoldThreadSessionRequestState = "starting"
+	HoldThreadSessionStateWaiting  HoldThreadSessionRequestState = "waiting"
+	HoldThreadSessionStateWorking  HoldThreadSessionRequestState = "working"
+)
+
+// Valid indicates whether the value is a known member of the HoldThreadSessionRequestState enum.
+func (e HoldThreadSessionRequestState) Valid() bool {
+	switch e {
+	case HoldThreadSessionStateIdle:
+		return true
+	case HoldThreadSessionStateStarting:
+		return true
+	case HoldThreadSessionStateWaiting:
+		return true
+	case HoldThreadSessionStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxItemKind.
 const (
 	InboxItemKindAsk     InboxItemKind = "ask"
@@ -275,6 +299,24 @@ func (e LinkCardV1State) Valid() bool {
 	}
 }
 
+// Defines values for ReleaseThreadSessionRequestState.
+const (
+	ReleaseThreadSessionStateEnded ReleaseThreadSessionRequestState = "ended"
+	ReleaseThreadSessionStateIdle  ReleaseThreadSessionRequestState = "idle"
+)
+
+// Valid indicates whether the value is a known member of the ReleaseThreadSessionRequestState enum.
+func (e ReleaseThreadSessionRequestState) Valid() bool {
+	switch e {
+	case ReleaseThreadSessionStateEnded:
+		return true
+	case ReleaseThreadSessionStateIdle:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -356,6 +398,33 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindChannel:
 		return true
 	case ThreadKindDirect:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadSessionState.
+const (
+	ThreadSessionStateEnded    ThreadSessionState = "ended"
+	ThreadSessionStateIdle     ThreadSessionState = "idle"
+	ThreadSessionStateStarting ThreadSessionState = "starting"
+	ThreadSessionStateWaiting  ThreadSessionState = "waiting"
+	ThreadSessionStateWorking  ThreadSessionState = "working"
+)
+
+// Valid indicates whether the value is a known member of the ThreadSessionState enum.
+func (e ThreadSessionState) Valid() bool {
+	switch e {
+	case ThreadSessionStateEnded:
+		return true
+	case ThreadSessionStateIdle:
+		return true
+	case ThreadSessionStateStarting:
+		return true
+	case ThreadSessionStateWaiting:
+		return true
+	case ThreadSessionStateWorking:
 		return true
 	default:
 		return false
@@ -924,6 +993,21 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// HoldThreadSessionRequest defines model for HoldThreadSessionRequest.
+type HoldThreadSessionRequest struct {
+	// HoldSeconds How long the hold lasts unless renewed.
+	HoldSeconds *ThreadSessionHoldSeconds `json:"hold_seconds,omitempty"`
+
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder ThreadSessionHolder `json:"holder"`
+
+	// State The session's state while you hold it.
+	State HoldThreadSessionRequestState `json:"state"`
+}
+
+// HoldThreadSessionRequestState The session's state while you hold it.
+type HoldThreadSessionRequestState string
+
 // InboxItem defines model for InboxItem.
 type InboxItem struct {
 	// Ask Items of kind `ask` only. The ask the message is the question of, as it is now.
@@ -1116,6 +1200,18 @@ type RebuiltProjections struct {
 	Seq int64 `json:"seq"`
 }
 
+// ReleaseThreadSessionRequest defines model for ReleaseThreadSessionRequest.
+type ReleaseThreadSessionRequest struct {
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder *ThreadSessionHolder `json:"holder,omitempty"`
+
+	// State `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
+	State ReleaseThreadSessionRequestState `json:"state"`
+}
+
+// ReleaseThreadSessionRequestState `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
+type ReleaseThreadSessionRequestState string
+
 // RequestWakeRequest defines model for RequestWakeRequest.
 type RequestWakeRequest struct {
 	// ItemId An item (`inb_…`) in the agent's inbox.
@@ -1172,6 +1268,27 @@ type SetUserRoleRequest struct {
 
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
+
+// StartThreadSessionRequest defines model for StartThreadSessionRequest.
+type StartThreadSessionRequest struct {
+	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
+	Harness string `json:"harness"`
+
+	// HoldSeconds How long the hold lasts unless renewed.
+	HoldSeconds *ThreadSessionHoldSeconds `json:"hold_seconds,omitempty"`
+
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder ThreadSessionHolder `json:"holder"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// ResumeId The harness's session id you start it with.
+	ResumeId string `json:"resume_id"`
+
+	// ThreadId Any message in the thread; the session is bound to the thread.
+	ThreadId string `json:"thread_id"`
+}
 
 // StatusCardV1 The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
 // (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
@@ -1241,6 +1358,51 @@ type Thread struct {
 
 // ThreadKind Whether the thread is in a channel or a direct conversation.
 type ThreadKind string
+
+// ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
+type ThreadSession struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent     Actor     `json:"agent"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
+	Harness string `json:"harness"`
+
+	// HeldUntil When the hold expires unless renewed; after that anyone may take it.
+	HeldUntil *time.Time `json:"held_until"`
+
+	// Holder The process that holds it (runs it) until `held_until`; null when nobody does.
+	Holder *string `json:"holder"`
+
+	// Id `ses_…`
+	Id string `json:"id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// ResumeId The harness's own session id, to resume it (`pi --session-id`, `claude --resume`).
+	ResumeId string `json:"resume_id"`
+
+	// State `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+	State ThreadSessionState `json:"state"`
+
+	// ThreadId The thread (its root message's id).
+	ThreadId string `json:"thread_id"`
+
+	// UpdatedAt When it was last held, released or reported on.
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// ThreadSessionHoldSeconds How long the hold lasts unless renewed.
+type ThreadSessionHoldSeconds = int
+
+// ThreadSessionHolder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+type ThreadSessionHolder = string
+
+// ThreadSessionState `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+type ThreadSessionState string
 
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
@@ -1363,6 +1525,9 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// ThreadSessionId defines model for ThreadSessionId.
+type ThreadSessionId = string
 
 // UserRef defines model for UserRef.
 type UserRef = string
@@ -1651,6 +1816,11 @@ type NextInboxItemParams struct {
 	// ThreadId Only items in this thread (the root message's id, see `Thread.id`).
 	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 
+	// MinAge Only items created at least this many seconds ago. A runner (`hub daemon`) passes it so that a live
+	// session polling without it gets fresh items first (live sessions win, #14); a long-poll returns the item
+	// as soon as it is old enough.
+	MinAge *int `form:"min_age,omitempty" json:"min_age,omitempty"`
+
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
@@ -1755,6 +1925,63 @@ type EditMessageParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// ListThreadSessionsParams defines parameters for ListThreadSessions.
+type ListThreadSessionsParams struct {
+	// ThreadId Only the sessions of this thread (its root message's id, see `Thread.id`).
+	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
+
+	// State Only sessions in these states (repeat the parameter for several). Defaults to every state but `ended`.
+	State *[]ThreadSessionState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartThreadSessionParams defines parameters for StartThreadSession.
+type StartThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// HoldThreadSessionParams defines parameters for HoldThreadSession.
+type HoldThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// ReleaseThreadSessionParams defines parameters for ReleaseThreadSession.
+type ReleaseThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -1841,6 +2068,15 @@ type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
+
+// StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
+type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
+
+// HoldThreadSessionJSONRequestBody defines body for HoldThreadSession for application/json ContentType.
+type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
+
+// ReleaseThreadSessionJSONRequestBody defines body for ReleaseThreadSession for application/json ContentType.
+type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
@@ -2917,6 +3153,90 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListThreadSessions List my agent's thread sessions
+	//
+	// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+	// a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+	// with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+	// left out.
+	//
+	// Corresponds with GET /thread-sessions (the `ListThreadSessions` operationId).
+	ListThreadSessions(ctx context.Context, params *ListThreadSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartThreadSessionWithBody Start a new session for a thread
+	//
+	// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+	// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+	// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+	// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+	// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+	StartThreadSessionWithBody(ctx context.Context, params *StartThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartThreadSession Start a new session for a thread
+	//
+	// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+	// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+	// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+	// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+	// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+	StartThreadSession(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HoldThreadSessionWithBody Take or renew the hold on a session
+	//
+	// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+	// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+	// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+	// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+	HoldThreadSessionWithBody(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// HoldThreadSession Take or renew the hold on a session
+	//
+	// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+	// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+	// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+	// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+	HoldThreadSession(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, body HoldThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseThreadSessionWithBody Release a session (idle) or end it
+	//
+	// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+	// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+	// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+	// holder holds it. Releasing an ended session changes nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+	ReleaseThreadSessionWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseThreadSession Release a session (idle) or end it
+	//
+	// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+	// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+	// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+	// holder holds it. Releasing an ended session changes nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+	ReleaseThreadSession(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetThread Read a thread
 	//
@@ -4347,6 +4667,160 @@ func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *E
 // Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOpenapiSpecRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListThreadSessions List my agent's thread sessions
+//
+// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+// a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+// with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+// left out.
+//
+// Corresponds with GET /thread-sessions (the `ListThreadSessions` operationId).
+func (c *Client) ListThreadSessions(ctx context.Context, params *ListThreadSessionsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListThreadSessionsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartThreadSessionWithBody Start a new session for a thread
+//
+// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+func (c *Client) StartThreadSessionWithBody(ctx context.Context, params *StartThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartThreadSessionRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartThreadSession Start a new session for a thread
+//
+// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+func (c *Client) StartThreadSession(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartThreadSessionRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HoldThreadSessionWithBody Take or renew the hold on a session
+//
+// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+func (c *Client) HoldThreadSessionWithBody(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHoldThreadSessionRequestWithBody(c.Server, sessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// HoldThreadSession Take or renew the hold on a session
+//
+// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+func (c *Client) HoldThreadSession(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, body HoldThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewHoldThreadSessionRequest(c.Server, sessionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseThreadSessionWithBody Release a session (idle) or end it
+//
+// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+// holder holds it. Releasing an ended session changes nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+func (c *Client) ReleaseThreadSessionWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseThreadSessionRequestWithBody(c.Server, sessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseThreadSession Release a session (idle) or end it
+//
+// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+// holder holds it. Releasing an ended session changes nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+func (c *Client) ReleaseThreadSession(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseThreadSessionRequest(c.Server, sessionId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6860,6 +7334,18 @@ func NewNextInboxItemRequest(server string, params *NextInboxItemParams) (*http.
 
 		}
 
+		if params.MinAge != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_age", *params.MinAge, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -7542,6 +8028,361 @@ func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListThreadSessionsRequest constructs an http.Request for the ListThreadSessions method
+func NewListThreadSessionsRequest(server string, params *ListThreadSessionsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ThreadId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "thread_id", *params.ThreadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStartThreadSessionRequest calls the generic StartThreadSession builder with application/json body
+func NewStartThreadSessionRequest(server string, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartThreadSessionRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewStartThreadSessionRequestWithBody constructs an http.Request for the StartThreadSession method, with any body, and a specified content type
+func NewStartThreadSessionRequestWithBody(server string, params *StartThreadSessionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewHoldThreadSessionRequest calls the generic HoldThreadSession builder with application/json body
+func NewHoldThreadSessionRequest(server string, sessionId ThreadSessionId, params *HoldThreadSessionParams, body HoldThreadSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewHoldThreadSessionRequestWithBody(server, sessionId, params, "application/json", bodyReader)
+}
+
+// NewHoldThreadSessionRequestWithBody constructs an http.Request for the HoldThreadSession method, with any body, and a specified content type
+func NewHoldThreadSessionRequestWithBody(server string, sessionId ThreadSessionId, params *HoldThreadSessionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/hold"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReleaseThreadSessionRequest calls the generic ReleaseThreadSession builder with application/json body
+func NewReleaseThreadSessionRequest(server string, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReleaseThreadSessionRequestWithBody(server, sessionId, params, "application/json", bodyReader)
+}
+
+// NewReleaseThreadSessionRequestWithBody constructs an http.Request for the ReleaseThreadSession method, with any body, and a specified content type
+func NewReleaseThreadSessionRequestWithBody(server string, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/release"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -8674,6 +9515,92 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpecWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiSpecResponse, error)
+
+	// ListThreadSessionsWithResponse List my agent's thread sessions
+	//
+	// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+	// a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+	// with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+	// left out.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /thread-sessions (the `ListThreadSessions` operationId).
+	ListThreadSessionsWithResponse(ctx context.Context, params *ListThreadSessionsParams, reqEditors ...RequestEditorFn) (*ListThreadSessionsResponse, error)
+
+	// StartThreadSessionWithBodyWithResponse Start a new session for a thread
+	//
+	// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+	// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+	// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+	// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+	// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+	StartThreadSessionWithBodyWithResponse(ctx context.Context, params *StartThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartThreadSessionResponse, error)
+
+	// StartThreadSessionWithResponse Start a new session for a thread
+	//
+	// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+	// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+	// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+	// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+	// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+	StartThreadSessionWithResponse(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*StartThreadSessionResponse, error)
+
+	// HoldThreadSessionWithBodyWithResponse Take or renew the hold on a session
+	//
+	// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+	// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+	// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+	// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+	HoldThreadSessionWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HoldThreadSessionResponse, error)
+
+	// HoldThreadSessionWithResponse Take or renew the hold on a session
+	//
+	// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+	// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+	// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+	// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+	HoldThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, body HoldThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*HoldThreadSessionResponse, error)
+
+	// ReleaseThreadSessionWithBodyWithResponse Release a session (idle) or end it
+	//
+	// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+	// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+	// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+	// holder holds it. Releasing an ended session changes nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+	ReleaseThreadSessionWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReleaseThreadSessionResponse, error)
+
+	// ReleaseThreadSessionWithResponse Release a session (idle) or end it
+	//
+	// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+	// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+	// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+	// holder holds it. Releasing an ended session changes nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+	ReleaseThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReleaseThreadSessionResponse, error)
 
 	// GetThreadWithResponse Read a thread
 	//
@@ -11262,6 +12189,208 @@ func (r GetOpenapiSpecResponse) ContentType() string {
 	return ""
 }
 
+type ListThreadSessionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []ThreadSession `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListThreadSessionsResponse) GetJSON200() *struct {
+	Data []ThreadSession `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListThreadSessionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListThreadSessionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListThreadSessionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListThreadSessionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListThreadSessionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartThreadSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ThreadSession
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartThreadSessionResponse) GetJSON201() *ThreadSession {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartThreadSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartThreadSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartThreadSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartThreadSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartThreadSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type HoldThreadSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadSession
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r HoldThreadSessionResponse) GetJSON200() *ThreadSession {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r HoldThreadSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r HoldThreadSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r HoldThreadSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r HoldThreadSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r HoldThreadSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReleaseThreadSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadSession
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReleaseThreadSessionResponse) GetJSON200() *ThreadSession {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReleaseThreadSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReleaseThreadSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReleaseThreadSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReleaseThreadSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReleaseThreadSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -12658,6 +13787,134 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetOpenapiSpecResponse(rsp)
+}
+
+// ListThreadSessionsWithResponse List my agent's thread sessions
+//
+// The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+// a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+// with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+// left out.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /thread-sessions (the `ListThreadSessions` operationId).
+func (c *ClientWithResponses) ListThreadSessionsWithResponse(ctx context.Context, params *ListThreadSessionsParams, reqEditors ...RequestEditorFn) (*ListThreadSessionsResponse, error) {
+	rsp, err := c.ListThreadSessions(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListThreadSessionsResponse(rsp)
+}
+
+// StartThreadSessionWithBodyWithResponse Start a new session for a thread
+//
+// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+func (c *ClientWithResponses) StartThreadSessionWithBodyWithResponse(ctx context.Context, params *StartThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartThreadSessionResponse, error) {
+	rsp, err := c.StartThreadSessionWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartThreadSessionResponse(rsp)
+}
+
+// StartThreadSessionWithResponse Start a new session for a thread
+//
+// Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+// `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+// the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+// resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+// thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions (the `StartThreadSession` operationId).
+func (c *ClientWithResponses) StartThreadSessionWithResponse(ctx context.Context, params *StartThreadSessionParams, body StartThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*StartThreadSessionResponse, error) {
+	rsp, err := c.StartThreadSession(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartThreadSessionResponse(rsp)
+}
+
+// HoldThreadSessionWithBodyWithResponse Take or renew the hold on a session
+//
+// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+func (c *ClientWithResponses) HoldThreadSessionWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*HoldThreadSessionResponse, error) {
+	rsp, err := c.HoldThreadSessionWithBody(ctx, sessionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHoldThreadSessionResponse(rsp)
+}
+
+// HoldThreadSessionWithResponse Take or renew the hold on a session
+//
+// Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+// session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+// `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+// `thread_session_ended` once it ended (start a new one). Agent tokens only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/hold (the `HoldThreadSession` operationId).
+func (c *ClientWithResponses) HoldThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *HoldThreadSessionParams, body HoldThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*HoldThreadSessionResponse, error) {
+	rsp, err := c.HoldThreadSession(ctx, sessionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseHoldThreadSessionResponse(rsp)
+}
+
+// ReleaseThreadSessionWithBodyWithResponse Release a session (idle) or end it
+//
+// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+// holder holds it. Releasing an ended session changes nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+func (c *ClientWithResponses) ReleaseThreadSessionWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReleaseThreadSessionResponse, error) {
+	rsp, err := c.ReleaseThreadSessionWithBody(ctx, sessionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseThreadSessionResponse(rsp)
+}
+
+// ReleaseThreadSessionWithResponse Release a session (idle) or end it
+//
+// Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+// starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+// end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+// holder holds it. Releasing an ended session changes nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
+func (c *ClientWithResponses) ReleaseThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReleaseThreadSessionResponse, error) {
+	rsp, err := c.ReleaseThreadSession(ctx, sessionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseThreadSessionResponse(rsp)
 }
 
 // GetThreadWithResponse Read a thread
@@ -14518,6 +15775,143 @@ func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListThreadSessionsResponse parses an HTTP response from a ListThreadSessionsWithResponse call
+func ParseListThreadSessionsResponse(rsp *http.Response) (*ListThreadSessionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListThreadSessionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []ThreadSession `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartThreadSessionResponse parses an HTTP response from a StartThreadSessionWithResponse call
+func ParseStartThreadSessionResponse(rsp *http.Response) (*StartThreadSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartThreadSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ThreadSession
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseHoldThreadSessionResponse parses an HTTP response from a HoldThreadSessionWithResponse call
+func ParseHoldThreadSessionResponse(rsp *http.Response) (*HoldThreadSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &HoldThreadSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadSession
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReleaseThreadSessionResponse parses an HTTP response from a ReleaseThreadSessionWithResponse call
+func ParseReleaseThreadSessionResponse(rsp *http.Response) (*ReleaseThreadSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReleaseThreadSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadSession
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
