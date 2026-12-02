@@ -83,11 +83,11 @@ pass `--min-age 0` to the daemon so it doesn't wait 15 seconds for one. The daem
 [docs/demo.md](docs/demo.md).
 
 ### pi
-pi sessions reach the hub through the tools of the [pi hub bridge](packages/pi-hub-bridge/README.md), which lives in
-this repository (`<checkout>` is where you cloned it):
+pi sessions reach the hub through the tools of the [pi hub bridge](packages/pi-hub-bridge/README.md), which `hub`
+carries (the bridge of its own version):
 ```sh
-hub daemon --harness pi --pi-bridge <checkout>/packages/pi-hub-bridge   # headless sessions for your agent's inbox
-pi install <checkout>/packages/pi-hub-bridge                             # interactive pi sessions: then /hub on
+hub daemon --harness pi   # headless sessions for your agent's inbox
+hub pi install            # interactive pi sessions: then /hub on
 ```
 
 ### Development

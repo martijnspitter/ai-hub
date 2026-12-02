@@ -87,8 +87,8 @@ These are **proposals**: each one that we accept becomes a new ADR (or an amendm
   only way out is the hub. That's our prompt-injection boundary; it belongs next to the trust label (§8), which isn't
   built either.
 
-**Gaps the demo made visible** (issues rather than ADRs): the CLI and the TUI show a reply's harness but not its
-runner (the API returns `via.runner_id` since #18); `hub daemon --harness pi` needs a bridge path (#142).
+**A gap the demo made visible** (an issue, not an ADR): the CLI and the TUI show a reply's harness but not its
+runner (the API returns `via.runner_id` since #18).
 
 ## Ground rules
 - GitHub issues stay the system of record. The hub is for coordination.
