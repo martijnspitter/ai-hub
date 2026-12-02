@@ -86,6 +86,12 @@ your own:
    HUB_ALLOWED_EMAILS=anna@other.test     # and/or individual people
    ```
 
+For a hosted hub, `hub init` walks you through all of this at your terminal (public URL, both clients with the exact
+redirect URI, who may join, the database URL) and writes the env file, readable only by you and never into a git
+repository, or prints it as a Kubernetes Secret (`hub init --kubernetes-secret ai-hub > hub-secret.yaml`). Secrets
+are read without echo and never shown back. Once the hub runs, `hub init --check --server <public URL>` checks that
+it's ready, not in dev mode, and offers Google sign-in.
+
 Then `make dev` serves the web app at http://127.0.0.1:8080 with **Sign in with Google**, and `hub login` prints a code
 and a URL to approve it in your browser. Once Google is configured, **dev login is off** (also in dev mode), so your local
 hub only accepts real sign-ins; set `HUB_DEV_LOGIN=true` to get dev login back next to Google (e.g. to try things as
