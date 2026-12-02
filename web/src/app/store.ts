@@ -18,6 +18,7 @@ import {
 	peopleReducer,
 } from "@/features/chat";
 import { type InboxRootState, inboxReducer } from "@/features/inbox";
+import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
 import { type SessionRootState, sessionReducer } from "@/features/session";
 
@@ -35,7 +36,8 @@ export type RootState = SyncRootState &
 	ConversationsRootState &
 	PeopleRootState &
 	PendingMessagesRootState &
-	InboxRootState;
+	InboxRootState &
+	NotificationsRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -51,6 +53,7 @@ export function createAppStore() {
 			people: peopleReducer,
 			pendingMessages: pendingMessagesReducer,
 			inbox: inboxReducer,
+			notifications: notificationsReducer,
 		},
 	});
 }

@@ -42,6 +42,7 @@ const (
 	textInboxCount         = "inbox %d (i)"
 	textInboxEmpty         = "Inbox zero: nothing needs you. Press i or esc to go back."
 	textMarkedDone         = "Marked done"
+	textNotifyFailed       = "desktop notification failed: %w"
 )
 
 // fenceLabels head fenced blocks the web app draws instead of showing as code.

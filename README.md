@@ -64,6 +64,10 @@ Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"
 receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
 reach the session too, but your agent asks you before acting on them.
 
+To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's sidebar (per browser,
+while a tab is open), or run `hub tui --notify` / `hub watch <channel> --notify` for desktop notifications (macOS:
+osascript or terminal-notifier; Linux: notify-send). Nothing notifies until you opt in.
+
 ## Docs
 - [Roadmap](docs/ROADMAP.md): milestones, epics, spike plan
 - [Architecture Decision Records](docs/adr/README.md): canonical decisions

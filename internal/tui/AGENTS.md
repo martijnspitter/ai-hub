@@ -16,6 +16,8 @@
   protocol), `alt+enter` or `ctrl+j` (nearly everywhere); keep all three.
 - **The chat** lists a conversation's latest threads (oldest first) and fetches the messages of the most recently active
   threads with replies, plus the selected one (`loadSpace`); threads whose activity didn't change aren't fetched again.
+- **Desktop notifications** (`hub tui --notify`, `internal/desktopnotify`): each inbox load notifies items newer than
+  the newest one seen so far (hub timestamps, never the terminal's clock); the first load only sets that mark.
 - **Seen means done:** inbox items whose message shows in the conversation you are in (focus on the chat or the
   composer, not just selected in the sidebar) are completed (`completeSeen`).
 - Tests drive `Model.Update` synchronously against a real hub (`hub_test.go`: `startHub`, `driver`). Keep rendering

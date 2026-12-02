@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
 )
 
 type focus int
@@ -58,6 +59,10 @@ type Model struct {
 	inboxLoaded bool
 	item        int             // selected inbox item
 	completing  map[string]bool // inbox items marked done because they were seen
+	// notifier raises desktop notifications for inbox items newer than inboxNewest (nil: off). inboxNewest is
+	// the newest item's time as the hub recorded it, so the clocks of hub and terminal never mix.
+	notifier    desktopnotify.Notifier
+	inboxNewest time.Time
 
 	focus focus
 	help  bool
@@ -134,8 +139,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case spaceLoadedMsg:
 		return m.spaceLoaded(msg)
 	case inboxLoadedMsg:
+		notify := m.notifyNewItems(msg.items)
 		m.inboxLoadedItems(msg.items)
-		return m, m.completeSeen()
+		return m, tea.Batch(m.completeSeen(), notify)
+	case notifyFailedMsg:
+		m.setError(fmt.Errorf(textNotifyFailed, msg.err))
+		return m, nil
 	case itemDoneMsg:
 		if msg.explicit {
 			m.setStatus(textMarkedDone)
@@ -676,6 +685,32 @@ func (m *Model) acceptSuggestion() {
 		completeMention(&m.input, m.mentionAt, s.handle)
 	}
 	m.suggestions = nil
+}
+
+// notifyNewItems raises a desktop notification for each item that arrived since the inbox was last loaded. The
+// first load only sets the mark: what was waiting before the TUI started doesn't notify.
+func (m *Model) notifyNewItems(items []client.InboxItem) tea.Cmd {
+	first := !m.inboxLoaded
+	var cmds []tea.Cmd
+	newest := m.inboxNewest
+	for _, it := range items {
+		if !it.CreatedAt.After(m.inboxNewest) {
+			continue
+		}
+		newest = maxTime(newest, it.CreatedAt)
+		if !first && m.notifier != nil {
+			cmds = append(cmds, notify(m.ctx, m.notifier, desktopnotify.ForInboxItem(it)))
+		}
+	}
+	m.inboxNewest = newest
+	return tea.Batch(cmds...)
+}
+
+func maxTime(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // inboxLoadedItems keeps the selection on the same item while items come and go.

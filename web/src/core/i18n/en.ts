@@ -119,6 +119,19 @@ export const en = {
 	"inbox.open": "Open",
 	"inbox.done": "Done",
 
+	"notifications.title": "Notifications",
+	"notifications.off":
+		"Off. Turn them on to hear about mentions, direct messages and replies while this tab is in the background.",
+	"notifications.on":
+		"On in this browser: mentions, direct messages and replies while this tab is in the background.",
+	"notifications.blocked":
+		"Blocked in this browser. Allow notifications for this site in its settings to turn them on.",
+	"notifications.turnOn": "Turn on",
+	"notifications.turnOff": "Turn off",
+	"notifications.kind.mention": "{author} mentioned you",
+	"notifications.kind.dm": "{author} sent you a message",
+	"notifications.kind.reply": "{author} replied in your thread",
+
 	"notices.label": "Notices",
 	"notices.dismiss": "Dismiss",
 
