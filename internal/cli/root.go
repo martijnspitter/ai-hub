@@ -83,6 +83,7 @@ func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Co
 		newChannelsCmd(opts, stdout),
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),
+		newDeleteCmd(opts, stdout),
 		newReadCmd(opts, stdout),
 		newDMCmd(opts, stdin, stdout),
 		newConversationsCmd(opts, stdout),

@@ -50,6 +50,7 @@ const (
 	textConfirmAnswer      = "Answer %q to %s's ask? y confirms, any other key cancels"
 	textAnswerCancelled    = "Not answered"
 	textAnswered           = "Answered %q"
+	textMessageDeleted     = "message deleted by %s · %s"
 )
 
 // fenceLabels head fenced blocks the web app draws instead of showing as code.

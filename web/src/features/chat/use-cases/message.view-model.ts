@@ -17,6 +17,8 @@ export interface MessageViewModel {
 	readonly body: string;
 	/** The cards this client draws, below the body; others are left out (the body stands for them). */
 	readonly cards: readonly CardViewModel[];
+	/** For a deleted message, its tombstone instead of a body and cards: "Message deleted by Bob · …"; otherwise null. */
+	readonly deleted: string | null;
 }
 
 export function toMessageViewModel(message: Message): MessageViewModel {
@@ -29,6 +31,12 @@ export function toMessageViewModel(message: Message): MessageViewModel {
 		time: formatDateTime(message.createdAt),
 		body: message.body,
 		cards: toCardViewModels(message.cards),
+		deleted: message.deleted
+			? translate("message.deleted", {
+					by: authorName(message.deleted.by),
+					time: formatDateTime(message.deleted.at),
+				})
+			: null,
 	};
 }
 

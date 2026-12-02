@@ -35,8 +35,11 @@ LIMIT sqlc.arg(max_rows);
 SELECT count(*)::int FROM inbox_items WHERE recipient_id = $1 AND state = 'pending';
 
 -- name: OpenItemsOfMessage :many
+-- The items of a message that still need attention, to dismiss them when it is deleted.
+SELECT * FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq;
+
+-- name: OpenItemsOfMessageOfKind :many
 -- The open items of this kind for a message, e.g. the ask items of an ask that was just answered.
 SELECT * FROM inbox_items
 WHERE message_id = sqlc.arg(message_id)::text AND kind = sqlc.arg(kind)::text AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq;
-

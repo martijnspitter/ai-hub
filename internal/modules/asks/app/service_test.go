@@ -68,7 +68,7 @@ func setup(t *testing.T) hub {
 		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, app.TxAsks{})}, Clock: c,
 	})
 	identity := identityapp.New(events, pool, c)
-	messaging := messagingapp.New(events, pool, identity)
+	messaging := messagingapp.New(events, pool, identity, identity)
 	asks := app.New(events, pool, app.Deps{
 		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
 		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Clock: c,

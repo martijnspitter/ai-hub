@@ -1011,6 +1011,57 @@ paths:
                   $ref: "#/components/examples/ReplyWithFactsCard"
         default:
           $ref: "#/components/responses/Problem"
+  /messages/{message_id}:
+    delete:
+      operationId: delete_message
+      tags: [messaging]
+      summary: Delete a message
+      description: |
+        Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+        it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+        itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+        and when, and the message's open inbox items are dismissed.
+
+        Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+        messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+        messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+        see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+      parameters:
+        - name: message_id
+          in: path
+          required: true
+          description: Message id (`msg_…`).
+          schema:
+            type: string
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The tombstone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                author:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                body: ""
+                created_at: "2026-12-01T10:05:00Z"
+                deleted_at: "2026-12-01T10:07:00Z"
+                deleted_by:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+        default:
+          $ref: "#/components/responses/Problem"
   /conversations:
     get:
       operationId: list_direct_conversations
@@ -2110,6 +2161,12 @@ components:
         created_at:
           type: string
           format: date-time
+        deleted_at:
+          type: string
+          format: date-time
+          description: When the message was deleted (delete_message). A deleted message is a tombstone; `body` is empty.
+        deleted_by:
+          $ref: "#/components/schemas/Actor"
     Thread:
       type: object
       additionalProperties: false

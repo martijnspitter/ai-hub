@@ -748,6 +748,11 @@ func (m Model) changed(c Change) (tea.Model, tea.Cmd) {
 		cmds = append(cmds, loadInbox(m.ctx, m.api)) // after an outage: inbox events may have been missed too
 	}
 	if m.openID != "" && (c.ChannelID == "" || c.ChannelID == m.openID) {
+		if _, loaded := m.loadedAt[c.ThreadID]; loaded {
+			// The thread changed even if its activity didn't (a deleted message, #99): fetch it again.
+			m.loadedAt = maps.Clone(m.loadedAt)
+			delete(m.loadedAt, c.ThreadID)
+		}
 		cmds = append(cmds, m.reloadSpace(c.ThreadID))
 	}
 	return m, tea.Batch(cmds...)

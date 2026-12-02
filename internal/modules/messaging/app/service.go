@@ -26,11 +26,18 @@ type Service struct {
 	events    *eventstore.Store
 	q         *store.Queries
 	directory auth.Directory
+	admins    Admins
 }
 
-// New creates the service. directory resolves authors, mentions and units (implemented by the identity module).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory}
+// Admins tells whether an actor is an admin of the hub, acting as themselves. The identity module implements it.
+type Admins interface {
+	IsAdmin(ctx context.Context, a auth.Actor) (bool, error)
+}
+
+// New creates the service. directory resolves authors, mentions and units, admins tells admins apart (both
+// implemented by the identity module).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins) *Service {
+	return &Service{events: events, q: store.New(pool), directory: directory, admins: admins}
 }
 
 // ChannelView is a channel as one actor sees it.
@@ -43,11 +50,12 @@ type ChannelView struct {
 
 // MessageView is a message with its author and mentions resolved.
 type MessageView struct {
-	Message  store.Message
-	Author   auth.Profile
-	Mentions []auth.Profile
-	Cards    []cards.Card
-	Via      eventstore.Via
+	Message   store.Message
+	Author    auth.Profile
+	Mentions  []auth.Profile
+	Cards     []cards.Card
+	Via       eventstore.Via
+	DeletedBy *auth.Profile // a tombstone: who deleted the message (#99)
 }
 
 // ThreadView is a thread with its root message.
@@ -148,6 +156,8 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 		case domain.ParticipantAdded:
 			subject = "space:" + ev.SpaceID
 		case domain.MessagePosted:
+			subject = "thread:" + ev.ThreadID
+		case domain.MessageDeleted:
 			subject = "thread:" + ev.ThreadID
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
@@ -483,6 +493,9 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 	var ids []string
 	for _, m := range msgs {
 		ids = append(append(ids, m.AuthorID), m.Mentions...)
+		if m.DeletedBy != nil {
+			ids = append(ids, *m.DeletedBy)
+		}
 	}
 	profiles, err := s.resolve(ctx, ids)
 	if err != nil {
@@ -497,6 +510,10 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 			return nil, err
 		}
 		out[i] = MessageView{Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Cards: attached, Via: via}
+		if m.DeletedBy != nil {
+			by := profiles[*m.DeletedBy]
+			out[i].DeletedBy = &by
+		}
 	}
 	return out, nil
 }

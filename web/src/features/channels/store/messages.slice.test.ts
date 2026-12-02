@@ -81,6 +81,37 @@ describe("messages slice", () => {
 		expect(inThread(state)).toEqual(["Root", "Live reply"]);
 	});
 
+	it("turns a message.deleted message into its tombstone, which an older snapshot doesn't bring back", () => {
+		const deletion: HubEvent = {
+			seq: ++seq,
+			id: `evt_${seq}`,
+			type: "message.deleted",
+			occurred_at: "2026-12-01T10:07:00Z",
+			actor: bob,
+			subject: "thread:msg_root",
+			payload: {
+				message_id: "msg_1",
+				thread_id: "msg_root",
+				space_id: "spc_dev",
+				author_id: bob.id,
+			},
+		};
+		const reply: Message = {
+			...message("msg_1", "2026-12-01T10:05:00Z", "Posted by mistake"),
+			cards: [{ type: "facts", version: 1, data: { rows: [{ label: "PR", value: "#42" }] } }],
+		};
+		let state = messagesReducer(undefined, loaded(root, reply));
+		state = messagesReducer(state, eventsReceived([deletion]));
+		state = messagesReducer(state, loaded(root, reply));
+
+		expect(inThread(state)).toEqual(["Root", ""]);
+		expect(selectThreadMessages({ messages: state }, "msg_root")[1]?.cards).toBeUndefined();
+		expect(selectThreadMessages({ messages: state }, "msg_root")[1]?.deleted).toEqual({
+			at: "2026-12-01T10:07:00Z",
+			by: bob,
+		});
+	});
+
 	it("forgets everything on sign-out", () => {
 		expect(
 			inThread(messagesReducer(messagesReducer(undefined, loaded(root)), signedOut())),

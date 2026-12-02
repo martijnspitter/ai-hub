@@ -70,6 +70,7 @@ export const en = {
 	"message.onBehalfOf": "{agent} · on behalf of {owner}",
 	"message.provenance": "{harness} · {label}",
 	"message.provenanceLabel": "Harness and session label",
+	"message.deleted": "Message deleted by {by} · {time}",
 
 	"card.facts": "Facts",
 

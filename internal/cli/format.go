@@ -53,7 +53,7 @@ func renderThreadList(w io.Writer, header, ref, start string, threads []client.T
 	}
 	for _, t := range threads {
 		_, _ = fmt.Fprintf(w, "\n%s · %s · %s · %s\n  %s\n",
-			t.Id, byline(t.Root), replies(t.ReplyCount), when(&t.LastActivityAt), preview(t.Root.Body, 100))
+			t.Id, byline(t.Root), replies(t.ReplyCount), when(&t.LastActivityAt), preview(shownBody(t.Root), 100))
 	}
 	return footer(w, next, "hub read "+ref+" --after %s", "hub read <thread-id> to see a whole thread")
 }
@@ -95,7 +95,7 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 	_, _ = fmt.Fprintf(w, "%s · thread %s · %s\n", where, t.Id, replies(t.ReplyCount))
 	for _, m := range msgs {
 		_, _ = fmt.Fprintf(w, "\n%s · %s\n", byline(m), when(&m.CreatedAt))
-		for _, line := range strings.Split(m.Body, "\n") {
+		for _, line := range strings.Split(shownBody(m), "\n") {
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}
 		writeCards(w, m.Cards)
@@ -110,6 +110,18 @@ func footer(w io.Writer, next *string, more, tip string) error {
 	}
 	_, err := fmt.Fprintf(w, "\n(%s)\n", tip)
 	return err
+}
+
+// shownBody is a message's body, or for a deleted message its tombstone: "(message deleted by Bob (@bob) 10:07)".
+func shownBody(m client.Message) string {
+	if m.DeletedAt == nil {
+		return m.Body
+	}
+	by := "?"
+	if m.DeletedBy != nil {
+		by = fmt.Sprintf("%s (@%s)", m.DeletedBy.DisplayName, m.DeletedBy.Handle)
+	}
+	return fmt.Sprintf("(message deleted by %s %s)", by, when(m.DeletedAt))
 }
 
 // byline is "Anna's agent (@anna/agent) · claude-code · #13 agent CLI · mentions Bob (@bob)".

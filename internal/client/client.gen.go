@@ -859,6 +859,12 @@ type Message struct {
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
 
+	// DeletedAt When the message was deleted (delete_message). A deleted message is a tombstone; `body` is empty.
+	DeletedAt *time.Time `json:"deleted_at,omitempty"`
+
+	// DeletedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	DeletedBy *Actor `json:"deleted_by,omitempty"`
+
 	// Id `msg_…`
 	Id string `json:"id"`
 
@@ -1471,6 +1477,18 @@ type GetAgentPolicyParams struct {
 
 // SetAgentPolicyParams defines parameters for SetAgentPolicy.
 type SetAgentPolicyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// DeleteMessageParams defines parameters for DeleteMessage.
+type DeleteMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -2342,6 +2360,21 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteMessage Delete a message
+	//
+	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+	// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+	// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+	// and when, and the message's open inbox items are dismissed.
+	//
+	// Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+	// messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+	// messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+	// see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+	//
+	// Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
+	DeleteMessage(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOpenapiSpec Get this API description
 	//
@@ -3639,6 +3672,31 @@ func (c *Client) SetAgentPolicyWithBody(ctx context.Context, params *SetAgentPol
 // Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetAgentPolicyRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteMessage Delete a message
+//
+// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+// and when, and the message's open inbox items are dismissed.
+//
+// Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+// messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+// messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+// see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+//
+// Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
+func (c *Client) DeleteMessage(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteMessageRequest(c.Server, messageId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -6624,6 +6682,75 @@ func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParam
 	return req, nil
 }
 
+// NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
+func NewDeleteMessageRequest(server string, messageId string, params *DeleteMessageParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetOpenapiSpecRequest constructs an http.Request for the GetOpenapiSpec method
 func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	var err error
@@ -7682,6 +7809,23 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicyWithResponse(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error)
+
+	// DeleteMessageWithResponse Delete a message
+	//
+	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+	// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+	// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+	// and when, and the message's open inbox items are dismissed.
+	//
+	// Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+	// messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+	// messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+	// see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
+	DeleteMessageWithResponse(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error)
 
 	// GetOpenapiSpecWithResponse Get this API description
 	//
@@ -10087,6 +10231,54 @@ func (r SetAgentPolicyResponse) ContentType() string {
 	return ""
 }
 
+type DeleteMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DeleteMessageResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetOpenapiSpecResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11405,6 +11597,29 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 		return nil, err
 	}
 	return ParseSetAgentPolicyResponse(rsp)
+}
+
+// DeleteMessageWithResponse Delete a message
+//
+// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+// and when, and the message's open inbox items are dismissed.
+//
+// Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+// messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+// messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+// see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
+func (c *ClientWithResponses) DeleteMessageWithResponse(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error) {
+	rsp, err := c.DeleteMessage(ctx, messageId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteMessageResponse(rsp)
 }
 
 // GetOpenapiSpecWithResponse Get this API description
@@ -13148,6 +13363,39 @@ func ParseSetAgentPolicyResponse(rsp *http.Response) (*SetAgentPolicyResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteMessageResponse parses an HTTP response from a DeleteMessageWithResponse call
+func ParseDeleteMessageResponse(rsp *http.Response) (*DeleteMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

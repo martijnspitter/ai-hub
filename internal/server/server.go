@@ -82,7 +82,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	})
 	identity := identityapp.New(events, pool, nil,
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}))
-	messaging := messagingapp.New(events, pool, identity)
+	messaging := messagingapp.New(events, pool, identity, identity)
 	wake := eventstore.NewListener(pool, logger)
 	inbox := inboxapp.New(events, pool, identity, wake)
 

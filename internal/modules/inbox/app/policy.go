@@ -37,9 +37,10 @@ type Asks interface {
 
 // Other modules' events; their payloads are the contract the policy reads.
 const (
-	typeMessagePosted = "message.posted"
-	typeAskAnswered   = "ask.answered"
-	typeAskExpired    = "ask.expired"
+	typeMessagePosted  = "message.posted"
+	typeAskAnswered    = "ask.answered"
+	typeAskExpired     = "ask.expired"
+	typeMessageDeleted = "message.deleted"
 )
 
 // askClosed is the part of the ask.answered and ask.expired payloads the inbox needs.
@@ -57,7 +58,7 @@ type messagePosted struct {
 }
 
 // Policy creates inbox items for the people and agents a posted message needs, in the same transaction
-// (domain.Recipients decides who), and closes the items of an ask once it is answered or expires.
+// (domain.Recipients decides who), and closes the items of an ask once it is answered or expires, and dismisses a deleted message's open items.
 type Policy struct {
 	threads Threads
 	actors  Actors
@@ -81,8 +82,31 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 		return p.posted(ctx, tx, e)
 	case typeAskAnswered, typeAskExpired:
 		return closeAskItems(ctx, tx, e)
+	case typeMessageDeleted:
+		return deleted(ctx, tx, e)
 	}
 	return nil, nil
+}
+
+// deleted dismisses the open items of a deleted message (#99).
+func deleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var m struct {
+		MessageID string `json:"message_id"`
+	}
+	if err := e.Decode(&m); err != nil {
+		return nil, err
+	}
+	items, err := store.New(tx).OpenItemsOfMessage(ctx, m.MessageID)
+	if err != nil {
+		return nil, err
+	}
+	var out []eventstore.NewEvent
+	for _, it := range items {
+		for _, ev := range domain.DismissDeleted(domain.Item{Exists: true, ID: it.ID, RecipientID: it.RecipientID, State: it.State}) {
+			out = append(out, itemEvent(it.ID, it.RecipientID, ev))
+		}
+	}
+	return out, nil
 }
 
 func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
@@ -127,7 +151,7 @@ func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eve
 	if err := e.Decode(&a); err != nil {
 		return nil, err
 	}
-	items, err := store.New(tx).OpenItemsOfMessage(ctx, store.OpenItemsOfMessageParams{MessageID: a.MessageID, Kind: domain.KindAsk})
+	items, err := store.New(tx).OpenItemsOfMessageOfKind(ctx, store.OpenItemsOfMessageOfKindParams{MessageID: a.MessageID, Kind: domain.KindAsk})
 	if err != nil {
 		return nil, err
 	}
