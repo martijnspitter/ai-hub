@@ -22,7 +22,8 @@ type Recipe struct {
 	// HubTools are the tools the session reaches the hub with, from the pi hub bridge (#127); none: it runs the
 	// hub CLI (Claude Code's Bash(hub *)).
 	HubTools []string
-	// Extension is the pi hub bridge's directory ({extension}) that provides HubTools; hub daemon sets it.
+	// Extension is the pi hub bridge's directory ({extension}) that provides HubTools; hub daemon sets it: the
+	// bridge embedded in the hub (internal/pibridge), extracted, or --pi-bridge.
 	Extension string
 }
 
@@ -113,16 +114,6 @@ func (r Recipe) Prompt(threadID, spaceID string) string {
 		fmt.Sprintf("Only what you post with %s reaches people; your final answer here reaches nobody.", post),
 		"You are in talk mode: read and answer, don't change files.",
 	}, " ")
-}
-
-// DefaultPiBridge is where `install.sh --pi-bridge` installs the pi hub bridge.
-func DefaultPiBridge() string {
-	data := os.Getenv("XDG_DATA_HOME")
-	if data == "" {
-		home, _ := os.UserHomeDir()
-		data = filepath.Join(home, ".local", "share")
-	}
-	return filepath.Join(data, "ai-hub", "pi-hub-bridge")
 }
 
 // ErrBridgeLacksTools means the pi hub bridge in a directory doesn't provide the recipe's hub tools (missing, or

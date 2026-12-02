@@ -4,7 +4,7 @@
 |---|---|
 | `Dockerfile` | Minimal non-root image with the single `hub` binary, web app embedded (distroless). Build with `make docker`. |
 | `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres, published on localhost only. |
-| `install.sh` | Installs `hub` (and with `--pi-bridge` the pi bridge) from a release, checksum-verified, into `~/.local/bin`. See the README, "Join your team's hub". |
+| `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin` (`--pi-bridge` then runs `hub pi install`: `hub` carries the pi bridge). See the README, "Join your team's hub". |
 
 ```sh
 make up      # build and start hub + Postgres, wait until healthy → http://127.0.0.1:8080/readyz

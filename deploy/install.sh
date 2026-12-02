@@ -12,7 +12,6 @@ repo="${HUB_INSTALL_REPO:-martijnspitter/ai-hub}"
 version=latest
 dir="${HOME}/.local/bin"
 pi_bridge=false
-bridge_dir="${XDG_DATA_HOME:-${HOME}/.local/share}/ai-hub/pi-hub-bridge"
 
 usage() {
 	cat <<EOF
@@ -22,7 +21,7 @@ usage: install.sh [--version vX.Y.Z] [--dir DIR] [--pi-bridge]
 
   --version vX.Y.Z  the release to install (default: the latest); hub info shows your hub's version
   --dir DIR         where to put hub (default: ~/.local/bin)
-  --pi-bridge       also install the pi hub bridge into ${bridge_dir}
+  --pi-bridge       also run hub pi install: hub carries the pi hub bridge and turns it on in pi (needs pi)
 
 environment:
   HUB_INSTALL_REPO      the GitHub repository (default: martijnspitter/ai-hub)
@@ -146,17 +145,9 @@ case ":${PATH}:" in
 	;;
 esac
 
+# --pi-bridge is an alias for hub pi install (#142): hub carries the bridge of its own version, so there is nothing
+# else to download.
 if [ "$pi_bridge" = true ]; then
-	fetch pi-hub-bridge.tar.gz
-	verify pi-hub-bridge.tar.gz
-	mkdir -p "$tmp/bridge" "$(dirname "$bridge_dir")"
-	tar -xzf "$tmp/pi-hub-bridge.tar.gz" -C "$tmp/bridge"
-	[ -f "$tmp/bridge/pi-hub-bridge/package.json" ] || fail "pi-hub-bridge.tar.gz has no pi-hub-bridge/package.json"
-	if [ -d "$bridge_dir" ]; then
-		rm -rf "${bridge_dir:?}.old"
-		mv "$bridge_dir" "${bridge_dir}.old"
-	fi
-	mv "$tmp/bridge/pi-hub-bridge" "$bridge_dir"
-	rm -rf "${bridge_dir:?}.old"
-	printf '\nInstalled the pi hub bridge to %s\n  turn it on for all your pi sessions: pi install %s\n' "$bridge_dir" "$bridge_dir"
+	printf '\n'
+	"$dir/hub" pi install || fail "hub pi install failed" "install pi, then run: hub pi install"
 fi

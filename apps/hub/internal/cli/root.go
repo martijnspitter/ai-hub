@@ -134,6 +134,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newAskCmd(opts, stdin, stdout, stderr),
 		newInitCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
+		newPiCmd(opts, stdout),
 	)
 	return root
 }
