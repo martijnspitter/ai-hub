@@ -801,8 +801,13 @@ type InboxItem struct {
 	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
 	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
-	Kind    InboxItemKind `json:"kind"`
-	Message Message       `json:"message"`
+	Kind InboxItemKind `json:"kind"`
+
+	// LeaseExpiresAt Items in state `delivered` only: when the taker's delivery lease ends. Unless the item is acked, done or
+	// dismissed by then, `next_inbox_item` hands it out again. Absent for deliveries from before leases (they
+	// have expired).
+	LeaseExpiresAt *time.Time `json:"lease_expires_at,omitempty"`
+	Message        Message    `json:"message"`
 
 	// MessageId The message that needs your attention.
 	MessageId string `json:"message_id"`
@@ -810,7 +815,8 @@ type InboxItem struct {
 	// Recipient Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Recipient Actor `json:"recipient"`
 
-	// State `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+	// State `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
+	// acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
 	State InboxItemState `json:"state"`
 
 	// ThreadId The thread it is in (its root message's id).
@@ -826,7 +832,8 @@ type InboxItem struct {
 // dm over reply.
 type InboxItemKind string
 
-// InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+// InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
+// acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
 type InboxItemState string
 
 // LoginProvider defines model for LoginProvider.

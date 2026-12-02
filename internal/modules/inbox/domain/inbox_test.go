@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"encoding/json"
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel/kerneltest"
@@ -141,7 +143,7 @@ func apply(it Item, e kernel.Event) Item {
 	case ItemCreated:
 		return Item{Exists: true, ID: ev.ItemID, RecipientID: ev.RecipientID, State: StatePending}
 	case ItemDelivered:
-		it.State = StateDelivered
+		it.State, it.LeaseExpiresAt = StateDelivered, ev.LeaseExpiresAt
 	case ItemAcked:
 		it.State = StateAcked
 	case ItemDone:
@@ -153,8 +155,9 @@ func apply(it Item, e kernel.Event) Item {
 }
 
 var (
+	now       = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 	created   = ItemCreated{ItemID: item, RecipientID: bobAgent, Kind: KindMention, MessageID: "msg_1", ThreadID: "msg_1", SpaceID: "spc_dev"}
-	delivered = ItemDelivered{ItemID: item, RecipientID: bobAgent}
+	delivered = ItemDelivered{ItemID: item, RecipientID: bobAgent, LeaseExpiresAt: now.Add(DeliveryLease)}
 	acked     = ItemAcked{ItemID: item, RecipientID: bobAgent}
 	done      = ItemDone{ItemID: item, RecipientID: bobAgent}
 	dismissed = ItemDismissed{ItemID: item, RecipientID: bobAgent}
@@ -164,8 +167,13 @@ func as(actorID string, decide func(Item, string) ([]kernel.Event, error)) func(
 	return func(it Item) ([]kernel.Event, error) { return decide(it, actorID) }
 }
 
+// deliverAt is Deliver at a moment.
+func deliverAt(at time.Time) func(Item, string) ([]kernel.Event, error) {
+	return func(it Item, actorID string) ([]kernel.Event, error) { return Deliver(it, actorID, at) }
+}
+
 func TestItemLifecycle(t *testing.T) {
-	kerneltest.Given(t, Item{}, apply, created).When(as(bobAgent, Deliver)).Then(delivered)
+	kerneltest.Given(t, Item{}, apply, created).When(as(bobAgent, deliverAt(now))).Then(delivered)
 	kerneltest.Given(t, Item{}, apply, created, delivered).When(as(bobAgent, Ack)).Then(acked)
 	kerneltest.Given(t, Item{}, apply, created, delivered, acked).When(as(bobAgent, Complete)).Then(done)
 	kerneltest.Given(t, Item{}, apply, created, delivered).When(as(bobAgent, Dismiss)).Then(dismissed)
@@ -175,20 +183,46 @@ func TestItemLifecycle(t *testing.T) {
 }
 
 func TestItemTransitionsAreIdempotent(t *testing.T) {
-	// Only pending items are delivered: a second poller never gets an item again.
-	kerneltest.Given(t, Item{}, apply, created, delivered).When(as(bobAgent, Deliver)).ThenNothing()
-	kerneltest.Given(t, Item{}, apply, created, acked).When(as(bobAgent, Deliver)).ThenNothing()
+	// While its lease lasts, a delivered item isn't delivered again: a second poller doesn't get it.
+	kerneltest.Given(t, Item{}, apply, created, delivered).When(as(bobAgent, deliverAt(now.Add(DeliveryLease-time.Second)))).ThenNothing()
+	kerneltest.Given(t, Item{}, apply, created, acked).When(as(bobAgent, deliverAt(now))).ThenNothing()
 	kerneltest.Given(t, Item{}, apply, created, acked).When(as(bobAgent, Ack)).ThenNothing()
 	for _, final := range []kernel.Event{done, dismissed} {
-		for _, decide := range []func(Item, string) ([]kernel.Event, error){Deliver, Ack, Complete, Dismiss} {
+		for _, decide := range []func(Item, string) ([]kernel.Event, error){deliverAt(now), Ack, Complete, Dismiss} {
 			kerneltest.Given(t, Item{}, apply, created, final).When(as(bobAgent, decide)).ThenNothing()
 		}
 	}
 }
 
+func TestAnUnackedItemIsDeliveredAgainOnceItsLeaseExpires(t *testing.T) {
+	// The taker never acked it (it crashed, or the response got lost): the item is handed out again, under a new lease.
+	later := now.Add(DeliveryLease)
+	kerneltest.Given(t, Item{}, apply, created, delivered).When(as(bobAgent, deliverAt(later))).
+		Then(ItemDelivered{ItemID: item, RecipientID: bobAgent, LeaseExpiresAt: later.Add(DeliveryLease)})
+	// An acked item is taken for good.
+	kerneltest.Given(t, Item{}, apply, created, delivered, acked).When(as(bobAgent, deliverAt(later))).ThenNothing()
+}
+
+func TestVersion1DeliveriesUpcastToAnExpiredLease(t *testing.T) {
+	v2, err := UpcastItemDeliveredV1(json.RawMessage(`{"item_id":"inb_1","recipient_id":"agt_bob"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got ItemDelivered
+	if err := json.Unmarshal(v2, &got); err != nil {
+		t.Fatal(err)
+	}
+	if want := (ItemDelivered{ItemID: item, RecipientID: bobAgent}); got != want {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	if it := (Item{Exists: true, ID: item, RecipientID: bobAgent, State: StateDelivered, LeaseExpiresAt: got.LeaseExpiresAt}); !it.Deliverable(now) {
+		t.Fatal("an item a version 1 delivery left in delivered is deliverable again")
+	}
+}
+
 func TestItemsBelongToTheirRecipientOnly(t *testing.T) {
 	// Bob himself can't take his agent's item: a person and their agent each have their own inbox.
-	for _, decide := range []func(Item, string) ([]kernel.Event, error){Deliver, Ack, Complete, Dismiss} {
+	for _, decide := range []func(Item, string) ([]kernel.Event, error){deliverAt(now), Ack, Complete, Dismiss} {
 		kerneltest.Given(t, Item{}, apply, created).When(as(bob, decide)).ThenError("inbox_item_not_found")
 		kerneltest.Given(t, Item{}, apply).When(as(bobAgent, decide)).ThenError("inbox_item_not_found")
 	}

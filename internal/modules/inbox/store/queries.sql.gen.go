@@ -52,7 +52,7 @@ func (q *Queries) InsertItem(ctx context.Context, arg InsertItemParams) error {
 }
 
 const itemByID = `-- name: ItemByID :one
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items WHERE id = $1
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE id = $1
 `
 
 func (q *Queries) ItemByID(ctx context.Context, id string) (InboxItem, error) {
@@ -69,12 +69,13 @@ func (q *Queries) ItemByID(ctx context.Context, id string) (InboxItem, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.LeaseExpiresAt,
 	)
 	return i, err
 }
 
 const listItems = `-- name: ListItems :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
 WHERE recipient_id = $1::text AND state = ANY($2::text[])
   AND seq < $3::bigint
 ORDER BY seq DESC
@@ -114,6 +115,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]InboxIt
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
+			&i.LeaseExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -126,7 +128,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]InboxIt
 }
 
 const lockItem = `-- name: LockItem :one
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items WHERE id = $1 FOR UPDATE
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE id = $1 FOR UPDATE
 `
 
 // Locks the item for a state change, before the append lock, so two changes to one item queue up instead of deadlocking.
@@ -144,30 +146,39 @@ func (q *Queries) LockItem(ctx context.Context, id string) (InboxItem, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.LeaseExpiresAt,
 	)
 	return i, err
 }
 
-const lockNextPending = `-- name: LockNextPending :one
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items
-WHERE recipient_id = $1::text AND state = 'pending'
-  AND ($2::text IS NULL OR kind = $2::text)
-  AND ($3::text IS NULL OR thread_id = $3::text)
+const lockNextDeliverable = `-- name: LockNextDeliverable :one
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+WHERE recipient_id = $1::text
+  AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= $2::timestamptz)))
+  AND ($3::text IS NULL OR kind = $3::text)
+  AND ($4::text IS NULL OR thread_id = $4::text)
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED
 `
 
-type LockNextPendingParams struct {
+type LockNextDeliverableParams struct {
 	RecipientID string
+	Now         time.Time
 	Kind        *string
 	ThreadID    *string
 }
 
-// The recipient's oldest pending item matching the filters, locked; items another poller has locked are skipped,
-// so two pollers never get the same one.
-func (q *Queries) LockNextPending(ctx context.Context, arg LockNextPendingParams) (InboxItem, error) {
-	row := q.db.QueryRow(ctx, lockNextPending, arg.RecipientID, arg.Kind, arg.ThreadID)
+// The recipient's oldest deliverable item matching the filters, locked: pending, or delivered with a lease that
+// expired at now (domain.Item.Deliverable). Items another poller has locked are skipped, so two pollers never get
+// the same one.
+func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverableParams) (InboxItem, error) {
+	row := q.db.QueryRow(ctx, lockNextDeliverable,
+		arg.RecipientID,
+		arg.Now,
+		arg.Kind,
+		arg.ThreadID,
+	)
 	var i InboxItem
 	err := row.Scan(
 		&i.ID,
@@ -180,12 +191,13 @@ func (q *Queries) LockNextPending(ctx context.Context, arg LockNextPendingParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.LeaseExpiresAt,
 	)
 	return i, err
 }
 
 const openItemsOfMessage = `-- name: OpenItemsOfMessage :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
 `
 
 // The items of a message that still need attention, to dismiss them when it is deleted.
@@ -209,6 +221,7 @@ func (q *Queries) OpenItemsOfMessage(ctx context.Context, messageID string) ([]I
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
+			&i.LeaseExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -221,7 +234,7 @@ func (q *Queries) OpenItemsOfMessage(ctx context.Context, messageID string) ([]I
 }
 
 const openItemsOfMessageOfKind = `-- name: OpenItemsOfMessageOfKind :many
-SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
 WHERE message_id = $1::text AND kind = $2::text AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq
 `
@@ -252,6 +265,7 @@ func (q *Queries) OpenItemsOfMessageOfKind(ctx context.Context, arg OpenItemsOfM
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
+			&i.LeaseExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -264,16 +278,23 @@ func (q *Queries) OpenItemsOfMessageOfKind(ctx context.Context, arg OpenItemsOfM
 }
 
 const setItemState = `-- name: SetItemState :exec
-UPDATE inbox_items SET state = $2, updated_at = $3 WHERE id = $1
+UPDATE inbox_items SET state = $2, updated_at = $3, lease_expires_at = $4 WHERE id = $1
 `
 
 type SetItemStateParams struct {
-	ID        string
-	State     string
-	UpdatedAt time.Time
+	ID             string
+	State          string
+	UpdatedAt      time.Time
+	LeaseExpiresAt *time.Time
 }
 
+// Moves an item to a state; lease_expires_at is set while it is delivered, NULL otherwise.
 func (q *Queries) SetItemState(ctx context.Context, arg SetItemStateParams) error {
-	_, err := q.db.Exec(ctx, setItemState, arg.ID, arg.State, arg.UpdatedAt)
+	_, err := q.db.Exec(ctx, setItemState,
+		arg.ID,
+		arg.State,
+		arg.UpdatedAt,
+		arg.LeaseExpiresAt,
+	)
 	return err
 }
