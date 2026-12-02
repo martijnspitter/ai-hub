@@ -63,6 +63,28 @@ direct conversations and replies in threads you have posted in. Without --all on
 	cmd.Flags().IntVar(&limit, "limit", 50, "how many items")
 	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
 
+	ack := &cobra.Command{
+		Use:   "ack <item-id>",
+		Short: "Acknowledge an inbox item: you've taken it, so it is never handed out again",
+		Long: `Acknowledge an inbox item: you've taken it. An item you got from the inbox long-poll (next_inbox_item, e.g.
+through a bridge or the daemon) is delivered under a 5-minute lease; unless it is acked (or done, or dismissed) by
+then, it is handed out again.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.AckInboxItemWithResponse(cmd.Context(), args[0], &client.AckInboxItemParams{IdempotencyKey: newKey(key)})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return printInboxItemState(stdout, opts, *resp.JSON200)
+		},
+	}
 	done := &cobra.Command{
 		Use:   "done <item-id>",
 		Short: "Mark an inbox item done (it leaves your open inbox)",
@@ -101,10 +123,10 @@ direct conversations and replies in threads you have posted in. Without --all on
 			return printInboxItemState(stdout, opts, *resp.JSON200)
 		},
 	}
-	for _, c := range []*cobra.Command{done, dismiss} {
+	for _, c := range []*cobra.Command{ack, done, dismiss} {
 		c.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	}
-	cmd.AddCommand(done, dismiss)
+	cmd.AddCommand(ack, done, dismiss)
 	return cmd
 }
 

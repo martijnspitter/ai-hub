@@ -30,12 +30,16 @@ type Service struct {
 	q         *store.Queries
 	directory auth.Directory
 	wake      *eventstore.Listener
+	clock     kernel.Clock
 }
 
 // New creates the service. directory resolves recipients and units (identity); wake wakes waiting Next calls
-// when events are committed.
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, wake *eventstore.Listener) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory, wake: wake}
+// when events are committed; clock says when delivery leases expire (nil: the system clock).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, wake *eventstore.Listener, clock kernel.Clock) *Service {
+	if clock == nil {
+		clock = kernel.SystemClock{}
+	}
+	return &Service{events: events, q: store.New(pool), directory: directory, wake: wake, clock: clock}
 }
 
 // ItemView is an inbox item with its recipient resolved.
@@ -127,9 +131,10 @@ func (s *Service) Item(ctx context.Context, a auth.Actor, id string) (ItemView, 
 	return views[0], nil
 }
 
-// Next hands the actor's oldest pending item matching f to the caller and marks it delivered, so no other
-// poller gets it. Without one it waits up to wait for one to arrive, or until stop closes; ok is false when
-// nothing arrived.
+// Next hands the actor's oldest deliverable item matching f to the caller and marks it delivered under a lease
+// (domain.DeliveryLease), so no other poller gets it until the lease expires unacked. Deliverable: pending, or
+// delivered with an expired lease. Without one it waits up to wait for one to arrive (or a lease to expire; it
+// looks again every recheck), or until stop closes; ok is false when nothing arrived.
 func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Duration, stop <-chan struct{}) (view ItemView, ok bool, err error) {
 	if f.Kind != "" && !slices.Contains(domain.Kinds, f.Kind) {
 		return ItemView{}, false, errInvalidKind
@@ -169,9 +174,10 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 	}
 }
 
-// deliverNext marks the oldest matching pending item delivered and returns its id, or "" when there is none.
+// deliverNext marks the oldest matching deliverable item delivered and returns its id, or "" when there is none.
 func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter) (string, error) {
-	params := store.LockNextPendingParams{RecipientID: a.ID}
+	now := s.clock.Now()
+	params := store.LockNextDeliverableParams{RecipientID: a.ID, Now: now}
 	if f.Kind != "" {
 		params.Kind = &f.Kind
 	}
@@ -180,14 +186,14 @@ func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter) (stri
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("next_inbox_item", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			row, err := store.New(tx).LockNextPending(ctx, params)
+			row, err := store.New(tx).LockNextDeliverable(ctx, params)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return eventstore.Decision[string]{}, nil
 			}
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.Deliver(toItem(row), a.ID)
+			events, err := domain.Deliver(toItem(row), a.ID, now)
 			return decision(row, events, err)
 		})
 	return out.Result, err
@@ -229,7 +235,11 @@ func (s *Service) transition(ctx context.Context, a auth.Actor, op, idemKey, id 
 }
 
 func toItem(row store.InboxItem) domain.Item {
-	return domain.Item{Exists: true, ID: row.ID, RecipientID: row.RecipientID, State: row.State}
+	it := domain.Item{Exists: true, ID: row.ID, RecipientID: row.RecipientID, State: row.State}
+	if row.LeaseExpiresAt != nil {
+		it.LeaseExpiresAt = *row.LeaseExpiresAt
+	}
+	return it
 }
 
 func decision(row store.InboxItem, events []kernel.Event, err error) (eventstore.Decision[string], error) {

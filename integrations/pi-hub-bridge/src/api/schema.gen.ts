@@ -735,7 +735,13 @@ export interface paths {
          * @description Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
          *     (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
          *     to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
-         *     agent whose runner is offline is delivered when it next polls. Acknowledge what you take with `ack_inbox_item`.
+         *     agent whose runner is offline is delivered when it next polls.
+         *
+         *     Delivery is a **lease of 5 minutes** (`lease_expires_at`): acknowledge what you take with `ack_inbox_item`
+         *     (or mark it done or dismissed) before it expires. An item still `delivered` when its lease expires (the
+         *     response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
+         *     lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
+         *     work by the item id).
          */
         get: operations["next_inbox_item"];
         put?: never;
@@ -757,7 +763,8 @@ export interface paths {
         put?: never;
         /**
          * Acknowledge an item
-         * @description Marks the item `acked` (you've taken it). Acking an acked, done or dismissed item changes nothing.
+         * @description Marks the item `acked` (you've taken it): it is never handed out by `next_inbox_item` again. Ack what
+         *     `next_inbox_item` gave you before its lease expires. Acking an acked, done or dismissed item changes nothing.
          */
         post: operations["ack_inbox_item"];
         delete?: never;
@@ -1502,7 +1509,8 @@ export interface components {
          */
         InboxItemKind: "mention" | "dm" | "reply" | "ask";
         /**
-         * @description `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
+         * @description `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
+         *     acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
          * @enum {string}
          */
         InboxItemState: "pending" | "delivered" | "acked" | "done" | "dismissed";
@@ -1528,6 +1536,13 @@ export interface components {
              * @description When the state last changed.
              */
             updated_at: string;
+            /**
+             * Format: date-time
+             * @description Items in state `delivered` only: when the taker's delivery lease ends. Unless the item is acked, done or
+             *     dismissed by then, `next_inbox_item` hands it out again. Absent for deliveries from before leases (they
+             *     have expired).
+             */
+            lease_expires_at?: string;
         };
         RebuildProjectionsRequest: {
             /** @description A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names. */
