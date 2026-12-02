@@ -1,0 +1,56 @@
+package store
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/sessions/domain"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+)
+
+// Projector keeps thread_sessions in step with the log (in the command's transaction).
+type Projector struct{}
+
+var _ eventstore.Projector = Projector{}
+
+// Name implements eventstore.Projector.
+func (Projector) Name() string { return "sessions" }
+
+// Project implements eventstore.Projector.
+func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
+	q := New(tx)
+	switch e.Type {
+	case domain.TypeSessionStarted:
+		var ev domain.SessionStarted
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertSession(ctx, InsertSessionParams{
+			ID: ev.SessionID, AgentID: ev.AgentID, ThreadID: ev.ThreadID, Harness: ev.Harness, ResumeID: ev.ResumeID,
+			Mode: ev.Mode, Holder: &ev.Holder, HeldUntil: &ev.HeldUntil, CreatedAt: e.OccurredAt, Seq: e.Seq,
+		})
+	case domain.TypeSessionHeld:
+		var ev domain.SessionHeld
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetHeld(ctx, SetHeldParams{ID: ev.SessionID, Holder: &ev.Holder, HeldUntil: &ev.HeldUntil, State: ev.State, UpdatedAt: e.OccurredAt})
+	case domain.TypeSessionReleased:
+		var ev domain.SessionReleased
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetReleased(ctx, SetReleasedParams{ID: ev.SessionID, State: ev.State, UpdatedAt: e.OccurredAt})
+	}
+	return nil
+}
+
+// Reset implements eventstore.Projector.
+func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `DELETE FROM thread_sessions`)
+	return err
+}
+
+// Projectors is everything this module projects.
+func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }

@@ -50,8 +50,19 @@ type ItemView struct {
 
 // Filter narrows which items Next hands out. Empty fields match everything.
 type Filter struct {
-	Kind     string // one of domain.Kinds
-	ThreadID string // the thread's root message id
+	Kind     string        // one of domain.Kinds
+	ThreadID string        // the thread's root message id
+	MinAge   time.Duration // only items created at least this long ago (a runner leaves fresh items to live sessions)
+}
+
+func (f Filter) kind() *string     { return nonEmpty(f.Kind) }
+func (f Filter) threadID() *string { return nonEmpty(f.ThreadID) }
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 var (
@@ -133,8 +144,8 @@ func (s *Service) Item(ctx context.Context, a auth.Actor, id string) (ItemView, 
 
 // Next hands the actor's oldest deliverable item matching f to the caller and marks it delivered under a lease
 // (domain.DeliveryLease), so no other poller gets it until the lease expires unacked. Deliverable: pending, or
-// delivered with an expired lease. Without one it waits up to wait for one to arrive (or a lease to expire; it
-// looks again every recheck), or until stop closes; ok is false when nothing arrived.
+// delivered with an expired lease. Without one it waits up to wait for one to arrive (or to become old enough for
+// f.MinAge, or a lease to expire; it looks again every recheck), or until stop closes; ok is false when nothing arrived.
 func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Duration, stop <-chan struct{}) (view ItemView, ok bool, err error) {
 	if f.Kind != "" && !slices.Contains(domain.Kinds, f.Kind) {
 		return ItemView{}, false, errInvalidKind
@@ -161,8 +172,13 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 		if wait <= 0 {
 			return ItemView{}, false, nil
 		}
+		mature, err := s.untilMature(ctx, a, f)
+		if err != nil {
+			return ItemView{}, false, err
+		}
 		select {
 		case <-wake:
+		case <-mature:
 		case <-tick.C:
 		case <-deadline.C:
 			return ItemView{}, false, nil
@@ -174,15 +190,29 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 	}
 }
 
+// untilMature fires when the oldest pending item that f.MinAge holds back becomes old enough; nil (never) without one.
+func (s *Service) untilMature(ctx context.Context, a auth.Actor, f Filter) (<-chan time.Time, error) {
+	if f.MinAge <= 0 {
+		return nil, nil
+	}
+	now := s.clock.Now()
+	created, err := s.q.OldestTooYoungPending(ctx, store.OldestTooYoungPendingParams{
+		RecipientID: a.ID, Kind: f.kind(), ThreadID: f.threadID(), CreatedBefore: now.Add(-f.MinAge),
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return time.After(max(created.Add(f.MinAge).Sub(now), 0)), nil
+}
+
 // deliverNext marks the oldest matching deliverable item delivered and returns its id, or "" when there is none.
 func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter) (string, error) {
 	now := s.clock.Now()
-	params := store.LockNextDeliverableParams{RecipientID: a.ID, Now: now}
-	if f.Kind != "" {
-		params.Kind = &f.Kind
-	}
-	if f.ThreadID != "" {
-		params.ThreadID = &f.ThreadID
+	params := store.LockNextDeliverableParams{
+		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), CreatedBefore: now.Add(-max(f.MinAge, 0)),
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("next_inbox_item", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {

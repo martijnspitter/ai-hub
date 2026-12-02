@@ -141,6 +141,13 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 		client.SetAgentPolicyRequest{WakeTalk: &auto}); r.JSON200 == nil {
 		t.Fatalf("set_agent_policy: %s", r.Body)
 	}
+	// Thread sessions (#14): one ended by a newer one, which was held, released and held again.
+	startSession(t, annasAgent, question.Id, "pi", "r1", "daemon-1")
+	current := startSession(t, annasAgent, question.Id, "claude-code", "r2", "daemon-1")
+	releaseSession(annasAgent, current.Id, "daemon-1", client.ReleaseThreadSessionStateIdle)
+	if r := holdSession(annasAgent, current.Id, "daemon-2"); r.JSON200 == nil {
+		t.Fatalf("hold_thread_session: %s", r.Body)
+	}
 
 	before := readModels(t, pool)
 	var events, head int64
@@ -162,7 +169,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 
 	r := rebuild(t, anna, "all")
-	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks"}, Events: events, Seq: head}
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions"}, Events: events, Seq: head}
 	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
 		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
 	}
