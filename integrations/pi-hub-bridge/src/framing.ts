@@ -135,7 +135,7 @@ export function shellQuote(value: string): string {
 	return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
-function describeActor(actor: Actor): string {
+export function describeActor(actor: Actor): string {
 	return `${actor.display_name} (@${actor.handle})`;
 }
 
@@ -186,23 +186,23 @@ function earlierMessages(
 }
 
 /** The body, then each card's text version (rendered by the hub, ADR-0026), separated by blank lines. */
-function withCards(message: Message): string {
+export function withCards(message: Message): string {
 	return [message.body, ...(message.cards ?? []).map((card) => card.text)].join("\n\n");
 }
 
-function excerpt(body: string): string {
+export function excerpt(body: string): string {
 	const flat = body.replace(/\s+/g, " ").trim();
 	return flat.length > maxExcerptLength ? `${flat.slice(0, maxExcerptLength)}…` : flat;
 }
 
-function quote(body: string): string {
+export function quote(body: string): string {
 	return body
 		.split("\n")
 		.map((line) => (line ? `> ${line}` : ">"))
 		.join("\n");
 }
 
-function formatTime(iso: string): string {
+export function formatTime(iso: string): string {
 	const date = new Date(iso);
 	if (Number.isNaN(date.getTime())) {
 		return iso;

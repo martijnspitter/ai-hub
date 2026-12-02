@@ -171,7 +171,7 @@ export class HubBridge {
 }
 
 /** The bridge acts only as the agent (ADR-0027): it refuses a token that acts as the owner. */
-function requireAgent(me: Me): Me {
+export function requireAgent(me: Me): Me {
 	if (me.acting_as.type !== "agent") {
 		throw new HubProblemError(
 			403,

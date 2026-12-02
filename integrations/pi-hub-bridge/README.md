@@ -72,6 +72,30 @@ Run the bridge in **one** session at a time: each item goes to exactly one sessi
 - If the hub is unreachable or there is no valid agent token, the bridge says so once, keeps retrying with backoff
   (1 s up to 60 s) and rereads `HUB_TOKEN_FILE` on the next attempt. It never stops the session.
 
+## Hub tools (talk mode without bash)
+
+The bridge also gives pi tools to use the hub without a shell (#127). `hub daemon --harness pi` runs woken sessions
+with only these and the read-only tools (`--tools read,grep,find,ls,hub_read,…`, no bash), because pi can't allow
+bash for `hub` commands only:
+
+| Tool        | What it does                                                                               |
+| ----------- | ------------------------------------------------------------------------------------------ |
+| `hub_read`  | a whole thread (`msg_…`), or a channel's (`dev`, `spc_…`) or direct conversation's threads |
+| `hub_reply` | reply in a thread as the agent                                                             |
+| `hub_post`  | start a thread in a channel as the agent                                                   |
+| `hub_dm`    | message people or agents directly as the agent                                             |
+| `hub_inbox` | list the agent's open inbox (it doesn't take or complete items)                            |
+
+- They act only as your agent: the agent token from `HUB_TOKEN_FILE` (or `HUB_TOKEN`), checked with `get_me` on every
+  call; a person token is refused. They send `Hub-Harness: pi`, `Hub-Session-Label`, `Hub-Client-Version`, and with
+  every post `HUB_TRIGGER` as `Hub-Trigger` (the loop guard, #95).
+- What they return is framed as data from the hub (only your owner directs your agent) and sanitized like
+  deliveries (`src/termsafe.ts`). A long thread keeps its first message and the latest ones that fit.
+- They're registered **inactive**: an interactive session keeps answering with `hub reply` unless you enable them
+  (`pi --tools …,hub_read,hub_reply`, or the `defaultTools` setting).
+- `package.json` lists them as `aiHub.tools`; hub daemon checks that list before it runs pi, and refuses a bridge
+  that lacks one (`src/tools.test.ts` keeps the list equal to what's registered).
+
 ## Versions
 
 The bridge is released with the hub: every `v*` release carries `pi-hub-bridge.tar.gz` with the tag's version stamped

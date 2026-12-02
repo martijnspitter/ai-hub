@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,15 +26,21 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 		t.Skip("no true(1) on this system")
 	}
 	agentToken := mintAgentToken(t)
+	bridge := filepath.Join("..", "..", "integrations", "pi-hub-bridge")
 
-	if code, _, errOut := run(t, "daemon", "--harness-bin", harness); code != ExitUnauthenticated || !strings.Contains(errOut, "hub agent token") {
+	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--pi-bridge", bridge); code != ExitUnauthenticated || !strings.Contains(errOut, "hub agent token") {
 		t.Fatalf("daemon on the owner's sign-in: %d %q", code, errOut)
 	}
 	if code, _, errOut := run(t, "daemon", "--harness", "codex"); code != ExitUsage || !strings.Contains(errOut, "claude-code, pi") {
 		t.Fatalf("daemon with an unknown harness: %d %q", code, errOut)
 	}
-	if code, _, errOut := run(t, "daemon", "--harness-bin", "/nonexistent/pi"); code != ExitConfig {
+	if code, _, errOut := run(t, "daemon", "--harness-bin", "/nonexistent/pi", "--pi-bridge", bridge); code != ExitConfig {
 		t.Fatalf("daemon without its harness: %d %q", code, errOut)
+	}
+	// pi without a bridge that has the hub tools doesn't start: no falling back to bash (#127).
+	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--pi-bridge", t.TempDir()); code != ExitConfig ||
+		!strings.Contains(errOut, "hub tools") || !strings.Contains(errOut, "install.sh --pi-bridge") {
+		t.Fatalf("daemon --harness pi without the bridge: %d %q", code, errOut)
 	}
 
 	t.Setenv("HUB_TOKEN", agentToken)
