@@ -21,6 +21,8 @@ type Message struct {
 	Cards     []byte
 	DeletedAt *time.Time
 	DeletedBy *string
+	Version   int32
+	EditedAt  *time.Time
 	Hop       int32
 }
 

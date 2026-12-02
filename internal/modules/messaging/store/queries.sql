@@ -106,6 +106,12 @@ SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY 
 UPDATE messages SET body = '', mentions = '{}', cards = '[]', deleted_at = sqlc.arg(deleted_at)::timestamptz, deleted_by = sqlc.arg(deleted_by)::text
 WHERE id = sqlc.arg(id)::text;
 
+-- name: EditMessage :exec
+-- An edit (#87): what the message says now, its version after the edit, and when.
+UPDATE messages SET body = sqlc.arg(body), mentions = sqlc.arg(mentions)::text[], cards = sqlc.arg(cards), version = sqlc.arg(version),
+                    edited_at = sqlc.arg(edited_at)::timestamptz
+WHERE id = sqlc.arg(id);
+
 -- name: LockMessage :one
 -- Locks a message for deleting, before the append lock, so two deletes of one message queue up.
 SELECT * FROM messages WHERE id = $1 FOR UPDATE;

@@ -28,6 +28,15 @@ type Service struct {
 	directory auth.Directory
 	admins    Admins
 	limits    Limits // agents' loop guard limits; nil: the defaults
+	copies    ContentCopies
+}
+
+// ContentCopies are other modules' copies of what a message said, such as an ask's question (#117). Deleting the
+// message redacts them too. The asks module implements it (asksapp.TxAsks).
+type ContentCopies interface {
+	// Redactions locks the copies of messageID's content through the command's transaction (before the append
+	// lock) and returns the redactions that blank them in the log.
+	Redactions(ctx context.Context, tx pgx.Tx, messageID string) ([]eventstore.Redaction, error)
 }
 
 // Admins tells whether an actor is an admin of the hub, acting as themselves. The identity module implements it.
@@ -36,9 +45,9 @@ type Admins interface {
 }
 
 // New creates the service. directory resolves authors, mentions and units, admins tells admins apart (both
-// implemented by the identity module).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, opts ...Option) *Service {
-	s := &Service{events: events, q: store.New(pool), directory: directory, admins: admins}
+// implemented by the identity module); copies are other modules' copies of message content (nil: none).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, copies ContentCopies, opts ...Option) *Service {
+	s := &Service{events: events, q: store.New(pool), directory: directory, admins: admins, copies: copies}
 	for _, o := range opts {
 		o(s)
 	}
@@ -163,6 +172,8 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 		case domain.MessagePosted:
 			subject = "thread:" + ev.ThreadID
 		case domain.MessageDeleted:
+			subject = "thread:" + ev.ThreadID
+		case domain.MessageEdited:
 			subject = "thread:" + ev.ThreadID
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}

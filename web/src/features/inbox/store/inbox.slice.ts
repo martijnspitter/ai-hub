@@ -5,6 +5,7 @@ import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
 	AskClosedPayload,
 	AskCreatedPayload,
+	AskState,
 	InboxAsk,
 	InboxItem,
 	InboxItemChangedPayload,
@@ -12,6 +13,7 @@ import type {
 } from "../types/inbox.types";
 import {
 	ASK_ANSWERED,
+	ASK_CANCELLED,
 	ASK_CREATED,
 	ASK_EXPIRED,
 	INBOX_ITEM_ACKED,
@@ -42,6 +44,13 @@ interface InboxState {
 	/** Asks you can see, by the message that is their question: what an item of kind ask shows. */
 	readonly asks: Readonly<Record<string, InboxAsk>>;
 }
+
+/** The state each event that closes an ask leaves it in. */
+const askClosedStates: Readonly<Record<string, AskState>> = {
+	[ASK_ANSWERED]: "answered",
+	[ASK_EXPIRED]: "expired",
+	[ASK_CANCELLED]: "cancelled",
+};
 
 const initialState: InboxState = {
 	items: items.getInitialState(),
@@ -88,14 +97,12 @@ const inboxSlice = createSlice({
 						};
 						continue;
 					}
-					if (event.type === ASK_ANSWERED || event.type === ASK_EXPIRED) {
+					const closedState = askClosedStates[event.type];
+					if (closedState) {
 						const { message_id } = event.payload as unknown as AskClosedPayload;
 						const ask = state.asks[message_id];
 						if (ask) {
-							state.asks[message_id] = {
-								...ask,
-								state: event.type === ASK_ANSWERED ? "answered" : "expired",
-							};
+							state.asks[message_id] = { ...ask, state: closedState };
 						}
 						continue;
 					}

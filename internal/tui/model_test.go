@@ -435,6 +435,36 @@ func TestADeletedMessageShowsAsATombstone(t *testing.T) {
 	}
 }
 
+// An edited message changes in place, marked edited (#87).
+func TestAnEditedMessageChangesInPlace(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	bob := signIn(t, hub, "Bob", client.Credentials{})
+	dev := createChannel(t, anna, "dev", "")
+	root := post(t, anna, "dev", "Hello")
+	status := reply(t, bob, root.ThreadId, "Working on the build")
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("j", "enter")
+	if s := screen(d); !strings.Contains(s, "Working on the build") || strings.Contains(s, "edited") {
+		t.Fatalf("before the edit:\n%s", s)
+	}
+	done := "The build is green"
+	r, err := bob.EditMessageWithResponse(t.Context(), status.Id, &client.EditMessageParams{IfMatch: `"1"`, IdempotencyKey: "edit-1"},
+		client.EditMessageRequest{Body: &done})
+	if err != nil || r.JSON200 == nil {
+		t.Fatalf("edit_message: %v %s", err, r.Body)
+	}
+	// What the stream sends for message.edited: the thread's activity didn't move, but it is fetched again.
+	d.send(changeMsg{ChannelID: dev.Id, ThreadID: root.ThreadId})
+	if got := bodies(d.m.messages[root.ThreadId]); len(got) != 2 || got[1] != done {
+		t.Fatalf("after the edit: %q", got)
+	}
+	if s := screen(d); strings.Contains(s, "Working on the build") || !strings.Contains(s, "edited") {
+		t.Fatalf("the chat should show the edited message in place:\n%s", s)
+	}
+}
+
 // A message's cards show below its body as their text version: aligned key-value lines (#86).
 // A table card keeps one line per row in a narrow chat: the columns that don't fit are cut (#89).
 func TestTableCardsCutColumnsThatDontFit(t *testing.T) {

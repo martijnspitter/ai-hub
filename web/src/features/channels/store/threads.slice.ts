@@ -4,12 +4,15 @@ import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
 	MessageDeletedPayload,
+	MessageEditedPayload,
 	MessagePostedPayload,
 	ThreadSummary,
 } from "../types/channel.types";
 import {
-	keepTombstone,
+	edited,
+	keepNewer,
 	MESSAGE_DELETED,
+	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
 	tombstone,
@@ -42,12 +45,13 @@ const initialState: ThreadsState = threads.getInitialState({ olderCursor: {} });
 function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
 	const known = state.entities[snapshot.id];
 	if (!known || compareTimestamps(snapshot.lastActivityAt, known.lastActivityAt) >= 0) {
-		threads.setOne(state, { ...snapshot, root: keepTombstone(known?.root, snapshot.root) });
+		threads.setOne(state, { ...snapshot, root: keepNewer(known?.root, snapshot.root) });
 	}
 }
 
 // Thread summaries per space (channel or direct conversation): seeded by `list_threads`,
-// `list_direct_conversation_threads` and `get_thread`, kept live by `message.posted` and `message.deleted`.
+// `list_direct_conversation_threads` and `get_thread`, kept live by `message.posted`, `message.edited` and
+// `message.deleted`.
 const threadsSlice = createSlice({
 	name: "threads",
 	initialState,
@@ -82,6 +86,17 @@ const threadsSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					if (isEventOfType<MessageEditedPayload>(event, MESSAGE_EDITED)) {
+						// An edited root changes in place; the thread keeps its place and activity.
+						const thread = state.entities[event.payload.message_id];
+						if (thread) {
+							threads.updateOne(state, {
+								id: thread.id,
+								changes: { root: edited(thread.root, event) },
+							});
+						}
+						continue;
+					}
 					if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
 						// A deleted root keeps its thread, as a tombstone; deleting a reply changes no summary.
 						const thread = state.entities[event.payload.message_id];

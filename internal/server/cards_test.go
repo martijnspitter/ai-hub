@@ -113,7 +113,7 @@ func TestMessagesCarryCards(t *testing.T) {
 			"escape sequence", "invalid_card", "/cards/0/data/rows/0/label",
 			[]client.CardInput{cardInput(t, "facts", 1, `{"rows":[{"label":"\u001b[2Jcleared","value":"b"}]}`)},
 		},
-		{"unknown type", "unknown_card_type", "", []client.CardInput{cardInput(t, "status", 1, `{}`)}},
+		{"unknown type", "unknown_card_type", "", []client.CardInput{cardInput(t, "progress", 1, `{}`)}},
 		{
 			"secret in card data", "secret_detected", "/cards/0/data/rows/0/value",
 			[]client.CardInput{cardInput(t, "facts", 1, `{"rows":[{"label":"token","value":"`+secret+`"}]}`)},

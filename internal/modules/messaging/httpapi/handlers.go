@@ -3,11 +3,14 @@ package httpapi
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	"github.com/martijnspitter/ai-hub/internal/api"
 	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
 
 // Messaging serves the channel, direct conversation, thread and message operations.
@@ -369,6 +372,7 @@ func toMessage(v app.MessageView) api.Message {
 		by := toActor(*v.DeletedBy)
 		m.DeletedAt, m.DeletedBy = v.Message.DeletedAt, &by
 	}
+	m.Version, m.EditedAt = int(v.Message.Version), v.Message.EditedAt
 	return m
 }
 
@@ -378,11 +382,76 @@ func (h *Messaging) DeleteMessage(ctx context.Context, req api.DeleteMessageRequ
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.DeleteMessage(ctx, a, req.Params.IdempotencyKey, req.MessageId)
+	var ifMatch *int
+	if req.Params.IfMatch != nil {
+		version, err := versionOf(*req.Params.IfMatch)
+		if err != nil {
+			return nil, err
+		}
+		ifMatch = &version
+	}
+	v, err := h.svc.DeleteMessage(ctx, a, req.Params.IdempotencyKey, req.MessageId, ifMatch)
 	if err != nil {
 		return nil, err
 	}
 	return api.DeleteMessage200JSONResponse(toMessage(v)), nil
+}
+
+// GetMessage implements get_message.
+func (h *Messaging) GetMessage(ctx context.Context, req api.GetMessageRequestObject) (api.GetMessageResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.VisibleMessage(ctx, a, req.MessageId)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetMessage200JSONResponse(toMessage(v)), nil
+}
+
+// EditMessage implements edit_message.
+func (h *Messaging) EditMessage(ctx context.Context, req api.EditMessageRequestObject) (api.EditMessageResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	version, err := versionOf(req.Params.IfMatch)
+	if err != nil {
+		return nil, err
+	}
+	var attached *[]cards.Card
+	if req.Body.Cards != nil {
+		list, err := cardsOf(req.Body.Cards)
+		if err != nil {
+			return nil, err
+		}
+		if list == nil {
+			list = []cards.Card{}
+		}
+		attached = &list
+	}
+	v, err := h.svc.EditMessage(ctx, a, req.Params.IdempotencyKey, req.MessageId, version, req.Body.Body, attached)
+	if err != nil {
+		return nil, err
+	}
+	return api.EditMessage200JSONResponse(toMessage(v)), nil
+}
+
+var errInvalidIfMatch = kernel.Invalid("invalid_if_match", `If-Match must be the message's version as an entity tag, e.g. "3"`,
+	"Read the message (GET /v1/messages/{message_id}) and send its version.")
+
+// versionOf reads a message version from If-Match: an entity tag ("3"), or the bare number.
+func versionOf(ifMatch string) (int, error) {
+	raw := strings.TrimSpace(ifMatch)
+	if len(raw) >= 2 && raw[0] == '"' && raw[len(raw)-1] == '"' {
+		raw = raw[1 : len(raw)-1]
+	}
+	version, err := strconv.Atoi(raw)
+	if err != nil || version < 1 {
+		return 0, errInvalidIfMatch
+	}
+	return version, nil
 }
 
 func toThread(v app.ThreadView) api.Thread {

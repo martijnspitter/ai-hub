@@ -84,7 +84,7 @@ func setup(t *testing.T) (*app.Service, *pgxpool.Pool) {
 		t.Fatal(err)
 	}
 	events := eventstore.New(pool, eventstore.Options{Projectors: store.Projectors()})
-	return app.New(events, pool, people, admins{"usr_carol": true}), pool
+	return app.New(events, pool, people, admins{"usr_carol": true}, nil), pool
 }
 
 func TestCanSeeScopeFollowsTheParticipantsUnits(t *testing.T) {
