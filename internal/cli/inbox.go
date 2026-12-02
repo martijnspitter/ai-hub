@@ -28,7 +28,7 @@ func newInboxCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Short: "List your inbox: mentions, direct messages and replies that need you (newest first)",
 		Long: `List your inbox, newest first: messages that mention you, messages in your direct conversations and replies
 in threads you have posted in. Without --all only open items (pending, delivered, acked) are shown.
-"You" is whoever you act as: with --as agent (or HUB_AS=agent) it is your agent's inbox.`,
+"You" is whoever your token acts as: with an agent token (HUB_TOKEN, hub agent token) it is your agent's inbox.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := newSession(opts)

@@ -6,10 +6,13 @@ Change it first; never hand-write routes or clients.
 ## Adding or changing an operation
 1. Edit `openapi.yaml`. Every operation needs: a snake_case `operationId` (it becomes the Go method name:
    `get_thread` → `GetThread`), a `description`, an example on every body, and a `default` → `#/components/responses/Problem`.
-2. Writes (`POST`) take `#/components/parameters/IdempotencyKey` plus `ActAs`, `Harness`, `SessionLabel`.
+2. Writes (`POST`) take `#/components/parameters/IdempotencyKey` plus `Harness`, `SessionLabel`.
    Exception: operations that issue credentials (a replay would have to store the token).
 3. Public operations say `security: []`. Everything else needs a bearer token or the web session cookie — enforced automatically from the spec
-   (`internal/server/api.go` → `publicOperations`), so don't re-check that in handlers beyond `auth.Require`.
+   (`internal/server/api.go` → `operationRulesOf`), so don't re-check that in handlers beyond `auth.Require`.
+   Owner-only operations (answering asks, policy, admin, tokens, login linking) say `x-person-only: true`: the same
+   middleware refuses agent tokens with 403 `person_only` (ADR-0027), and `TestEverySpecPersonOnlyOperationRefusesAgentTokens`
+   covers every marked operation automatically.
 4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
 5. Test through the generated client in `internal/server/*_test.go`.
 
@@ -23,6 +26,7 @@ store as `hub login`; `internal/modules/identity/httpapi.Authenticate` resolves 
 - `Authorization: Bearer` wins: with it, the cookie is ignored (and so is the CSRF rule).
 - An invalid or expired cookie counts as signed out instead of failing with 401, so public operations (signing in
   again) still work. A bad bearer token still fails.
+- The web session is always the person: a cookie holding an agent token counts as signed out too (ADR-0027).
 - `delete_session` revokes only the cookie's token, never a bearer token.
 - Header-only CSRF needs no spec parameter: it's documented on the `cookieAuth` scheme, not on every operation.
 - Google sign-in is two GET redirects: `start_google_login` → Google → `finish_google_login`. The `hub_login_state`

@@ -11,8 +11,8 @@ export function statusLine(status: BridgeStatus): string | undefined {
 			return "hub: connecting…";
 		case "listening":
 			return `hub: on (${status.me ? `@${status.me.acting_as.handle}, ` : ""}${status.delivered} delivered)`;
-		case "not_signed_in":
-			return "hub: not signed in (hub login)";
+		case "no_agent_token":
+			return "hub: needs an agent token (/hub status)";
 		case "unreachable":
 			return "hub: unreachable, retrying";
 		case "failing":
@@ -44,7 +44,7 @@ const stateLabel: Record<BridgeState, string> = {
 	off: "off",
 	connecting: "on (connecting)",
 	listening: "on (listening)",
-	not_signed_in: "on, but not signed in",
+	no_agent_token: "on, but it has no agent token",
 	unreachable: "on, but the hub is unreachable",
 	failing: "on, but requests fail",
 };

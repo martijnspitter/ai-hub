@@ -67,6 +67,7 @@ export const en = {
 	"thread.messages": "Messages",
 
 	"message.agent": "agent",
+	"message.onBehalfOf": "{agent} · on behalf of {owner}",
 	"message.provenance": "{harness} · {label}",
 	"message.provenanceLabel": "Harness and session label",
 

@@ -39,16 +39,16 @@ function client(fetchFn: typeof fetch, token = "test-token") {
 }
 
 describe("HubClient", () => {
-	it("acts as the agent with pi provenance", async () => {
+	it("sends its agent token with pi provenance, and never asks to act as anyone", async () => {
 		const { calls, fetchFn } = fakeFetch(() => json(annaAgentMe));
 		await expect(client(fetchFn).getMe()).resolves.toEqual(annaAgentMe);
 		expect(calls[0]?.url).toBe("http://hub.test/v1/me");
 		expect(calls[0]?.headers).toMatchObject({
 			Authorization: "Bearer test-token",
-			"Hub-Act-As": "agent",
 			"Hub-Harness": "pi",
 			"Hub-Session-Label": "#67 bridge",
 		});
+		expect(calls[0]?.headers).not.toHaveProperty("Hub-Act-As");
 	});
 
 	it("long-polls next_inbox_item and returns undefined on 204", async () => {
@@ -111,11 +111,12 @@ describe("HubClient", () => {
 		await expect(client(fetchFn).getMe()).rejects.toBeInstanceOf(HubUnreachableError);
 	});
 
-	it("fails as not signed in without a token, without calling the hub", async () => {
+	it("fails without an agent token, without calling the hub", async () => {
 		const { calls, fetchFn } = fakeFetch(() => json(annaAgentMe));
 		await expect(client(fetchFn, "").getMe()).rejects.toMatchObject({
 			status: 401,
-			code: "not_signed_in",
+			code: "no_agent_token",
+			hint: expect.stringContaining("hub agent token"),
 		});
 		expect(calls).toHaveLength(0);
 	});

@@ -41,7 +41,7 @@ func TestDirectMessagesThroughTheCLI(t *testing.T) {
 
 	// Anna's agent messages Bob twice: the second message continues the same conversation.
 	as("anna")
-	t.Setenv("HUB_AS", "agent")
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
 	code, out, errOut := run(t, "dm", "bob", "Can you review the migration?")
 	if code != ExitOK || !strings.Contains(out, "Sent to Anna's agent (@anna/agent), Bob (@bob) as Anna's agent") {
 		t.Fatalf("dm: %d %q %q", code, out, errOut)
@@ -51,7 +51,7 @@ func TestDirectMessagesThroughTheCLI(t *testing.T) {
 	if code != ExitOK || conversationID.FindString(out) != conv {
 		t.Fatalf("dm again: %d %q %q", code, out, errOut)
 	}
-	t.Setenv("HUB_AS", "")
+	t.Setenv("HUB_TOKEN", "")
 
 	as("bob")
 	if code, out, _ := run(t, "conversations"); code != ExitOK || !strings.Contains(out, conv) || !strings.Contains(out, "Anna's agent (@anna/agent)") {

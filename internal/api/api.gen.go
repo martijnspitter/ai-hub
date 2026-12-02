@@ -60,6 +60,24 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for ApiTokenKind.
+const (
+	ApiTokenKindAgent  ApiTokenKind = "agent"
+	ApiTokenKindPerson ApiTokenKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the ApiTokenKind enum.
+func (e ApiTokenKind) Valid() bool {
+	switch e {
+	case ApiTokenKindAgent:
+		return true
+	case ApiTokenKindPerson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceLoginPendingStatus.
 const (
 	Pending  DeviceLoginPendingStatus = "pending"
@@ -144,13 +162,13 @@ func (e ThreadKind) Valid() bool {
 	}
 }
 
-// Defines values for TokenResponseTokenType.
+// Defines values for TokenType.
 const (
-	Bearer TokenResponseTokenType = "bearer"
+	Bearer TokenType = "bearer"
 )
 
-// Valid indicates whether the value is a known member of the TokenResponseTokenType enum.
-func (e TokenResponseTokenType) Valid() bool {
+// Valid indicates whether the value is a known member of the TokenType enum.
+func (e TokenType) Valid() bool {
 	switch e {
 	case Bearer:
 		return true
@@ -177,270 +195,18 @@ func (e UserRole) Valid() bool {
 	}
 }
 
-// Defines values for ActAs.
+// Defines values for ViaCredential.
 const (
-	ActAsAgent ActAs = "agent"
-	ActAsUser  ActAs = "user"
+	ViaCredentialAgent  ViaCredential = "agent"
+	ViaCredentialPerson ViaCredential = "person"
 )
 
-// Valid indicates whether the value is a known member of the ActAs enum.
-func (e ActAs) Valid() bool {
+// Valid indicates whether the value is a known member of the ViaCredential enum.
+func (e ViaCredential) Valid() bool {
 	switch e {
-	case ActAsAgent:
+	case ViaCredentialAgent:
 		return true
-	case ActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for GetBootstrapParamsHubActAs.
-const (
-	GetBootstrapParamsHubActAsAgent GetBootstrapParamsHubActAs = "agent"
-	GetBootstrapParamsHubActAsUser  GetBootstrapParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the GetBootstrapParamsHubActAs enum.
-func (e GetBootstrapParamsHubActAs) Valid() bool {
-	switch e {
-	case GetBootstrapParamsHubActAsAgent:
-		return true
-	case GetBootstrapParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateChannelParamsHubActAs.
-const (
-	CreateChannelParamsHubActAsAgent CreateChannelParamsHubActAs = "agent"
-	CreateChannelParamsHubActAsUser  CreateChannelParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the CreateChannelParamsHubActAs enum.
-func (e CreateChannelParamsHubActAs) Valid() bool {
-	switch e {
-	case CreateChannelParamsHubActAsAgent:
-		return true
-	case CreateChannelParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for JoinChannelParamsHubActAs.
-const (
-	JoinChannelParamsHubActAsAgent JoinChannelParamsHubActAs = "agent"
-	JoinChannelParamsHubActAsUser  JoinChannelParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the JoinChannelParamsHubActAs enum.
-func (e JoinChannelParamsHubActAs) Valid() bool {
-	switch e {
-	case JoinChannelParamsHubActAsAgent:
-		return true
-	case JoinChannelParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LeaveChannelParamsHubActAs.
-const (
-	LeaveChannelParamsHubActAsAgent LeaveChannelParamsHubActAs = "agent"
-	LeaveChannelParamsHubActAsUser  LeaveChannelParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the LeaveChannelParamsHubActAs enum.
-func (e LeaveChannelParamsHubActAs) Valid() bool {
-	switch e {
-	case LeaveChannelParamsHubActAsAgent:
-		return true
-	case LeaveChannelParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostMessageParamsHubActAs.
-const (
-	PostMessageParamsHubActAsAgent PostMessageParamsHubActAs = "agent"
-	PostMessageParamsHubActAsUser  PostMessageParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the PostMessageParamsHubActAs enum.
-func (e PostMessageParamsHubActAs) Valid() bool {
-	switch e {
-	case PostMessageParamsHubActAsAgent:
-		return true
-	case PostMessageParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateDirectConversationParamsHubActAs.
-const (
-	CreateDirectConversationParamsHubActAsAgent CreateDirectConversationParamsHubActAs = "agent"
-	CreateDirectConversationParamsHubActAsUser  CreateDirectConversationParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the CreateDirectConversationParamsHubActAs enum.
-func (e CreateDirectConversationParamsHubActAs) Valid() bool {
-	switch e {
-	case CreateDirectConversationParamsHubActAsAgent:
-		return true
-	case CreateDirectConversationParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostDirectMessageParamsHubActAs.
-const (
-	PostDirectMessageParamsHubActAsAgent PostDirectMessageParamsHubActAs = "agent"
-	PostDirectMessageParamsHubActAsUser  PostDirectMessageParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the PostDirectMessageParamsHubActAs enum.
-func (e PostDirectMessageParamsHubActAs) Valid() bool {
-	switch e {
-	case PostDirectMessageParamsHubActAsAgent:
-		return true
-	case PostDirectMessageParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListInboxParamsHubActAs.
-const (
-	ListInboxParamsHubActAsAgent ListInboxParamsHubActAs = "agent"
-	ListInboxParamsHubActAsUser  ListInboxParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the ListInboxParamsHubActAs enum.
-func (e ListInboxParamsHubActAs) Valid() bool {
-	switch e {
-	case ListInboxParamsHubActAsAgent:
-		return true
-	case ListInboxParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for NextInboxItemParamsHubActAs.
-const (
-	NextInboxItemParamsHubActAsAgent NextInboxItemParamsHubActAs = "agent"
-	NextInboxItemParamsHubActAsUser  NextInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the NextInboxItemParamsHubActAs enum.
-func (e NextInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case NextInboxItemParamsHubActAsAgent:
-		return true
-	case NextInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AckInboxItemParamsHubActAs.
-const (
-	AckInboxItemParamsHubActAsAgent AckInboxItemParamsHubActAs = "agent"
-	AckInboxItemParamsHubActAsUser  AckInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the AckInboxItemParamsHubActAs enum.
-func (e AckInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case AckInboxItemParamsHubActAsAgent:
-		return true
-	case AckInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for DismissInboxItemParamsHubActAs.
-const (
-	DismissInboxItemParamsHubActAsAgent DismissInboxItemParamsHubActAs = "agent"
-	DismissInboxItemParamsHubActAsUser  DismissInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the DismissInboxItemParamsHubActAs enum.
-func (e DismissInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case DismissInboxItemParamsHubActAsAgent:
-		return true
-	case DismissInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CompleteInboxItemParamsHubActAs.
-const (
-	CompleteInboxItemParamsHubActAsAgent CompleteInboxItemParamsHubActAs = "agent"
-	CompleteInboxItemParamsHubActAsUser  CompleteInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the CompleteInboxItemParamsHubActAs enum.
-func (e CompleteInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case CompleteInboxItemParamsHubActAsAgent:
-		return true
-	case CompleteInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for GetMeParamsHubActAs.
-const (
-	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
-	GetMeParamsHubActAsUser  GetMeParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the GetMeParamsHubActAs enum.
-func (e GetMeParamsHubActAs) Valid() bool {
-	switch e {
-	case GetMeParamsHubActAsAgent:
-		return true
-	case GetMeParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ReplyToThreadParamsHubActAs.
-const (
-	ReplyToThreadParamsHubActAsAgent ReplyToThreadParamsHubActAs = "agent"
-	ReplyToThreadParamsHubActAsUser  ReplyToThreadParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the ReplyToThreadParamsHubActAs enum.
-func (e ReplyToThreadParamsHubActAs) Valid() bool {
-	switch e {
-	case ReplyToThreadParamsHubActAsAgent:
-		return true
-	case ReplyToThreadParamsHubActAsUser:
+	case ViaCredentialPerson:
 		return true
 	default:
 		return false
@@ -455,8 +221,11 @@ type Actor struct {
 	Handle string `json:"handle"`
 
 	// Id Prefixed TypeID, e.g. `usr_…` or `agt_…`.
-	Id   string    `json:"id"`
-	Type ActorType `json:"type"`
+	Id string `json:"id"`
+
+	// OnBehalfOf Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna".
+	OnBehalfOf *Actor    `json:"on_behalf_of,omitempty"`
+	Type       ActorType `json:"type"`
 }
 
 // ActorType defines model for Actor.Type.
@@ -482,6 +251,47 @@ type Agent struct {
 
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
+
+// AgentTokenResponse defines model for AgentTokenResponse.
+type AgentTokenResponse struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent     Actor     `json:"agent"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`, to revoke it later.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Token Shown once. Send as `Authorization: Bearer <token>`, or give it to the harness as `HUB_TOKEN`.
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
+}
+
+// ApiToken A token, without its secret value.
+type ApiToken struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Current Whether this request came with this token.
+	Current   bool      `json:"current"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`
+	Id string `json:"id"`
+
+	// Kind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
+	Kind ApiTokenKind `json:"kind"`
+
+	// LastUsedAt When the token was last used, if ever.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi".
+	Name string `json:"name"`
+}
+
+// ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
+type ApiTokenKind string
 
 // Bootstrap defines model for Bootstrap.
 type Bootstrap struct {
@@ -516,6 +326,12 @@ type Channel struct {
 	// Name e.g. `dev`. Lowercase letters, digits and dashes.
 	Name  string `json:"name"`
 	Topic string `json:"topic"`
+}
+
+// CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
+type CreateAgentTokenRequest struct {
+	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
+	Name *string `json:"name,omitempty"`
 }
 
 // CreateChannelRequest defines model for CreateChannelRequest.
@@ -808,12 +624,14 @@ type TokenResponse struct {
 	Me        Me        `json:"me"`
 
 	// Token Shown once. Send as `Authorization: Bearer <token>`.
-	Token     string                 `json:"token"`
-	TokenType TokenResponseTokenType `json:"token_type"`
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
 }
 
-// TokenResponseTokenType defines model for TokenResponse.TokenType.
-type TokenResponseTokenType string
+// TokenType How to send the token: `Authorization: Bearer <token>`.
+type TokenType string
 
 // User defines model for User.
 type User struct {
@@ -835,6 +653,9 @@ type UserRole string
 
 // Via How a request was made (provenance).
 type Via struct {
+	// Credential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
+	Credential *ViaCredential `json:"credential,omitempty"`
+
 	// Harness e.g. `claude-code`, `pi`, `codex`.
 	Harness *string `json:"harness,omitempty"`
 
@@ -842,8 +663,8 @@ type Via struct {
 	Label *string `json:"label,omitempty"`
 }
 
-// ActAs defines model for ActAs.
-type ActAs string
+// ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
+type ViaCredential string
 
 // After defines model for After.
 type After = string
@@ -893,20 +714,23 @@ type DeleteSessionParams struct {
 	HubSession *string `form:"hub_session,omitempty" json:"hub_session,omitempty"`
 }
 
+// ListTokensParams defines parameters for ListTokens.
+type ListTokensParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetBootstrapParams defines parameters for GetBootstrap.
 type GetBootstrapParams struct {
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *GetBootstrapParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// GetBootstrapParamsHubActAs defines parameters for GetBootstrap.
-type GetBootstrapParamsHubActAs string
 
 // ListChannelsParams defines parameters for ListChannels.
 type ListChannelsParams struct {
@@ -922,72 +746,48 @@ type CreateChannelParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *CreateChannelParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// CreateChannelParamsHubActAs defines parameters for CreateChannel.
-type CreateChannelParamsHubActAs string
 
 // JoinChannelParams defines parameters for JoinChannel.
 type JoinChannelParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *JoinChannelParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// JoinChannelParamsHubActAs defines parameters for JoinChannel.
-type JoinChannelParamsHubActAs string
 
 // LeaveChannelParams defines parameters for LeaveChannel.
 type LeaveChannelParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *LeaveChannelParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// LeaveChannelParamsHubActAs defines parameters for LeaveChannel.
-type LeaveChannelParamsHubActAs string
 
 // PostMessageParams defines parameters for PostMessage.
 type PostMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *PostMessageParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// PostMessageParamsHubActAs defines parameters for PostMessage.
-type PostMessageParamsHubActAs string
 
 // ListThreadsParams defines parameters for ListThreads.
 type ListThreadsParams struct {
@@ -1012,36 +812,24 @@ type CreateDirectConversationParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *CreateDirectConversationParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// CreateDirectConversationParamsHubActAs defines parameters for CreateDirectConversation.
-type CreateDirectConversationParamsHubActAs string
 
 // PostDirectMessageParams defines parameters for PostDirectMessage.
 type PostDirectMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *PostDirectMessageParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// PostDirectMessageParamsHubActAs defines parameters for PostDirectMessage.
-type PostDirectMessageParamsHubActAs string
 
 // ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
 type ListDirectConversationThreadsParams struct {
@@ -1071,13 +859,7 @@ type ListInboxParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
-
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *ListInboxParamsHubActAs `json:"Hub-Act-As,omitempty"`
 }
-
-// ListInboxParamsHubActAs defines parameters for ListInbox.
-type ListInboxParamsHubActAs string
 
 // NextInboxItemParams defines parameters for NextInboxItem.
 type NextInboxItemParams struct {
@@ -1090,87 +872,57 @@ type NextInboxItemParams struct {
 	// ThreadId Only items in this thread (the root message's id, see `Thread.id`).
 	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *NextInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// NextInboxItemParamsHubActAs defines parameters for NextInboxItem.
-type NextInboxItemParamsHubActAs string
 
 // AckInboxItemParams defines parameters for AckInboxItem.
 type AckInboxItemParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *AckInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// AckInboxItemParamsHubActAs defines parameters for AckInboxItem.
-type AckInboxItemParamsHubActAs string
 
 // DismissInboxItemParams defines parameters for DismissInboxItem.
 type DismissInboxItemParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *DismissInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// DismissInboxItemParamsHubActAs defines parameters for DismissInboxItem.
-type DismissInboxItemParamsHubActAs string
 
 // CompleteInboxItemParams defines parameters for CompleteInboxItem.
 type CompleteInboxItemParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *CompleteInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// CompleteInboxItemParamsHubActAs defines parameters for CompleteInboxItem.
-type CompleteInboxItemParamsHubActAs string
 
 // GetMeParams defines parameters for GetMe.
 type GetMeParams struct {
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *GetMeParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// GetMeParamsHubActAs defines parameters for GetMe.
-type GetMeParamsHubActAs string
 
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
@@ -1186,18 +938,12 @@ type ReplyToThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *ReplyToThreadParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// ReplyToThreadParamsHubActAs defines parameters for ReplyToThread.
-type ReplyToThreadParamsHubActAs string
 
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
@@ -1219,6 +965,9 @@ type StartDeviceLoginJSONRequestBody = DeviceLoginRequest
 
 // PollDeviceLoginJSONRequestBody defines body for PollDeviceLogin for application/json ContentType.
 type PollDeviceLoginJSONRequestBody = DeviceLoginPoll
+
+// CreateAgentTokenJSONRequestBody defines body for CreateAgentToken for application/json ContentType.
+type CreateAgentTokenJSONRequestBody = CreateAgentTokenRequest
 
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = CreateChannelRequest
@@ -1267,6 +1016,15 @@ type ServerInterface interface {
 	// RevokeCurrentToken Sign out by revoking the token used for this request
 	// (DELETE /auth/token)
 	RevokeCurrentToken(w http.ResponseWriter, r *http.Request)
+	// ListTokens List my tokens
+	// (GET /auth/tokens)
+	ListTokens(w http.ResponseWriter, r *http.Request, params ListTokensParams)
+	// CreateAgentToken Issue a token for my agent
+	// (POST /auth/tokens)
+	CreateAgentToken(w http.ResponseWriter, r *http.Request)
+	// RevokeToken Revoke one of my tokens
+	// (DELETE /auth/tokens/{token_id})
+	RevokeToken(w http.ResponseWriter, r *http.Request, tokenId string)
 	// GetBootstrap Get a snapshot to render, and the seq to stream from
 	// (GET /bootstrap)
 	GetBootstrap(w http.ResponseWriter, r *http.Request, params GetBootstrapParams)
@@ -1586,6 +1344,92 @@ func (siw *ServerInterfaceWrapper) RevokeCurrentToken(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// ListTokens operation middleware
+func (siw *ServerInterfaceWrapper) ListTokens(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListTokensParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListTokens(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAgentToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateAgentToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAgentToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token_id" -------------
+	var tokenId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token_id", r.PathValue("token_id"), &tokenId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeToken(w, r, tokenId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetBootstrap operation middleware
 func (siw *ServerInterfaceWrapper) GetBootstrap(w http.ResponseWriter, r *http.Request) {
 
@@ -1596,25 +1440,6 @@ func (siw *ServerInterfaceWrapper) GetBootstrap(w http.ResponseWriter, r *http.R
 	var params GetBootstrapParams
 
 	headers := r.Header
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs GetBootstrapParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
@@ -1745,25 +1570,6 @@ func (siw *ServerInterfaceWrapper) CreateChannel(w http.ResponseWriter, r *http.
 		return
 	}
 
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs CreateChannelParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
 		var HubHarness Harness
@@ -1882,25 +1688,6 @@ func (siw *ServerInterfaceWrapper) JoinChannel(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs JoinChannelParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
 		var HubHarness Harness
@@ -1993,25 +1780,6 @@ func (siw *ServerInterfaceWrapper) LeaveChannel(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs LeaveChannelParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
 		var HubHarness Harness
@@ -2102,25 +1870,6 @@ func (siw *ServerInterfaceWrapper) PostMessage(w http.ResponseWriter, r *http.Re
 		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
 		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
 		return
-	}
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs PostMessageParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
 	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
@@ -2307,25 +2056,6 @@ func (siw *ServerInterfaceWrapper) CreateDirectConversation(w http.ResponseWrite
 		return
 	}
 
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs CreateDirectConversationParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
 		var HubHarness Harness
@@ -2442,25 +2172,6 @@ func (siw *ServerInterfaceWrapper) PostDirectMessage(w http.ResponseWriter, r *h
 		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
 		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
 		return
-	}
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs PostDirectMessageParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
 	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
@@ -2669,27 +2380,6 @@ func (siw *ServerInterfaceWrapper) ListInbox(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
-	headers := r.Header
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs ListInboxParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListInbox(w, r, params)
 	}))
@@ -2750,25 +2440,6 @@ func (siw *ServerInterfaceWrapper) NextInboxItem(w http.ResponseWriter, r *http.
 	}
 
 	headers := r.Header
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs NextInboxItemParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
@@ -2860,25 +2531,6 @@ func (siw *ServerInterfaceWrapper) AckInboxItem(w http.ResponseWriter, r *http.R
 		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
 		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
 		return
-	}
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs AckInboxItemParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
 	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
@@ -2973,25 +2625,6 @@ func (siw *ServerInterfaceWrapper) DismissInboxItem(w http.ResponseWriter, r *ht
 		return
 	}
 
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs DismissInboxItemParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
 		var HubHarness Harness
@@ -3084,25 +2717,6 @@ func (siw *ServerInterfaceWrapper) CompleteInboxItem(w http.ResponseWriter, r *h
 		return
 	}
 
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs CompleteInboxItemParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
-
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
 		var HubHarness Harness
@@ -3176,25 +2790,6 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	var params GetMeParams
 
 	headers := r.Header
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs GetMeParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
-	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
@@ -3355,25 +2950,6 @@ func (siw *ServerInterfaceWrapper) ReplyToThread(w http.ResponseWriter, r *http.
 		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
 		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
 		return
-	}
-
-	// ------------- Optional header parameter "Hub-Act-As" -------------
-	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Act-As")]; found {
-		var HubActAs ReplyToThreadParamsHubActAs
-		n := len(valueList)
-		if n != 1 {
-			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Act-As", Count: n})
-			return
-		}
-
-		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Act-As", valueList[0], &HubActAs, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
-		if err != nil {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Act-As", Err: err})
-			return
-		}
-
-		params.HubActAs = &HubActAs
-
 	}
 
 	// ------------- Optional header parameter "Hub-Harness" -------------
@@ -3596,6 +3172,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/providers", wrapper.ListLoginProviders)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/dev/token", wrapper.CreateDevToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/token", wrapper.RevokeCurrentToken)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/tokens", wrapper.ListTokens)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/tokens", wrapper.CreateAgentToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/tokens/{token_id}", wrapper.RevokeToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/dev/session", wrapper.CreateDevSession)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/auth/session", wrapper.DeleteSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/auth/google/start", wrapper.StartGoogleLogin)
@@ -4078,6 +3657,122 @@ type RevokeCurrentTokendefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response RevokeCurrentTokendefaultApplicationProblemPlusJSONResponse) VisitRevokeCurrentTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTokensRequestObject struct {
+	Params ListTokensParams
+}
+
+type ListTokensResponseObject interface {
+	VisitListTokensResponse(w http.ResponseWriter) error
+}
+
+type ListTokens200JSONResponse struct {
+	Data []ApiToken `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListTokens200JSONResponse) VisitListTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListTokensdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListTokensdefaultApplicationProblemPlusJSONResponse) VisitListTokensResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentTokenRequestObject struct {
+	Body *CreateAgentTokenJSONRequestBody
+}
+
+type CreateAgentTokenResponseObject interface {
+	VisitCreateAgentTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateAgentToken201JSONResponse AgentTokenResponse
+
+func (response CreateAgentToken201JSONResponse) VisitCreateAgentTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAgentTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateAgentTokendefaultApplicationProblemPlusJSONResponse) VisitCreateAgentTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeTokenRequestObject struct {
+	TokenId string `json:"token_id"`
+}
+
+type RevokeTokenResponseObject interface {
+	VisitRevokeTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeToken204Response struct {
+}
+
+func (response RevokeToken204Response) VisitRevokeTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeTokendefaultApplicationProblemPlusJSONResponse) VisitRevokeTokenResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5197,6 +4892,15 @@ type StrictServerInterface interface {
 	// RevokeCurrentToken Sign out by revoking the token used for this request
 	// (DELETE /auth/token)
 	RevokeCurrentToken(ctx context.Context, request RevokeCurrentTokenRequestObject) (RevokeCurrentTokenResponseObject, error)
+	// ListTokens List my tokens
+	// (GET /auth/tokens)
+	ListTokens(ctx context.Context, request ListTokensRequestObject) (ListTokensResponseObject, error)
+	// CreateAgentToken Issue a token for my agent
+	// (POST /auth/tokens)
+	CreateAgentToken(ctx context.Context, request CreateAgentTokenRequestObject) (CreateAgentTokenResponseObject, error)
+	// RevokeToken Revoke one of my tokens
+	// (DELETE /auth/tokens/{token_id})
+	RevokeToken(ctx context.Context, request RevokeTokenRequestObject) (RevokeTokenResponseObject, error)
 	// GetBootstrap Get a snapshot to render, and the seq to stream from
 	// (GET /bootstrap)
 	GetBootstrap(ctx context.Context, request GetBootstrapRequestObject) (GetBootstrapResponseObject, error)
@@ -5583,6 +5287,89 @@ func (sh *strictHandler) RevokeCurrentToken(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeCurrentTokenResponseObject); ok {
 		if err := validResponse.VisitRevokeCurrentTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListTokens operation middleware
+func (sh *strictHandler) ListTokens(w http.ResponseWriter, r *http.Request, params ListTokensParams) {
+	var request ListTokensRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListTokens(ctx, request.(ListTokensRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListTokens")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListTokensResponseObject); ok {
+		if err := validResponse.VisitListTokensResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAgentToken operation middleware
+func (sh *strictHandler) CreateAgentToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateAgentTokenRequestObject
+
+	var body CreateAgentTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAgentToken(ctx, request.(CreateAgentTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAgentToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAgentTokenResponseObject); ok {
+		if err := validResponse.VisitCreateAgentTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeToken operation middleware
+func (sh *strictHandler) RevokeToken(w http.ResponseWriter, r *http.Request, tokenId string) {
+	var request RevokeTokenRequestObject
+
+	request.TokenId = tokenId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeToken(ctx, request.(RevokeTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

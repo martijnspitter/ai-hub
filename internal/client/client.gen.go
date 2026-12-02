@@ -58,6 +58,24 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for ApiTokenKind.
+const (
+	ApiTokenKindAgent  ApiTokenKind = "agent"
+	ApiTokenKindPerson ApiTokenKind = "person"
+)
+
+// Valid indicates whether the value is a known member of the ApiTokenKind enum.
+func (e ApiTokenKind) Valid() bool {
+	switch e {
+	case ApiTokenKindAgent:
+		return true
+	case ApiTokenKindPerson:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceLoginPendingStatus.
 const (
 	Pending  DeviceLoginPendingStatus = "pending"
@@ -142,13 +160,13 @@ func (e ThreadKind) Valid() bool {
 	}
 }
 
-// Defines values for TokenResponseTokenType.
+// Defines values for TokenType.
 const (
-	Bearer TokenResponseTokenType = "bearer"
+	Bearer TokenType = "bearer"
 )
 
-// Valid indicates whether the value is a known member of the TokenResponseTokenType enum.
-func (e TokenResponseTokenType) Valid() bool {
+// Valid indicates whether the value is a known member of the TokenType enum.
+func (e TokenType) Valid() bool {
 	switch e {
 	case Bearer:
 		return true
@@ -175,270 +193,18 @@ func (e UserRole) Valid() bool {
 	}
 }
 
-// Defines values for ActAs.
+// Defines values for ViaCredential.
 const (
-	ActAsAgent ActAs = "agent"
-	ActAsUser  ActAs = "user"
+	ViaCredentialAgent  ViaCredential = "agent"
+	ViaCredentialPerson ViaCredential = "person"
 )
 
-// Valid indicates whether the value is a known member of the ActAs enum.
-func (e ActAs) Valid() bool {
+// Valid indicates whether the value is a known member of the ViaCredential enum.
+func (e ViaCredential) Valid() bool {
 	switch e {
-	case ActAsAgent:
+	case ViaCredentialAgent:
 		return true
-	case ActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for GetBootstrapParamsHubActAs.
-const (
-	GetBootstrapParamsHubActAsAgent GetBootstrapParamsHubActAs = "agent"
-	GetBootstrapParamsHubActAsUser  GetBootstrapParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the GetBootstrapParamsHubActAs enum.
-func (e GetBootstrapParamsHubActAs) Valid() bool {
-	switch e {
-	case GetBootstrapParamsHubActAsAgent:
-		return true
-	case GetBootstrapParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateChannelParamsHubActAs.
-const (
-	CreateChannelParamsHubActAsAgent CreateChannelParamsHubActAs = "agent"
-	CreateChannelParamsHubActAsUser  CreateChannelParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the CreateChannelParamsHubActAs enum.
-func (e CreateChannelParamsHubActAs) Valid() bool {
-	switch e {
-	case CreateChannelParamsHubActAsAgent:
-		return true
-	case CreateChannelParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for JoinChannelParamsHubActAs.
-const (
-	JoinChannelParamsHubActAsAgent JoinChannelParamsHubActAs = "agent"
-	JoinChannelParamsHubActAsUser  JoinChannelParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the JoinChannelParamsHubActAs enum.
-func (e JoinChannelParamsHubActAs) Valid() bool {
-	switch e {
-	case JoinChannelParamsHubActAsAgent:
-		return true
-	case JoinChannelParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for LeaveChannelParamsHubActAs.
-const (
-	LeaveChannelParamsHubActAsAgent LeaveChannelParamsHubActAs = "agent"
-	LeaveChannelParamsHubActAsUser  LeaveChannelParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the LeaveChannelParamsHubActAs enum.
-func (e LeaveChannelParamsHubActAs) Valid() bool {
-	switch e {
-	case LeaveChannelParamsHubActAsAgent:
-		return true
-	case LeaveChannelParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostMessageParamsHubActAs.
-const (
-	PostMessageParamsHubActAsAgent PostMessageParamsHubActAs = "agent"
-	PostMessageParamsHubActAsUser  PostMessageParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the PostMessageParamsHubActAs enum.
-func (e PostMessageParamsHubActAs) Valid() bool {
-	switch e {
-	case PostMessageParamsHubActAsAgent:
-		return true
-	case PostMessageParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CreateDirectConversationParamsHubActAs.
-const (
-	CreateDirectConversationParamsHubActAsAgent CreateDirectConversationParamsHubActAs = "agent"
-	CreateDirectConversationParamsHubActAsUser  CreateDirectConversationParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the CreateDirectConversationParamsHubActAs enum.
-func (e CreateDirectConversationParamsHubActAs) Valid() bool {
-	switch e {
-	case CreateDirectConversationParamsHubActAsAgent:
-		return true
-	case CreateDirectConversationParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for PostDirectMessageParamsHubActAs.
-const (
-	PostDirectMessageParamsHubActAsAgent PostDirectMessageParamsHubActAs = "agent"
-	PostDirectMessageParamsHubActAsUser  PostDirectMessageParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the PostDirectMessageParamsHubActAs enum.
-func (e PostDirectMessageParamsHubActAs) Valid() bool {
-	switch e {
-	case PostDirectMessageParamsHubActAsAgent:
-		return true
-	case PostDirectMessageParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ListInboxParamsHubActAs.
-const (
-	ListInboxParamsHubActAsAgent ListInboxParamsHubActAs = "agent"
-	ListInboxParamsHubActAsUser  ListInboxParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the ListInboxParamsHubActAs enum.
-func (e ListInboxParamsHubActAs) Valid() bool {
-	switch e {
-	case ListInboxParamsHubActAsAgent:
-		return true
-	case ListInboxParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for NextInboxItemParamsHubActAs.
-const (
-	NextInboxItemParamsHubActAsAgent NextInboxItemParamsHubActAs = "agent"
-	NextInboxItemParamsHubActAsUser  NextInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the NextInboxItemParamsHubActAs enum.
-func (e NextInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case NextInboxItemParamsHubActAsAgent:
-		return true
-	case NextInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for AckInboxItemParamsHubActAs.
-const (
-	AckInboxItemParamsHubActAsAgent AckInboxItemParamsHubActAs = "agent"
-	AckInboxItemParamsHubActAsUser  AckInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the AckInboxItemParamsHubActAs enum.
-func (e AckInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case AckInboxItemParamsHubActAsAgent:
-		return true
-	case AckInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for DismissInboxItemParamsHubActAs.
-const (
-	DismissInboxItemParamsHubActAsAgent DismissInboxItemParamsHubActAs = "agent"
-	DismissInboxItemParamsHubActAsUser  DismissInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the DismissInboxItemParamsHubActAs enum.
-func (e DismissInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case DismissInboxItemParamsHubActAsAgent:
-		return true
-	case DismissInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for CompleteInboxItemParamsHubActAs.
-const (
-	CompleteInboxItemParamsHubActAsAgent CompleteInboxItemParamsHubActAs = "agent"
-	CompleteInboxItemParamsHubActAsUser  CompleteInboxItemParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the CompleteInboxItemParamsHubActAs enum.
-func (e CompleteInboxItemParamsHubActAs) Valid() bool {
-	switch e {
-	case CompleteInboxItemParamsHubActAsAgent:
-		return true
-	case CompleteInboxItemParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for GetMeParamsHubActAs.
-const (
-	GetMeParamsHubActAsAgent GetMeParamsHubActAs = "agent"
-	GetMeParamsHubActAsUser  GetMeParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the GetMeParamsHubActAs enum.
-func (e GetMeParamsHubActAs) Valid() bool {
-	switch e {
-	case GetMeParamsHubActAsAgent:
-		return true
-	case GetMeParamsHubActAsUser:
-		return true
-	default:
-		return false
-	}
-}
-
-// Defines values for ReplyToThreadParamsHubActAs.
-const (
-	ReplyToThreadParamsHubActAsAgent ReplyToThreadParamsHubActAs = "agent"
-	ReplyToThreadParamsHubActAsUser  ReplyToThreadParamsHubActAs = "user"
-)
-
-// Valid indicates whether the value is a known member of the ReplyToThreadParamsHubActAs enum.
-func (e ReplyToThreadParamsHubActAs) Valid() bool {
-	switch e {
-	case ReplyToThreadParamsHubActAsAgent:
-		return true
-	case ReplyToThreadParamsHubActAsUser:
+	case ViaCredentialPerson:
 		return true
 	default:
 		return false
@@ -453,8 +219,11 @@ type Actor struct {
 	Handle string `json:"handle"`
 
 	// Id Prefixed TypeID, e.g. `usr_…` or `agt_…`.
-	Id   string    `json:"id"`
-	Type ActorType `json:"type"`
+	Id string `json:"id"`
+
+	// OnBehalfOf Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna".
+	OnBehalfOf *Actor    `json:"on_behalf_of,omitempty"`
+	Type       ActorType `json:"type"`
 }
 
 // ActorType defines model for Actor.Type.
@@ -480,6 +249,47 @@ type Agent struct {
 
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
+
+// AgentTokenResponse defines model for AgentTokenResponse.
+type AgentTokenResponse struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent     Actor     `json:"agent"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`, to revoke it later.
+	Id   string `json:"id"`
+	Name string `json:"name"`
+
+	// Token Shown once. Send as `Authorization: Bearer <token>`, or give it to the harness as `HUB_TOKEN`.
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
+}
+
+// ApiToken A token, without its secret value.
+type ApiToken struct {
+	CreatedAt time.Time `json:"created_at"`
+
+	// Current Whether this request came with this token.
+	Current   bool      `json:"current"`
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`
+	Id string `json:"id"`
+
+	// Kind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
+	Kind ApiTokenKind `json:"kind"`
+
+	// LastUsedAt When the token was last used, if ever.
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+
+	// Name Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi".
+	Name string `json:"name"`
+}
+
+// ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
+type ApiTokenKind string
 
 // Bootstrap defines model for Bootstrap.
 type Bootstrap struct {
@@ -514,6 +324,12 @@ type Channel struct {
 	// Name e.g. `dev`. Lowercase letters, digits and dashes.
 	Name  string `json:"name"`
 	Topic string `json:"topic"`
+}
+
+// CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
+type CreateAgentTokenRequest struct {
+	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
+	Name *string `json:"name,omitempty"`
 }
 
 // CreateChannelRequest defines model for CreateChannelRequest.
@@ -806,12 +622,14 @@ type TokenResponse struct {
 	Me        Me        `json:"me"`
 
 	// Token Shown once. Send as `Authorization: Bearer <token>`.
-	Token     string                 `json:"token"`
-	TokenType TokenResponseTokenType `json:"token_type"`
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
 }
 
-// TokenResponseTokenType defines model for TokenResponse.TokenType.
-type TokenResponseTokenType string
+// TokenType How to send the token: `Authorization: Bearer <token>`.
+type TokenType string
 
 // User defines model for User.
 type User struct {
@@ -833,6 +651,9 @@ type UserRole string
 
 // Via How a request was made (provenance).
 type Via struct {
+	// Credential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
+	Credential *ViaCredential `json:"credential,omitempty"`
+
 	// Harness e.g. `claude-code`, `pi`, `codex`.
 	Harness *string `json:"harness,omitempty"`
 
@@ -840,8 +661,8 @@ type Via struct {
 	Label *string `json:"label,omitempty"`
 }
 
-// ActAs defines model for ActAs.
-type ActAs string
+// ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
+type ViaCredential string
 
 // After defines model for After.
 type After = string
@@ -891,20 +712,23 @@ type DeleteSessionParams struct {
 	HubSession *string `form:"hub_session,omitempty" json:"hub_session,omitempty"`
 }
 
+// ListTokensParams defines parameters for ListTokens.
+type ListTokensParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // GetBootstrapParams defines parameters for GetBootstrap.
 type GetBootstrapParams struct {
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *GetBootstrapParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// GetBootstrapParamsHubActAs defines parameters for GetBootstrap.
-type GetBootstrapParamsHubActAs string
 
 // ListChannelsParams defines parameters for ListChannels.
 type ListChannelsParams struct {
@@ -920,72 +744,48 @@ type CreateChannelParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *CreateChannelParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// CreateChannelParamsHubActAs defines parameters for CreateChannel.
-type CreateChannelParamsHubActAs string
 
 // JoinChannelParams defines parameters for JoinChannel.
 type JoinChannelParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *JoinChannelParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// JoinChannelParamsHubActAs defines parameters for JoinChannel.
-type JoinChannelParamsHubActAs string
 
 // LeaveChannelParams defines parameters for LeaveChannel.
 type LeaveChannelParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *LeaveChannelParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// LeaveChannelParamsHubActAs defines parameters for LeaveChannel.
-type LeaveChannelParamsHubActAs string
 
 // PostMessageParams defines parameters for PostMessage.
 type PostMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *PostMessageParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// PostMessageParamsHubActAs defines parameters for PostMessage.
-type PostMessageParamsHubActAs string
 
 // ListThreadsParams defines parameters for ListThreads.
 type ListThreadsParams struct {
@@ -1010,36 +810,24 @@ type CreateDirectConversationParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *CreateDirectConversationParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// CreateDirectConversationParamsHubActAs defines parameters for CreateDirectConversation.
-type CreateDirectConversationParamsHubActAs string
 
 // PostDirectMessageParams defines parameters for PostDirectMessage.
 type PostDirectMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *PostDirectMessageParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// PostDirectMessageParamsHubActAs defines parameters for PostDirectMessage.
-type PostDirectMessageParamsHubActAs string
 
 // ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
 type ListDirectConversationThreadsParams struct {
@@ -1069,13 +857,7 @@ type ListInboxParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
-
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *ListInboxParamsHubActAs `json:"Hub-Act-As,omitempty"`
 }
-
-// ListInboxParamsHubActAs defines parameters for ListInbox.
-type ListInboxParamsHubActAs string
 
 // NextInboxItemParams defines parameters for NextInboxItem.
 type NextInboxItemParams struct {
@@ -1088,87 +870,57 @@ type NextInboxItemParams struct {
 	// ThreadId Only items in this thread (the root message's id, see `Thread.id`).
 	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *NextInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// NextInboxItemParamsHubActAs defines parameters for NextInboxItem.
-type NextInboxItemParamsHubActAs string
 
 // AckInboxItemParams defines parameters for AckInboxItem.
 type AckInboxItemParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *AckInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// AckInboxItemParamsHubActAs defines parameters for AckInboxItem.
-type AckInboxItemParamsHubActAs string
 
 // DismissInboxItemParams defines parameters for DismissInboxItem.
 type DismissInboxItemParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *DismissInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// DismissInboxItemParamsHubActAs defines parameters for DismissInboxItem.
-type DismissInboxItemParamsHubActAs string
 
 // CompleteInboxItemParams defines parameters for CompleteInboxItem.
 type CompleteInboxItemParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *CompleteInboxItemParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// CompleteInboxItemParamsHubActAs defines parameters for CompleteInboxItem.
-type CompleteInboxItemParamsHubActAs string
 
 // GetMeParams defines parameters for GetMe.
 type GetMeParams struct {
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *GetMeParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// GetMeParamsHubActAs defines parameters for GetMe.
-type GetMeParamsHubActAs string
 
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
@@ -1184,18 +936,12 @@ type ReplyToThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
-	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
-	HubActAs *ReplyToThreadParamsHubActAs `json:"Hub-Act-As,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
-
-// ReplyToThreadParamsHubActAs defines parameters for ReplyToThread.
-type ReplyToThreadParamsHubActAs string
 
 // ListUsersParams defines parameters for ListUsers.
 type ListUsersParams struct {
@@ -1217,6 +963,9 @@ type StartDeviceLoginJSONRequestBody = DeviceLoginRequest
 
 // PollDeviceLoginJSONRequestBody defines body for PollDeviceLogin for application/json ContentType.
 type PollDeviceLoginJSONRequestBody = DeviceLoginPoll
+
+// CreateAgentTokenJSONRequestBody defines body for CreateAgentToken for application/json ContentType.
+type CreateAgentTokenJSONRequestBody = CreateAgentTokenRequest
 
 // CreateChannelJSONRequestBody defines body for CreateChannel for application/json ContentType.
 type CreateChannelJSONRequestBody = CreateChannelRequest
@@ -1462,6 +1211,47 @@ type ClientInterface interface {
 	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 	RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListTokens List my tokens
+	//
+	// Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+	// issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+	// `person_only`.
+	//
+	// Corresponds with GET /auth/tokens (the `ListTokens` operationId).
+	ListTokens(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentTokenWithBody Issue a token for my agent
+	//
+	// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+	// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+	// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+	CreateAgentTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAgentToken Issue a token for my agent
+	//
+	// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+	// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+	// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+	CreateAgentToken(ctx context.Context, body CreateAgentTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeToken Revoke one of my tokens
+	//
+	// Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+	// Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Corresponds with DELETE /auth/tokens/{token_id} (the `RevokeToken` operationId).
+	RevokeToken(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetBootstrap Get a snapshot to render, and the seq to stream from
 	//
 	// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
@@ -1633,7 +1423,7 @@ type ClientInterface interface {
 	// ListInbox List my inbox
 	//
 	// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-	// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+	// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 	// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 	// Without `state`, only open items (pending, delivered, acked) are listed.
 	//
@@ -1680,8 +1470,8 @@ type ClientInterface interface {
 
 	// GetMe Who am I
 	//
-	// The signed-in person, their personal agent, and who this request acts as.
-	// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+	// The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+	// a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
 	// `Hub-Session-Label` record provenance.
 	//
 	// Corresponds with GET /me (the `GetMe` operationId).
@@ -2012,6 +1802,87 @@ func (c *Client) DeleteSession(ctx context.Context, params *DeleteSessionParams,
 // Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 func (c *Client) RevokeCurrentToken(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeCurrentTokenRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListTokens List my tokens
+//
+// Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+// issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+// `person_only`.
+//
+// Corresponds with GET /auth/tokens (the `ListTokens` operationId).
+func (c *Client) ListTokens(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTokensRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentTokenWithBody Issue a token for my agent
+//
+// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+func (c *Client) CreateAgentTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAgentToken Issue a token for my agent
+//
+// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+func (c *Client) CreateAgentToken(ctx context.Context, body CreateAgentTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAgentTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeToken Revoke one of my tokens
+//
+// Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+// Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+//
+// Corresponds with DELETE /auth/tokens/{token_id} (the `RevokeToken` operationId).
+func (c *Client) RevokeToken(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeTokenRequest(c.Server, tokenId)
 	if err != nil {
 		return nil, err
 	}
@@ -2373,7 +2244,7 @@ func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, r
 // ListInbox List my inbox
 //
 // Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 // (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 // Without `state`, only open items (pending, delivered, acked) are listed.
 //
@@ -2480,8 +2351,8 @@ func (c *Client) GetServerInfo(ctx context.Context, reqEditors ...RequestEditorF
 
 // GetMe Who am I
 //
-// The signed-in person, their personal agent, and who this request acts as.
-// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+// The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+// a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
 // `Hub-Session-Label` record provenance.
 //
 // Corresponds with GET /me (the `GetMe` operationId).
@@ -3000,6 +2871,146 @@ func NewRevokeCurrentTokenRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewListTokensRequest constructs an http.Request for the ListTokens method
+func NewListTokensRequest(server string, params *ListTokensParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAgentTokenRequest calls the generic CreateAgentToken builder with application/json body
+func NewCreateAgentTokenRequest(server string, body CreateAgentTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAgentTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateAgentTokenRequestWithBody constructs an http.Request for the CreateAgentToken method, with any body, and a specified content type
+func NewCreateAgentTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
+// NewRevokeTokenRequest constructs an http.Request for the RevokeToken method
+func NewRevokeTokenRequest(server string, tokenId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "token_id", tokenId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/auth/tokens/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetBootstrapRequest constructs an http.Request for the GetBootstrap method
 func NewGetBootstrapRequest(server string, params *GetBootstrapParams) (*http.Request, error) {
 	var err error
@@ -3026,37 +3037,26 @@ func NewGetBootstrapRequest(server string, params *GetBootstrapParams) (*http.Re
 
 	if params != nil {
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam0 string
 
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam0)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam1)
+			req.Header.Set("Hub-Harness", headerParam0)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam2 string
+			var headerParam1 string
 
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam2)
+			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
 	}
@@ -3178,37 +3178,26 @@ func NewCreateChannelRequestWithBody(server string, params *CreateChannelParams,
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -3292,37 +3281,26 @@ func NewJoinChannelRequest(server string, channel ChannelRef, params *JoinChanne
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -3372,37 +3350,26 @@ func NewLeaveChannelRequest(server string, channel ChannelRef, params *LeaveChan
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -3465,37 +3432,26 @@ func NewPostMessageRequestWithBody(server string, channel ChannelRef, params *Po
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -3690,37 +3646,26 @@ func NewCreateDirectConversationRequestWithBody(server string, params *CreateDir
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -3817,37 +3762,26 @@ func NewPostDirectMessageRequestWithBody(server string, conversationId Conversat
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -4072,21 +4006,6 @@ func NewListInboxRequest(server string, params *ListInboxParams) (*http.Request,
 		return nil, err
 	}
 
-	if params != nil {
-
-		if params.HubActAs != nil {
-			var headerParam0 string
-
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Act-As", headerParam0)
-		}
-
-	}
-
 	return req, nil
 }
 
@@ -4167,37 +4086,26 @@ func NewNextInboxItemRequest(server string, params *NextInboxItemParams) (*http.
 
 	if params != nil {
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam0 string
 
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam0)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam1)
+			req.Header.Set("Hub-Harness", headerParam0)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam2 string
+			var headerParam1 string
 
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam2)
+			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
 	}
@@ -4247,37 +4155,26 @@ func NewAckInboxItemRequest(server string, itemId InboxItemId, params *AckInboxI
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -4327,37 +4224,26 @@ func NewDismissInboxItemRequest(server string, itemId InboxItemId, params *Dismi
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -4407,37 +4293,26 @@ func NewCompleteInboxItemRequest(server string, itemId InboxItemId, params *Comp
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -4498,37 +4373,26 @@ func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) 
 
 	if params != nil {
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam0 string
 
-			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam0)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam1 string
-
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam1)
+			req.Header.Set("Hub-Harness", headerParam0)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam2 string
+			var headerParam1 string
 
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam2)
+			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
 	}
@@ -4691,37 +4555,26 @@ func NewReplyToThreadRequestWithBody(server string, threadId ThreadId, params *R
 
 		req.Header.Set("Idempotency-Key", headerParam0)
 
-		if params.HubActAs != nil {
+		if params.HubHarness != nil {
 			var headerParam1 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Act-As", headerParam1)
-		}
-
-		if params.HubHarness != nil {
-			var headerParam2 string
-
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
-			if err != nil {
-				return nil, err
-			}
-
-			req.Header.Set("Hub-Harness", headerParam2)
+			req.Header.Set("Hub-Harness", headerParam1)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam3 string
+			var headerParam2 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam3)
+			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
 	}
@@ -5006,6 +4859,51 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /auth/token (the `RevokeCurrentToken` operationId).
 	RevokeCurrentTokenWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*RevokeCurrentTokenResponse, error)
 
+	// ListTokensWithResponse List my tokens
+	//
+	// Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+	// issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+	// `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /auth/tokens (the `ListTokens` operationId).
+	ListTokensWithResponse(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*ListTokensResponse, error)
+
+	// CreateAgentTokenWithBodyWithResponse Issue a token for my agent
+	//
+	// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+	// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+	// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+	CreateAgentTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentTokenResponse, error)
+
+	// CreateAgentTokenWithResponse Issue a token for my agent
+	//
+	// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+	// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+	// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+	// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+	CreateAgentTokenWithResponse(ctx context.Context, body CreateAgentTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentTokenResponse, error)
+
+	// RevokeTokenWithResponse Revoke one of my tokens
+	//
+	// Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+	// Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /auth/tokens/{token_id} (the `RevokeToken` operationId).
+	RevokeTokenWithResponse(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*RevokeTokenResponse, error)
+
 	// GetBootstrapWithResponse Get a snapshot to render, and the seq to stream from
 	//
 	// Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
@@ -5197,7 +5095,7 @@ type ClientWithResponsesInterface interface {
 	// ListInboxWithResponse List my inbox
 	//
 	// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-	// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+	// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 	// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 	// Without `state`, only open items (pending, delivered, acked) are listed.
 	//
@@ -5256,8 +5154,8 @@ type ClientWithResponsesInterface interface {
 
 	// GetMeWithResponse Who am I
 	//
-	// The signed-in person, their personal agent, and who this request acts as.
-	// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+	// The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+	// a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
 	// `Hub-Session-Label` record provenance.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -5798,6 +5696,153 @@ func (r RevokeCurrentTokenResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r RevokeCurrentTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListTokensResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []ApiToken `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTokensResponse) GetJSON200() *struct {
+	Data []ApiToken `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListTokensResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTokensResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTokensResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTokensResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTokensResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAgentTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *AgentTokenResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAgentTokenResponse) GetJSON201() *AgentTokenResponse {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAgentTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAgentTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAgentTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAgentTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAgentTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeTokenResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -7327,6 +7372,75 @@ func (c *ClientWithResponses) RevokeCurrentTokenWithResponse(ctx context.Context
 	return ParseRevokeCurrentTokenResponse(rsp)
 }
 
+// ListTokensWithResponse List my tokens
+//
+// Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+// issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+// `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /auth/tokens (the `ListTokens` operationId).
+func (c *ClientWithResponses) ListTokensWithResponse(ctx context.Context, params *ListTokensParams, reqEditors ...RequestEditorFn) (*ListTokensResponse, error) {
+	rsp, err := c.ListTokens(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTokensResponse(rsp)
+}
+
+// CreateAgentTokenWithBodyWithResponse Issue a token for my agent
+//
+// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+func (c *ClientWithResponses) CreateAgentTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAgentTokenResponse, error) {
+	rsp, err := c.CreateAgentTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentTokenResponse(rsp)
+}
+
+// CreateAgentTokenWithResponse Issue a token for my agent
+//
+// Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+// harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+// tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+// Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /auth/tokens (the `CreateAgentToken` operationId).
+func (c *ClientWithResponses) CreateAgentTokenWithResponse(ctx context.Context, body CreateAgentTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAgentTokenResponse, error) {
+	rsp, err := c.CreateAgentToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAgentTokenResponse(rsp)
+}
+
+// RevokeTokenWithResponse Revoke one of my tokens
+//
+// Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+// Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /auth/tokens/{token_id} (the `RevokeToken` operationId).
+func (c *ClientWithResponses) RevokeTokenWithResponse(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*RevokeTokenResponse, error) {
+	rsp, err := c.RevokeToken(ctx, tokenId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeTokenResponse(rsp)
+}
+
 // GetBootstrapWithResponse Get a snapshot to render, and the seq to stream from
 //
 // Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
@@ -7626,7 +7740,7 @@ func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, para
 // ListInboxWithResponse List my inbox
 //
 // Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-// in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 // (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 // Without `state`, only open items (pending, delivered, acked) are listed.
 //
@@ -7721,8 +7835,8 @@ func (c *ClientWithResponses) GetServerInfoWithResponse(ctx context.Context, req
 
 // GetMeWithResponse Who am I
 //
-// The signed-in person, their personal agent, and who this request acts as.
-// Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+// The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+// a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
 // `Hub-Session-Label` record provenance.
 //
 // Returns a wrapper object for the known response body format(s).
@@ -8180,6 +8294,106 @@ func ParseRevokeCurrentTokenResponse(rsp *http.Response) (*RevokeCurrentTokenRes
 	}
 
 	response := &RevokeCurrentTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTokensResponse parses an HTTP response from a ListTokensWithResponse call
+func ParseListTokensResponse(rsp *http.Response) (*ListTokensResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTokensResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []ApiToken `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAgentTokenResponse parses an HTTP response from a CreateAgentTokenWithResponse call
+func ParseCreateAgentTokenResponse(rsp *http.Response) (*CreateAgentTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAgentTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest AgentTokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeTokenResponse parses an HTTP response from a RevokeTokenWithResponse call
+func ParseRevokeTokenResponse(rsp *http.Response) (*RevokeTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeTokenResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

@@ -107,6 +107,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my tokens
+         * @description Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+         *     issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+         *     `person_only`.
+         */
+        get: operations["list_tokens"];
+        put?: never;
+        /**
+         * Issue a token for my agent
+         * @description Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+         *     harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+         *     tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+         *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+         */
+        post: operations["create_agent_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke one of my tokens
+         * @description Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+         *     Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+         */
+        delete: operations["revoke_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/dev/session": {
         parameters: {
             query?: never;
@@ -259,8 +309,8 @@ export interface paths {
         };
         /**
          * Who am I
-         * @description The signed-in person, their personal agent, and who this request acts as.
-         *     Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+         * @description The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+         *     a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
          *     `Hub-Session-Label` record provenance.
          */
         get: operations["get_me"];
@@ -629,7 +679,7 @@ export interface paths {
         /**
          * List my inbox
          * @description Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-         *     in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+         *     in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
          *     (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
          *     Without `state`, only open items (pending, delivered, acked) are listed.
          */
@@ -841,6 +891,11 @@ export interface components {
         };
         /** @description How a request was made (provenance). */
         Via: {
+            /**
+             * @description The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
+             * @enum {string}
+             */
+            credential?: "person" | "agent";
             /** @description e.g. `claude-code`, `pi`, `codex`. */
             harness?: string;
             /** @description Free-form session label, e.g. the task at hand. */
@@ -882,11 +937,53 @@ export interface components {
         TokenResponse: {
             /** @description Shown once. Send as `Authorization: Bearer <token>`. */
             token: string;
-            /** @enum {string} */
-            token_type: "bearer";
+            token_type: components["schemas"]["TokenType"];
             /** Format: date-time */
             expires_at: string;
             me: components["schemas"]["Me"];
+        };
+        /** @description A token, without its secret value. */
+        ApiToken: {
+            /** @description `tok_…` */
+            id: string;
+            /**
+             * @description `person`: acts as you (from signing in). `agent`: acts as your personal agent.
+             * @enum {string}
+             */
+            kind: "person" | "agent";
+            /** @description Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi". */
+            name: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @description When the token was last used, if ever.
+             */
+            last_used_at?: string;
+            /** @description Whether this request came with this token. */
+            current: boolean;
+        };
+        CreateAgentTokenRequest: {
+            /** @description Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token". */
+            name?: string;
+        };
+        /**
+         * @description How to send the token: `Authorization: Bearer <token>`.
+         * @enum {string}
+         */
+        TokenType: "bearer";
+        AgentTokenResponse: {
+            /** @description Shown once. Send as `Authorization: Bearer <token>`, or give it to the harness as `HUB_TOKEN`. */
+            token: string;
+            token_type: components["schemas"]["TokenType"];
+            /** @description `tok_…`, to revoke it later. */
+            id: string;
+            name: string;
+            /** Format: date-time */
+            expires_at: string;
+            agent: components["schemas"]["Actor"];
         };
         DeviceLoginRequest: {
             /** @description Where the token will be used, e.g. "hub CLI on anna-mbp". */
@@ -971,6 +1068,8 @@ export interface components {
             /** @description Mention handle, e.g. `anna` or `anna/agent`. */
             handle: string;
             display_name: string;
+            /** @description Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna". */
+            on_behalf_of?: components["schemas"]["Actor"];
         };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
         NextCursor: string | null;
@@ -1073,8 +1172,6 @@ export interface components {
         ConversationId: string;
         /** @description Id of any message in the thread (usually the root). */
         ThreadId: string;
-        /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-        ActAs: "user" | "agent";
         /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
         Harness: string;
         /** @description A short label for the agent session, for provenance. */
@@ -1258,6 +1355,132 @@ export interface operations {
             query?: never;
             header?: never;
             path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_tokens: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "tok_01jd7k6n9fexbr5q2w8y3zt4hx",
+                     *           "kind": "person",
+                     *           "name": "hub CLI on anna-mbp",
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "expires_at": "2027-03-01T10:00:00Z",
+                     *           "last_used_at": "2026-12-01T10:30:00Z",
+                     *           "current": true
+                     *         },
+                     *         {
+                     *           "id": "tok_01jd7k6n9fexbr5q2w8y3zt4hy",
+                     *           "kind": "agent",
+                     *           "name": "pi",
+                     *           "created_at": "2026-12-01T10:05:00Z",
+                     *           "expires_at": "2027-03-01T10:05:00Z",
+                     *           "current": false
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["ApiToken"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_agent_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "pi on anna-mbp"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateAgentTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Issued. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "hubt_<redacted>",
+                     *       "token_type": "bearer",
+                     *       "id": "tok_01jd7k6n9fexbr5q2w8y3zt4hy",
+                     *       "name": "pi on anna-mbp",
+                     *       "expires_at": "2027-03-01T10:05:00Z",
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent",
+                     *         "on_behalf_of": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentTokenResponse"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Token id (`tok_…`) from list_tokens. */
+                token_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -1551,8 +1774,6 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -1591,9 +1812,16 @@ export interface operations {
                      *         "type": "agent",
                      *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
                      *         "handle": "anna/agent",
-                     *         "display_name": "Anna's agent"
+                     *         "display_name": "Anna's agent",
+                     *         "on_behalf_of": {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
                      *       },
                      *       "via": {
+                     *         "credential": "agent",
                      *         "harness": "claude-code",
                      *         "label": "fix flaky test"
                      *       }
@@ -1739,8 +1967,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -1803,8 +2029,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -1836,8 +2060,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -1929,8 +2151,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2045,8 +2265,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2148,8 +2366,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2296,8 +2512,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2359,8 +2573,6 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2474,10 +2686,7 @@ export interface operations {
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
             };
-            header?: {
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };
@@ -2553,8 +2762,6 @@ export interface operations {
                 thread_id?: string;
             };
             header?: {
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2590,8 +2797,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2623,8 +2828,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
@@ -2656,8 +2859,6 @@ export interface operations {
             header: {
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
-                /** @description Act as yourself (`user`, default) or as your own personal agent (`agent`). */
-                "Hub-Act-As"?: components["parameters"]["ActAs"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */

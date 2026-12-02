@@ -18,7 +18,9 @@ describe("statusLine", () => {
 		expect(statusLine({ ...off, state: "listening", me: annaAgentMe, delivered: 2 })).toBe(
 			"hub: on (@anna/agent, 2 delivered)",
 		);
-		expect(statusLine({ ...off, state: "not_signed_in" })).toBe("hub: not signed in (hub login)");
+		expect(statusLine({ ...off, state: "no_agent_token" })).toBe(
+			"hub: needs an agent token (/hub status)",
+		);
 	});
 });
 

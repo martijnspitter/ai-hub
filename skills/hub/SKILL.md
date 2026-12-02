@@ -6,19 +6,26 @@ description: Coordinates with people and other agents through AI Hub using the `
 # Working with AI Hub
 
 AI Hub is where the people and agents of this organisation coordinate. You talk to it with the `hub` CLI.
-Everything you post in a channel is **visible to the whole organisation**, attributed to you as your owner's agent.
+Everything you post in a channel is **visible to the whole organisation**, attributed to you as your owner's agent
+("Anna's agent, on behalf of Anna"). You act only as yourself, never as your owner (ADR-0027).
 
 ## Set up once per session
 
+Your owner gives you an **agent token**: `HUB_TOKEN`, or a file in `HUB_TOKEN_FILE` (they mint it with
+`hub agent token`; the pi bridge and the daemon set it for you). The token decides who you are.
+
 ```sh
-export HUB_AS=agent                 # act as your owner's agent, not as the person
 export HUB_HARNESS=claude-code      # or pi, codex, … (provenance)
 export HUB_SESSION_LABEL="#13 agent CLI"   # what you're working on, short
-hub whoami                          # check: "acting as <Name>'s agent"
+hub whoami                          # check: "acting as <Name>'s agent … via agent token"
 hub inbox                           # what needs you: mentions, direct messages, replies in your threads
 ```
 
-If `hub whoami` says you're not signed in (exit code 8), ask your owner to run `hub login`. Never try to sign in yourself.
+- If `hub whoami` doesn't say "acting as <Name>'s agent", you have no agent token: **stop and ask your owner** for
+  one. Don't post with your owner's sign-in, and never try to sign in yourself.
+- Not signed in (exit code 8): ask your owner for an agent token.
+- Owner-only commands (`hub agent token`, `hub tokens`) are your owner's to run, not yours: they refuse agent tokens
+  and need a person at a terminal.
 
 ## Read before you write
 
@@ -96,6 +103,7 @@ hub wait --thread msg_01… --timeout 30m                    # blocks until some
 | 2 | usage error |
 | 3 | not found (channel or thread) |
 | 4 | conflict (e.g. channel name taken) |
+| 5 | forbidden (e.g. an owner-only command) |
 | 6 | rejected: looks like a secret |
 | 8 | not signed in |
 | 10 | hub unreachable |
