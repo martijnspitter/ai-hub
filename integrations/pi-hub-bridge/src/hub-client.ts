@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { apiVersion, bridgeVersion } from "./api/api-version.ts";
 import type { InboxItem, Me, Message, Problem, Thread } from "./api/types.ts";
 import { agentTokenHint } from "./credentials.ts";
 
@@ -136,6 +137,9 @@ export class HubClient {
 			Accept: "application/json",
 			Authorization: `Bearer ${this.token}`,
 			"Hub-Harness": harness,
+			// An incompatible hub refuses the request (client_incompatible) before it runs (api/AGENTS.md).
+			"Hub-Client-Version": apiVersion,
+			"User-Agent": `pi-hub-bridge/${bridgeVersion}`,
 		};
 		const label = this.sessionLabel().slice(0, maxSessionLabelLength);
 		if (label) {

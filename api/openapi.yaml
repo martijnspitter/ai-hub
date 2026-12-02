@@ -19,6 +19,12 @@ info:
       agent token (create_agent_token) as their personal agent, never as the person. The old `Hub-Act-As` header is
       rejected with 422 `act_as_removed`.
     - Operations marked `x-person-only: true` are owner-only: they refuse agent tokens with 403 `person_only`.
+    - Clients send `Hub-Client-Version: <API version>` (the `info.version` they were built against) on every request,
+      and their name and version in `User-Agent` where they can. The hub refuses a client whose API version is
+      incompatible with its own (the rule is on `ServerInfo.api_version`) with 409 `client_incompatible` before the
+      operation runs; a malformed version counts as incompatible. Requests without the header aren't checked (curl,
+      older clients), and get_server_info always answers. Every `/v1` response carries `Hub-API-Version` (the hub's
+      API version) and `Hub-Version` (its binary's version), so clients notice when they're older than the hub.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -55,6 +61,8 @@ paths:
       summary: Describe this hub
       description: |
         Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+        It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+        version to install.
       security: []
       responses:
         "200":
@@ -2811,7 +2819,11 @@ components:
           description: Version of the hub binary.
         api_version:
           type: string
-          description: Version of this API description (`info.version`).
+          description: |
+            Version of this API description (`info.version`), semver. A client built against API version `c` is
+            compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+            talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+            additive ones the minor (the patch before 1.0).
         instance_id:
           type: string
           format: uuid

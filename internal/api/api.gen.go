@@ -1050,7 +1050,10 @@ type RequestWakeRequest struct {
 
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
-	// ApiVersion Version of this API description (`info.version`).
+	// ApiVersion Version of this API description (`info.version`), semver. A client built against API version `c` is
+	// compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+	// talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+	// additive ones the minor (the patch before 1.0).
 	ApiVersion string `json:"api_version"`
 
 	// Dev True when the hub runs in dev mode (local login, no real authentication).

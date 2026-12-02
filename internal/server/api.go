@@ -20,6 +20,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/internal/platform/buildinfo"
 	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 	"github.com/martijnspitter/ai-hub/internal/platform/problem"
 )
 
@@ -38,7 +39,7 @@ type apiHandlers struct {
 var _ api.StrictServerInterface = apiHandlers{}
 
 // mountAPI serves the spec-first API under /v1 (ADR-0016).
-func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules) {
+func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules, info api.ServerInfo) {
 	writeErr := func(w http.ResponseWriter, r *http.Request, err error) {
 		p := problem.FromError(err)
 		if p.Status >= http.StatusInternalServerError {
@@ -46,7 +47,9 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		}
 		problem.Write(w, httpserver.RequestID(r.Context()), p)
 	}
-	strict := api.NewStrictHandlerWithOptions(handlers, []api.StrictMiddlewareFunc{requireAuth(rules)}, api.StrictHTTPServerOptions{
+	// The last middleware runs first: an incompatible client hears that before anything about its credentials.
+	middlewares := []api.StrictMiddlewareFunc{requireAuth(rules), requireCompatibleClient(info)}
+	strict := api.NewStrictHandlerWithOptions(handlers, middlewares, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem.Write(w, httpserver.RequestID(r.Context()),
 				problem.New(http.StatusBadRequest, "invalid_request", err.Error(), "Check the request against GET /v1/openapi.json."))
@@ -67,7 +70,49 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		problem.Write(w, httpserver.RequestID(r.Context()), problem.New(http.StatusNotFound, "not_found",
 			fmt.Sprintf("No operation for %s %s.", r.Method, r.URL.Path), "See GET /v1/openapi.json for the available operations."))
 	})
-	h.Handle("/v1/", identityhttp.Authenticate(identity, writeErr)(mux))
+	h.Handle("/v1/", versionHeaders(info)(identityhttp.Authenticate(identity, writeErr)(mux)))
+}
+
+// Version headers (api/openapi.yaml, info.description): clients send the API version they were built against, and
+// every /v1 response says which versions the hub runs.
+const (
+	clientVersionHeader = "Hub-Client-Version"
+	apiVersionHeader    = "Hub-API-Version"
+	hubVersionHeader    = "Hub-Version"
+)
+
+// versionHeaders stamps the hub's API and binary versions on every /v1 response, so clients notice when they're older.
+func versionHeaders(info api.ServerInfo) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set(apiVersionHeader, info.ApiVersion)
+			w.Header().Set(hubVersionHeader, info.Version)
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// requireCompatibleClient refuses a request whose Hub-Client-Version is incompatible with the hub's API version
+// before the operation runs, so an old client can't write with outdated assumptions. Requests without the header
+// aren't checked (curl, older clients), and get_server_info always answers: it's how a client learns what to install.
+func requireCompatibleClient(info api.ServerInfo) api.StrictMiddlewareFunc {
+	return func(next api.StrictHandlerFunc, operationID string) api.StrictHandlerFunc {
+		if operationID == "GetServerInfo" {
+			return next
+		}
+		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
+			if sent := r.Header.Values(clientVersionHeader); len(sent) > 0 && !buildinfo.APICompatible(sent[0], info.ApiVersion) {
+				return nil, errClientIncompatible(sent[0], info)
+			}
+			return next(ctx, w, r, req)
+		}
+	}
+}
+
+func errClientIncompatible(clientAPIVersion string, info api.ServerInfo) error {
+	return kernel.Conflict("client_incompatible",
+		fmt.Sprintf("this client speaks API %q and this hub API %s (hub %s): they aren't compatible", clientAPIVersion, info.ApiVersion, info.Version),
+		"Install the hub CLI (or client) that matches this hub: hub "+info.Version+" (README: Join your team's hub). get_server_info shows the hub's versions.")
 }
 
 // requireAuth rejects unauthenticated calls to every operation the spec doesn't mark public (`security: []`), and
