@@ -1,0 +1,103 @@
+import { translate } from "@/core/i18n/translate";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
+import { AgentPresenceView } from "./agent-presence.view";
+
+/** My agent: its presence, the runners it runs on and its thread sessions. Only you see this (ADR-0006). */
+export function AgentCockpitView() {
+	const { viewModel, handlers } = useAgentCockpit();
+	return (
+		<div className="flex max-w-4xl flex-col gap-6">
+			<header className="flex flex-col gap-1">
+				<div className="flex items-center gap-2">
+					<h1 className="font-semibold text-2xl">{translate("agent.cockpit.title")}</h1>
+					{viewModel.agentId && (
+						<AgentPresenceView agentId={viewModel.agentId} name={viewModel.agentName} />
+					)}
+				</div>
+				<p className="text-ink-muted text-sm">{translate("agent.cockpit.description")}</p>
+			</header>
+
+			<section aria-labelledby="agent-runners" className="flex flex-col gap-2">
+				<h2
+					id="agent-runners"
+					className="font-semibold text-ink-muted text-sm uppercase tracking-wide"
+				>
+					{translate("agent.runners.title")}
+				</h2>
+				{viewModel.runners.status === "loading" && (
+					<p className="text-ink-muted">{translate("agent.loading")}</p>
+				)}
+				{viewModel.runners.status === "failed" && (
+					<div className="flex items-center gap-3">
+						<p className="text-danger">{translate("agent.runners.failed")}</p>
+						<Button onClick={handlers.onRetryRunners}>{translate("common.retry")}</Button>
+					</div>
+				)}
+				{viewModel.runners.status === "ready" && viewModel.runners.list.length === 0 && (
+					<p className="text-ink-muted">{translate("agent.runners.empty")}</p>
+				)}
+				<ul aria-label={translate("agent.runners.title")} className="flex flex-col gap-2">
+					{viewModel.runners.list.map((runner) => (
+						<li
+							key={runner.id}
+							className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
+						>
+							<div className="flex items-center gap-2">
+								<span className="font-medium">{runner.name}</span>
+								<Badge tone={runner.tone}>{runner.presence}</Badge>
+								<span className="text-ink-muted text-xs">{runner.since}</span>
+							</div>
+							<div className="flex flex-wrap items-center gap-1.5 text-ink-muted text-sm">
+								<span>{runner.harnesses}</span>
+								{runner.repos.map((repo) => (
+									<Badge key={repo}>{repo}</Badge>
+								))}
+							</div>
+						</li>
+					))}
+				</ul>
+			</section>
+
+			<section aria-labelledby="agent-sessions" className="flex flex-col gap-2">
+				<h2
+					id="agent-sessions"
+					className="font-semibold text-ink-muted text-sm uppercase tracking-wide"
+				>
+					{translate("agent.sessions.title")}
+				</h2>
+				{viewModel.sessions.status === "loading" && (
+					<p className="text-ink-muted">{translate("agent.loading")}</p>
+				)}
+				{viewModel.sessions.status === "failed" && (
+					<div className="flex items-center gap-3">
+						<p className="text-danger">{translate("agent.sessions.failed")}</p>
+						<Button onClick={handlers.onRetrySessions}>{translate("common.retry")}</Button>
+					</div>
+				)}
+				{viewModel.sessions.status === "ready" && viewModel.sessions.list.length === 0 && (
+					<p className="text-ink-muted">{translate("agent.sessions.empty")}</p>
+				)}
+				<ul aria-label={translate("agent.sessions.title")} className="flex flex-col gap-2">
+					{viewModel.sessions.list.map((session) => (
+						<li
+							key={session.id}
+							className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
+						>
+							<div className="flex items-center gap-2">
+								<span className="font-medium">{session.thread}</span>
+								<Badge tone={session.tone}>{session.state}</Badge>
+							</div>
+							<div className="flex flex-wrap items-center gap-2 text-ink-muted text-sm">
+								<span>{session.harness}</span>
+								{session.heldBy && <span>{session.heldBy}</span>}
+								<span>{session.updated}</span>
+							</div>
+						</li>
+					))}
+				</ul>
+			</section>
+		</div>
+	);
+}

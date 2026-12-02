@@ -9,7 +9,9 @@ Layered clean architecture ([ADR-0018](../docs/adr/0018-web-layered-clean-archit
 never brings back an older version: messages carry a `version`); `features/chat`
 shows them as chats and posts (optimistic `messageSending`, confirmed by `message.posted`); `features/inbox` projects
 `inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
-through the browser notifier while the person has opted in and the app isn't in view. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
+through the browser notifier while the person has opted in and the app isn't in view. `features/agent` projects `runner.*` and
+`thread_session.*` into your agent's cockpit (`/agent`); others' agents' presence is read with `get_agent_presence` and read
+again when `runner.presence_changed` marks it stale (an agent's presence is the best of all its runners'). Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
 and ` ```vega-lite ` fences are drawn by `shared/ui/visualization.tsx` (ADR-0026): the libraries load only by
 dynamic import (`*-renderer.ts`, never import them statically), and their locked-down settings and the inline-only
 spec check live in `shared/lib/visualizations.ts` with tests.

@@ -1,0 +1,47 @@
+import { describe, expect, it } from "vitest";
+import type { AgentSession } from "../types/agent.types";
+import { presenceViewModel, runnersViewModel, sessionsViewModel } from "./agent.view-model";
+
+describe("agent view models", () => {
+	it("says an offline agent's messages are queued", () => {
+		expect(presenceViewModel("offline")).toMatchObject({
+			label: "offline · queued",
+			tone: "neutral",
+		});
+		expect(presenceViewModel("working").label).toBe("working");
+	});
+
+	it("lists working runners first and shows their inventory", () => {
+		const base = { presenceChangedAt: "2026-12-01T10:00:00Z", harnesses: [], repos: [] };
+		const list = runnersViewModel([
+			{ ...base, id: "a", name: "a", presence: "offline" },
+			{ ...base, id: "b", name: "b", presence: "working", harnesses: ["pi", "claude-code"] },
+		]);
+		expect(list.map((r) => r.id)).toEqual(["b", "a"]);
+		expect(list[0]?.harnesses).toBe("pi, claude-code");
+		expect(list[1]?.harnesses).toBe("none reported");
+	});
+
+	it("shows who holds a session only while the hold lasts", () => {
+		const s: AgentSession = {
+			id: "ses_1",
+			threadId: "msg_1",
+			harness: "pi",
+			mode: "talk",
+			state: "working",
+			holder: "hub-daemon@laptop/1",
+			heldUntil: "2026-12-01T10:05:00Z",
+			createdAt: "2026-12-01T10:00:00Z",
+			updatedAt: "2026-12-01T10:01:00Z",
+		};
+		const ended = { ...s, id: "ses_0", state: "ended" as const, updatedAt: "2026-12-01T11:00:00Z" };
+		const before = sessionsViewModel([ended, s], Date.parse("2026-12-01T10:04:00Z"));
+		expect(before.map((v) => v.id)).toEqual(["ses_1", "ses_0"]);
+		expect(before[0]).toMatchObject({
+			heldBy: "held by hub-daemon@laptop/1",
+			harness: "pi · talk",
+			state: "working",
+		});
+		expect(sessionsViewModel([s], Date.parse("2026-12-01T10:06:00Z"))[0]?.heldBy).toBeNull();
+	});
+});

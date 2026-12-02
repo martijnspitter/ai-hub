@@ -11,6 +11,7 @@ import { Container } from "@/core/di/container";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
+import { agentEventTypes, registerAgentFeature } from "@/features/agent";
 import { channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import { chatEventTypes, registerChatFeature } from "@/features/chat";
 import { inboxEventTypes, registerInboxFeature } from "@/features/inbox";
@@ -39,7 +40,12 @@ export function bootstrapApp() {
 		.register(EventStreamAdapterToken, () =>
 			createSseEventStreamAdapter({
 				dispatch: store.dispatch,
-				eventTypes: [...channelEventTypes, ...chatEventTypes, ...inboxEventTypes],
+				eventTypes: [
+					...channelEventTypes,
+					...chatEventTypes,
+					...inboxEventTypes,
+					...agentEventTypes,
+				],
 			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter());
@@ -51,6 +57,7 @@ export function bootstrapApp() {
 	registerChannelsFeature(container, bus);
 	registerInboxFeature(container, bus);
 	registerChatFeature(container, bus);
+	registerAgentFeature(container, bus);
 	const router = createAppRouter();
 	registerNotificationsFeature(container, bus, (path) => void router.navigate({ href: path }));
 

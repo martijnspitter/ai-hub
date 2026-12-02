@@ -1,5 +1,6 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
+import { AgentCockpitView } from "@/features/agent";
 import { ChannelListView } from "@/features/channels";
 import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
@@ -107,6 +108,13 @@ const inboxRoute = createRoute({
 	component: InboxView,
 });
 
+// Your agent's cockpit: its presence, runners and sessions (#16).
+const agentRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/agent",
+	component: AgentCockpitView,
+});
+
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	meRoute,
@@ -120,6 +128,7 @@ const routeTree = rootRoute.addChildren([
 	threadRoute,
 	overviewRoute,
 	inboxRoute,
+	agentRoute,
 ]);
 
 export function createAppRouter() {

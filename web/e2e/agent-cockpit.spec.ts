@@ -1,0 +1,176 @@
+// My agent (#16): its presence in conversations with agents (offline · queued), and the cockpit with its runners
+// and thread sessions, kept current by the event stream.
+import { expect, test } from "@playwright/test";
+import type { components } from "../src/shared/api/schema.gen";
+import {
+	anna,
+	annasAgent,
+	bob,
+	directConversation,
+	hubEvent,
+	mockAgentPresence,
+	mockConversations,
+	mockConversationThreads,
+	mockLiveEventStream,
+	mockRunners,
+	mockServerInfo,
+	mockSession,
+	mockThreadSessions,
+	mockUsers,
+	user,
+} from "./hub-mocks";
+
+type Actor = components["schemas"]["Actor"];
+type Runner = components["schemas"]["Runner"];
+type ThreadSession = components["schemas"]["ThreadSession"];
+type RunnerPresence = components["schemas"]["RunnerPresence"];
+
+const bobsAgent: Actor = {
+	type: "agent",
+	id: "agt_bob",
+	handle: "bob/agent",
+	display_name: "Bob's agent",
+	on_behalf_of: bob,
+};
+
+const laptop: Runner = {
+	id: "run_laptop",
+	agent_id: annasAgent.id,
+	name: "hub daemon on anna-mbp",
+	presence: "idle",
+	presence_changed_at: "2026-12-01T10:30:00Z",
+	harnesses: ["claude-code", "pi"],
+	repos: ["github.com/acme/web-app"],
+	registered_at: "2026-12-01T10:00:00Z",
+	last_seen_at: "2026-12-01T10:31:00Z",
+};
+
+const idleSession: ThreadSession = {
+	id: "ses_1",
+	agent: annasAgent,
+	thread_id: "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+	harness: "claude-code",
+	resume_id: "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93",
+	mode: "talk",
+	state: "idle",
+	holder: null,
+	held_until: null,
+	created_at: "2026-12-01T10:31:00Z",
+	updated_at: "2026-12-01T10:33:40Z",
+};
+
+test.beforeEach(async ({ page }) => {
+	await mockServerInfo(page);
+	await mockSession(page);
+	await mockUsers(page, [user(anna), user(bob)]);
+});
+
+test("a conversation with an offline agent says its messages are queued, and updates when a runner connects", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	const presence: Record<string, RunnerPresence> = { agt_bob: "offline" };
+	const asked = await mockAgentPresence(page, (id) => presence[id] ?? "offline");
+	const dm = directConversation("spc_bob", [anna, bob, bobsAgent]);
+	await mockConversations(page, [dm]);
+	await mockConversationThreads(page, "spc_bob", []);
+
+	await page.goto("/direct/spc_bob");
+	const badge = page.getByLabel("Presence of Bob's agent");
+	await expect(badge).toHaveText("offline · queued");
+	await expect(badge).toHaveAttribute("title", /wait in its inbox until one connects/);
+	// Only agents get a presence: not Bob, not you.
+	await expect(page.getByLabel(/^Presence of /)).toHaveCount(1);
+
+	// Bob's runner connects: the stream says so, and the presence is read again.
+	presence.agt_bob = "working";
+	stream.publish(
+		hubEvent(1, "runner.presence_changed", "runner:run_bob", {
+			runner_id: "run_bob",
+			agent_id: "agt_bob",
+			presence: "working",
+		}),
+	);
+	await expect(badge).toHaveText("working");
+	expect(asked.filter((id) => id === "agt_bob").length).toBeGreaterThanOrEqual(2);
+});
+
+test("your own agent's presence shows in your conversation with it", async ({ page }) => {
+	await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "idle");
+	const self = directConversation("spc_self", [anna, annasAgent]);
+	await mockConversations(page, [self]);
+	await mockConversationThreads(page, "spc_self", []);
+
+	await page.goto("/me");
+	await expect(page.getByLabel("Presence of Anna's agent")).toHaveText("idle");
+});
+
+test("the cockpit lists your agent's runners and sessions, and follows them live", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "idle");
+	await mockRunners(page, [laptop]);
+	await mockThreadSessions(page, [idleSession]);
+
+	await page.goto("/");
+	await page.getByRole("link", { name: "My agent" }).click();
+	await expect(page).toHaveURL(/\/agent$/);
+	await expect(page.getByRole("heading", { name: "My agent" })).toBeVisible();
+	await expect(page.getByLabel("Presence of your agent")).toHaveText("idle");
+
+	const runners = page.getByRole("list", { name: "Runners" });
+	await expect(runners.getByRole("listitem")).toHaveCount(1);
+	await expect(runners).toContainText("hub daemon on anna-mbp");
+	await expect(runners).toContainText("claude-code, pi");
+	await expect(runners).toContainText("github.com/acme/web-app");
+
+	const sessions = page.getByRole("list", { name: "Sessions" });
+	await expect(sessions).toContainText(`Thread ${idleSession.thread_id}`);
+	await expect(sessions).toContainText("claude-code · talk");
+	await expect(sessions.getByRole("listitem").first()).toContainText("idle");
+
+	// A wake-up: the runner works, a new session starts and is held; the old one ends.
+	const heldUntil = new Date(Date.now() + 120_000).toISOString();
+	stream.publish(
+		hubEvent(1, "runner.presence_changed", "runner:run_laptop", {
+			runner_id: "run_laptop",
+			agent_id: annasAgent.id,
+			presence: "working",
+		}),
+		hubEvent(2, "thread_session.started", "thread_session:ses_2", {
+			session_id: "ses_2",
+			agent_id: annasAgent.id,
+			thread_id: "msg_new",
+			harness: "pi",
+			resume_id: "r2",
+			mode: "talk",
+			holder: "hub-daemon@anna-mbp/4711",
+			held_until: heldUntil,
+		}),
+		hubEvent(3, "thread_session.released", "thread_session:ses_1", {
+			session_id: "ses_1",
+			agent_id: annasAgent.id,
+			state: "ended",
+		}),
+	);
+	await expect(runners).toContainText("working");
+	await expect(sessions.getByRole("listitem")).toHaveCount(2);
+	const newest = sessions.getByRole("listitem").first();
+	await expect(newest).toContainText("Thread msg_new");
+	await expect(newest).toContainText("starting");
+	await expect(newest).toContainText("held by hub-daemon@anna-mbp/4711");
+	await expect(sessions.getByRole("listitem").last()).toContainText("ended");
+
+	// Revoking the runner removes it.
+	stream.publish(
+		hubEvent(4, "runner.revoked", "runner:run_laptop", {
+			runner_id: "run_laptop",
+			agent_id: annasAgent.id,
+		}),
+	);
+	await expect(
+		page.getByText("No runners yet. Register a machine with hub daemon login."),
+	).toBeVisible();
+});

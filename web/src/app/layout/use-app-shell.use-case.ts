@@ -6,10 +6,11 @@ import {
 import type { BadgeTone } from "@/shared/ui/badge";
 
 /**
- * The interaction levels from docs/design/00-exploration.md §4 that have no chat yet. Me, direct and channels are the
- * conversation list (the chat feature), the inbox has its own entry.
+ * The interaction levels from docs/design/00-exploration.md §4 that have no chat yet, and your agent's cockpit. Me,
+ * direct and channels are the conversation list (the chat feature), the inbox has its own entry.
  */
 const levels = [
+	{ to: "/agent", label: "nav.agent", later: false },
 	{ to: "/teams", label: "nav.teams", later: true },
 	{ to: "/overview", label: "nav.overview", later: true },
 ] as const satisfies ReadonlyArray<{ to: string; label: TranslationKey; later: boolean }>;
