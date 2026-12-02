@@ -290,3 +290,61 @@ func TestNotifyWithoutAToolIsAUsageError(t *testing.T) {
 		}
 	}
 }
+
+// hub watch prints an edit and a deletion as one line each (#129), with the termsafe rules; a thread watch sees only
+// its own.
+func TestWatchShowsEditsAndDeletions(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	run(t, "channels", "create", "dev")
+	agentToken := mintAgentToken(t)
+	t.Setenv("HUB_TOKEN", agentToken)
+	_, out, _ := run(t, "post", "dev", "Working on #9.")
+	thread := threadID.FindString(out)
+	_, out, _ = run(t, "reply", thread, "A typo", "--json")
+	reply := ""
+	for _, id := range threadID.FindAllString(out, -1) {
+		if id != thread {
+			reply = id
+		}
+	}
+	if reply == "" {
+		t.Fatalf("hub reply printed no message id: %s", out)
+	}
+	_, out, _ = run(t, "post", "dev", "Another thread")
+	other := threadID.FindString(out)
+
+	t.Setenv("HUB_TOKEN", "")
+	channel, _, stopChannel := startWatch(t, "#dev")
+	waitFor(t, channel, "Watching #dev")
+	inThread, _, stopThread := startWatch(t, thread)
+	waitFor(t, inThread, "Watching thread "+thread)
+
+	t.Setenv("HUB_TOKEN", agentToken)
+	if code, _, errOut := run(t, "edit", thread, "Done with #9: \x1b[31mgreen\x1b[0m\nsecond line"); code != ExitOK {
+		t.Fatalf("hub edit: %s", errOut)
+	}
+	if code, _, errOut := run(t, "delete", reply); code != ExitOK {
+		t.Fatalf("hub delete: %s", errOut)
+	}
+	if code, _, errOut := run(t, "edit", other, "Elsewhere, edited"); code != ExitOK {
+		t.Fatalf("hub edit other: %s", errOut)
+	}
+
+	edited := thread + " edited by Anna's agent (@anna/agent) · "
+	waitFor(t, channel, edited)
+	waitFor(t, channel, ": Done with #9: <U+001B>[31mgreen<U+001B>[0m …\n")
+	waitFor(t, channel, reply+" (reply in "+thread+") deleted by Anna's agent (@anna/agent) · ")
+	waitFor(t, channel, other+" edited by")
+	waitFor(t, inThread, edited)
+	waitFor(t, inThread, reply+" deleted by Anna's agent (@anna/agent) · ")
+	stopChannel()
+	stopThread()
+	if strings.Contains(inThread.String(), other) || strings.Contains(channel.String(), "\x1b") {
+		t.Fatalf("the thread watch printed another thread, or an escape reached the terminal:\n%s", inThread.String())
+	}
+}

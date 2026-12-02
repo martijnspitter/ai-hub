@@ -4,13 +4,16 @@ import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
 	Message,
+	MessageCardUpdatedPayload,
 	MessageDeletedPayload,
 	MessageEditedPayload,
 	MessagePostedPayload,
 } from "../types/channel.types";
 import {
+	cardUpdated,
 	edited,
 	keepNewer,
+	MESSAGE_CARD_UPDATED,
 	MESSAGE_DELETED,
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
@@ -47,6 +50,11 @@ const messagesSlice = createSlice({
 						const known = state.entities[event.payload.message_id];
 						if (known) {
 							messages.setOne(state, edited(known, event));
+						}
+					} else if (isEventOfType<MessageCardUpdatedPayload>(event, MESSAGE_CARD_UPDATED)) {
+						const known = state.entities[event.payload.message_id];
+						if (known) {
+							messages.setOne(state, cardUpdated(known, event));
 						}
 					} else if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
 						const known = state.entities[event.payload.message_id];

@@ -68,5 +68,6 @@ function toAsk(ask: components["schemas"]["Ask"]): InboxAsk {
 		state: ask.state,
 		options: ask.options,
 		messageId: ask.message_id,
+		irreversible: ask.irreversible === true,
 	};
 }

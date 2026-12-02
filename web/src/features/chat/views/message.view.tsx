@@ -2,6 +2,7 @@ import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Markdown } from "@/shared/ui/markdown";
+import type { ApprovalHandlers } from "../use-cases/card.view-model";
 import type { MessageViewModel } from "../use-cases/message.view-model";
 import { CardView } from "./card.view";
 
@@ -9,7 +10,13 @@ import { CardView } from "./card.view";
  * One message with its provenance: author (@handle) · harness · label · time, then the body as Markdown and its
  * cards.
  */
-export function MessageView({ message }: { message: MessageViewModel }) {
+export function MessageView({
+	message,
+	approval,
+}: {
+	message: MessageViewModel;
+	approval: ApprovalHandlers;
+}) {
 	return (
 		<article aria-label={message.author} className="flex flex-col gap-1">
 			<header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
@@ -30,7 +37,7 @@ export function MessageView({ message }: { message: MessageViewModel }) {
 				<>
 					<Markdown body={message.body} labels={markdownLabels()} />
 					{message.cards.map((card) => (
-						<CardView key={card.key} card={card} />
+						<CardView key={card.key} card={card} approval={approval} />
 					))}
 				</>
 			)}

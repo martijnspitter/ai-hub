@@ -59,7 +59,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 											: "rounded-panel border border-line bg-surface p-3"
 									}
 								>
-									<MessageView message={item.message} />
+									<MessageView message={item.message} approval={handlers} />
 									<footer className="mt-2 flex items-baseline gap-2 text-xs">
 										<SpaceLinkView
 											link={viewModel.link}
@@ -122,7 +122,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 							)}
 							{viewModel.thread.messages.map((message) => (
 								<li key={message.id}>
-									<MessageView message={message} />
+									<MessageView message={message} approval={handlers} />
 								</li>
 							))}
 							{viewModel.thread.pending.map((message) => (

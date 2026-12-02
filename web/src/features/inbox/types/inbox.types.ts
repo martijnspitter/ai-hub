@@ -13,6 +13,8 @@ export interface InboxAsk {
 	readonly options: readonly string[];
 	/** The question, posted as this message. */
 	readonly messageId: string;
+	/** Answering it (other than deny) can't be undone: it is confirmed first (#90). */
+	readonly irreversible: boolean;
 }
 export type InboxItemState = "pending" | "delivered" | "acked" | "done" | "dismissed";
 
@@ -54,6 +56,7 @@ export interface AskCreatedPayload {
 	readonly kind: AskKind;
 	readonly options?: readonly string[];
 	readonly message_id: string;
+	readonly irreversible?: boolean;
 }
 
 /** Payload of `ask.answered`, `ask.expired` and `ask.cancelled`. */

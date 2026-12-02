@@ -43,6 +43,8 @@ type Ask struct {
 	WakeTriggerAuthorID *string
 	CreatedAt           time.Time
 	Seq                 int64
+	Consequence         string
+	Irreversible        bool
 }
 
 type WakeRequest struct {

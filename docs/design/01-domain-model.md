@@ -306,7 +306,7 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | team | `team.created`, `team.updated`, `team.member_joined`, `team.member_left`, `team.archived` |
 | space | `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
 | thread | `thread.titled`, `thread.resolved`, `thread.reopened` |
-| message | `message.posted`, `message.edited`, `message.deleted`, `reaction.added`, `reaction.removed` |
+| message | `message.posted`, `message.edited`, `message.card_updated`, `message.deleted`, `reaction.added`, `reaction.removed` |
 | ref | `ref.linked`, `ref.unlinked` |
 | follow | `follow.added`, `follow.removed` |
 | inbox | `inbox.item_created`, `inbox.item_delivered`, `inbox.item_acked`, `inbox.item_done`, `inbox.item_snoozed`, `inbox.item_dismissed` |

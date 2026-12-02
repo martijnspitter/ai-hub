@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -72,7 +73,7 @@ func cardKey(key string) (string, int, error) {
 func cardUsage(msg string) error {
 	return &exitError{
 		code: ExitUsage, msg: msg,
-		hint: "card types: " + strings.Join(cards.Keys(), ", ") + "; e.g. hub reply msg_… \"PR is up\" --card facts=@pr.json (see hub skill)",
+		hint: "card types: " + strings.Join(slices.DeleteFunc(cards.Keys(), cards.HubOnly), ", ") + "; e.g. hub reply msg_… \"PR is up\" --card facts=@pr.json (see hub skill)",
 	}
 }
 

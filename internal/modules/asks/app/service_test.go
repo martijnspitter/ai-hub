@@ -154,3 +154,31 @@ func TestAsksExpireAtTheirDeadline(t *testing.T) {
 		t.Fatalf("ask.expired is the hub's: %q %v", actor, err)
 	}
 }
+
+// An expired ask's approval card says so (#90): the hub updates it in place, as the hub (no edited time).
+func TestAnExpiredAsksCardSaysSo(t *testing.T) {
+	ctx := context.Background()
+	h := setup(t)
+	h.person(t, "anna@acme.test", "Anna")
+	bob := h.person(t, "bob@acme.test", "Bob")
+
+	ask, err := h.asks.Create(ctx, bob, "k1", app.CreateAsk{Kind: domain.KindApprove, Question: "Ship it?", For: []string{"anna"}, ExpiresIn: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.clock.advance(time.Hour)
+	if n, err := h.asks.ExpireDue(ctx); err != nil || n != 1 {
+		t.Fatalf("ExpireDue: %d %v", n, err)
+	}
+	var state, actor string
+	var version int
+	var edited *time.Time
+	if err := h.pool.QueryRow(ctx, `SELECT m.cards->0->'data'->>'state', m.version, m.edited_at, e.actor_id FROM messages m
+		JOIN events e ON e.type = 'message.card_updated' AND e.payload->>'message_id' = m.id WHERE m.id = $1`, ask.Ask.MessageID).
+		Scan(&state, &version, &edited, &actor); err != nil {
+		t.Fatal(err)
+	}
+	if state != "expired" || version != 2 || edited != nil || actor != eventstore.SystemActor {
+		t.Fatalf("the card after expiry: %s v%d edited %v by %s", state, version, edited, actor)
+	}
+}

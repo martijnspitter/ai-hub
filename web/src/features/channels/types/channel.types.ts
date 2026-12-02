@@ -110,6 +110,19 @@ export interface MessageEditedPayload {
 	readonly version: number;
 }
 
+/**
+ * Payload of the `message.card_updated` event (internal/modules/messaging/domain.MessageCardUpdated): the hub updated
+ * one of its own cards on the message (an ask's approval card, #90). Not an edit by the author: no edited time.
+ */
+export interface MessageCardUpdatedPayload {
+	readonly message_id: string;
+	readonly thread_id: string;
+	readonly space_id: string;
+	readonly author_id: string;
+	readonly cards?: readonly Card[] | null;
+	readonly version: number;
+}
+
 /** Payload of the `message.deleted` event (internal/modules/messaging/domain.MessageDeleted); its actor deleted it. */
 export interface MessageDeletedPayload {
 	readonly message_id: string;

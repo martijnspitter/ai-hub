@@ -79,6 +79,48 @@ func (e ApiTokenKind) Valid() bool {
 	}
 }
 
+// Defines values for ApprovalCardV1Kind.
+const (
+	ApprovalCardV1KindApprove ApprovalCardV1Kind = "approve"
+	ApprovalCardV1KindChoice  ApprovalCardV1Kind = "choice"
+	ApprovalCardV1KindWake    ApprovalCardV1Kind = "wake"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalCardV1Kind enum.
+func (e ApprovalCardV1Kind) Valid() bool {
+	switch e {
+	case ApprovalCardV1KindApprove:
+		return true
+	case ApprovalCardV1KindChoice:
+		return true
+	case ApprovalCardV1KindWake:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ApprovalCardV1State.
+const (
+	ApprovalCardV1StateAnswered ApprovalCardV1State = "answered"
+	ApprovalCardV1StateExpired  ApprovalCardV1State = "expired"
+	ApprovalCardV1StateOpen     ApprovalCardV1State = "open"
+)
+
+// Valid indicates whether the value is a known member of the ApprovalCardV1State enum.
+func (e ApprovalCardV1State) Valid() bool {
+	switch e {
+	case ApprovalCardV1StateAnswered:
+		return true
+	case ApprovalCardV1StateExpired:
+		return true
+	case ApprovalCardV1StateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for AskKind.
 const (
 	AskKindApprove AskKind = "approve"
@@ -706,6 +748,62 @@ type ApiToken struct {
 // ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
 type ApiTokenKind string
 
+// ApprovalCardV1 The `approval@1` card: an ask with buttons, on the message that asks its question (#90). Only the hub
+// attaches it (approve asks, choice asks with up to 4 options, wake asks) and updates it in place when the
+// ask is answered or expires; clients can't send it (`card_type_reserved`). The question is the message's
+// body. A button answers the ask with answer_ask (`answer` as the answer); the hub decides who may: only the
+// people in `asked_for`, as themselves. An option with `confirm` can't be undone: ask for a confirmation first.
+//
+// Examples: {"ask_id":"ask_01jd7k6n9fexbr5q2w8y3zt4hr","asked_by":{"display_name":"Anna's agent","handle":"anna/agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hs"},"asked_for":[{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4ht"}],"consequence":"Merges PR","expires_at":"2026-12-02T10:00:00Z","kind":"approve","options":[{"answer":"approve","confirm":true},{"answer":"deny"}],"state":"open"}
+type ApprovalCardV1 struct {
+	// Answer The answer, once answered.
+	Answer     *string              `json:"answer,omitempty"`
+	AnsweredAt *time.Time           `json:"answered_at,omitempty"`
+	AnsweredBy *ApprovalCardV1Actor `json:"answered_by,omitempty"`
+
+	// AskId The ask (`ask_…`) the buttons answer.
+	AskId   string              `json:"ask_id"`
+	AskedBy ApprovalCardV1Actor `json:"asked_by"`
+
+	// AskedFor The people who may answer.
+	AskedFor []ApprovalCardV1Actor `json:"asked_for"`
+
+	// Consequence What happens when it is approved or chosen. The asker's words (show them as such), except for `wake`, where the hub says it.
+	Consequence *string `json:"consequence,omitempty"`
+
+	// ExpiresAt When the ask expires unanswered, if it does.
+	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+
+	// Kind The ask's kind. `approve` and `wake` answers are fixed words (show them translated); `choice` answers are the asker's options.
+	Kind    ApprovalCardV1Kind     `json:"kind"`
+	Options []ApprovalCardV1Option `json:"options"`
+
+	// State Buttons only while `open`. (An ask whose question is deleted is cancelled, and the card goes with the message.)
+	State ApprovalCardV1State `json:"state"`
+}
+
+// ApprovalCardV1Kind The ask's kind. `approve` and `wake` answers are fixed words (show them translated); `choice` answers are the asker's options.
+type ApprovalCardV1Kind string
+
+// ApprovalCardV1State Buttons only while `open`. (An ask whose question is deleted is cancelled, and the card goes with the message.)
+type ApprovalCardV1State string
+
+// ApprovalCardV1Actor defines model for ApprovalCardV1Actor.
+type ApprovalCardV1Actor struct {
+	DisplayName string `json:"display_name"`
+	Handle      string `json:"handle"`
+	Id          string `json:"id"`
+}
+
+// ApprovalCardV1Option defines model for ApprovalCardV1Option.
+type ApprovalCardV1Option struct {
+	// Answer What the button sends as answer_ask's `answer`.
+	Answer string `json:"answer"`
+
+	// Confirm The answer can't be undone; ask for a confirmation before sending it.
+	Confirm *bool `json:"confirm,omitempty"`
+}
+
 // Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
 type Ask struct {
 	// Answer The answer, once answered.
@@ -722,14 +820,20 @@ type Ask struct {
 	AskedFor []Actor `json:"asked_for"`
 
 	// ChannelId The space (`spc_…`) of that thread, a channel or a direct conversation.
-	ChannelId string    `json:"channel_id"`
-	CreatedAt time.Time `json:"created_at"`
+	ChannelId string `json:"channel_id"`
+
+	// Consequence What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted.
+	Consequence *string   `json:"consequence"`
+	CreatedAt   time.Time `json:"created_at"`
 
 	// ExpiresAt When it expires unanswered; null for never.
 	ExpiresAt *time.Time `json:"expires_at"`
 
 	// Id `ask_…`
 	Id string `json:"id"`
+
+	// Irreversible Answering it (other than deny) can't be undone; clients ask for a confirmation first.
+	Irreversible *bool `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
 	// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
@@ -818,7 +922,8 @@ type Card_Data struct {
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
 // goes through the secret check, and control characters (terminal escape sequences) and bidi controls
 // (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-// up to 10,000 bytes as JSON.
+// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+// `card_type_reserved`.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
 	Data CardInput_Data `json:"data"`
@@ -877,12 +982,18 @@ type CreateAgentTokenRequest struct {
 
 // CreateAskRequest defines model for CreateAskRequest.
 type CreateAskRequest struct {
+	// Consequence `approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words.
+	Consequence *string `json:"consequence,omitempty"`
+
 	// ExpiresIn Seconds until it expires unanswered. Without it, it never expires.
 	ExpiresIn *int `json:"expires_in,omitempty"`
 
 	// For Handles of the people asked (`anna`); people only, not yourself.
-	For  []string             `json:"for"`
-	Kind CreateAskRequestKind `json:"kind"`
+	For []string `json:"for"`
+
+	// Irreversible `approve` and `choice` only: the answer (approve, or any choice) can't be undone, so the approval card asks for a confirmation first.
+	Irreversible *bool                `json:"irreversible,omitempty"`
+	Kind         CreateAskRequestKind `json:"kind"`
 
 	// Options `choice` only: 2–8 options to choose from.
 	Options  *[]string `json:"options,omitempty"`
@@ -2380,6 +2491,32 @@ func (t *Card_Data) FromChartCardV1(v ChartCardV1) error {
 
 // MergeChartCardV1 performs a merge with any union data inside the Card_Data, using the provided ChartCardV1
 func (t *Card_Data) MergeChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsApprovalCardV1 returns the union data inside the Card_Data as a ApprovalCardV1
+func (t Card_Data) AsApprovalCardV1() (ApprovalCardV1, error) {
+	var body ApprovalCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromApprovalCardV1 overwrites any union data inside the Card_Data as the provided ApprovalCardV1
+func (t *Card_Data) FromApprovalCardV1(v ApprovalCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeApprovalCardV1 performs a merge with any union data inside the Card_Data, using the provided ApprovalCardV1
+func (t *Card_Data) MergeApprovalCardV1(v ApprovalCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err

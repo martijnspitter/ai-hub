@@ -178,6 +178,8 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 			subject = "thread:" + ev.ThreadID
 		case domain.MessageEdited:
 			subject = "thread:" + ev.ThreadID
+		case domain.MessageCardUpdated:
+			subject = "thread:" + ev.ThreadID
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
 	}

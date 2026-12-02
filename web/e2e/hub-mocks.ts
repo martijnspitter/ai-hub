@@ -350,6 +350,26 @@ export function messageEdited(seq: number, edit: Message, at: string): HubEvent 
 	};
 }
 
+/** The `message.card_updated` event: the hub updated its card on `updated` (an ask's approval card, #90); `by` caused it. */
+export function messageCardUpdated(seq: number, updated: Message, by: Actor, at: string): HubEvent {
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.card_updated",
+		occurred_at: at,
+		actor: by,
+		subject: `thread:${updated.thread_id}`,
+		payload: {
+			message_id: updated.id,
+			thread_id: updated.thread_id,
+			space_id: updated.channel_id,
+			author_id: updated.author.id,
+			cards: (updated.cards ?? []).map(({ type, version, data }) => ({ type, version, data })),
+			version: updated.version,
+		},
+	};
+}
+
 /** The `message.deleted` event: `by` deleted the message, which becomes a tombstone (#99). */
 export function messageDeleted(seq: number, deleted: Message, by: Actor, at: string): HubEvent {
 	return {

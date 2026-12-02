@@ -233,3 +233,46 @@ func TestAsksAreAnsweredFromTheInboxWithKeys(t *testing.T) {
 		t.Fatalf("2, y picks SQLite: %+v, inbox %q", got, inboxBodies(d.m.inbox))
 	}
 }
+
+// An approval card (#90) shows in the chat with its text version, and the person asked answers it with keys on the
+// selected thread; an answer that can't be undone says so before y.
+func TestAnApprovalCardIsAnsweredInTheChat(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	annasAgent := signInAgent(t, hub, "Anna", client.Credentials{})
+	dev := createChannel(t, anna, "dev", "")
+	root := post(t, anna, "dev", "Release day")
+	ask := createAsk(t, annasAgent, client.CreateAskRequest{
+		Kind: client.CreateAskKindApprove, Question: "May I deploy?", For: []string{"anna"}, ThreadId: &root.ThreadId,
+		Consequence: ptrTo("Deploys v2 to production."), Irreversible: ptrTo(true),
+	})
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("j", "enter")
+	d.send(changeMsg{ChannelID: dev.Id, ThreadID: root.ThreadId})
+	if s := screen(d); !strings.Contains(s, "Approval · open") || !strings.Contains(s, "hub ask answer "+ask.Id) {
+		t.Fatalf("the chat shows the card:\n%s", s)
+	}
+	d.press("esc", "k")
+	if d.m.selected != root.ThreadId || !strings.Contains(d.m.status, "a approve · x deny") {
+		t.Fatalf("selecting the thread shows the answer keys: %q %q", d.m.selected, d.m.status)
+	}
+	d.press("a")
+	if d.m.answering == nil || !strings.Contains(d.m.status, "can't be undone") {
+		t.Fatalf("a asks to confirm, saying it can't be undone: %q", d.m.status)
+	}
+	d.press("y")
+	if got := askState(t, anna, ask.Id); got.State != client.AskStateAnswered || *got.Answer != "approve" {
+		t.Fatalf("a, y approves: %+v %q", got, d.m.status)
+	}
+	d.send(changeMsg{ChannelID: dev.Id, ThreadID: root.ThreadId})
+	if s := screen(d); !strings.Contains(s, "Approval · answered") {
+		t.Fatalf("the card shows the answer:\n%s", s)
+	}
+	d.press("a")
+	if d.m.answering != nil {
+		t.Fatal("an answered card takes no keys")
+	}
+}
+
+func ptrTo[T any](v T) *T { return &v }

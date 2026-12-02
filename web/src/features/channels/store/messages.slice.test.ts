@@ -161,6 +161,44 @@ describe("messages slice", () => {
 		expect(inThread(messagesReducer(undefined, eventsReceived([edit(2, "Done")])))).toEqual([]);
 	});
 
+	it("updates the hub's card in place on message.card_updated, without marking the message edited (#90)", () => {
+		const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+		const approval = (state: string) => [
+			{ type: "approval", version: 1, data: { ask_id: "ask_1", kind: "approve", state } },
+		];
+		const update = (version: number): HubEvent => ({
+			seq: ++seq,
+			id: `evt_${seq}`,
+			type: "message.card_updated",
+			occurred_at: "2026-12-01T10:20:00Z",
+			actor: anna,
+			subject: "thread:msg_root",
+			payload: {
+				message_id: "msg_1",
+				thread_id: "msg_root",
+				space_id: "spc_dev",
+				author_id: bob.id,
+				cards: approval("answered"),
+				version,
+			},
+		});
+		const question: Message = {
+			...message("msg_1", "2026-12-01T10:05:00Z", "May I deploy?"),
+			cards: approval("open"),
+		};
+		let state = messagesReducer(undefined, loaded(root, question));
+		state = messagesReducer(state, eventsReceived([update(2)]));
+		state = messagesReducer(state, loaded(root, question)); // an older snapshot
+
+		const updated = selectThreadMessages({ messages: state }, "msg_root")[1];
+		expect(updated).toMatchObject({
+			body: "May I deploy?",
+			cards: approval("answered"),
+			version: 2,
+		});
+		expect(updated?.editedAt).toBeUndefined();
+	});
+
 	it("forgets everything on sign-out", () => {
 		expect(
 			inThread(messagesReducer(messagesReducer(undefined, loaded(root)), signedOut())),

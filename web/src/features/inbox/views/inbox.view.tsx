@@ -31,7 +31,13 @@ export function InboxView() {
 								</header>
 								<Markdown body={item.body} labels={markdownLabels()} />
 								{item.ask && (
-									<AskAnswers itemId={item.id} ask={item.ask} onAnswer={handlers.onAnswer} />
+									<AskAnswers
+										itemId={item.id}
+										ask={item.ask}
+										onAnswer={handlers.onAnswer}
+										onConfirm={handlers.onConfirmAnswer}
+										onCancel={handlers.onCancelAnswer}
+									/>
 								)}
 								<footer className="flex gap-2">
 									<Button asChild variant="primary">
@@ -54,11 +60,30 @@ function AskAnswers({
 	itemId,
 	ask,
 	onAnswer,
+	onConfirm,
+	onCancel,
 }: {
 	itemId: string;
 	ask: InboxAskViewModel;
-	onAnswer: (itemId: string, askId: string, answer: string) => void;
+	onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => void;
+	onConfirm: () => void;
+	onCancel: () => void;
 }) {
+	if (ask.confirming) {
+		return (
+			<div
+				role="alertdialog"
+				aria-label={ask.confirming}
+				className="flex flex-wrap items-center gap-2"
+			>
+				<p className="font-medium">{ask.confirming}</p>
+				<Button variant="primary" onClick={onConfirm}>
+					{translate("card.approval.confirmYes")}
+				</Button>
+				<Button onClick={onCancel}>{translate("card.approval.confirmNo")}</Button>
+			</div>
+		);
+	}
 	return (
 		<fieldset
 			aria-label={translate("inbox.ask.answers")}
@@ -68,7 +93,7 @@ function AskAnswers({
 				<Button
 					key={a.answer}
 					variant={a.variant}
-					onClick={() => onAnswer(itemId, ask.id, a.answer)}
+					onClick={() => onAnswer(itemId, ask.id, a.answer, a.confirm)}
 				>
 					{a.label}
 				</Button>

@@ -35,4 +35,27 @@ describe("AnswerAskCommand handler", () => {
 		expect(dispatched).toEqual([inboxItemCompleting("inb_1")]);
 		expect(calls).toEqual([["ask_1", "deny", "k1"]]);
 	});
+
+	it("answers from an approval card without predicting anything (no dispatch)", async () => {
+		const dispatched: UnknownAction[] = [];
+		const calls: string[][] = [];
+		const adapter: IInboxAdapter = {
+			listInbox: () => Promise.reject(new Error("not used")),
+			completeInboxItem: () => Promise.reject(new Error("not used")),
+			answerAsk: async (...args) => {
+				calls.push(args);
+			},
+		};
+
+		await createAnswerAskHandler(adapter)(
+			withIdempotencyKey(
+				AnswerAskCommand({ itemId: null, askId: "ask_1", answer: "approve" }),
+				"k2",
+			),
+			{ dispatch: (action) => dispatched.push(action) },
+		);
+
+		expect(dispatched).toEqual([]);
+		expect(calls).toEqual([["ask_1", "approve", "k2"]]);
+	});
 });

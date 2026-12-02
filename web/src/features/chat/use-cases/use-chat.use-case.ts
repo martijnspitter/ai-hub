@@ -5,6 +5,7 @@ import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { useLoad } from "@/core/use-cases/use-load";
 import type { ThreadSummary } from "@/features/channels";
+import { InboxServiceToken } from "@/features/inbox";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import { useChatChannelRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -24,6 +25,7 @@ import {
 	type SendTarget,
 } from "../services/chat.service";
 import type { ChatSpace, SpaceLink } from "../types/chat.types";
+import type { CardContext } from "./card.view-model";
 import { conversationLabel, participantHandles } from "./conversation-label";
 import {
 	type MessageViewModel,
@@ -48,7 +50,11 @@ const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: un
  */
 export function useChat(space: ChatSpace, threadId: string | null) {
 	const service = useInjected(ChatServiceToken);
+	const inbox = useInjected(InboxServiceToken);
 	const me = useChatMeRepository();
+	// An approval card's answer that can't be undone waits here for its confirmation (#90).
+	const [confirming, setConfirming] = useState<CardContext["confirming"]>(null);
+	const cardContext: CardContext = { meId: me?.user.id ?? null, confirming };
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
 	const conversationId = space.kind === "direct" ? space.conversationId : null;
@@ -115,7 +121,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		.sort(
 			(a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id),
 		)
-		.map((summary) => toTimelineItem(summary, threadId));
+		.map((summary) => toTimelineItem(summary, threadId, cardContext));
 	const waiting =
 		space.kind === "self" && !conversationsLoaded
 			? "loading"
@@ -126,7 +132,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		? {
 				id: threadId,
 				status: thread$.status,
-				messages: thread.messages.map(toMessageViewModel),
+				messages: thread.messages.map((message) => toMessageViewModel(message, cardContext)),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
 					.map(toPendingMessageViewModel),
@@ -162,6 +168,22 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		}
 	};
 
+	// The hub decides who may answer; the card changes when message.card_updated arrives.
+	const answerAsk = (askId: string, answer: string, confirm: boolean) => {
+		if (confirm) {
+			setConfirming({ askId, answer });
+			return;
+		}
+		setConfirming(null);
+		void inbox.answer(null, askId, answer);
+	};
+	const confirmAnswer = () => {
+		if (confirming) {
+			setConfirming(null);
+			void inbox.answer(null, confirming.askId, confirming.answer);
+		}
+	};
+
 	return {
 		viewModel: {
 			title,
@@ -190,14 +212,21 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			onRetryThread: thread$.retry,
 			onRetrySend: retrySend,
 			onDiscard: (clientId: string) => void service.discard(clientId),
+			onAnswer: answerAsk,
+			onConfirmAnswer: confirmAnswer,
+			onCancelAnswer: () => setConfirming(null),
 		},
 	};
 }
 
-function toTimelineItem(summary: ThreadSummary, openId: string | null): TimelineItemViewModel {
+function toTimelineItem(
+	summary: ThreadSummary,
+	openId: string | null,
+	context: CardContext,
+): TimelineItemViewModel {
 	return {
 		id: summary.id,
-		message: toMessageViewModel(summary.root),
+		message: toMessageViewModel(summary.root, context),
 		replies:
 			summary.replyCount === 0
 				? translate("chat.reply")
