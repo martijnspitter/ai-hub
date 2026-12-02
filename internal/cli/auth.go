@@ -41,7 +41,12 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			server := serverURL(opts.server)
 			// Sign in anonymously: an old token for this hub may be expired or revoked, and the hub rejects bad tokens.
-			anon, err := client.NewClientWithResponses(server + "/v1")
+			versions, err := opts.sys.versions()
+			if err != nil {
+				return err
+			}
+			anon, err := client.NewClientWithResponses(server+"/v1",
+				client.WithClientVersion(versions.clientVersion(), warnWhenOlder(versions, stderr)))
 			if err != nil {
 				return &exitError{code: ExitUsage, msg: err.Error()}
 			}
@@ -51,6 +56,10 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 			}
 			if info.JSON200 == nil {
 				return problemError(info.ApplicationproblemJSONDefault, info.StatusCode())
+			}
+			// Before signing in: a token is no use to a CLI the hub refuses.
+			if !versions.compatibleWith(info.JSON200.ApiVersion) {
+				return errIncompatible(versions, info.JSON200)
 			}
 			if tokenName == "" {
 				host, _ := os.Hostname()
@@ -201,7 +210,8 @@ func newLogoutCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Short: "Revoke this machine's token and forget it",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := newSession(opts)
+			// Unversioned: signing out works against any hub, even one that refuses this CLI's API version.
+			s, err := openSession(opts, false)
 			if err != nil {
 				return err
 			}
