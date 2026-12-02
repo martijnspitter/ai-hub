@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -12,6 +13,7 @@ import (
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
 )
 
 var itemID = regexp.MustCompile(`inb_[0-9a-z]{26}`)
@@ -131,5 +133,92 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 	}
 	if code, _, errOut := run(t, "wait", "--thread", "msg_nope"); code != ExitNotFound {
 		t.Fatalf("wait on an unknown thread: %d %q", code, errOut)
+	}
+}
+
+// hub wait rides out a hub restart: it reconnects with backoff and still gets the answer (#62).
+func TestWaitSurvivesAHubRestart(t *testing.T) {
+	databaseURL := testpg.Database(t)
+	base, stopHub := serveHubAt(t, databaseURL, "127.0.0.1:0")
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", base)
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	bob := person(t, "bob@acme.test", "Bob")
+	run(t, "channels", "create", "dev")
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	_, out, _ := run(t, "post", "dev", "@bob is the migration safe to run today?")
+	thread := threadID.FindString(out)
+
+	waitOut, waitErr := &syncBuffer{}, &syncBuffer{}
+	code := make(chan int, 1)
+	go func() {
+		code <- Run([]string{"wait", "--thread", thread, "--timeout", "60s"}, strings.NewReader(""), waitOut, waitErr)
+	}()
+	time.Sleep(time.Second) // let it resolve the thread and start long-polling
+
+	stopHub()
+	waitFor(t, waitErr, "lost the connection to "+base)
+	waitFor(t, waitErr, "retrying in")
+	serveHubAt(t, databaseURL, strings.TrimPrefix(base, "http://"))
+	if r, err := bob.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: "bob-answer"},
+		client.PostMessageRequest{Body: "Yes, after the restart."}); err != nil || r.JSON201 == nil {
+		t.Fatalf("bob's reply: %v", err)
+	}
+
+	select {
+	case c := <-code:
+		if c != ExitOK || !strings.Contains(waitOut.String(), "Reply in thread "+thread) || !strings.Contains(waitOut.String(), "  Yes, after the restart.") {
+			t.Fatalf("wait: %d\n%s\n%s", c, waitOut.String(), waitErr.String())
+		}
+	case <-time.After(20 * time.Second):
+		t.Fatalf("wait didn't return after the hub came back:\n%s\n%s", waitOut.String(), waitErr.String())
+	}
+}
+
+// With no hub to reach at all, hub wait fails at once instead of retrying until its timeout.
+func TestWaitWithoutAHubFailsAtOnce(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_TOKEN", "not-a-real-token")
+	start := time.Now()
+	code, _, errOut := run(t, "wait", "--server", "http://127.0.0.1:9", "--timeout", "30s")
+	if code != ExitUnavailable || !strings.Contains(errOut, "hint:") || strings.Contains(errOut, "retrying") {
+		t.Fatalf("wait: %d %q", code, errOut)
+	}
+	if time.Since(start) > 5*time.Second {
+		t.Fatalf("wait took %s; it should fail at once", time.Since(start))
+	}
+}
+
+// If the hub is still gone when the timeout ends, hub wait says it can't reach the hub (not that nothing arrived).
+func TestWaitWhileTheHubStaysDownEndsUnreachable(t *testing.T) {
+	base, stopHub := serveHubAt(t, testpg.Database(t), "127.0.0.1:0")
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", base)
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	run(t, "channels", "create", "dev")
+	_, out, _ := run(t, "post", "dev", "Anyone around?")
+	thread := threadID.FindString(out)
+
+	waitErr := &syncBuffer{}
+	code := make(chan int, 1)
+	go func() {
+		code <- Run([]string{"wait", "--thread", thread, "--timeout", "3s"}, strings.NewReader(""), io.Discard, waitErr)
+	}()
+	time.Sleep(time.Second) // let it resolve the thread and start long-polling
+	stopHub()
+
+	select {
+	case c := <-code:
+		if c != ExitUnavailable || !strings.Contains(waitErr.String(), "retrying in") || !strings.Contains(waitErr.String(), "cannot reach hub at "+base) {
+			t.Fatalf("wait: %d\n%s", c, waitErr.String())
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatalf("wait didn't end at its timeout:\n%s", waitErr.String())
 	}
 }

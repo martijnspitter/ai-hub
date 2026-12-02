@@ -93,7 +93,7 @@ func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Co
 		newDaemonCmd(),
 		newTUICmd(opts),
 		newInboxCmd(opts, stdout),
-		newWaitCmd(opts, stdout),
+		newWaitCmd(opts, stdout, stderr),
 		newAdminCmd(opts, stdin, stdout, stderr),
 		newAgentCmd(opts, stdin, stdout, stderr),
 		newTokensCmd(opts, stdin, stdout, stderr),

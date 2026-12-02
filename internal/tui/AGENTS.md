@@ -16,6 +16,8 @@
   protocol), `alt+enter` or `ctrl+j` (nearly everywhere); keep all three.
 - **The chat** lists a conversation's latest threads (oldest first) and fetches the messages of the most recently active
   threads with replies, plus the selected one (`loadSpace`); threads whose activity didn't change aren't fetched again.
+  Older threads load a page at a time (pgup at the top, or k on the oldest thread): `threadsWanted` grows by a page and
+  every reload, live ones included, fetches that many through the list cursor, so loaded pages stay loaded.
 - **Desktop notifications** (`hub tui --notify`, `internal/desktopnotify`): each inbox load notifies items newer than
   the newest one seen so far (hub timestamps, never the terminal's clock); the first load only sets that mark.
 - **Seen means done:** inbox items whose message shows in the conversation you are in (focus on the chat or the

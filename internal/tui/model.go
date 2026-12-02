@@ -48,10 +48,15 @@ type Model struct {
 	openSelf   bool
 	threads    []client.Thread // latest activity first; nil while loading
 	threadsOf  string
-	messages   map[string][]client.Message // thread id → its messages, root first, for threads shown expanded
-	loadedAt   map[string]time.Time        // thread id → its last activity when messages[id] was fetched
-	selected   string                      // the thread replies go to; empty: a new message
-	scrollBack int                         // lines scrolled up from the bottom of the chat
+	// threadsWanted is how many of the latest threads to load: a page, plus one per "load older". threadsLoaded is
+	// what the threads on screen were loaded for; it is less than threadsWanted while older threads load.
+	threadsWanted int
+	threadsLoaded int
+	olderThreads  bool                        // the hub has threads older than those loaded
+	messages      map[string][]client.Message // thread id → its messages, root first, for threads shown expanded
+	loadedAt      map[string]time.Time        // thread id → its last activity when messages[id] was fetched
+	selected      string                      // the thread replies go to; empty: a new message
+	scrollBack    int                         // lines scrolled up from the bottom of the chat
 
 	// The inbox view replaces the sidebar's conversations with the caller's open inbox items.
 	inboxView   bool
@@ -97,7 +102,7 @@ func New(ctx context.Context, api client.ClientWithResponsesInterface, server st
 	handles.KeyMap.InsertNewline = key.NewBinding(key.WithDisabled())
 	handles.Placeholder = textHandlesPlaceholder
 	return Model{
-		ctx: ctx, api: api, server: server, me: me, input: input, handles: handles,
+		ctx: ctx, api: api, server: server, me: me, input: input, handles: handles, threadsWanted: threadsPage,
 		messages: map[string][]client.Message{}, loadedAt: map[string]time.Time{}, completing: map[string]bool{},
 	}
 }
@@ -160,6 +165,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case failedMsg:
 		m.setError(msg.err)
+		m.threadsWanted = max(m.threadsLoaded, threadsPage) // loading older threads stops; pressing again retries
 		return m, nil
 	case changeMsg:
 		return m.changed(Change(msg))
@@ -263,6 +269,9 @@ func (m Model) chatKey(key string) (tea.Model, tea.Cmd) {
 	case "k", "up":
 		return m.selectThread(-1)
 	case "pgup", "ctrl+u":
+		if m.scrollBack >= m.maxScrollBack() {
+			return m.loadOlderThreads()
+		}
 		m.scrollBack = clamp(m.scrollBack+m.layout().chatH/2, 0, m.maxScrollBack())
 	case "pgdown", "ctrl+d":
 		m.scrollBack = clamp(m.scrollBack-m.layout().chatH/2, 0, m.maxScrollBack())
@@ -390,6 +399,7 @@ func (m Model) open(e entry, selected string) (tea.Model, tea.Cmd) {
 	if !m.isOpen(e) || e.id == "" {
 		m.openID, m.openDirect, m.openSelf = e.id, e.direct, e.self
 		m.threads, m.threadsOf = nil, ""
+		m.threadsWanted, m.threadsLoaded, m.olderThreads = threadsPage, 0, false
 		m.messages, m.loadedAt = map[string][]client.Message{}, map[string]time.Time{}
 		m.selected = ""
 	}
@@ -418,14 +428,30 @@ func (m Model) reloadSpace(extra ...string) tea.Cmd {
 			want = append(want, id)
 		}
 	}
-	return loadSpace(m.ctx, m.api, m.openID, m.openDirect, maps.Clone(m.loadedAt), want)
+	return loadSpace(m.ctx, m.api, m.openID, m.openDirect, m.threadsWanted, maps.Clone(m.loadedAt), want)
+}
+
+// loadOlderThreads loads the next page of older threads of the open conversation, if the hub has any and none
+// are loading yet. They show above the oldest thread; what is on screen stays in place.
+func (m Model) loadOlderThreads() (tea.Model, tea.Cmd) {
+	if !m.olderThreads || m.threadsLoaded < m.threadsWanted {
+		return m, nil
+	}
+	m.threadsWanted += threadsPage
+	return m, m.reloadSpace()
+}
+
+// loadingOlderThreads reports whether older threads were asked for and haven't arrived yet.
+func (m Model) loadingOlderThreads() bool {
+	return m.threadsLoaded > 0 && m.threadsLoaded < m.threadsWanted
 }
 
 func (m Model) spaceLoaded(msg spaceLoadedMsg) (tea.Model, tea.Cmd) {
-	if msg.spaceID != m.openID {
-		return m, nil // another conversation is open by now
+	if msg.spaceID != m.openID || msg.wanted != m.threadsWanted {
+		return m, nil // another conversation is open by now, or older threads were asked for since
 	}
 	m.threads, m.threadsOf = msg.threads, msg.spaceID
+	m.threadsLoaded, m.olderThreads = msg.wanted, msg.older
 	for id, lt := range msg.loaded {
 		m.messages[id], m.loadedAt[id] = lt.messages, lt.thread.LastActivityAt
 	}
@@ -449,6 +475,8 @@ func (m Model) selectThread(delta int) (tea.Model, tea.Cmd) {
 		i = len(order) - 1
 	case i < 0:
 		return m, nil
+	case i+delta < 0:
+		return m.loadOlderThreads() // past the oldest thread
 	default:
 		i += delta
 	}

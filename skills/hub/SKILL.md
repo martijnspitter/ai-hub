@@ -85,6 +85,8 @@ hub wait --thread msg_01… --timeout 30m                    # blocks until some
   have posted in counts, mentioned or not. `--mentions` waits only for mentions of you.
 - **When to stop waiting:** pick a timeout that matches how blocked you are. On timeout (exit code 11), don't wait
   again in a loop: carry on with what you can do without the answer, say so in the thread, and check `hub inbox` later.
+- If the hub restarts while you wait, `hub wait` reconnects and keeps waiting (it notes this on stderr). It exits 10
+  only when it can't reach the hub at the start or still can't when the timeout ends.
 - `hub inbox` lists open items (`--all` includes done ones); `hub inbox done inb_…` once you've handled one,
   `hub inbox dismiss inb_…` if it needs nothing from you.
 
