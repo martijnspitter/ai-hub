@@ -12,7 +12,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: docker db-reset install help setup web-add check lint lint-go lint-web lint-api lint-migrations gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
+.PHONY: docker db-reset install help setup web-add check lint lint-go lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -30,7 +30,7 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 
 check: lint test ## Everything CI runs, except e2e
 
-lint: lint-api lint-go lint-web lint-migrations ## Lint API description, Go, web and migrations
+lint: lint-api lint-go lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
 
 lint-go:
 	$(GO_TOOL) golangci-lint run ./...
@@ -61,6 +61,16 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 			exit 1; \
 		fi; \
 	done
+
+# Pinned like the tools in tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
+ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
+SHELL_SCRIPTS := deploy/install.sh
+lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
+	@$(ACTIONLINT)
+	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
+	elif command -v docker >/dev/null 2>&1; then docker run --rm --quiet -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) $(SHELL_SCRIPTS); \
+	else echo "error: lint-release needs shellcheck"; echo "hint: install shellcheck, or Docker to run $(SHELLCHECK_IMAGE)"; exit 1; fi
 
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
@@ -103,6 +113,31 @@ install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
 # GO_TAGS=webembed embeds web/dist (package web); without it the hub serves a "web app not built" page at /.
 build-go:
 	go build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
+
+# Release files (.github/workflows/release.yml): hub for each platform (web embedded) as hub_<os>_<arch>.tar.gz, the pi
+# bridge stamped with this version, the install script, and checksums.txt (SHA-256) over all of them.
+DIST := dist
+RELEASE_PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
+dist: build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: git describe)
+	rm -rf $(DIST)
+	mkdir -p $(DIST)/pi-hub-bridge
+	@set -e; for p in $(RELEASE_PLATFORMS); do \
+		os=$${p%/*}; arch=$${p#*/}; out=$(DIST)/hub_$${os}_$${arch}; \
+		echo "hub $(VERSION) for $$os/$$arch"; \
+		mkdir -p $$out; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -tags webembed -ldflags "-s -w $(LDFLAGS)" -o $$out/hub ./cmd/hub; \
+		cp LICENSE $$out/; \
+		tar -C $$out -czf $$out.tar.gz hub LICENSE; \
+		rm -r $$out; \
+	done
+	cp -R integrations/pi-hub-bridge/package.json integrations/pi-hub-bridge/README.md integrations/pi-hub-bridge/src $(DIST)/pi-hub-bridge/
+	find $(DIST)/pi-hub-bridge/src \( -name '*.test.ts' -o -name 'test-fixtures.ts' \) -delete
+	node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(p,null,"\t")+"\n")' \
+		"$(CURDIR)/$(DIST)/pi-hub-bridge/package.json" "$(patsubst v%,%,$(VERSION))"
+	tar -C $(DIST) -czf $(DIST)/pi-hub-bridge.tar.gz pi-hub-bridge
+	rm -r $(DIST)/pi-hub-bridge
+	cp deploy/install.sh $(DIST)/
+	cd $(DIST) && shasum -a 256 *.tar.gz install.sh > checksums.txt
 
 dev: db build-web ## Run hub serve --dev from source with the web app at http://127.0.0.1:8080 (loads $(HUB_ENV_FILE) if it exists)
 	@if [ -f "$(HUB_ENV_FILE)" ]; then echo "loading $(HUB_ENV_FILE)"; set -a; . "$(HUB_ENV_FILE)"; set +a; fi; \

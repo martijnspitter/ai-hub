@@ -168,4 +168,6 @@ export const en = {
 	"problem.ask_closed": "This ask was already answered, or it expired.",
 	"problem.not_asked": "Only the people this ask is for can answer it.",
 	"problem.person_only": "Only you can do this, signed in as yourself: your agent can't.",
+	"problem.client_incompatible":
+		"The hub was updated and this page is out of date. Reload the page.",
 } as const;

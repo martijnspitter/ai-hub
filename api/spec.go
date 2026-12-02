@@ -38,3 +38,16 @@ func Version(doc map[string]any) string {
 	v, _ := info["version"].(string)
 	return v
 }
+
+// InfoVersion returns info.version of the embedded document: the API version clients built from this source speak.
+func InfoVersion() (string, error) {
+	var doc struct {
+		Info struct {
+			Version string `yaml:"version"`
+		} `yaml:"info"`
+	}
+	if err := yaml.Unmarshal(YAML, &doc); err != nil {
+		return "", fmt.Errorf("parse embedded openapi.yaml: %w", err)
+	}
+	return doc.Info.Version, nil
+}

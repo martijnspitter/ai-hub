@@ -19,7 +19,8 @@ type options struct {
 	json             bool
 	server           string
 	sys              system
-	stdoutIsTerminal bool // stdout is a terminal someone reads: hub init won't print secrets to it
+	stdoutIsTerminal bool      // stdout is a terminal someone reads: hub init won't print secrets to it
+	stderr           io.Writer // warnings that don't fail the command, e.g. a CLI older than the hub
 }
 
 // system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
@@ -30,12 +31,13 @@ type system struct {
 	interactive      func(io.Reader) bool            // whether stdin is a terminal a person types into
 	readSecret       func(io.Reader) (string, error) // reads a line from the terminal without echo (hub init); nil in tests
 	outputIsTerminal func(io.Writer) bool            // whether stdout is a terminal; nil in tests
+	versions         func() (cliVersions, error)     // what this CLI was built as; tests pretend to be other versions
 }
 
 func osSystem() system {
 	return system{
 		keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal,
-		readSecret: readHiddenLine, outputIsTerminal: stdoutIsTerminal,
+		readSecret: readHiddenLine, outputIsTerminal: stdoutIsTerminal, versions: builtVersions,
 	}
 }
 
@@ -52,6 +54,7 @@ func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, rawStdout, rawStderr io.Writer) int {
 	opts := &options{sys: sys, stdoutIsTerminal: sys.outputIsTerminal != nil && sys.outputIsTerminal(rawStdout)}
 	safeStdout, stderr := termsafe.NewWriter(rawStdout), termsafe.NewWriter(rawStderr)
+	opts.stderr = stderr
 	defer func() { _, _ = safeStdout.Flush(), stderr.Flush() }()
 	stdout := terminalOutput{opts: opts, raw: rawStdout, safe: safeStdout}
 	root := newRootCmd(opts, stdin, stdout, stderr, rawStderr)

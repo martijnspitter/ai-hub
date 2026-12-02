@@ -19,6 +19,10 @@
   the env file is 0600 and never inside a git working tree; the Kubernetes Secret is never printed to a terminal.
   It validates the answers with the server's own rules (`config.Load`). Tests use fake values that don't look like
   credentials and must not print them, even in failure messages.
+- **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
+  incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on
+  stderr. `hub info` and `hub login` check `get_server_info` themselves; `hub logout` sends no version, so signing out
+  works against any hub. Tests pretend to be other versions with `runAs`.
 - **The token decides who the CLI acts as** (ADR-0027): `HUB_TOKEN`, else `HUB_TOKEN_FILE`, else the person token from
   `hub login`. There is no `--as`; a set `HUB_AS` is refused, because an agent following old instructions would act
   as its owner.
