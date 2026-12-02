@@ -112,7 +112,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newSkillCmd(stdout),
 		newServeCmd(serverLog),
 		newHealthcheckCmd(),
-		newDaemonCmd(),
+		newDaemonCmd(opts, stderr),
 		newTUICmd(opts),
 		newInboxCmd(opts, stdout),
 		newWaitCmd(opts, stdout, stderr),
@@ -121,6 +121,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newTokensCmd(opts, stdin, stdout, stderr),
 		newAsksCmd(opts, stdout),
 		newAskCmd(opts, stdin, stdout, stderr),
+		newSessionsCmd(opts, stdout),
 	)
 	return root
 }
@@ -138,17 +139,6 @@ func newVersionCmd(opts *options, stdout io.Writer) *cobra.Command {
 			_, err := fmt.Fprintf(stdout, "hub %s (commit %s, built %s, %s)\n",
 				info.Version, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
 			return err
-		},
-	}
-}
-
-func newDaemonCmd() *cobra.Command {
-	return &cobra.Command{
-		Use:   "daemon",
-		Short: "Run the runner daemon for your agent",
-		Args:  cobra.NoArgs,
-		RunE: func(_ *cobra.Command, _ []string) error {
-			return notImplemented("hub daemon", "14")
 		},
 	}
 }

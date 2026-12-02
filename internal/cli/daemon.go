@@ -1,0 +1,246 @@
+package cli
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/daemon"
+)
+
+func newDaemonCmd(opts *options, stderr io.Writer) *cobra.Command {
+	var (
+		harness, workdir, bin string
+		maxParallel           int
+		minAge, freshFor      time.Duration
+	)
+	cmd := &cobra.Command{
+		Use:   "daemon [--harness pi|claude-code]",
+		Short: "Wake your agent: answer its inbox in headless pi or Claude Code sessions, one per thread",
+		Long: `Run your agent's runner (ADR-0006): take items from its inbox, ask its wake policy (and you, when the policy
+says so) whether it may wake up, and run one headless turn of the harness per thread: a new session for a new
+thread, the thread's session resumed for a follow-up. The session reads the thread with hub read and answers with
+hub reply; its own final output reaches nobody. Sessions run in talk mode (read-only) in --workdir.
+
+The daemon acts as your agent with an agent token, never with your own sign-in (ADR-0027):
+  hub agent token --name daemon --out ~/.config/ai-hub/daemon-token
+  HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
+Woken sessions get the same token through HUB_TOKEN_FILE, and HUB_HARNESS and HUB_SESSION_LABEL to say who answered.
+
+Live sessions win: the daemon only takes items at least --min-age old, so a live session long-polling the inbox
+(the pi hub bridge) gets new ones first. Pass --min-age 0 when you run no live session. One turn per thread at a
+time (a message that arrives during a turn joins the thread's session in the next one), --max-parallel threads at
+once. A thread's session idle longer than --fresh-for is replaced by a new one that rereads the thread;
+hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			recipe, ok := daemon.Recipes[harness]
+			if !ok {
+				return &exitError{code: ExitUsage, msg: "unknown harness " + harness, hint: "use one of: " + strings.Join(daemon.HarnessNames(), ", ")}
+			}
+			if bin != "" {
+				recipe.Bin = bin
+			}
+			if _, err := exec.LookPath(recipe.Bin); err != nil {
+				return &exitError{code: ExitConfig, msg: fmt.Sprintf("can't find %s: %v", recipe.Bin, err), hint: "install it, or pass its path with --harness-bin"}
+			}
+			dir, err := filepath.Abs(workdir)
+			if err != nil {
+				return &exitError{code: ExitUsage, msg: err.Error()}
+			}
+			tokenFile, cleanup, err := daemonTokenFile()
+			if err != nil {
+				return err
+			}
+			defer cleanup()
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			if err := requireAgent(cmd.Context(), s); err != nil {
+				return err
+			}
+			var handler slog.Handler = slog.NewTextHandler(stderr, nil)
+			if opts.json {
+				handler = slog.NewJSONHandler(stderr, nil)
+			}
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			d := daemon.New(daemon.Config{
+				API: s.api, Server: s.server, TokenFile: tokenFile, Recipe: recipe, Workdir: dir, Env: os.Environ(),
+				MaxParallel: maxParallel, MinAge: minAge, FreshFor: freshFor, Logger: slog.New(handler),
+			})
+			return d.Run(ctx)
+		},
+	}
+	cmd.Flags().StringVar(&harness, "harness", daemon.Pi.Harness, "the harness to run: "+strings.Join(daemon.HarnessNames(), " or "))
+	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
+	cmd.Flags().StringVar(&workdir, "workdir", ".", "the checkout sessions run in")
+	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
+	cmd.Flags().DurationVar(&minAge, "min-age", daemon.DefaultMinAge, "only take items at least this old, so live sessions get them first")
+	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
+	return cmd
+}
+
+// daemonTokenFile is the file holding the agent token for woken sessions: HUB_TOKEN_FILE, or a private copy of
+// HUB_TOKEN removed when the daemon stops. The daemon never runs on the owner's sign-in (ADR-0027).
+func daemonTokenFile() (path string, cleanup func(), err error) {
+	if os.Getenv("HUB_TOKEN") == "" {
+		if path = os.Getenv("HUB_TOKEN_FILE"); path != "" {
+			abs, err := filepath.Abs(path)
+			return abs, func() {}, err
+		}
+		return "", nil, &exitError{
+			code: ExitUnauthenticated, msg: "hub daemon runs with your agent's token, not your own sign-in",
+			hint: "mint one: hub agent token --name daemon --out ~/.config/ai-hub/daemon-token, then run HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon",
+		}
+	}
+	dir, err := os.MkdirTemp("", "hub-daemon-")
+	if err != nil {
+		return "", nil, err
+	}
+	path = filepath.Join(dir, "agent-token")
+	if err := writeSecretFile(path, os.Getenv("HUB_TOKEN")+"\n"); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", nil, err
+	}
+	return path, func() { _ = os.RemoveAll(dir) }, nil
+}
+
+// requireAgent fails unless the token acts as an agent.
+func requireAgent(ctx context.Context, s *session) error {
+	resp, err := s.api.GetMeWithResponse(ctx, &client.GetMeParams{})
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if resp.JSON200 == nil {
+		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	if resp.JSON200.ActingAs.Type != client.ActorTypeAgent {
+		return &exitError{
+			code: ExitForbidden, msg: "this token acts as " + resp.JSON200.ActingAs.DisplayName + ", not as an agent",
+			hint: "give hub daemon an agent token (HUB_TOKEN_FILE): hub agent token --name daemon --out <file>",
+		}
+	}
+	return nil
+}
+
+func newSessionsCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var (
+		thread string
+		all    bool
+		key    string
+	)
+	cmd := &cobra.Command{
+		Use:   "sessions [--thread msg_…] [--all]",
+		Short: "List your agent's thread sessions: which harness session answers which thread",
+		Long: `List your agent's thread sessions, newest first (ADR-0006): each thread hub daemon woke your agent for has one
+session, resumed for every follow-up. Without --all, ended sessions are left out. Works with your own sign-in
+(your agent's sessions) and with the agent token.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			params := &client.ListThreadSessionsParams{}
+			if thread != "" {
+				root, err := threadRoot(cmd.Context(), s, thread)
+				if err != nil {
+					return err
+				}
+				params.ThreadId = &root
+			}
+			if all {
+				states := []client.ThreadSessionState{
+					client.ThreadSessionStateStarting, client.ThreadSessionStateWorking, client.ThreadSessionStateWaiting,
+					client.ThreadSessionStateIdle, client.ThreadSessionStateEnded,
+				}
+				params.State = &states
+			}
+			resp, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), params)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			return renderSessions(stdout, resp.JSON200.Data)
+		},
+	}
+	cmd.Flags().StringVar(&thread, "thread", "", "only this thread's sessions (any msg_… id in it)")
+	cmd.Flags().BoolVar(&all, "all", false, "include ended sessions")
+
+	restart := &cobra.Command{
+		Use:   "restart <thread-id>",
+		Short: "End a thread's session: its next wake-up starts a new one that rereads the thread",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			root, err := threadRoot(cmd.Context(), s, args[0])
+			if err != nil {
+				return err
+			}
+			list, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), &client.ListThreadSessionsParams{ThreadId: &root})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if list.JSON200 == nil {
+				return problemError(list.ApplicationproblemJSONDefault, list.StatusCode())
+			}
+			if len(list.JSON200.Data) == 0 {
+				return &exitError{code: ExitNotFound, msg: "thread " + root + " has no open session", hint: "its next wake-up starts one; see hub sessions --all"}
+			}
+			resp, err := s.api.ReleaseThreadSessionWithResponse(cmd.Context(), list.JSON200.Data[0].Id,
+				&client.ReleaseThreadSessionParams{IdempotencyKey: newKey(key)},
+				client.ReleaseThreadSessionRequest{State: client.ReleaseThreadSessionStateEnded})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			_, err = fmt.Fprintf(stdout, "Ended session %s of thread %s; the next wake-up starts a new one.\n", resp.JSON200.Id, root)
+			return err
+		},
+	}
+	restart.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.AddCommand(restart)
+	return cmd
+}
+
+func renderSessions(w io.Writer, list []client.ThreadSession) error {
+	if len(list) == 0 {
+		_, err := fmt.Fprintln(w, "No thread sessions.")
+		return err
+	}
+	for _, s := range list {
+		held := ""
+		if s.Holder != nil {
+			held = " · held by " + *s.Holder
+		}
+		_, _ = fmt.Fprintf(w, "%s · thread %s · %s %s · %s · %s%s · resume id %s\n", s.Id, s.ThreadId, s.Harness, s.Mode, s.State,
+			when(&s.UpdatedAt), held, s.ResumeId)
+	}
+	return nil
+}

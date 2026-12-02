@@ -27,14 +27,6 @@ type exitError struct {
 
 func (e *exitError) Error() string { return e.msg }
 
-func notImplemented(what, issue string) error {
-	return &exitError{
-		code: ExitNotImplemented,
-		msg:  what + " is not implemented yet",
-		hint: "tracked in https://github.com/martijnspitter/ai-hub/issues/" + issue,
-	}
-}
-
 func exitCodeAndHint(err error) (int, string) {
 	var ee *exitError
 	if errors.As(err, &ee) {
