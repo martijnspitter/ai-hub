@@ -242,7 +242,7 @@ func askStatus(a client.Ask) string {
 	case a.State == client.AskStateAnswered && a.AnsweredBy != nil:
 		return fmt.Sprintf("answered %q by %s (@%s) at %s", deref(a.Answer), a.AnsweredBy.DisplayName, a.AnsweredBy.Handle, when(a.AnsweredAt))
 	case a.State == client.AskStateOpen && a.ExpiresAt != nil:
-		return "open until " + when(a.ExpiresAt)
+		return "open until " + a.ExpiresAt.Local().Format("2006-01-02 15:04")
 	}
 	return string(a.State)
 }
