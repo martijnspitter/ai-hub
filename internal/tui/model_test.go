@@ -2,6 +2,7 @@ package tui
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -276,7 +277,7 @@ func TestProblemsShowInTheStatusLine(t *testing.T) {
 	}
 
 	// A thread that doesn't exist.
-	d.run(loadSpace(t.Context(), anna, d.m.openID, false, nil, []string{"msg_01h455vb4pex5vsknk084sn02q"}))
+	d.run(loadSpace(t.Context(), anna, d.m.openID, false, threadsPage, nil, []string{"msg_01h455vb4pex5vsknk084sn02q"}))
 	if !d.m.isError || !strings.Contains(d.m.status, "not_found") && !strings.Contains(d.m.status, "404") {
 		t.Fatalf("missing thread: %q", d.m.status)
 	}
@@ -336,5 +337,72 @@ func TestChangesRefetchWhatIsOnScreen(t *testing.T) {
 func TestSanitizeDropsEscapeSequences(t *testing.T) {
 	if got := sanitize("a\x1b[2Jb\tc\nd\x07"); got != "a[2Jb c\nd" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// The chat shows the latest page of threads; pgup at the top, or k on the oldest thread, loads older ones (#108).
+func TestOlderThreadsLoadPageByPage(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	dev := createChannel(t, anna, "dev", "")
+	createChannel(t, anna, "ops", "")
+	total := threadsPage + 5
+	for i := 1; i <= total; i++ {
+		post(t, anna, "dev", fmt.Sprintf("Thread %d", i))
+	}
+	chatText := func(d *driver) string {
+		lines, _ := d.m.chatLines(80)
+		return ansi.Strip(strings.Join(lines, "\n"))
+	}
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("j", "shift+tab")
+	if d.m.openID != dev.Id || d.m.focus != focusChat {
+		t.Fatalf("#dev should be open with the chat focused: %q focus %d", d.m.openID, d.m.focus)
+	}
+	if got := rootBodies(d.m.timeline()); len(got) != threadsPage || got[0] != "Thread 6" || !d.m.olderThreads {
+		t.Fatalf("the latest page first, and the hub has older threads: %d threads from %q, older %v", len(got), got[0], d.m.olderThreads)
+	}
+	if !strings.HasPrefix(chatText(d), textOlderThreads) {
+		t.Fatalf("the top of the chat says how to load older threads:\n%s", chatText(d))
+	}
+
+	// pgup scrolls; at the top it loads the older threads, which go above what is on screen.
+	for range 100 {
+		if len(d.m.threads) > threadsPage {
+			break
+		}
+		d.press("pgup")
+	}
+	if got := rootBodies(d.m.timeline()); len(got) != total || got[0] != "Thread 1" || d.m.olderThreads {
+		t.Fatalf("pgup at the top loads the rest: %d threads from %q, older %v", len(got), got[0], d.m.olderThreads)
+	}
+	if strings.Contains(chatText(d), textOlderThreads) {
+		t.Fatalf("no older threads left, no hint:\n%s", chatText(d))
+	}
+	d.send(changeMsg{ChannelID: dev.Id})
+	if len(d.m.threads) != total {
+		t.Fatalf("a live change keeps the older threads: %d", len(d.m.threads))
+	}
+
+	// Another conversation and back: the latest page again. k past the oldest thread loads the older ones too.
+	d.press("h", "j", "k", "shift+tab")
+	if d.m.openID != dev.Id || len(d.m.threads) != threadsPage {
+		t.Fatalf("reopened #dev with the latest page: %q %d", d.m.openID, len(d.m.threads))
+	}
+	for range threadsPage {
+		d.press("k")
+	}
+	if d.m.selected != d.m.timeline()[0].Id || len(d.m.threads) != threadsPage {
+		t.Fatalf("k walks up to the oldest thread loaded: %q, %d threads", d.m.selected, len(d.m.threads))
+	}
+	oldest := d.m.selected
+	d.press("k")
+	if got := rootBodies(d.m.timeline()); len(got) != total || d.m.selected != oldest {
+		t.Fatalf("k on the oldest thread loads older ones and keeps the selection: %d threads, selected %q", len(got), d.m.selected)
+	}
+	d.press("k")
+	if d.m.timeline()[d.m.threadIndex(oldest)-1].Id != d.m.selected {
+		t.Fatalf("k then moves into the older threads: %q", d.m.selected)
 	}
 }
