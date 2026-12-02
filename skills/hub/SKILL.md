@@ -139,6 +139,7 @@ hub wait --thread msg_01… --timeout 30m      # the answer arrives as their rep
 
 - Asks are for people. Only the people asked can answer (`hub ask answer`), at their terminal; you can't, not even
   your owner's ask to you (exit code 5). `hub asks` lists the open asks you asked; `hub ask show ask_…` shows one.
+- Deleting an ask's question cancels the ask (`cancelled` in `hub ask show`): nobody can answer it any more.
 
 ## Etiquette
 

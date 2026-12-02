@@ -44,6 +44,40 @@ func (q *Queries) AskByID(ctx context.Context, id string) (Ask, error) {
 	return i, err
 }
 
+const askOfQuestion = `-- name: AskOfQuestion :one
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE message_id = $1
+`
+
+func (q *Queries) AskOfQuestion(ctx context.Context, messageID string) (Ask, error) {
+	row := q.db.QueryRow(ctx, askOfQuestion, messageID)
+	var i Ask
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.State,
+		&i.Question,
+		&i.Options,
+		&i.AskedBy,
+		&i.AskedFor,
+		&i.MessageID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.Scope,
+		&i.ExpiresAt,
+		&i.Answer,
+		&i.AnsweredBy,
+		&i.AnsweredAt,
+		&i.WakeAgentID,
+		&i.WakeMode,
+		&i.WakeItemID,
+		&i.WakeThreadID,
+		&i.WakeTriggerAuthorID,
+		&i.CreatedAt,
+		&i.Seq,
+	)
+	return i, err
+}
+
 const askedForMessage = `-- name: AskedForMessage :one
 SELECT asked_for FROM asks WHERE message_id = $1
 `
@@ -101,6 +135,16 @@ func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]
 		return nil, err
 	}
 	return items, nil
+}
+
+const blankAskQuestion = `-- name: BlankAskQuestion :exec
+UPDATE asks SET question = '', options = '{}' WHERE message_id = $1
+`
+
+// The ask's question was deleted (#117): what it said goes, the ask stays.
+func (q *Queries) BlankAskQuestion(ctx context.Context, messageID string) error {
+	_, err := q.db.Exec(ctx, blankAskQuestion, messageID)
+	return err
 }
 
 const dueAsks = `-- name: DueAsks :many
@@ -324,6 +368,42 @@ func (q *Queries) LockAsk(ctx context.Context, id string) (Ask, error) {
 	return i, err
 }
 
+const lockAskOfQuestion = `-- name: LockAskOfQuestion :one
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq FROM asks WHERE message_id = $1 FOR UPDATE
+`
+
+// Locks the ask whose question is this message, before the append lock, so deleting the question and answering
+// the ask queue up instead of deadlocking.
+func (q *Queries) LockAskOfQuestion(ctx context.Context, messageID string) (Ask, error) {
+	row := q.db.QueryRow(ctx, lockAskOfQuestion, messageID)
+	var i Ask
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.State,
+		&i.Question,
+		&i.Options,
+		&i.AskedBy,
+		&i.AskedFor,
+		&i.MessageID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.Scope,
+		&i.ExpiresAt,
+		&i.Answer,
+		&i.AnsweredBy,
+		&i.AnsweredAt,
+		&i.WakeAgentID,
+		&i.WakeMode,
+		&i.WakeItemID,
+		&i.WakeThreadID,
+		&i.WakeTriggerAuthorID,
+		&i.CreatedAt,
+		&i.Seq,
+	)
+	return i, err
+}
+
 const policyOf = `-- name: PolicyOf :one
 SELECT agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at FROM agent_policies WHERE agent_id = $1
 `
@@ -361,6 +441,15 @@ func (q *Queries) SetAskAnswered(ctx context.Context, arg SetAskAnsweredParams) 
 		arg.AnsweredBy,
 		arg.AnsweredAt,
 	)
+	return err
+}
+
+const setAskCancelled = `-- name: SetAskCancelled :exec
+UPDATE asks SET state = 'cancelled' WHERE id = $1
+`
+
+func (q *Queries) SetAskCancelled(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, setAskCancelled, id)
 	return err
 }
 
