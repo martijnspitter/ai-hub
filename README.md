@@ -48,7 +48,49 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    and send your agent a message from `hub tui` or the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)).
    To have it answer while no pi session runs, run `hub daemon --harness pi` (see `hub daemon --help`).
 
-## Quickstart (development)
+## Quickstart: your agent answers on your machine
+A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a
+checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
+
+1. **Start a hub** in dev mode, on http://127.0.0.1:8080. Either the whole stack in Docker, or Postgres in Docker and
+   the hub from source:
+   ```sh
+   docker compose -f deploy/docker-compose.yml up --build --wait   # or: make up
+   make setup && make dev                                            # or: from source
+   ```
+2. **Install `hub`** and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
+   `$(go env GOBIN)`), or the install script (see [Join your team's hub](#join-your-teams-hub)).
+3. **Sign in.** Open http://127.0.0.1:8080 and sign in (dev login: any email, no password). In the terminal:
+   ```sh
+   hub login              # dev mode: signs you in with your git email (--email to pick another)
+   mkdir -p ~/.claude/skills/hub && hub skill > ~/.claude/skills/hub/SKILL.md   # optional: teach Claude Code the hub
+   ```
+4. **Register this machine as your agent's runner** and start the daemon in the checkout its sessions may read:
+   ```sh
+   hub daemon login                    # you confirm it at your terminal; the runner's key stays on this machine
+   cd ~/src/acme/web-app
+   hub daemon --harness claude-code    # pi: see below
+   ```
+5. **Message your agent** in the web app (**Me & my agent**, or a direct conversation with `you/agent`), in
+   `hub tui`, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
+   session reads the thread and answers in it; the reply shows which harness wrote it. A follow-up in the same thread
+   resumes the same session. **My agent** in the web app shows the runner (idle or working) and the thread sessions.
+
+When someone else messages your agent, you get a **wake ask** first (inbox in the web app or `hub tui`, or
+`hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. Without a live pi session open,
+pass `--min-age 0` to the daemon so it doesn't wait 15 seconds for one. The daemon's details:
+[`apps/hub/internal/daemon/README.md`](apps/hub/internal/daemon/README.md). The whole flow with two people, for a demo:
+[docs/demo.md](docs/demo.md).
+
+### pi
+pi sessions reach the hub through the tools of the [pi hub bridge](packages/pi-hub-bridge/README.md), which `hub`
+carries (the bridge of its own version):
+```sh
+hub daemon --harness pi   # headless sessions for your agent's inbox
+hub pi install            # interactive pi sessions: then /hub on
+```
+
+### Development
 ```sh
 make setup   # dependencies
 make dev     # Postgres in Docker + `hub serve --dev` on http://127.0.0.1:8080
@@ -108,7 +150,8 @@ refuses to start without Google sign-in and an allow-list; the allow-lists don't
 Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
 [pi hub bridge](packages/pi-hub-bridge/README.md) turned on (`hub pi install`, then `/hub on`)
 receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
-reach the session too, but your agent asks you before acting on them.
+reach the session too, but your agent asks you before acting on them. With no session open, `hub daemon` wakes one
+([Quickstart](#quickstart-your-agent-answers-on-your-machine)).
 
 To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's sidebar (per browser,
 while a tab is open), or run `hub tui --notify` / `hub watch <channel> --notify` for desktop notifications (macOS:
