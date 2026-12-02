@@ -8,6 +8,7 @@ import type {
 	Message,
 	Problem,
 	Thread,
+	ThreadSession,
 } from "./api/types.ts";
 import { agentTokenHint } from "./credentials.ts";
 
@@ -97,10 +98,15 @@ export class HubClient {
 
 	/**
 	 * next_inbox_item: takes the oldest pending item and marks it delivered, waiting up to `waitSeconds` (long-poll).
-	 * Returns undefined when nothing arrived.
+	 * Returns undefined when nothing arrived. With `holder`, only items in threads whose session that holder holds.
 	 */
-	async nextInboxItem(waitSeconds: number, signal?: AbortSignal): Promise<InboxItem | undefined> {
-		const body = await this.request("GET", `/inbox/next?wait=${waitSeconds}`, { signal });
+	async nextInboxItem(
+		waitSeconds: number,
+		signal?: AbortSignal,
+		holder?: string,
+	): Promise<InboxItem | undefined> {
+		const query = holder ? `&holder=${encodeURIComponent(holder)}` : "";
+		const body = await this.request("GET", `/inbox/next?wait=${waitSeconds}${query}`, { signal });
 		return body === undefined ? undefined : (body as InboxItem);
 	}
 
@@ -148,6 +154,68 @@ export class HubClient {
 	/** list_inbox: the open items, newest first. */
 	async listInbox(limit: number, signal?: AbortSignal): Promise<Page<InboxItem>> {
 		return (await this.request("GET", `/inbox?limit=${limit}`, { signal })) as Page<InboxItem>;
+	}
+
+	/** list_inbox: the items nobody has taken on yet (pending, or delivered and not acked), newest first. */
+	async listUntakenInbox(limit: number, signal?: AbortSignal): Promise<Page<InboxItem>> {
+		return (await this.request("GET", `/inbox?state=pending&state=delivered&limit=${limit}`, {
+			signal,
+		})) as Page<InboxItem>;
+	}
+
+	/** list_thread_sessions: the thread's open sessions of the agent. */
+	async listThreadSessions(threadId: string, signal?: AbortSignal): Promise<ThreadSession[]> {
+		const page = (await this.request(
+			"GET",
+			`/thread-sessions?thread_id=${encodeURIComponent(threadId)}`,
+			{ signal },
+		)) as Page<ThreadSession>;
+		return page.data;
+	}
+
+	/** start_thread_session: binds a new session to the thread, held by `holder`; the thread's old session ends. */
+	async startThreadSession(
+		start: { threadId: string; resumeId: string; holder: string; holdSeconds: number },
+		signal?: AbortSignal,
+	): Promise<ThreadSession> {
+		return (await this.request("POST", "/thread-sessions", {
+			signal,
+			body: {
+				thread_id: start.threadId,
+				harness,
+				resume_id: start.resumeId,
+				mode: "talk",
+				holder: start.holder,
+				hold_seconds: start.holdSeconds,
+			},
+		})) as ThreadSession;
+	}
+
+	/** hold_thread_session: takes or renews the hold. */
+	async holdThreadSession(
+		sessionId: string,
+		holder: string,
+		holdSeconds: number,
+		signal?: AbortSignal,
+	): Promise<ThreadSession> {
+		return (await this.request("POST", `/thread-sessions/${encodeURIComponent(sessionId)}/hold`, {
+			signal,
+			body: { holder, state: "idle", hold_seconds: holdSeconds },
+		})) as ThreadSession;
+	}
+
+	/** release_thread_session */
+	async releaseThreadSession(
+		sessionId: string,
+		holder: string,
+		state: "idle" | "ended",
+		signal?: AbortSignal,
+	): Promise<ThreadSession> {
+		return (await this.request(
+			"POST",
+			`/thread-sessions/${encodeURIComponent(sessionId)}/release`,
+			{ signal, body: { holder, state } },
+		)) as ThreadSession;
 	}
 
 	/** get_channel, by name or `spc_…` id. */

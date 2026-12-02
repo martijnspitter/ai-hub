@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.1.0
+  version: 0.1.1
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -1623,6 +1623,15 @@ paths:
             minimum: 0
             maximum: 3600
             default: 0
+        - name: holder
+          in: query
+          required: false
+          description: |
+            Only items in threads whose open thread session this holder holds (start_thread_session,
+            hold_thread_session; a hold that expired doesn't count), so a live session takes only its own threads
+            and leaves the rest to the runner (#83). Holding no thread's session, it gets nothing.
+          schema:
+            $ref: "#/components/schemas/ThreadSessionHolder"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:

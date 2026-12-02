@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
  * The API version this bridge speaks: `info.version` of api/openapi.yaml, sent as `Hub-Client-Version`. Bump it with
  * the spec (api/AGENTS.md); api-version.test.ts fails until they match.
  */
-export const apiVersion = "0.1.0";
+export const apiVersion = "0.1.1";
 
 /** This package's version, from its package.json: releases stamp the hub's version into it (README, Versions). */
 export const bridgeVersion = packageVersion();

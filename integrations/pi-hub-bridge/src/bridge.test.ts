@@ -23,6 +23,8 @@ class FakeHub {
 	meAnswers: Me[] = [];
 	threadFailure: Error | undefined;
 	connects = 0;
+	/** The holder each poll asked for (undefined: every thread). */
+	readonly holders: Array<string | undefined> = [];
 
 	push(...items: InboxItem[]): void {
 		this.pending.push(...items);
@@ -43,7 +45,8 @@ class FakeHub {
 				}
 				return this.meAnswers.shift() ?? annaAgentMe;
 			},
-			nextInboxItem: async (_wait, signal) => {
+			nextInboxItem: async (_wait, signal, holder) => {
+				this.holders.push(holder);
 				while (this.pending.length === 0) {
 					await new Promise<void>((resolve, reject) => {
 						this.waiting.push(resolve);
@@ -100,7 +103,13 @@ afterEach(async () => {
 	await Promise.all(running.splice(0).map((b) => b.stop()));
 });
 
-function startBridge(options: { deliver?: (item: InboxItem) => void } = {}): Harness {
+function startBridge(
+	options: {
+		deliver?: (item: InboxItem) => void;
+		holder?: () => string | undefined;
+		afterPoll?: () => Promise<void>;
+	} = {},
+): Harness {
 	const hub = new FakeHub();
 	const harness: Harness = {
 		hub,
@@ -121,6 +130,8 @@ function startBridge(options: { deliver?: (item: InboxItem) => void } = {}): Har
 		sleep: async (ms) => {
 			harness.sleeps.push(ms);
 		},
+		...(options.holder ? { holder: options.holder } : {}),
+		...(options.afterPoll ? { afterPoll: options.afterPoll } : {}),
 	});
 	running.push(harness.bridge);
 	return harness;
@@ -151,6 +162,31 @@ describe("HubBridge", () => {
 		expect(delivered[0]?.me).toBe(annaAgentMe);
 		expect(delivered[0]?.thread?.thread.id).toBeDefined();
 		expect(bridge.status).toMatchObject({ state: "listening", delivered: 2, me: annaAgentMe });
+	});
+
+	it("polls for this session's threads only (its holder) and keeps them after every poll (#83)", async () => {
+		let after = 0;
+		let holder: string | undefined = "pi-bridge@laptop/0199a6a2";
+		const { hub, bridge, delivered } = startBridge({
+			holder: () => holder,
+			afterPoll: async () => {
+				after++;
+				if (after === 1) {
+					throw new Error("hub unreachable");
+				}
+			},
+		});
+		hub.push(inboxItem("inb_1", message("msg_1", anna, "mine")));
+		bridge.start();
+		await eventually(() => expect(delivered).toHaveLength(1));
+		await eventually(() => expect(after).toBe(1));
+		expect(hub.holders).toEqual(["pi-bridge@laptop/0199a6a2", "pi-bridge@laptop/0199a6a2"]);
+
+		holder = undefined; // /hub on --all
+		hub.push(inboxItem("inb_2", message("msg_2", anna, "any")));
+		await eventually(() => expect(delivered).toHaveLength(2));
+		expect(hub.holders.at(-1)).toBeUndefined();
+		expect(after).toBe(2);
 	});
 
 	it("keeps waiting for new items while listening", async () => {

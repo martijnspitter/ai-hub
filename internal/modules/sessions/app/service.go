@@ -119,6 +119,12 @@ func (s *Service) List(ctx context.Context, a auth.Actor, threadID string, state
 	return views, next, err
 }
 
+// ThreadsHeldBy lists the threads whose open session of the agent holder holds now. The inbox module uses it for
+// next_inbox_item?holder= (#83): a live session takes only its own threads.
+func (s *Service) ThreadsHeldBy(ctx context.Context, agentID, holder string) ([]string, error) {
+	return s.q.ThreadsHeldBy(ctx, store.ThreadsHeldByParams{AgentID: agentID, Holder: holder, Now: s.clock.Now()})
+}
+
 // Start is a request to start a new session for a thread.
 type Start struct {
 	ThreadRef string // any message in the thread

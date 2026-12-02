@@ -158,6 +158,7 @@ WHERE recipient_id = $1::text
   AND created_at <= $3::timestamptz
   AND ($4::text IS NULL OR kind = $4::text)
   AND ($5::text IS NULL OR thread_id = $5::text)
+  AND ($6::text[] IS NULL OR thread_id = ANY($6::text[]))
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED
@@ -169,6 +170,7 @@ type LockNextDeliverableParams struct {
 	CreatedBefore time.Time
 	Kind          *string
 	ThreadID      *string
+	ThreadIds     []string
 }
 
 // The recipient's oldest deliverable item matching the filters, locked: pending, or delivered with a lease that
@@ -181,6 +183,7 @@ func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverab
 		arg.CreatedBefore,
 		arg.Kind,
 		arg.ThreadID,
+		arg.ThreadIds,
 	)
 	var i InboxItem
 	err := row.Scan(
@@ -204,7 +207,8 @@ SELECT created_at FROM inbox_items
 WHERE recipient_id = $1::text AND state = 'pending'
   AND ($2::text IS NULL OR kind = $2::text)
   AND ($3::text IS NULL OR thread_id = $3::text)
-  AND created_at > $4::timestamptz
+  AND ($4::text[] IS NULL OR thread_id = ANY($4::text[]))
+  AND created_at > $5::timestamptz
 ORDER BY created_at
 LIMIT 1
 `
@@ -213,6 +217,7 @@ type OldestTooYoungPendingParams struct {
 	RecipientID   string
 	Kind          *string
 	ThreadID      *string
+	ThreadIds     []string
 	CreatedBefore time.Time
 }
 
@@ -223,6 +228,7 @@ func (q *Queries) OldestTooYoungPending(ctx context.Context, arg OldestTooYoungP
 		arg.RecipientID,
 		arg.Kind,
 		arg.ThreadID,
+		arg.ThreadIds,
 		arg.CreatedBefore,
 	)
 	var created_at time.Time

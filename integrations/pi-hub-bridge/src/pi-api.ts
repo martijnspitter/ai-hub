@@ -11,6 +11,15 @@ export interface PiContext {
 	ui: PiUi;
 	hasUI: boolean;
 	cwd: string;
+	sessionManager: { getSessionId(): string };
+}
+
+/** A tool call's result, after the tool ran (`tool_result`). */
+export interface PiToolResultEvent {
+	toolName: string;
+	input: unknown;
+	content: Array<{ type: string; text?: string }>;
+	isError: boolean;
 }
 
 export interface PiSessionStartEvent {
@@ -58,6 +67,10 @@ export interface PiExtensionApi {
 		handler: (event: PiSessionStartEvent, ctx: PiContext) => unknown,
 	): () => void;
 	on(event: "session_shutdown", handler: (event: unknown, ctx: PiContext) => unknown): () => void;
+	on(
+		event: "tool_result",
+		handler: (event: PiToolResultEvent, ctx: PiContext) => unknown,
+	): () => void;
 	registerCommand(
 		name: string,
 		options: {

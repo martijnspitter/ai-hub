@@ -11,3 +11,4 @@ export type Me = Schemas["Me"];
 export type Message = Schemas["Message"];
 export type Problem = Schemas["Problem"];
 export type Thread = Schemas["Thread"];
+export type ThreadSession = Schemas["ThreadSession"];

@@ -1861,6 +1861,11 @@ type NextInboxItemParams struct {
 	// as soon as it is old enough.
 	MinAge *int `form:"min_age,omitempty" json:"min_age,omitempty"`
 
+	// Holder Only items in threads whose open thread session this holder holds (start_thread_session,
+	// hold_thread_session; a hold that expired doesn't count), so a live session takes only its own threads
+	// and leaves the rest to the runner (#83). Holding no thread's session, it gets nothing.
+	Holder *ThreadSessionHolder `form:"holder,omitempty" json:"holder,omitempty"`
+
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
@@ -7404,6 +7409,18 @@ func NewNextInboxItemRequest(server string, params *NextInboxItemParams) (*http.
 		if params.MinAge != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "min_age", *params.MinAge, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Holder != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "holder", *params.Holder, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {

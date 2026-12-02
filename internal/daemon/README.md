@@ -71,8 +71,9 @@ minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica
 A live session that long-polls the inbox (the pi hub bridge) must get its items, not the daemon. The daemon only takes
 items at least `--min-age` old (default 15s, `next_inbox_item?min_age=`): a live bridge polls without it and gets new
 items at once; when none is running, the daemon takes them after `--min-age`. Pass `--min-age 0` when you never run
-a live session. Once the bridge takes only its own threads (#83), it registers them as thread sessions it holds, and the
-daemon leaves those threads alone (step 2).
+a live session. With `/hub on`, the bridge takes only its own threads (#83): it holds their thread sessions and polls
+with `next_inbox_item?holder=`, and the daemon leaves those threads alone (step 2); every other thread is the
+daemon's. (`/hub on --all` takes every thread into the live session.)
 
 ## Delivery, restarts and failures
 - Items are delivered under a 5-minute lease (#61). The daemon settles an item only after its turn: if it stops or

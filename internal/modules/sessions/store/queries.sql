@@ -27,3 +27,10 @@ WHERE agent_id = sqlc.arg(agent_id)::text AND state = ANY(sqlc.arg(states)::text
   AND seq < sqlc.arg(before_seq)::bigint
 ORDER BY seq DESC
 LIMIT sqlc.arg(max_rows);
+
+-- name: ThreadsHeldBy :many
+-- The threads whose open session of the agent this holder holds at now (a hold that expired doesn't count).
+SELECT thread_id FROM thread_sessions
+WHERE agent_id = sqlc.arg(agent_id)::text AND holder = sqlc.arg(holder)::text AND state <> 'ended'
+  AND held_until > sqlc.arg(now)::timestamptz
+ORDER BY thread_id;
