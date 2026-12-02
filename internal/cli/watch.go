@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -29,9 +30,12 @@ type watchTarget struct {
 	threadID  string // set when watching a thread
 }
 
-// matches reports whether e is a new message in the target.
+// watchedEvents are the message events `hub watch` prints: new messages, and edits and deletions (#129).
+var watchedEvents = []string{"message.posted", "message.edited", "message.deleted"}
+
+// matches reports whether e is a new, edited or deleted message in the target.
 func (t watchTarget) matches(e client.Event) bool {
-	if e.Type != "message.posted" {
+	if !slices.Contains(watchedEvents, e.Type) {
 		return false
 	}
 	if t.threadID != "" {
@@ -45,10 +49,12 @@ func newWatchCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "watch <channel | thread>",
 		Short: "Follow a channel or a thread (msg_… id) live: print new messages as they arrive (Ctrl-C to stop)",
-		Long: `Follow a channel or a thread (msg_… id) live: print new messages as they arrive.
+		Long: `Follow a channel or a thread (msg_… id) live: print new messages as they arrive, and one line for each
+message that is edited ("msg_… edited by …: the new text") or deleted ("msg_… deleted by …").
 
 Reconnects with backoff when the connection drops and resumes where it left off, without gaps or duplicates.
-With --json, prints each new message's event (the GET /v1/events envelope) as one JSON object per line.
+With --json, prints each of those events (the GET /v1/events envelope: message.posted, message.edited,
+message.deleted) as one JSON object per line.
 With --notify, also raises a desktop notification for each new item in your inbox, wherever it is.
 Ctrl-C stops watching (exit code 0).`,
 		Args: cobra.ExactArgs(1),
