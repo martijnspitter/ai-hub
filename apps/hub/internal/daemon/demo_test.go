@@ -46,7 +46,7 @@ func TestMVPDemo(t *testing.T) {
 		t.Fatal(err)
 	}
 	bobs := r.config(daemon.ClaudeCode)
-	bobs.API, bobs.TokenFile = bobRunner, bobTokenFile
+	bobs.API, bobs.TokenFile, bobs.RunnerID = bobRunner, bobTokenFile, runnerID
 	bobs.Env = append(os.Environ(), "FAKE_HARNESS_LOG="+r.log)
 	bobs.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
 	run(t, bobs)
