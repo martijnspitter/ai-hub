@@ -66,14 +66,16 @@ func TestLoginWhoamiLogout(t *testing.T) {
 	}
 
 	t.Setenv("HUB_HARNESS", "claude-code")
-	code, out, _ = run(t, "whoami", "--as", "agent", "--json")
+	code, out, _ = run(t, "whoami", "--json")
 	var me struct {
 		ActingAs struct{ Handle string } `json:"acting_as"`
-		Via      struct{ Harness string }
+		Via      struct{ Credential, Harness string }
 	}
-	if code != ExitOK || json.Unmarshal([]byte(out), &me) != nil || me.ActingAs.Handle != "anna/agent" || me.Via.Harness != "claude-code" {
-		t.Fatalf("whoami --as agent: %d %q", code, out)
+	if code != ExitOK || json.Unmarshal([]byte(out), &me) != nil || me.ActingAs.Handle != "anna" || me.Via.Harness != "claude-code" ||
+		me.Via.Credential != "person" {
+		t.Fatalf("whoami --json: %d %q", code, out)
 	}
+	t.Setenv("HUB_HARNESS", "")
 
 	if code, out, _ = run(t, "logout"); code != ExitOK || !strings.Contains(out, "Signed out") {
 		t.Fatalf("logout: %d %q", code, out)

@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
 import type { InboxItem, Me, Message, Problem, Thread } from "./api/types.ts";
+import { agentTokenHint } from "./credentials.ts";
 
-// A small fetch client for the few operations the bridge needs (api/openapi.yaml). Every request acts as the
-// signed-in person's own agent and records provenance, like `HUB_AS=agent HUB_HARNESS=pi hub …`.
+// A small fetch client for the few operations the bridge needs (api/openapi.yaml). Its agent token decides that
+// every request acts as the person's own agent (ADR-0027); it records provenance like `HUB_HARNESS=pi hub …`.
 
 export interface HubClientOptions {
 	server: string;
@@ -126,15 +127,14 @@ export class HubClient {
 		if (!this.token) {
 			throw new HubProblemError(
 				401,
-				"not_signed_in",
-				`not signed in to ${this.server}`,
-				`Run \`hub login\` (with HUB_SERVER=${this.server} if that's not your default hub), or set HUB_TOKEN`,
+				"no_agent_token",
+				`no agent token for ${this.server} (HUB_TOKEN or HUB_TOKEN_FILE)`,
+				agentTokenHint,
 			);
 		}
 		const headers: Record<string, string> = {
 			Accept: "application/json",
 			Authorization: `Bearer ${this.token}`,
-			"Hub-Act-As": "agent",
 			"Hub-Harness": harness,
 		};
 		const label = this.sessionLabel().slice(0, maxSessionLabelLength);

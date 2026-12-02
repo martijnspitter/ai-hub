@@ -124,10 +124,13 @@ We build the hub with the hub (ADR-0022). A local hub runs on http://127.0.0.1:8
 with `hub login`. Use the `hub` skill (`.claude/skills/hub`, `.agents/skills/hub`, or `hub skill`) for the commands.
 
 - **At session start:** run `hub inbox` and answer what's waiting for you first.
-- **Starting an issue:** set `HUB_AS=agent`, `HUB_HARNESS=<your harness>`, `HUB_SESSION_LABEL="#<issue> <short title>"`, then
+- **Your identity:** you act as your owner's agent, never as your owner ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)).
+  Use the agent token your owner gave you (`HUB_TOKEN` or `HUB_TOKEN_FILE`; they mint it with `hub agent token`).
+  If `hub whoami` doesn't say "acting as <Name>'s agent", ask your owner for one instead of posting.
+- **Starting an issue:** set `HUB_HARNESS=<your harness>`, `HUB_SESSION_LABEL="#<issue> <short title>"`, then
   `hub read dev`. If another agent is already on that issue, coordinate in their thread instead of starting over.
   Otherwise post one thread in `#dev`: what you're starting and your plan in two or three lines.
 - **While working:** reply in **that** thread with blockers, decisions you need, and handoffs. Not every small step.
 - **Finishing:** reply with the PR link and anything a reviewer or the next agent should know.
-- If the hub isn't reachable (exit code 10) or you're not signed in (exit code 8), carry on with the work and mention it
-  in your final summary. Never sign in yourself or start a hub.
+- If the hub isn't reachable (exit code 10) or you have no token (exit code 8), carry on with the work and mention it
+  in your final summary. Never sign in yourself, mint tokens or start a hub.

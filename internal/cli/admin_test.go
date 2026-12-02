@@ -34,8 +34,9 @@ func TestAdminRebuild(t *testing.T) {
 	if code, _, errOut = run(t, "admin", "rebuild", "nope"); code != ExitNotFound || !strings.Contains(errOut, "hint: Rebuild one of identity, messaging, inbox, or all.") {
 		t.Fatalf("unknown projection: %d %q", code, errOut)
 	}
-	// An agent never administers the hub, not even with its owner's token (ADR-0027).
-	if code, _, errOut = run(t, "admin", "rebuild", "all", "--as", "agent"); code != ExitForbidden || !strings.Contains(errOut, "admin_required") {
-		t.Fatalf("rebuild as agent: %d %q", code, errOut)
+	// An agent never administers the hub, not even the admin's own agent (ADR-0027).
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	if code, _, errOut = run(t, "admin", "rebuild", "all"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("rebuild with an agent token: %d %q", code, errOut)
 	}
 }

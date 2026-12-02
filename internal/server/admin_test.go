@@ -121,9 +121,12 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Only an admin acting as themselves: not a member, and not the admin's own agent (ADR-0027).
-	for name, c := range map[string]*client.ClientWithResponses{"member": bob, "admin's agent": annasAgent} {
-		if r := rebuild(t, c, "all"); r.StatusCode() != 403 || problemCode(r) != "admin_required" {
+	// Only an admin with a person token: not a member, and not the admin's own agent (ADR-0027).
+	for name, c := range map[string]struct {
+		c    *client.ClientWithResponses
+		code string
+	}{"member": {bob, "admin_required"}, "admin's agent": {annasAgent, "person_only"}} {
+		if r := rebuild(t, c.c, "all"); r.StatusCode() != 403 || problemCode(r) != c.code {
 			t.Fatalf("%s rebuilding: %d %s", name, r.StatusCode(), r.Body)
 		}
 	}

@@ -109,7 +109,7 @@ func TestPeopleWithTheSameFirstNameGetLastNameLettersInTheirHandle(t *testing.T)
 	}
 }
 
-func TestTokensAuthenticateAsPersonOrTheirAgent(t *testing.T) {
+func TestTokenDecidesTheActor(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := setup(t)
 	anna, _ := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
@@ -118,27 +118,71 @@ func TestTokensAuthenticateAsPersonOrTheirAgent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a, err := svc.Authenticate(ctx, token, "", "", "")
-	if err != nil || a.Kind != auth.KindUser || a.ID != anna.ID {
-		t.Fatalf("as user: %v %+v", err, a)
+	a, err := svc.Authenticate(ctx, token, "", "")
+	if err != nil || a.Kind != auth.KindUser || a.ID != anna.ID || a.Credential != auth.CredentialPerson {
+		t.Fatalf("person token: %v %+v", err, a)
 	}
-	ag, err := svc.Authenticate(ctx, token, "agent", "claude-code", "fix flaky test")
-	if err != nil || ag.Kind != auth.KindAgent || !kernel.HasPrefix(ag.ID, "agt") || ag.UserID != anna.ID || ag.Harness != "claude-code" {
-		t.Fatalf("as agent: %v %+v", err, ag)
+	issued, err := svc.IssueAgentToken(ctx, a, "pi")
+	if err != nil || issued.Name != "pi" || issued.Agent.OwnerUserID == nil || *issued.Agent.OwnerUserID != anna.ID {
+		t.Fatalf("issue agent token: %v %+v", err, issued)
 	}
-	if _, err := svc.Authenticate(ctx, token, "someone-else", "", ""); code(err) != "invalid_act_as" {
-		t.Fatalf("bad act-as: %v", err)
+	ag, err := svc.Authenticate(ctx, issued.Token, "claude-code", "fix flaky test")
+	if err != nil || ag.Kind != auth.KindAgent || ag.ID != issued.Agent.ID || ag.UserID != anna.ID ||
+		ag.Credential != auth.CredentialAgent || ag.Harness != "claude-code" || ag.TokenID != issued.ID {
+		t.Fatalf("agent token: %v %+v", err, ag)
+	}
+	if cmd := ag.Command("post_message", "k", "h"); cmd.ActorID != issued.Agent.ID || cmd.Via.Credential != "agent" {
+		t.Fatalf("agent command: %+v", cmd)
 	}
 	for _, bad := range []string{"", "nope", app.TokenPrefix + "unknown"} {
-		if _, err := svc.Authenticate(ctx, bad, "", "", ""); code(err) != "invalid_token" {
+		if _, err := svc.Authenticate(ctx, bad, "", ""); code(err) != "invalid_token" {
 			t.Fatalf("token %q: %v", bad, err)
 		}
 	}
 	if err := svc.RevokeToken(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Authenticate(ctx, token, "", "", ""); code(err) != "invalid_token" {
+	if _, err := svc.Authenticate(ctx, token, "", ""); code(err) != "invalid_token" {
 		t.Fatalf("revoked token still works: %v", err)
+	}
+}
+
+func TestListAndRevokeTokensOfAPerson(t *testing.T) {
+	ctx := context.Background()
+	svc, _ := setup(t)
+	anna, _ := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	bob, _ := svc.SignIn(ctx, dev("bob@acme.test", "Bob"))
+	annaToken, _, _ := svc.IssueToken(ctx, anna.ID, "cli")
+	bobToken, _, _ := svc.IssueToken(ctx, bob.ID, "cli")
+	asAnna, _ := svc.Authenticate(ctx, annaToken, "", "")
+	asBob, _ := svc.Authenticate(ctx, bobToken, "", "")
+	agentToken, err := svc.IssueAgentToken(ctx, asAnna, "")
+	if err != nil || agentToken.Name != "agent token" {
+		t.Fatalf("default name: %v %+v", err, agentToken)
+	}
+
+	page, next, err := svc.ListTokens(ctx, asAnna, "", 1)
+	if err != nil || len(page) != 1 || next == "" || page[0].Kind != "person" {
+		t.Fatalf("first page: %v %+v %q", err, page, next)
+	}
+	page, next, err = svc.ListTokens(ctx, asAnna, next, 1)
+	if err != nil || len(page) != 1 || next != "" || page[0].ID != agentToken.ID || page[0].Kind != "agent" {
+		t.Fatalf("second page: %v %+v %q", err, page, next)
+	}
+	if err := svc.RevokeTokenOf(ctx, asBob, agentToken.ID); code(err) != "token_not_found" {
+		t.Fatalf("Bob revokes Anna's token: %v", err)
+	}
+	if err := svc.RevokeTokenOf(ctx, asAnna, agentToken.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := svc.RevokeTokenOf(ctx, asAnna, agentToken.ID); err != nil {
+		t.Fatalf("revoking twice: %v", err)
+	}
+	if _, err := svc.Authenticate(ctx, agentToken.Token, "", ""); code(err) != "invalid_token" {
+		t.Fatalf("revoked agent token still works: %v", err)
+	}
+	if page, _, _ := svc.ListTokens(ctx, asAnna, "", 10); len(page) != 1 {
+		t.Fatalf("revoked tokens are listed: %+v", page)
 	}
 }
 

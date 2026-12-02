@@ -244,8 +244,8 @@ func TestGoogleDeviceLogin(t *testing.T) {
 	if p.JSON201 == nil || p.JSON201.Me.User.Email != "anna@acme.test" || !strings.HasPrefix(p.JSON201.Token, "hubt_") {
 		t.Fatalf("approved: %d %s", p.StatusCode(), p.Body)
 	}
-	me, _ := api(t, base, client.Credentials{Token: p.JSON201.Token, ActAs: "agent"}).GetMeWithResponse(ctx, &client.GetMeParams{})
-	if me.JSON200 == nil || me.JSON200.ActingAs.Handle != "anna/agent" {
+	me, _ := api(t, base, client.Credentials{Token: p.JSON201.Token}).GetMeWithResponse(ctx, &client.GetMeParams{})
+	if me.JSON200 == nil || me.JSON200.ActingAs.Handle != "anna" || me.JSON200.Via == nil || *me.JSON200.Via.Credential != client.ViaCredentialPerson {
 		t.Fatalf("get_me with the device token: %s", me.Body)
 	}
 	if again := poll(); again.StatusCode() != http.StatusNotFound || again.ApplicationproblemJSONDefault.Code != "device_login_expired" {

@@ -34,7 +34,7 @@ type apiHandlers struct {
 var _ api.StrictServerInterface = apiHandlers{}
 
 // mountAPI serves the spec-first API under /v1 (ADR-0016).
-func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, public map[string]bool) {
+func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules) {
 	writeErr := func(w http.ResponseWriter, r *http.Request, err error) {
 		p := problem.FromError(err)
 		if p.Status >= http.StatusInternalServerError {
@@ -42,7 +42,7 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		}
 		problem.Write(w, httpserver.RequestID(r.Context()), p)
 	}
-	strict := api.NewStrictHandlerWithOptions(handlers, []api.StrictMiddlewareFunc{requireAuth(public)}, api.StrictHTTPServerOptions{
+	strict := api.NewStrictHandlerWithOptions(handlers, []api.StrictMiddlewareFunc{requireAuth(rules)}, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem.Write(w, httpserver.RequestID(r.Context()),
 				problem.New(http.StatusBadRequest, "invalid_request", err.Error(), "Check the request against GET /v1/openapi.json."))
@@ -66,15 +66,20 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 	h.Handle("/v1/", identityhttp.Authenticate(identity, writeErr)(mux))
 }
 
-// requireAuth rejects unauthenticated calls to every operation the spec doesn't mark public
-// (`security: []`), so security is declared in the contract, not scattered over handlers.
-func requireAuth(public map[string]bool) api.StrictMiddlewareFunc {
+// requireAuth rejects unauthenticated calls to every operation the spec doesn't mark public (`security: []`), and
+// agent tokens on every operation it marks owner-only (`x-person-only: true`, ADR-0027), so security is declared in
+// the contract, not scattered over handlers.
+func requireAuth(rules operationRules) api.StrictMiddlewareFunc {
 	return func(next api.StrictHandlerFunc, operationID string) api.StrictHandlerFunc {
-		if public[operationID] {
+		if rules.public[operationID] {
 			return next
 		}
+		require := auth.Require
+		if rules.personOnly[operationID] {
+			require = auth.RequirePerson
+		}
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-			if _, err := auth.Require(ctx); err != nil {
+			if _, err := require(ctx); err != nil {
 				return nil, err
 			}
 			return next(ctx, w, r, req)
@@ -82,9 +87,15 @@ func requireAuth(public map[string]bool) api.StrictMiddlewareFunc {
 	}
 }
 
-// publicOperations lists the generated operation names whose spec says `security: []`.
-func publicOperations(doc map[string]any) map[string]bool {
-	public := map[string]bool{}
+// operationRules is what the spec declares about each operation's credentials, by generated operation name.
+type operationRules struct {
+	public     map[string]bool // `security: []`: no credentials needed
+	personOnly map[string]bool // `x-person-only: true`: owner-only, refuses agent tokens (ADR-0027)
+}
+
+// operationRulesOf reads the operation rules from the spec.
+func operationRulesOf(doc map[string]any) operationRules {
+	rules := operationRules{public: map[string]bool{}, personOnly: map[string]bool{}}
 	paths, _ := doc["paths"].(map[string]any)
 	for _, item := range paths {
 		ops, _ := item.(map[string]any)
@@ -93,14 +104,19 @@ func publicOperations(doc map[string]any) map[string]bool {
 			if !ok {
 				continue
 			}
-			sec, declared := op["security"].([]any)
 			id, _ := op["operationId"].(string)
-			if declared && len(sec) == 0 && id != "" {
-				public[goOperationName(id)] = true
+			if id == "" {
+				continue
+			}
+			if sec, declared := op["security"].([]any); declared && len(sec) == 0 {
+				rules.public[goOperationName(id)] = true
+			}
+			if personOnly, _ := op["x-person-only"].(bool); personOnly {
+				rules.personOnly[goOperationName(id)] = true
 			}
 		}
 	}
-	return public
+	return rules
 }
 
 // goOperationName maps an operationId (get_server_info) to the generated name (GetServerInfo).

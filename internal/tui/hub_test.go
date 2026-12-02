@@ -47,8 +47,34 @@ func startHub(t *testing.T) string {
 	return "http://" + ln.Addr().String()
 }
 
-// signIn returns a client for a person on the hub; creds.ActAs etc. pick how they act.
+// signIn returns a client for a person on the hub, with creds' provenance.
 func signIn(t *testing.T, hub, name string, creds client.Credentials) client.ClientWithResponsesInterface {
+	t.Helper()
+	api, _ := signInWithToken(t, hub, name, creds)
+	return api
+}
+
+// signInAgent returns a client for a person's agent, with an agent token they issued (ADR-0027).
+func signInAgent(t *testing.T, hub, name string, creds client.Credentials) client.ClientWithResponsesInterface {
+	t.Helper()
+	_, token := signInWithToken(t, hub, name, client.Credentials{})
+	owner, err := client.NewClientWithResponses(hub+"/v1", client.WithCredentials(client.Credentials{Token: token}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := owner.CreateAgentTokenWithResponse(t.Context(), client.CreateAgentTokenRequest{})
+	if err != nil || resp.JSON201 == nil {
+		t.Fatalf("agent token: %v %s", err, resp.Body)
+	}
+	creds.Token = resp.JSON201.Token
+	api, err := client.NewClientWithResponses(hub+"/v1", client.WithCredentials(creds))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return api
+}
+
+func signInWithToken(t *testing.T, hub, name string, creds client.Credentials) (client.ClientWithResponsesInterface, string) {
 	t.Helper()
 	anon, err := client.NewClientWithResponses(hub + "/v1")
 	if err != nil {
@@ -63,7 +89,7 @@ func signIn(t *testing.T, hub, name string, creds client.Credentials) client.Cli
 	if err != nil {
 		t.Fatal(err)
 	}
-	return api
+	return api, creds.Token
 }
 
 func me(t *testing.T, api client.ClientWithResponsesInterface) client.Me {

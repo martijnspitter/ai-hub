@@ -63,7 +63,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 // deferred to commit (migration 00009), so they survive a rebuild that brings the same users back.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
-		SET CONSTRAINTS api_tokens_user_id_fkey DEFERRED;
+		SET CONSTRAINTS api_tokens_user_id_fkey, api_tokens_agent_id_fkey DEFERRED;
 		DELETE FROM login_identities;
 		DELETE FROM agents;
 		DELETE FROM users`)

@@ -43,6 +43,34 @@ func TestRenderMarkdown(t *testing.T) {
 	}
 }
 
+func TestRenderMarkdownLabelsDiagramsAndCharts(t *testing.T) {
+	body := strings.Join([]string{
+		"```mermaid",
+		"sequenceDiagram",
+		"```",
+		"```vega-lite",
+		`{"mark": "bar"}`,
+		"```",
+		"```go",
+		"x := 1",
+		"```",
+	}, "\n")
+	want := []string{
+		"diagram (open in web)",
+		"│ sequenceDiagram",
+		"chart (open in web)",
+		`│ {"mark": "bar"}`,
+		"│ x := 1",
+	}
+	got := renderMarkdown(body, 80)
+	for i := range got {
+		got[i] = ansi.Strip(got[i])
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
 func TestRenderMarkdownWrapsWithoutSpillingStyles(t *testing.T) {
 	got := renderMarkdown("- **a bold claim that wraps** over lines", 14)
 	for i, l := range got {

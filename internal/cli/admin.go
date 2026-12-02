@@ -13,7 +13,7 @@ import (
 func newAdminCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "admin",
-		Short: "Run the hub (admins only, acting as themselves)",
+		Short: "Run the hub (admins only, with a person token)",
 	}
 	var key string
 	rebuild := &cobra.Command{
@@ -21,7 +21,7 @@ func newAdminCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Short: "Rebuild read models by replaying the event log (after a projector changes)",
 		Long: `Empty a projection's read models (or every projection's, with all) and replay the whole event log into them,
 in one transaction: writes wait until it is done, and reads see the old read models until it commits.
-An unknown name fails and lists the projections. Admins only, acting as themselves: never with --as agent.`,
+An unknown name fails and lists the projections. Admins only, signed in as themselves: an agent token is refused (ADR-0027).`,
 		Example: `  hub admin rebuild all
   hub admin rebuild messaging`,
 		Args: cobra.ExactArgs(1),

@@ -14,6 +14,7 @@ const SystemActor = "system"
 
 // Via records how an event was written (provenance, ADR-0005).
 type Via struct {
+	Credential    string `json:"credential,omitempty"` // the kind of token the command came with: person or agent (ADR-0027)
 	SessionID     string `json:"session_id,omitempty"`
 	RunnerID      string `json:"runner_id,omitempty"`
 	IntegrationID string `json:"integration_id,omitempty"`
