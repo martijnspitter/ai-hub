@@ -72,7 +72,13 @@ export function frameInboxItem({
 		}
 	}
 
-	lines.push("", `The message (${formatTime(message.created_at)}):`, "", quote(message.body), "");
+	lines.push(
+		"",
+		`The message (${formatTime(message.created_at)}):`,
+		"",
+		quote(withCards(message)),
+		"",
+	);
 
 	if (fromOwner) {
 		lines.push(
@@ -175,6 +181,11 @@ function earlierMessages(
 		return before;
 	}
 	return [root, "omitted", ...before.slice(-maxEarlierMessages)];
+}
+
+/** The body, then each card's text version (rendered by the hub, ADR-0026), separated by blank lines. */
+function withCards(message: Message): string {
+	return [message.body, ...(message.cards ?? []).map((card) => card.text)].join("\n\n");
 }
 
 function excerpt(body: string): string {

@@ -12,6 +12,7 @@
 - **Text from other people is sanitized** (`sanitize`) before it reaches the terminal: no escape sequences.
   Message bodies go through `renderMarkdown` (`markdown.go`), which sanitizes first and styles word by word, so a
   style never spills over a line break or into the borders.
+  Cards (ADR-0026) show below the body as the text version the hub renders (`cardLines`), never drawn from their data.
 - **Keys in the composer:** `enter` sends. A newline is `shift+enter` (only where the terminal speaks the kitty keyboard
   protocol), `alt+enter` or `ctrl+j` (nearly everywhere); keep all three.
 - **The chat** lists a conversation's latest threads (oldest first) and fetches the messages of the most recently active

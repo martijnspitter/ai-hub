@@ -160,17 +160,25 @@ func printChannel(w io.Writer, opts *options, c client.Channel, verb string) err
 }
 
 func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
-	var key string
+	var (
+		key       string
+		cardFlags []string
+	)
 	cmd := &cobra.Command{
-		Use:   "post <channel> [text... | -]",
+		Use:   "post <channel> [text... | -] [--card facts=@file.json]",
 		Short: "Start a thread in a channel (text from args or stdin)",
 		Example: `  hub post dev "Starting on #13 (agent CLI)"
   hub post dev - <<'EOF'
   Multi-line update…
-  EOF`,
+  EOF
+  hub post dev "Release 1.4 is out" --card facts=@release.json`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			text, err := messageText(args[1:], stdin)
+			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
+			if err != nil {
+				return err
+			}
+			text, err := postText(args[1:], stdin, cardsUsedStdin)
 			if err != nil {
 				return err
 			}
@@ -178,7 +186,7 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text})
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text, Cards: attached})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -194,17 +202,27 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	return cmd
 }
 
 func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
-	var key string
+	var (
+		key       string
+		cardFlags []string
+	)
 	cmd := &cobra.Command{
-		Use:   "reply <thread> [text... | -]",
+		Use:   "reply <thread> [text... | -] [--card facts=@file.json]",
 		Short: "Reply in a thread (any message id in it; text from args or stdin)",
-		Args:  cobra.MinimumNArgs(1),
+		Example: `  hub reply msg_… "PR is up, ready for review."
+  hub reply msg_… "PR is up for #13: green" --card facts=@pr.json`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			text, err := messageText(args[1:], stdin)
+			attached, cardsUsedStdin, err := readCards(cardFlags, stdin)
+			if err != nil {
+				return err
+			}
+			text, err := postText(args[1:], stdin, cardsUsedStdin)
 			if err != nil {
 				return err
 			}
@@ -212,7 +230,7 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text})
+			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text, Cards: attached})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -227,6 +245,7 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
 	return cmd
 }
 

@@ -5,6 +5,7 @@ import (
 	"context"
 
 	"github.com/martijnspitter/ai-hub/internal/api"
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 )
@@ -128,7 +129,11 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body)
+	attached, err := cardsOf(req.Body.Cards)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached)
 	if err != nil {
 		return nil, err
 	}
@@ -161,7 +166,11 @@ func (h *Messaging) ReplyToThread(ctx context.Context, req api.ReplyToThreadRequ
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body)
+	attached, err := cardsOf(req.Body.Cards)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached)
 	if err != nil {
 		return nil, err
 	}
@@ -243,7 +252,11 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body)
+	attached, err := cardsOf(req.Body.Cards)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached)
 	if err != nil {
 		return nil, err
 	}
@@ -262,6 +275,32 @@ func (h *Messaging) MessagesByID(ctx context.Context, ids []string) (map[string]
 		out[v.Message.ID] = toMessage(v)
 	}
 	return out, nil
+}
+
+// cardsOf takes the cards of a post as sent; the domain checks them against the catalog.
+func cardsOf(in *[]api.CardInput) ([]cards.Card, error) {
+	if in == nil {
+		return nil, nil
+	}
+	out := make([]cards.Card, len(*in))
+	for i, c := range *in {
+		data, err := c.Data.MarshalJSON()
+		if err != nil {
+			return nil, err
+		}
+		out[i] = cards.Card{Type: c.Type, Version: c.Version, Data: data}
+	}
+	return out, nil
+}
+
+// toCards shows a message's cards with their text version.
+func toCards(cs []cards.Card) []api.Card {
+	out := make([]api.Card, len(cs))
+	for i, c := range cs {
+		out[i] = api.Card{Type: c.Type, Version: c.Version, Text: cards.Text(c)}
+		_ = out[i].Data.UnmarshalJSON(c.Data) // keeps the raw JSON; it can't fail
+	}
+	return out
 }
 
 func toActor(p auth.Profile) api.Actor {
@@ -306,6 +345,10 @@ func toMessage(v app.MessageView) api.Message {
 	if len(v.Mentions) > 0 {
 		mentions := toActors(v.Mentions)
 		m.Mentions = &mentions
+	}
+	if len(v.Cards) > 0 {
+		attached := toCards(v.Cards)
+		m.Cards = &attached
 	}
 	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" {
 		m.Via = &api.Via{}

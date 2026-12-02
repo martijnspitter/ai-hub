@@ -98,6 +98,7 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 		for _, line := range strings.Split(m.Body, "\n") {
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}
+		writeCards(w, m.Cards)
 	}
 	return footer(w, next, "hub read "+t.Id+" --after %s", "hub reply "+t.Id+" \"…\" to reply")
 }
@@ -181,5 +182,6 @@ func renderLiveMessage(w io.Writer, e client.Event, inChannel bool) error {
 			return err
 		}
 	}
+	writeEventCards(w, e.Payload)
 	return nil
 }

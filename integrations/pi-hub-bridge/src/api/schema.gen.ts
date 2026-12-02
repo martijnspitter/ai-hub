@@ -480,6 +480,8 @@ export interface paths {
          * Start a thread
          * @description Posts a top-level message, which starts a thread, and joins you to the channel.
          *     Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+         *     A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+         *     A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
          */
         post: operations["post_message"];
         delete?: never;
@@ -520,6 +522,7 @@ export interface paths {
         /**
          * Reply in a thread
          * @description Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+         *     Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
          */
         post: operations["reply_to_thread"];
         delete?: never;
@@ -838,6 +841,8 @@ export interface components {
              *     Handles that match nobody stay plain text.
              */
             mentions?: components["schemas"]["Actor"][];
+            /** @description The message's typed cards (ADR-0026), in order. Omitted when there are none. */
+            cards?: components["schemas"]["Card"][];
             via?: components["schemas"]["Via"];
             /** Format: date-time */
             created_at: string;
@@ -884,8 +889,71 @@ export interface components {
             participants: string[];
         };
         PostMessageRequest: {
-            /** @description Markdown. */
+            /** @description Markdown. With cards, the summary line that clients without the card type show. */
             body: string;
+            /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
+            cards?: components["schemas"]["CardInput"][];
+        };
+        /**
+         * @description A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
+         *     `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
+         *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
+         *     goes through the secret check, and control characters (terminal escape sequences) are refused. The data
+         *     may take up to 10,000 bytes as JSON.
+         */
+        CardInput: {
+            /** @description e.g. `facts`. */
+            type: string;
+            version: number;
+            /** @description The card's content, matching the catalog schema of `type@version`. */
+            data: components["schemas"]["FactsCardV1"];
+        };
+        /** @description A card on a message (ADR-0026). Clients that don't know `type@version` show the body only. */
+        Card: {
+            /** @description e.g. `facts`. */
+            type: string;
+            version: number;
+            /** @description The card's content, matching the catalog schema of `type@version`. */
+            data: components["schemas"]["FactsCardV1"];
+            /**
+             * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+             *     framing). Several lines, no trailing newline.
+             */
+            text: string;
+        };
+        /**
+         * @description The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer.
+         * @example {
+         *       "title": "Pull request",
+         *       "rows": [
+         *         {
+         *           "label": "PR",
+         *           "value": "#42 agent CLI",
+         *           "link": "https://github.com/acme/web-app/pull/42"
+         *         },
+         *         {
+         *           "label": "Checks",
+         *           "value": "all green"
+         *         },
+         *         {
+         *           "label": "Reviewer",
+         *           "value": "@bob"
+         *         }
+         *       ]
+         *     }
+         */
+        FactsCardV1: {
+            title?: string;
+            rows: components["schemas"]["FactsCardV1Row"][];
+        };
+        FactsCardV1Row: {
+            label: string;
+            value: string;
+            /**
+             * Format: uri
+             * @description An `http` or `https` URL the value links to.
+             */
+            link?: string;
         };
         User: {
             /** @description `usr_…` */
@@ -2322,11 +2390,6 @@ export interface operations {
         };
         requestBody: {
             content: {
-                /**
-                 * @example {
-                 *       "body": "PR is up, ready for review."
-                 *     }
-                 */
                 "application/json": components["schemas"]["PostMessageRequest"];
             };
         };
