@@ -7,11 +7,15 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/martijnspitter/ai-hub/internal/client"
 	"github.com/martijnspitter/ai-hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
 	"github.com/martijnspitter/ai-hub/internal/server"
@@ -207,5 +211,82 @@ func TestWatchReconnectsAndResumesAfterTheHubRestarts(t *testing.T) {
 	}
 	if code := stopWatch(); code != ExitOK {
 		t.Fatalf("exit %d", code)
+	}
+}
+
+// fakeNotifyTools puts stand-ins for the desktop notification tools first on PATH; each appends its arguments, one
+// per line, to the returned log.
+func fakeNotifyTools(t *testing.T) (log string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("desktop notifications use macOS or Linux tools")
+	}
+	dir := t.TempDir()
+	log = filepath.Join(dir, "notifications.log")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" >> \"" + log + "\"\n"
+	for _, name := range []string{"terminal-notifier", "notify-send"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(script), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	return log
+}
+
+func TestWatchNotifyRaisesADesktopNotificationForNewInboxItems(t *testing.T) {
+	log := fakeNotifyTools(t)
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+	bob := person(t, "bob@acme.test", "Bob")
+
+	out, _, stop := startWatch(t, "#dev", "--notify")
+	waitFor(t, out, "Watching #dev (Ctrl-C to stop)")
+
+	dm, err := bob.CreateDirectConversationWithResponse(t.Context(), &client.CreateDirectConversationParams{IdempotencyKey: "dm-1"},
+		client.CreateDirectConversationRequest{Participants: []string{"anna"}})
+	if err != nil || dm.JSON201 == nil {
+		t.Fatalf("direct conversation: %v", err)
+	}
+	if resp, err := bob.PostDirectMessageWithResponse(t.Context(), dm.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: "dm-2"},
+		client.PostMessageRequest{Body: "Lunch?\nAt noon."}); err != nil || resp.JSON201 == nil {
+		t.Fatalf("direct message: %v", err)
+	}
+
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		got, _ := os.ReadFile(log)
+		if strings.Contains(string(got), "Bob sent you a message\n") {
+			if !strings.Contains(string(got), "Lunch? At noon.\n") {
+				t.Fatalf("the notification previews the message on one line:\n%s", got)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("no desktop notification; tool log:\n%s", got)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if strings.Contains(out.String(), "Lunch?") {
+		t.Fatalf("the direct message isn't in #dev, so watch doesn't print it:\n%s", out.String())
+	}
+	if code := stop(); code != ExitOK {
+		t.Fatalf("stop: exit %d", code)
+	}
+}
+
+func TestNotifyWithoutAToolIsAUsageError(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	for _, args := range [][]string{{"watch", "dev", "--notify"}, {"tui", "--notify"}} {
+		code, _, errOut := run(t, args...)
+		if code != ExitUsage || !strings.Contains(errOut, "desktop notifications aren't available") || !strings.Contains(errOut, "hint:") {
+			t.Errorf("%v: exit %d\n%s", args, code, errOut)
+		}
 	}
 }

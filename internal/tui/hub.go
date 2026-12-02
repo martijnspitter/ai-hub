@@ -11,6 +11,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
 )
 
 // Talking to the hub. Every call runs in a tea.Cmd so the update loop never blocks on the network.
@@ -67,6 +68,7 @@ type (
 	conversationStartedMsg struct{ conversation client.DirectConversation }
 	sentMsg                struct{ message client.Message }
 	inboxLoadedMsg         struct{ items []client.InboxItem }
+	notifyFailedMsg        struct{ err error }
 	itemDoneMsg            struct {
 		item     client.InboxItem
 		explicit bool // the user pressed d; done because it was seen says nothing
@@ -334,6 +336,16 @@ func postReply(ctx context.Context, api client.ClientWithResponsesInterface, thr
 			return sendFailedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
 		}
 		return sentMsg{message: *resp.JSON201}
+	}
+}
+
+// notify raises a desktop notification; only a failure comes back as a message.
+func notify(ctx context.Context, n desktopnotify.Notifier, note desktopnotify.Notification) tea.Cmd {
+	return func() tea.Msg {
+		if err := n.Notify(ctx, note); err != nil {
+			return notifyFailedMsg{err: err}
+		}
+		return nil
 	}
 }
 

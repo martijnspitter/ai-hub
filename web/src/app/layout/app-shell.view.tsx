@@ -3,6 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { ChatNavView } from "@/features/chat";
 import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
+import { NotificationsToggleView } from "@/features/notifications";
 import { ServerInfoView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { Badge } from "@/shared/ui/badge";
@@ -42,6 +43,7 @@ export function AppShellView() {
 					</ul>
 				</nav>
 				<div className="mt-auto flex flex-col gap-4">
+					<NotificationsToggleView />
 					<AccountView />
 					<ServerInfoView />
 				</div>

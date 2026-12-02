@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
 )
 
 // Reconnect backoff for `hub watch`.
@@ -40,28 +41,37 @@ func (t watchTarget) matches(e client.Event) bool {
 }
 
 func newWatchCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
-	return &cobra.Command{
+	var notify bool
+	cmd := &cobra.Command{
 		Use:   "watch <channel | thread>",
 		Short: "Follow a channel or a thread (msg_… id) live: print new messages as they arrive (Ctrl-C to stop)",
 		Long: `Follow a channel or a thread (msg_… id) live: print new messages as they arrive.
 
 Reconnects with backoff when the connection drops and resumes where it left off, without gaps or duplicates.
 With --json, prints each new message's event (the GET /v1/events envelope) as one JSON object per line.
+With --notify, also raises a desktop notification for each new item in your inbox, wherever it is.
 Ctrl-C stops watching (exit code 0).`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			err := watch(ctx, opts, strings.TrimPrefix(args[0], "#"), stdout, stderr)
+			notifier, err := desktopNotifier(notify)
+			if err != nil {
+				return err
+			}
+			err = watch(ctx, opts, strings.TrimPrefix(args[0], "#"), notifier, stdout, stderr)
 			if ctx.Err() != nil {
 				return nil // Ctrl-C, even before the stream opened
 			}
 			return err
 		},
 	}
+	cmd.Flags().BoolVar(&notify, "notify", false, notifyFlagUsage)
+	return cmd
 }
 
-func watch(ctx context.Context, opts *options, ref string, stdout, stderr io.Writer) error {
+// watch follows the target; with a notifier, new items in the caller's inbox also raise a desktop notification.
+func watch(ctx context.Context, opts *options, ref string, notifier desktopnotify.Notifier, stdout, stderr io.Writer) error {
 	s, err := newSession(opts)
 	if err != nil {
 		return err
@@ -84,12 +94,42 @@ func watch(ctx context.Context, opts *options, ref string, stdout, stderr io.Wri
 	if _, err := fmt.Fprintf(banner, "Watching %s (Ctrl-C to stop)\n", title); err != nil {
 		return err
 	}
+	var onInbox func(client.Event)
+	if notifier != nil {
+		me := boot.JSON200.Me.ActingAs.Id
+		onInbox = func(e client.Event) {
+			if e.Type != "inbox.item_created" || e.Payload["recipient_id"] != me {
+				return
+			}
+			if err := notifyInboxItem(ctx, s, notifier, e); err != nil {
+				_, _ = fmt.Fprintf(stderr, "desktop notification failed: %v\n", err)
+			}
+		}
+	}
 	return followTarget(ctx, s, target, boot.JSON200.Seq, func(e client.Event) error {
 		if opts.json {
 			return encode(stdout, e)
 		}
 		return renderLiveMessage(stdout, e, target.threadID == "")
-	}, stderr)
+	}, onInbox, stderr)
+}
+
+// notifyInboxItem raises the desktop notification for the item an inbox.item_created event names; the inbox
+// listing has its message.
+func notifyInboxItem(ctx context.Context, s *session, notifier desktopnotify.Notifier, e client.Event) error {
+	resp, err := s.api.ListInboxWithResponse(ctx, &client.ListInboxParams{Limit: intp(50)})
+	if err != nil {
+		return err
+	}
+	if resp.JSON200 == nil {
+		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	for _, it := range resp.JSON200.Data {
+		if it.Id == e.Payload["item_id"] {
+			return notifier.Notify(ctx, desktopnotify.ForInboxItem(it))
+		}
+	}
+	return nil // already done or dismissed: nothing needs you anymore
 }
 
 func resolveWatchTarget(ctx context.Context, s *session, ref string) (watchTarget, string, error) {
@@ -114,14 +154,17 @@ func resolveWatchTarget(ctx context.Context, s *session, ref string) (watchTarge
 	return watchTarget{channelID: resp.JSON200.Id}, "#" + resp.JSON200.Name, nil
 }
 
-// followTarget streams events after seq and calls show for the target's new messages. It reconnects with backoff
-// from the last seq it saw, and returns nil when ctx ends (Ctrl-C).
-func followTarget(ctx context.Context, s *session, target watchTarget, seq int64, show func(client.Event) error, stderr io.Writer) error {
+// followTarget streams events after seq and calls show for the target's new messages, and onInbox (if set) for
+// every inbox event. It reconnects with backoff from the last seq it saw, and returns nil when ctx ends (Ctrl-C).
+func followTarget(ctx context.Context, s *session, target watchTarget, seq int64, show func(client.Event) error, onInbox func(client.Event), stderr io.Writer) error {
 	retry := watchRetryMin
 	for {
 		var showErr error
 		err := client.FollowEvents(ctx, s.api.ClientInterface, seq, func(e client.Event) error {
 			seq, retry = e.Seq, watchRetryMin
+			if onInbox != nil && strings.HasPrefix(e.Type, "inbox.") {
+				onInbox(e)
+			}
 			if !target.matches(e) {
 				return nil
 			}

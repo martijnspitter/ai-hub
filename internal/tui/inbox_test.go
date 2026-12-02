@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
 )
 
 func inboxBodies(items []client.InboxItem) []string {
@@ -106,5 +107,62 @@ func TestStreamReportsInboxChanges(t *testing.T) {
 			}
 			return
 		}
+	}
+}
+
+// recordingNotifier records the desktop notifications the TUI raises.
+type recordingNotifier struct {
+	shown []desktopnotify.Notification
+	err   error
+}
+
+func (r *recordingNotifier) Notify(_ context.Context, n desktopnotify.Notification) error {
+	r.shown = append(r.shown, n)
+	return r.err
+}
+
+func TestNewInboxItemsRaiseADesktopNotification(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	bob := signIn(t, hub, "Bob", client.Credentials{})
+	createChannel(t, anna, "dev", "")
+	post(t, bob, "dev", "@anna waiting before the TUI started")
+
+	notifier := &recordingNotifier{}
+	m := New(t.Context(), anna, hub, me(t, anna))
+	m.notifier = notifier
+	d := newDriver(t, m)
+	if len(d.m.inbox) != 1 || len(notifier.shown) != 0 {
+		t.Fatalf("what waited before the TUI started doesn't notify: inbox %d, shown %+v", len(d.m.inbox), notifier.shown)
+	}
+
+	startDirect(t, bob, "Lunch?\nAt noon.", "anna")
+	d.send(changeMsg{Inbox: true})
+	want := []desktopnotify.Notification{{Title: "Bob sent you a message", Body: "Lunch?\nAt noon."}}
+	if len(notifier.shown) != 1 || notifier.shown[0] != want[0] {
+		t.Fatalf("a new item notifies once: %+v", notifier.shown)
+	}
+	d.send(changeMsg{Inbox: true})
+	if len(notifier.shown) != 1 {
+		t.Fatalf("an item notifies only once: %+v", notifier.shown)
+	}
+
+	notifier.err = errors.New("notify-send: exit status 1")
+	post(t, bob, "dev", "@anna and one more")
+	d.send(changeMsg{Inbox: true})
+	if len(notifier.shown) != 2 || !d.m.isError || !strings.Contains(d.m.status, "desktop notification failed") {
+		t.Fatalf("a failed notification shows in the status line: shown %d status %q", len(notifier.shown), d.m.status)
+	}
+}
+
+func TestWithoutNotifierNothingNotifies(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	bob := signIn(t, hub, "Bob", client.Credentials{})
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	startDirect(t, bob, "Lunch?", "anna")
+	d.send(changeMsg{Inbox: true})
+	if len(d.m.inbox) != 1 || d.m.isError {
+		t.Fatalf("the item arrives without a notifier: inbox %d, status %q", len(d.m.inbox), d.m.status)
 	}
 }
