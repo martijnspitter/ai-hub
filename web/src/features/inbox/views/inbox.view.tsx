@@ -1,4 +1,5 @@
 import { Link } from "@tanstack/react-router";
+import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
@@ -24,7 +25,7 @@ export function InboxView() {
 									<span className="text-ink-muted">{item.where}</span>
 									<time className="text-ink-muted text-xs">{item.time}</time>
 								</header>
-								<Markdown body={item.body} />
+								<Markdown body={item.body} labels={markdownLabels()} />
 								<footer className="flex gap-2">
 									<Button asChild variant="primary">
 										<TargetLink target={item.target} />

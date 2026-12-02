@@ -44,6 +44,12 @@ const (
 	textMarkedDone         = "Marked done"
 )
 
+// fenceLabels head fenced blocks the web app draws instead of showing as code.
+var fenceLabels = map[string]string{
+	"mermaid":   "diagram (open in web)",
+	"vega-lite": "chart (open in web)",
+}
+
 // kindLabels say why an inbox item is there.
 var kindLabels = map[client.InboxItemKind]string{
 	client.InboxItemKindMention: "mention",

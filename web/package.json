@@ -17,13 +17,18 @@
 		"@radix-ui/react-slot": "^1.5.0",
 		"@reduxjs/toolkit": "^2.16.0",
 		"@tanstack/react-router": "^1.170.46",
+		"mermaid": "^12.4.0",
 		"openapi-fetch": "^0.17.0",
 		"react": "^19.3.1",
 		"react-dom": "^19.3.1",
 		"react-markdown": "^10.1.0",
 		"react-redux": "^9.3.1",
 		"rehype-sanitize": "^6.0.0",
-		"remark-gfm": "^4.0.1"
+		"remark-gfm": "^4.0.1",
+		"vega": "^6.4.0",
+		"vega-embed": "^7.4.0",
+		"vega-interpreter": "^2.3.2",
+		"vega-lite": "^6.5.0"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "^2.6.9",

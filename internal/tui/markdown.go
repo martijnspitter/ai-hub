@@ -12,6 +12,7 @@ import (
 
 // The Markdown subset the TUI renders: **bold**, *italic*, `code`, fenced code blocks, lists, quotes,
 // headings and [links](url); @mentions are highlighted. Everything else shows as written.
+// ```mermaid and ```vega-lite blocks, drawn as diagrams and charts in the web app (ADR-0026), show as code under a label.
 // The body is sanitized first, so the only escape sequences in the output are the TUI's own styles.
 
 var (
@@ -46,6 +47,9 @@ func renderMarkdown(body string, width int) []string {
 		trimmed := strings.TrimSpace(line)
 		if strings.HasPrefix(trimmed, "```") {
 			fenced = !fenced
+			if label, ok := fenceLabels[strings.TrimSpace(trimmed[3:])]; ok && fenced {
+				out = append(out, wrapSpans([]span{{label, styleDim}}, width, "", "")...)
+			}
 			continue
 		}
 		if fenced {
