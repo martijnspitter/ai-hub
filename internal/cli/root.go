@@ -19,18 +19,20 @@ type options struct {
 	json   bool
 	server string
 	sys    system
+	stderr io.Writer // warnings that don't fail the command, e.g. a CLI older than the hub
 }
 
 // system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
 // they never touch the real keychain.
 type system struct {
-	keychain    tokenStore           // where `hub login` stores the person token; nil without an OS keychain
-	run         commandRunner        // runs the keychain tools for tokens stored in one
-	interactive func(io.Reader) bool // whether stdin is a terminal a person types into
+	keychain    tokenStore                  // where `hub login` stores the person token; nil without an OS keychain
+	run         commandRunner               // runs the keychain tools for tokens stored in one
+	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
+	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
 }
 
 func osSystem() system {
-	return system{keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal}
+	return system{keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal, versions: builtVersions}
 }
 
 // Run executes the CLI and returns the process exit code.
@@ -46,6 +48,7 @@ func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, rawStdout, rawStderr io.Writer) int {
 	opts := &options{sys: sys}
 	safeStdout, stderr := termsafe.NewWriter(rawStdout), termsafe.NewWriter(rawStderr)
+	opts.stderr = stderr
 	defer func() { _, _ = safeStdout.Flush(), stderr.Flush() }()
 	stdout := terminalOutput{opts: opts, raw: rawStdout, safe: safeStdout}
 	root := newRootCmd(opts, stdin, stdout, stderr, rawStderr)

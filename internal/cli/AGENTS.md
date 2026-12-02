@@ -14,6 +14,10 @@
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
   data and passes unchanged; `hub serve` logs to the raw stderr.
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
+- **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
+  incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on
+  stderr. `hub info` and `hub login` check `get_server_info` themselves; `hub logout` sends no version, so signing out
+  works against any hub. Tests pretend to be other versions with `runAs`.
 - **The token decides who the CLI acts as** (ADR-0027): `HUB_TOKEN`, else `HUB_TOKEN_FILE`, else the person token from
   `hub login`. There is no `--as`; a set `HUB_AS` is refused, because an agent following old instructions would act
   as its owner.

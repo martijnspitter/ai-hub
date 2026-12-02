@@ -98,13 +98,14 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
-  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `integrations/pi-hub-bridge`) / no migration on `main` edited, renamed or deleted |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `integrations/pi-hub-bridge`) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web and `integrations/pi-hub-bridge`) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
   | `make gen` | regenerate the Go server (`internal/api`), Go client (`internal/client`) and TS types (`web/src/shared/api`, `integrations/pi-hub-bridge/src/api`) from `api/openapi.yaml`. Never edit `*.gen.*` files. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
+  | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` for macOS/Linux × arm64/amd64, the pi bridge, `install.sh`, `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
   | `make dev` | Postgres in Docker, builds the web app, runs `hub serve --dev` from source with the web app on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`) |
   | `make dev-web` | web dev server |

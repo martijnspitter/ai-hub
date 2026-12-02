@@ -31,7 +31,15 @@ type session struct {
 
 // newSession builds a client. The token decides who it acts as (ADR-0027). It comes from $HUB_TOKEN, else the file
 // $HUB_TOKEN_FILE (agents get an agent token in one of these), else the person token `hub login` stored.
+// Every request says which API version this CLI speaks, so an incompatible hub refuses it (exit code 12) before
+// anything runs, and a CLI older than the hub warns once.
 func newSession(opts *options) (*session, error) {
+	return openSession(opts, true)
+}
+
+// openSession is newSession; without versioned, requests don't say which API version this CLI speaks, so even an
+// incompatible hub answers them (hub logout must always work).
+func openSession(opts *options, versioned bool) (*session, error) {
 	if os.Getenv("HUB_AS") != "" {
 		// Without HUB_TOKEN, an agent following old instructions would act as its owner.
 		return nil, &exitError{
@@ -51,13 +59,30 @@ func newSession(opts *options) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	api, err := client.NewClientWithResponses(server+"/v1", client.WithCredentials(client.Credentials{
+	clientOpts := []client.ClientOption{client.WithCredentials(client.Credentials{
 		Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
-	}))
+	})}
+	if versioned {
+		versionOpt, err := versionOption(opts)
+		if err != nil {
+			return nil, err
+		}
+		clientOpts = append(clientOpts, versionOpt)
+	}
+	api, err := client.NewClientWithResponses(server+"/v1", clientOpts...)
 	if err != nil {
 		return nil, &exitError{code: ExitUsage, msg: err.Error()}
 	}
 	return &session{server: server, api: api, token: token}, nil
+}
+
+// versionOption makes a client send this CLI's API version and warn when the hub is newer.
+func versionOption(opts *options) (client.ClientOption, error) {
+	v, err := opts.sys.versions()
+	if err != nil {
+		return nil, err
+	}
+	return client.WithClientVersion(v.clientVersion(), warnWhenOlder(v, opts.stderr)), nil
 }
 
 func unreachable(server string, err error) error {
@@ -92,6 +117,8 @@ func exitCodeFor(p *client.Problem) int {
 	switch {
 	case p.Code == "secret_detected":
 		return ExitSecretDetected
+	case p.Code == "client_incompatible":
+		return ExitIncompatible
 	case p.Status == client.StatusUnauthorized:
 		return ExitUnauthenticated
 	case p.Status == client.StatusForbidden:

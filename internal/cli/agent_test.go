@@ -31,6 +31,7 @@ func testSystem(interactive bool) system {
 			panic("tests must not run keychain tools")
 		},
 		interactive: func(io.Reader) bool { return interactive },
+		versions:    builtVersions,
 	}
 }
 

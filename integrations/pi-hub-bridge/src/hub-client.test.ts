@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { apiVersion, bridgeVersion } from "./api/api-version.ts";
 import { HubClient, HubProblemError, HubUnreachableError } from "./hub-client.ts";
 import { anna, annaAgentMe, directThread, inboxItem, message } from "./test-fixtures.ts";
 
@@ -47,6 +48,8 @@ describe("HubClient", () => {
 			Authorization: "Bearer test-token",
 			"Hub-Harness": "pi",
 			"Hub-Session-Label": "#67 bridge",
+			"Hub-Client-Version": apiVersion,
+			"User-Agent": `pi-hub-bridge/${bridgeVersion}`,
 		});
 		expect(calls[0]?.headers).not.toHaveProperty("Hub-Act-As");
 	});
