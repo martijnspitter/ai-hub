@@ -14,6 +14,8 @@ export interface paths {
         /**
          * Describe this hub
          * @description Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+         *     It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+         *     version to install.
          */
         get: operations["get_server_info"];
         put?: never;
@@ -1198,7 +1200,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"];
         };
         /** @description A card on a message (ADR-0026). Clients that don't know `type@version` show the body only. */
         Card: {
@@ -1206,7 +1208,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
              *     framing). Several lines, no trailing newline.
@@ -1246,6 +1248,108 @@ export interface components {
              * @description An `http` or `https` URL the value links to.
              */
             link?: string;
+        };
+        /**
+         * @description The `link@1` card: a pull request, issue, commit or deploy, as the agent describes it. The hub never fetches
+         *     the URL (integrations may fill such cards in later, ADR-0009).
+         * @example {
+         *       "kind": "pull_request",
+         *       "title": "agent CLI",
+         *       "url": "https://github.com/acme/web-app/pull/42",
+         *       "state": "open",
+         *       "repo": "acme/web-app",
+         *       "number": 42
+         *     }
+         */
+        LinkCardV1: {
+            /** @enum {string} */
+            kind: "pull_request" | "issue" | "commit" | "deploy";
+            title: string;
+            /**
+             * Format: uri
+             * @description An `http` or `https` URL.
+             */
+            url: string;
+            /**
+             * @description Pull requests and issues: open, draft, merged, closed. Deploys: pending, running, succeeded, failed.
+             * @enum {string}
+             */
+            state?: "open" | "draft" | "merged" | "closed" | "pending" | "running" | "succeeded" | "failed";
+            /** @description e.g. `acme/web-app`. */
+            repo?: string;
+            /** @description The pull request's or issue's number. */
+            number?: number;
+        };
+        /**
+         * @description The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
+         *     Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+         * @example {
+         *       "caption": "Slowest tests",
+         *       "columns": [
+         *         "Test",
+         *         "Time",
+         *         "Runs"
+         *       ],
+         *       "rows": [
+         *         [
+         *           "TestRebuild",
+         *           "4.2s",
+         *           "3"
+         *         ],
+         *         [
+         *           "TestAsks",
+         *           "2.9s",
+         *           "3"
+         *         ]
+         *       ]
+         *     }
+         */
+        TableCardV1: {
+            caption?: string;
+            columns: string[];
+            rows: string[][];
+        };
+        /**
+         * @description The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
+         *     instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
+         *     `loader`, `embedOptions` or `element` anywhere, or a `javascript:` link, is refused.
+         * @example {
+         *       "title": "Build time",
+         *       "summary": "Build time fell from 9 to 6 minutes this week.",
+         *       "spec": {
+         *         "$schema": "https://vega.github.io/schema/vega-lite/v6.json",
+         *         "data": {
+         *           "values": [
+         *             {
+         *               "day": "Mon",
+         *               "minutes": 9
+         *             },
+         *             {
+         *               "day": "Fri",
+         *               "minutes": 6
+         *             }
+         *           ]
+         *         },
+         *         "mark": "bar",
+         *         "encoding": {
+         *           "x": {
+         *             "field": "day",
+         *             "type": "ordinal"
+         *           },
+         *           "y": {
+         *             "field": "minutes",
+         *             "type": "quantitative"
+         *           }
+         *         }
+         *       }
+         *     }
+         */
+        ChartCardV1: {
+            title?: string;
+            /** @description What the chart shows, in one line, such as that build time fell from 9 to 6 minutes this week. */
+            summary: string;
+            /** @description A Vega-Lite spec with inline data (`"data": {"values": [...]}`). */
+            spec: Record<string, never>;
         };
         User: {
             /** @description `usr_…` */
@@ -1416,7 +1520,12 @@ export interface components {
         ServerInfo: {
             /** @description Version of the hub binary. */
             version: string;
-            /** @description Version of this API description (`info.version`). */
+            /**
+             * @description Version of this API description (`info.version`), semver. A client built against API version `c` is
+             *     compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+             *     talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+             *     additive ones the minor (the patch before 1.0).
+             */
             api_version: string;
             /**
              * Format: uuid

@@ -16,6 +16,18 @@ Change it first; never hand-write routes or clients.
 4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
 5. Test through the generated client in `internal/server/*_test.go`.
 
+## API version (`info.version`)
+`info.version` is the API version (semver). Clients send the one they were built against as `Hub-Client-Version`,
+and the hub refuses an incompatible one with 409 `client_incompatible` before the operation runs
+(`internal/server/api.go` → `requireCompatibleClient`; the CLI exits with code 12). Compatible means the same major
+version, and before 1.0 also the same minor (`internal/platform/buildinfo.APICompatible`). So, in the PR that makes the change:
+- **Breaking** (removing or renaming an operation, field or enum value, a new required input, changed meaning): bump
+  the minor while we're at 0.x (`0.1.3` → `0.2.0`), the major from 1.0.
+- **Additive** (a new operation, optional field or enum value clients may ignore): bump the patch at 0.x, the minor from 1.0.
+- Update the copies clients build with: `web/src/shared/api/api-version.ts` and
+  `integrations/pi-hub-bridge/src/api/api-version.ts` (their tests fail until they match). The Go CLI reads the spec.
+- `get_server_info` always answers, whatever the client's version: it's how a refused client learns what to install.
+
 ## Browser sessions and CSRF (`cookieAuth`)
 The web app authenticates with the `hub_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/v1`, `Secure` outside dev
 mode), set by `create_dev_session` or `finish_google_login` and cleared by `delete_session`. It holds an API token from the same hashed token

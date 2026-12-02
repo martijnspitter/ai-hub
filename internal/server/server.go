@@ -117,7 +117,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Asks:          asksHandlers,
 		adminHandlers: &adminHandlers{events: events, identity: identity},
 	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc))
+	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info)
 	h.Handle("/", webApp(web.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
