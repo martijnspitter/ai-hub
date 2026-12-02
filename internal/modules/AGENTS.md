@@ -6,7 +6,7 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../docs/adr/
 |---|---|---|
 | `domain/` | events, decisions, invariants | Pure. Imports only stdlib + `platform/kernel` (depguard strict allowlist). Ids and time come in as arguments. |
 | `app/` | use cases | Load state through `store.New(tx)` inside `eventstore.Execute`'s decide func, call domain, return `Decision{Events, Result}`. Read views after commit. |
-| `store/` | `queries.sql` → sqlc `*.gen.go`, plus a `Projector` | Projectors are deterministic and run in the command's transaction. |
+| `store/` | `queries.sql` → sqlc `*.gen.go`, plus a `Projector` | Projectors are deterministic and run in the command's transaction. `Reset` empties their tables so `hub admin rebuild` can replay the log into them. |
 | `httpapi/` | this module's part of the generated `StrictServerInterface` | decode → app → encode, nothing else. |
 
 ## Adding a module
@@ -26,7 +26,8 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../docs/adr/
   message to a person never pings their agent unless it is addressed or a participant (silent participant, ADR-0008).
 - Domain errors are `kernel.Error` with a stable snake_case code **and a hint** telling the caller what to do next.
 - Events: dotted snake_case types (`message.posted`), snake_case JSON tags, a `subject` (`thread:<id>`) and a `scope`
-  (`org` for channels). Never change an event's meaning; add a version instead.
+  (`org` for channels). Never change an event's meaning; to change its shape, add a version and an upcaster
+  (`internal/platform/eventstore/AGENTS.md`).
 - Races on unique read-model columns surface as unique violations: map them with `db.IsUniqueViolation` to a `Conflict`.
 - Actor of a request: `auth.Require(ctx)`; build the command with `actor.Command(operationId, idempotencyKey, eventstore.HashRequest(…))`.
 

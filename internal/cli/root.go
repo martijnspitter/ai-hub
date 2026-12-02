@@ -79,6 +79,7 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		newTUICmd(opts),
 		newInboxCmd(opts, stdout),
 		newWaitCmd(opts, stdout),
+		newAdminCmd(opts, stdout),
 	)
 	return root
 }

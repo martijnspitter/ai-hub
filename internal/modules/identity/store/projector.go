@@ -59,5 +59,16 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 	return nil
 }
 
+// Reset implements eventstore.Projector. API tokens are not projected but reference users: their foreign key is
+// deferred to commit (migration 00009), so they survive a rebuild that brings the same users back.
+func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
+		SET CONSTRAINTS api_tokens_user_id_fkey DEFERRED;
+		DELETE FROM login_identities;
+		DELETE FROM agents;
+		DELETE FROM users`)
+	return err
+}
+
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }

@@ -6,8 +6,10 @@ Every state change in the hub goes through `Execute` ([ADR-0015](../../../docs/a
 - **Write only through `Execute`.** `decide` may read through its `tx` but must not write; projectors and policies do the writing.
 - **The append lock (`pg_advisory_xact_lock`) makes seq order equal commit order.** Cursor readers (SSE, reactors) rely on it.
   `TestCursorReadersNeverSkipEventsUnderConcurrentWrites` fails without it — keep it that way.
-- **Events are append-only** (a trigger rejects UPDATE/DELETE). To change meaning, add a new event type or version and upcast on read.
-- **Projectors are deterministic and in-transaction**; a projector error rolls back the events too.
+- **Events are append-only** (a trigger rejects UPDATE/DELETE). To change one, add a version and an upcaster (below).
+- **Projectors are deterministic and in-transaction**; a projector error rolls back the events too. They read only
+  the event (never the clock, other tables' state that isn't theirs, or random ids), so `Rebuild` reproduces their read
+  models exactly.
 - **Side effects outside the database only in Reactors**, after commit: delivery is at least once and in seq order, so
   handlers must be idempotent. Never call external systems from a projector, policy or decide func.
 - Policies' follow-up events are authored by `SystemActor` with causation/correlation set; chain depth is capped.
@@ -17,3 +19,30 @@ Every state change in the hub goes through `Execute` ([ADR-0015](../../../docs/a
 - Keys are scoped per actor. Same key + same `RequestHash` → the stored result is replayed and nothing is written;
   same key + different hash → `idempotency_key_reused`.
 - Results are stored as JSON for replay: never put credentials in a `Result`.
+
+## Changing an event: new version + upcaster
+Stored events are never rewritten and never change meaning. To change a payload's shape:
+1. Bump the event's version: `func (MessagePosted) EventVersion() int { return 2 }` (no method = version 1). The Go
+   struct always describes the **current** version.
+2. Register an `Upcaster{Type, From: 1, Upcast}` that turns a version 1 payload into version 2: pure and
+   deterministic, JSON in, JSON out. Pass it in `Options.Upcasters` where the Store is built (`internal/server/server.go`).
+   Upcasters chain per type from version 1 (1→2, 2→3, …); `New` panics on a gap or a duplicate.
+3. Test it with an old payload (see `versions_test.go`: release 1 writes, release 2 reads).
+
+Then:
+- Only the current version can be written: writing any other fails, so a bump without an upcaster (or the reverse)
+  fails in the first test that writes the event.
+- Everything that reads the log gets the current version: `ReadAfter` (reactors, the SSE stream) and `Rebuild`
+  upcast on read. Projectors and policies in the write path only see events that were just written, in the current version.
+- An event newer than the hub knows (after a downgrade) fails to read instead of being misread.
+- Changing what an event *means* is a new event type, not a version.
+
+## Rebuilding read models
+`Store.Rebuild(ctx, name | AllProjections)` (`hub admin rebuild <projection|all>`, admins only) runs each selected
+projector's `Reset` and replays the whole log into it, in one transaction under the append lock. Writes wait, and
+readers see the old read models until it commits. Policies and reactors don't run: their effects are already in the log.
+Use it after changing a projector.
+- `Reset` deletes the projector's own rows (`DELETE`, not `TRUNCATE`, so readers keep their snapshot).
+- A table that isn't projected but has a foreign key into a read model (e.g. `api_tokens` → `users`) needs that key
+  `DEFERRABLE`, and the projector's `Reset` defers it (`SET CONSTRAINTS … DEFERRED`). The rows come back with the same
+  ids, so the check passes at commit. `TestRebuildReproducesIdenticalReadModels` (`internal/server`) fails otherwise.

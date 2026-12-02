@@ -193,6 +193,24 @@ func (e ActAs) Valid() bool {
 	}
 }
 
+// Defines values for RebuildProjectionsParamsHubActAs.
+const (
+	RebuildProjectionsParamsHubActAsAgent RebuildProjectionsParamsHubActAs = "agent"
+	RebuildProjectionsParamsHubActAsUser  RebuildProjectionsParamsHubActAs = "user"
+)
+
+// Valid indicates whether the value is a known member of the RebuildProjectionsParamsHubActAs enum.
+func (e RebuildProjectionsParamsHubActAs) Valid() bool {
+	switch e {
+	case RebuildProjectionsParamsHubActAsAgent:
+		return true
+	case RebuildProjectionsParamsHubActAsUser:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for GetBootstrapParamsHubActAs.
 const (
 	GetBootstrapParamsHubActAsAgent GetBootstrapParamsHubActAs = "agent"
@@ -754,6 +772,24 @@ type Problem struct {
 	Type  string `json:"type"`
 }
 
+// RebuildProjectionsRequest defines model for RebuildProjectionsRequest.
+type RebuildProjectionsRequest struct {
+	// Projection A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names.
+	Projection string `json:"projection"`
+}
+
+// RebuiltProjections defines model for RebuiltProjections.
+type RebuiltProjections struct {
+	// Events How many events were replayed.
+	Events int64 `json:"events"`
+
+	// Projections The projections that were rebuilt.
+	Projections []string `json:"projections"`
+
+	// Seq Seq of the last event replayed. The read models now reflect the log up to here.
+	Seq int64 `json:"seq"`
+}
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
 	// ApiVersion Version of this API description (`info.version`).
@@ -869,6 +905,24 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// RebuildProjectionsParams defines parameters for RebuildProjections.
+type RebuildProjectionsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubActAs Act as yourself (`user`, default) or as your own personal agent (`agent`).
+	HubActAs *RebuildProjectionsParamsHubActAs `json:"Hub-Act-As,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// RebuildProjectionsParamsHubActAs defines parameters for RebuildProjections.
+type RebuildProjectionsParamsHubActAs string
 
 // FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
 type FinishGoogleLoginParams struct {
@@ -1206,6 +1260,9 @@ type ListUsersParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
+type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
+
 // CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
 type CreateDevSessionJSONRequestBody = DevSessionRequest
 
@@ -1306,6 +1363,36 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// RebuildProjectionsWithBody Rebuild read models from the event log
+	//
+	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+	// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+	// transaction: writes wait until it is done, and reads see the old read models until it commits.
+	//
+	// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+	// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+	// the same read models.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+	RebuildProjectionsWithBody(ctx context.Context, params *RebuildProjectionsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RebuildProjections Rebuild read models from the event log
+	//
+	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+	// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+	// transaction: writes wait until it is done, and reads see the old read models until it commits.
+	//
+	// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+	// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+	// the same read models.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+	RebuildProjections(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAgent Get an agent
 	//
@@ -1725,6 +1812,56 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users (the `ListUsers` operationId).
 	ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// RebuildProjectionsWithBody Rebuild read models from the event log
+//
+// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+// transaction: writes wait until it is done, and reads see the old read models until it commits.
+//
+// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+// the same read models.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+func (c *Client) RebuildProjectionsWithBody(ctx context.Context, params *RebuildProjectionsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRebuildProjectionsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RebuildProjections Rebuild read models from the event log
+//
+// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+// transaction: writes wait until it is done, and reads see the old read models until it commits.
+//
+// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+// the same read models.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+func (c *Client) RebuildProjections(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRebuildProjectionsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // GetAgent Get an agent
@@ -2584,6 +2721,92 @@ func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEdit
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewRebuildProjectionsRequest calls the generic RebuildProjections builder with application/json body
+func NewRebuildProjectionsRequest(server string, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRebuildProjectionsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRebuildProjectionsRequestWithBody constructs an http.Request for the RebuildProjections method, with any body, and a specified content type
+func NewRebuildProjectionsRequestWithBody(server string, params *RebuildProjectionsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/rebuild"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubActAs != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Act-As", *params.HubActAs, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Act-As", headerParam1)
+		}
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
 }
 
 // NewGetAgentRequest constructs an http.Request for the GetAgent method
@@ -4839,6 +5062,36 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
+	//
+	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+	// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+	// transaction: writes wait until it is done, and reads see the old read models until it commits.
+	//
+	// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+	// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+	// the same read models.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+	RebuildProjectionsWithBodyWithResponse(ctx context.Context, params *RebuildProjectionsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RebuildProjectionsResponse, error)
+
+	// RebuildProjectionsWithResponse Rebuild read models from the event log
+	//
+	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+	// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+	// transaction: writes wait until it is done, and reads see the old read models until it commits.
+	//
+	// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+	// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+	// the same read models.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+	RebuildProjectionsWithResponse(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*RebuildProjectionsResponse, error)
+
 	// GetAgentWithResponse Get an agent
 	//
 	// A personal or service agent by id.
@@ -5309,6 +5562,54 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users (the `ListUsers` operationId).
 	ListUsersWithResponse(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*ListUsersResponse, error)
+}
+
+type RebuildProjectionsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *RebuiltProjections
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RebuildProjectionsResponse) GetJSON200() *RebuiltProjections {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RebuildProjectionsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RebuildProjectionsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RebuildProjectionsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RebuildProjectionsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RebuildProjectionsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type GetAgentResponse struct {
@@ -7076,6 +7377,48 @@ func (r ListUsersResponse) ContentType() string {
 	return ""
 }
 
+// RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
+//
+// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+// transaction: writes wait until it is done, and reads see the old read models until it commits.
+//
+// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+// the same read models.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+func (c *ClientWithResponses) RebuildProjectionsWithBodyWithResponse(ctx context.Context, params *RebuildProjectionsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RebuildProjectionsResponse, error) {
+	rsp, err := c.RebuildProjectionsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRebuildProjectionsResponse(rsp)
+}
+
+// RebuildProjectionsWithResponse Rebuild read models from the event log
+//
+// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+// them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+// transaction: writes wait until it is done, and reads see the old read models until it commits.
+//
+// Admins only, acting as themselves: an agent (`Hub-Act-As: agent`) gets 403 `admin_required`, even its
+// owner's (ADR-0027). Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+// the same read models.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /admin/rebuild (the `RebuildProjections` operationId).
+func (c *ClientWithResponses) RebuildProjectionsWithResponse(ctx context.Context, params *RebuildProjectionsParams, body RebuildProjectionsJSONRequestBody, reqEditors ...RequestEditorFn) (*RebuildProjectionsResponse, error) {
+	rsp, err := c.RebuildProjections(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRebuildProjectionsResponse(rsp)
+}
+
 // GetAgentWithResponse Get an agent
 //
 // A personal or service agent by id.
@@ -7809,6 +8152,39 @@ func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params 
 		return nil, err
 	}
 	return ParseListUsersResponse(rsp)
+}
+
+// ParseRebuildProjectionsResponse parses an HTTP response from a RebuildProjectionsWithResponse call
+func ParseRebuildProjectionsResponse(rsp *http.Response) (*RebuildProjectionsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RebuildProjectionsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest RebuiltProjections
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseGetAgentResponse parses an HTTP response from a GetAgentWithResponse call
