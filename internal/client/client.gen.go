@@ -6,6 +6,7 @@ package client
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/url"
@@ -556,6 +557,44 @@ type Bootstrap struct {
 	Seq int64 `json:"seq"`
 }
 
+// Card A card on a message (ADR-0026). Clients that don't know `type@version` show the body only.
+type Card struct {
+	// Data The card's content, matching the catalog schema of `type@version`.
+	Data Card_Data `json:"data"`
+
+	// Text The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+	// framing). Several lines, no trailing newline.
+	Text string `json:"text"`
+
+	// Type e.g. `facts`.
+	Type    string `json:"type"`
+	Version int    `json:"version"`
+}
+
+// Card_Data The card's content, matching the catalog schema of `type@version`.
+type Card_Data struct {
+	union json.RawMessage
+}
+
+// CardInput A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
+// `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
+// name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
+// goes through the secret check, and control characters (terminal escape sequences) are refused. The data
+// may take up to 10,000 bytes as JSON.
+type CardInput struct {
+	// Data The card's content, matching the catalog schema of `type@version`.
+	Data CardInput_Data `json:"data"`
+
+	// Type e.g. `facts`.
+	Type    string `json:"type"`
+	Version int    `json:"version"`
+}
+
+// CardInput_Data The card's content, matching the catalog schema of `type@version`.
+type CardInput_Data struct {
+	union json.RawMessage
+}
+
 // Channel defines model for Channel.
 type Channel struct {
 	CreatedAt time.Time `json:"created_at"`
@@ -717,6 +756,23 @@ type Event struct {
 	Via *Via `json:"via,omitempty"`
 }
 
+// FactsCardV1 The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer.
+//
+// Examples: {"rows":[{"label":"PR","link":"https://github.com/acme/web-app/pull/42","value":"#42 agent CLI"},{"label":"Checks","value":"all green"},{"label":"Reviewer","value":"@bob"}],"title":"Pull request"}
+type FactsCardV1 struct {
+	Rows  []FactsCardV1Row `json:"rows"`
+	Title *string          `json:"title,omitempty"`
+}
+
+// FactsCardV1Row defines model for FactsCardV1Row.
+type FactsCardV1Row struct {
+	Label string `json:"label"`
+
+	// Link An `http` or `https` URL the value links to.
+	Link  *string `json:"link,omitempty"`
+	Value string  `json:"value"`
+}
+
 // FieldError defines model for FieldError.
 type FieldError struct {
 	Code   string `json:"code"`
@@ -796,6 +852,9 @@ type Message struct {
 	// Body Markdown, as written. Mentions stay `@handle` in the text; see `mentions`.
 	Body string `json:"body"`
 
+	// Cards The message's typed cards (ADR-0026), in order. Omitted when there are none.
+	Cards *[]Card `json:"cards,omitempty"`
+
 	// ChannelId The space (`spc_…`) the message is in, a channel or a direct conversation.
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
@@ -819,8 +878,11 @@ type NextCursor = string
 
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
-	// Body Markdown.
+	// Body Markdown. With cards, the summary line that clients without the card type show.
 	Body string `json:"body"`
+
+	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
+	Cards *[]CardInput `json:"cards,omitempty"`
 }
 
 // Problem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
@@ -1509,6 +1571,78 @@ type ReplyToThreadJSONRequestBody = PostMessageRequest
 // RequestWakeJSONRequestBody defines body for RequestWake for application/json ContentType.
 type RequestWakeJSONRequestBody = RequestWakeRequest
 
+// AsFactsCardV1 returns the union data inside the Card_Data as a FactsCardV1
+func (t Card_Data) AsFactsCardV1() (FactsCardV1, error) {
+	var body FactsCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFactsCardV1 overwrites any union data inside the Card_Data as the provided FactsCardV1
+func (t *Card_Data) FromFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFactsCardV1 performs a merge with any union data inside the Card_Data, using the provided FactsCardV1
+func (t *Card_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t Card_Data) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *Card_Data) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
+// AsFactsCardV1 returns the union data inside the CardInput_Data as a FactsCardV1
+func (t CardInput_Data) AsFactsCardV1() (FactsCardV1, error) {
+	var body FactsCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromFactsCardV1 overwrites any union data inside the CardInput_Data as the provided FactsCardV1
+func (t *CardInput_Data) FromFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeFactsCardV1 performs a merge with any union data inside the CardInput_Data, using the provided FactsCardV1
+func (t *CardInput_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+func (t CardInput_Data) MarshalJSON() ([]byte, error) {
+	b, err := t.union.MarshalJSON()
+	return b, err
+}
+
+func (t *CardInput_Data) UnmarshalJSON(b []byte) error {
+	err := t.union.UnmarshalJSON(b)
+	return err
+}
+
 // RequestEditorFn is the function signature for the RequestEditor callback function
 type RequestEditorFn func(ctx context.Context, req *http.Request) error
 
@@ -2012,6 +2146,8 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2022,6 +2158,8 @@ type ClientInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -2222,6 +2360,7 @@ type ClientInterface interface {
 	// ReplyToThreadWithBody Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -2231,6 +2370,7 @@ type ClientInterface interface {
 	// ReplyToThread Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -3102,6 +3242,8 @@ func (c *Client) LeaveChannel(ctx context.Context, channel ChannelRef, params *L
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes any type of body and a specified content type.
 //
@@ -3122,6 +3264,8 @@ func (c *Client) PostMessageWithBody(ctx context.Context, channel ChannelRef, pa
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -3542,6 +3686,7 @@ func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetTh
 // ReplyToThreadWithBody Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes any type of body and a specified content type.
 //
@@ -3561,6 +3706,7 @@ func (c *Client) ReplyToThreadWithBody(ctx context.Context, threadId ThreadId, p
 // ReplyToThread Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7314,6 +7460,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7324,6 +7472,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// Posts a top-level message, which starts a thread, and joins you to the channel.
 	// Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+	// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+	// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7554,6 +7704,7 @@ type ClientWithResponsesInterface interface {
 	// ReplyToThreadWithBodyWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -7563,6 +7714,7 @@ type ClientWithResponsesInterface interface {
 	// ReplyToThreadWithResponse Reply in a thread
 	//
 	// Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+	// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10906,6 +11058,8 @@ func (c *ClientWithResponses) LeaveChannelWithResponse(ctx context.Context, chan
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -10922,6 +11076,8 @@ func (c *ClientWithResponses) PostMessageWithBodyWithResponse(ctx context.Contex
 //
 // Posts a top-level message, which starts a thread, and joins you to the channel.
 // Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+// A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+// A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11284,6 +11440,7 @@ func (c *ClientWithResponses) GetThreadWithResponse(ctx context.Context, threadI
 // ReplyToThreadWithBodyWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -11299,6 +11456,7 @@ func (c *ClientWithResponses) ReplyToThreadWithBodyWithResponse(ctx context.Cont
 // ReplyToThreadWithResponse Reply in a thread
 //
 // Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+// Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

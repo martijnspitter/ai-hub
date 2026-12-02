@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
@@ -45,6 +46,7 @@ type MessageView struct {
 	Message  store.Message
 	Author   auth.Profile
 	Mentions []auth.Profile
+	Cards    []cards.Card
 	Via      eventstore.Via
 }
 
@@ -240,14 +242,22 @@ func (s *Service) membership(ctx context.Context, a auth.Actor, op, idemKey, ref
 	return s.Channel(ctx, a, out.Result)
 }
 
-// Post starts a thread in a channel.
-func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string) (MessageView, error) {
+// requestHash identifies a message write for idempotency; without cards it is what it was before cards existed.
+func requestHash(ref, body string, attached []cards.Card) string {
+	if len(attached) == 0 {
+		return eventstore.HashRequest(ref, body)
+	}
+	return eventstore.HashRequest(ref, body, attached)
+}
+
+// Post starts a thread in a channel, with the cards attached (checked against the catalog).
+func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, eventstore.HashRequest(ref, body)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, requestHash(ref, body, attached)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
 			sp, err := resolveChannel(ctx, q, ref)
@@ -258,7 +268,7 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.Post(c, a.ID, id, body, mentions)
+			events, err := domain.Post(c, a.ID, id, body, attached, mentions)
 			return decision(orgScope, events, err, id)
 		})
 	if err != nil {
@@ -269,7 +279,7 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 
 // Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
 // conversation the actor can see.
-func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string) (MessageView, error) {
+func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -279,9 +289,9 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("reply_to_thread", idemKey, eventstore.HashRequest(ref, body)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, mentions)
+			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions)
 			return eventstore.Decision[string]{Events: placed.Events, Result: id}, err
 		})
 	if err != nil {
@@ -482,7 +492,11 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 	for i, m := range msgs {
 		var via eventstore.Via
 		_ = json.Unmarshal(m.Via, &via)
-		out[i] = MessageView{Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Via: via}
+		var attached []cards.Card
+		if err := json.Unmarshal(m.Cards, &attached); err != nil {
+			return nil, err
+		}
+		out[i] = MessageView{Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Cards: attached, Via: via}
 	}
 	return out, nil
 }
@@ -539,7 +553,7 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 
 // PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
 // participant adds them (ADR-0007).
-func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string) (MessageView, error) {
+func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -549,7 +563,7 @@ func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, convers
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("post_direct_message", idemKey, eventstore.HashRequest(conversationID, body)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("post_direct_message", idemKey, requestHash(conversationID, body, attached)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
 			sp, err := resolveDirect(ctx, q, conversationID)
@@ -560,7 +574,7 @@ func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, convers
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.PostDirect(d, unit, a.ID, id, body, mentions)
+			events, err := domain.PostDirect(d, unit, a.ID, id, body, attached, mentions)
 			return decision(scopeOf(sp), events, err, id)
 		})
 	if err != nil {

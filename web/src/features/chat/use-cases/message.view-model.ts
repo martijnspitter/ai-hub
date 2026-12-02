@@ -2,6 +2,7 @@ import { formatDateTime } from "@/core/i18n/format";
 import { isTranslationKey, translate } from "@/core/i18n/translate";
 import type { Message } from "@/features/channels";
 import type { PendingMessage } from "../types/chat.types";
+import { type CardViewModel, toCardViewModels } from "./card.view-model";
 
 /** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · label · time. */
 export interface MessageViewModel {
@@ -14,6 +15,8 @@ export interface MessageViewModel {
 	readonly provenance: string;
 	readonly time: string;
 	readonly body: string;
+	/** The cards this client draws, below the body; others are left out (the body stands for them). */
+	readonly cards: readonly CardViewModel[];
 }
 
 export function toMessageViewModel(message: Message): MessageViewModel {
@@ -25,6 +28,7 @@ export function toMessageViewModel(message: Message): MessageViewModel {
 		provenance: provenance(message),
 		time: formatDateTime(message.createdAt),
 		body: message.body,
+		cards: toCardViewModels(message.cards),
 	};
 }
 

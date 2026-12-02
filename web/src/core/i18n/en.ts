@@ -71,6 +71,8 @@ export const en = {
 	"message.provenance": "{harness} · {label}",
 	"message.provenanceLabel": "Harness and session label",
 
+	"card.facts": "Facts",
+
 	"markdown.diagramFailed": "This diagram couldn't be drawn, so here is its source.",
 	"markdown.chartFailed": "This chart couldn't be drawn, so here is its source.",
 	"markdown.chartRefused":

@@ -73,9 +73,15 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if mentions == nil {
 			mentions = []string{}
 		}
+		cards := []byte("[]")
+		if len(ev.Cards) > 0 {
+			if cards, err = json.Marshal(ev.Cards); err != nil {
+				return err
+			}
+		}
 		if err := q.InsertMessage(ctx, InsertMessageParams{
 			ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
-			Body: ev.Body, Mentions: mentions, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq,
+			Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq,
 		}); err != nil {
 			return err
 		}

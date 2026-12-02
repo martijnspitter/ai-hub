@@ -317,6 +317,10 @@ export function messagePosted(seq: number, posted: Message): HubEvent {
 			space_id: posted.channel_id,
 			author_id: posted.author.id,
 			body: posted.body,
+			// The event holds the cards as stored: their data, without the hub's text version.
+			...(posted.cards
+				? { cards: posted.cards.map(({ type, version, data }) => ({ type, version, data })) }
+				: {}),
 		},
 	};
 }

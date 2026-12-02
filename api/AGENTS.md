@@ -48,6 +48,14 @@ middleware hides; ours writes each SSE frame and flushes it with `http.ResponseC
 - Events with a scope other than `org` are delivered only if `auth.Visibility` (wired in `internal/server/server.go`)
   says the actor may see them.
 
+## Cards (ADR-0026)
+The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCardV1`). Adding a type or version:
+1. Add its schema with `x-card`, limits and `examples`, and list it in the `anyOf` of `CardInput.data` and `Card.data`.
+2. Add its entry to `internal/cards` (`catalog`: the schema name, a check that mirrors the schema and refuses control
+   characters, and its text version). `TestCatalogMatchesTheSpec` fails until spec and catalog agree.
+3. Add its component in the web (`shared/ui`, picked by `type@version` in `features/chat/views/card.view.tsx`);
+   other clients print `text`, which the hub renders.
+
 ## Pitfalls we hit
 - **`example` is literal.** `$ref` inside an `example` is just data. To reuse an example, use
   `examples: { name: { $ref: "#/components/examples/X" } }`; inside list examples, write the object out.
