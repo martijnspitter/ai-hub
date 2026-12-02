@@ -8,6 +8,9 @@ Change it first; never hand-write routes or clients.
    `get_thread` → `GetThread`), a `description`, an example on every body, and a `default` → `#/components/responses/Problem`.
 2. Writes (`POST`) take `#/components/parameters/IdempotencyKey` plus `Harness`, `SessionLabel`.
    Exception: operations that issue credentials (a replay would have to store the token).
+   The hub keeps an Idempotency-Key for **7 days** (ADR-0016 sets no retention; #139): a retry with the same key within
+   them returns the original result, later it runs again. A periodic clean-up in the server forgets older keys
+   (`eventstore.IdempotencyKeyRetention`).
 3. Public operations say `security: []`. Everything else needs a bearer token or the web session cookie — enforced automatically from the spec
    (`apps/hub/internal/server/api.go` → `operationRulesOf`), so don't re-check that in handlers beyond `auth.Require`.
    Owner-only operations (answering asks, policy, admin, tokens, login linking) say `x-person-only: true`: the same

@@ -10,6 +10,7 @@ const (
 	textDirectHeading       = "Direct"
 	textChannelsHeading     = "Channels"
 	textChat                = "Chat"
+	textAgentPresence       = "@%s %s" // an agent in the open conversation and its presence: "@anna/agent idle"
 	textLoading             = "Loading…"
 	textNoChannels          = "No channels yet. Create one: hub channels create dev"
 	textNothingOpen         = "Select a conversation or channel."
@@ -97,4 +98,12 @@ var helpLines = [][2]string{
 	{"", ""},
 	{"?", "toggle this help"},
 	{"q / ctrl+c", "quit"},
+}
+
+// presenceTexts say how an agent's presence reads (#139): offline means messages wait until one of its runners
+// connects.
+var presenceTexts = map[client.RunnerPresence]string{
+	client.RunnerPresenceWorking: "working",
+	client.RunnerPresenceIdle:    "idle",
+	client.RunnerPresenceOffline: "offline · queued",
 }

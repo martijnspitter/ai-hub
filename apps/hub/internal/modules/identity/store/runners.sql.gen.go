@@ -101,6 +101,22 @@ func (q *Queries) DeleteExpiredRunnerAssertions(ctx context.Context) error {
 	return err
 }
 
+const deleteExpiredRunnerTokens = `-- name: DeleteExpiredRunnerTokens :execrows
+DELETE FROM api_tokens t
+WHERE t.runner_id IS NOT NULL AND t.expires_at < $1::timestamptz
+  AND t.id <> (SELECT k.id FROM api_tokens k WHERE k.runner_id = t.runner_id
+               ORDER BY k.last_used_at DESC NULLS LAST, k.expires_at DESC LIMIT 1)
+`
+
+// Runner tokens that expired before the cutoff, except each runner's most recently used one (its last_seen_at).
+func (q *Queries) DeleteExpiredRunnerTokens(ctx context.Context, cutoff time.Time) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteExpiredRunnerTokens, cutoff)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const insertRunner = `-- name: InsertRunner :exec
 INSERT INTO runners (id, agent_id, user_id, name, public_key, presence, presence_changed_at, registered_at)
 VALUES ($1, $2, $3, $4, $5, 'offline', $6, $6)

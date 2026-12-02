@@ -66,10 +66,12 @@ type Model struct {
 	inboxView   bool
 	inbox       []client.InboxItem
 	inboxLoaded bool
-	item        int             // selected inbox item
-	completing  map[string]bool // inbox items marked done because they were seen
-	answering   *pendingAnswer  // an answer to an ask, waiting for y to confirm it
-	askHint     bool            // the status line says how to answer the selected ask
+	// presence is the presence of agents in direct conversations (#139), shown in the chat's title.
+	presence   map[string]client.RunnerPresence
+	item       int             // selected inbox item
+	completing map[string]bool // inbox items marked done because they were seen
+	answering  *pendingAnswer  // an answer to an ask, waiting for y to confirm it
+	askHint    bool            // the status line says how to answer the selected ask
 	// notifier raises desktop notifications for inbox items newer than inboxNewest (nil: off). inboxNewest is
 	// the newest item's time as the hub recorded it, so the clocks of hub and terminal never mix.
 	notifier    desktopnotify.Notifier
@@ -146,6 +148,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.sidebarLoaded()
 	case usersLoadedMsg:
 		m.users = msg.users
+		return m, nil
+	case presenceLoadedMsg:
+		m.presence = maps.Clone(m.presence)
+		if m.presence == nil {
+			m.presence = map[string]client.RunnerPresence{}
+		}
+		maps.Copy(m.presence, msg.presence)
 		return m, nil
 	case spaceLoadedMsg:
 		return m.spaceLoaded(msg)
@@ -566,9 +575,44 @@ func (m Model) open(e entry, selected string) (tea.Model, tea.Cmd) {
 	}
 	if e.id == "" {
 		m.threads, m.threadsOf = []client.Thread{}, ""
-		return m, nil
+		return m, m.loadOpenPresence()
 	}
-	return m, m.reloadSpace(m.selected)
+	return m, tea.Batch(m.reloadSpace(m.selected), m.loadOpenPresence())
+}
+
+// openAgents are the agents in the open direct conversation, other than the caller.
+func (m Model) openAgents() []client.Actor {
+	if !m.openDirect {
+		return nil
+	}
+	if m.openSelf {
+		if p := m.partner(); p.Type == client.ActorTypeAgent {
+			return []client.Actor{p}
+		}
+		return nil
+	}
+	var agents []client.Actor
+	for _, c := range m.conversations {
+		if c.Id != m.openID {
+			continue
+		}
+		for _, p := range c.Participants {
+			if p.Type == client.ActorTypeAgent && p.Id != m.me.ActingAs.Id {
+				agents = append(agents, p)
+			}
+		}
+	}
+	return agents
+}
+
+// loadOpenPresence refetches the presence of the agents in the open direct conversation.
+func (m Model) loadOpenPresence() tea.Cmd {
+	agents := m.openAgents()
+	ids := make([]string, len(agents))
+	for i, a := range agents {
+		ids[i] = a.Id
+	}
+	return loadPresence(m.ctx, m.api, ids)
 }
 
 // reloadSpace refetches the open conversation; threads whose activity is unchanged aren't fetched again.
@@ -810,6 +854,9 @@ func (m Model) changed(c Change) (tea.Model, tea.Cmd) {
 	}
 	if c.Inbox {
 		return m, loadInbox(m.ctx, m.api)
+	}
+	if c.Presence {
+		return m, m.loadOpenPresence()
 	}
 	cmds := []tea.Cmd{loadConversations(m.ctx, m.api), loadChannels(m.ctx, m.api)}
 	if c.ChannelID == "" {

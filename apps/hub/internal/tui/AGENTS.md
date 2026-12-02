@@ -9,6 +9,9 @@
   refetches what is on screen; `Change{Inbox: true}` (any `inbox.*` event) refetches only the inbox. `hub tui` uses `Stream` (the event stream, GET /v1/events: changes arrive within a second and name the channel and
   thread). A change naming a thread refetches it even when its activity didn't move (a deleted message keeps its
   place). `Poller` is a fallback source kept for tests and hubs without the stream.
+- **Agent presence** (#139): the title of a direct conversation shows its agents' presence ("@anna/agent idle",
+  "offline · queued": messages wait until one of its runners connects). `runner.presence_changed` on the stream is a
+  `Change{Presence: true}`, which refetches only that.
 - **Strings live in `text.go`** so they can be translated later (ADR-0019).
 - **Text from other people is sanitized** (`sanitize`, which uses `internal/termsafe`) before it reaches the
   terminal: escape sequences and bidi controls show visibly (`<U+001B>`, `<U+202E>`) instead of acting.

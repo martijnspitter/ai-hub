@@ -43,6 +43,10 @@ const askExpiryInterval = 30 * time.Second
 // runnerSweepInterval is how often the hub marks runners offline that stopped without saying so (#11).
 const runnerSweepInterval = 30 * time.Second
 
+// cleanUpInterval is how often the hub forgets what it no longer needs (#139): idempotency keys past their
+// retention and runner tokens long expired.
+const cleanUpInterval = time.Hour
+
 // Server is a fully wired hub server.
 type Server struct {
 	cfg    config.Config
@@ -181,7 +185,33 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}()
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
+	go s.cleanUp(bg, cleanUpInterval)
 	return s.http.Serve(ctx, ln)
+}
+
+// cleanUp deletes idempotency keys past eventstore.IdempotencyKeyRetention and runner tokens past
+// identityapp.RunnerTokenRetention, now and every interval until ctx is cancelled. (Runner assertions are
+// forgotten by the runner sweep as they expire.)
+func (s *Server) cleanUp(ctx context.Context, interval time.Duration) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		if n, err := s.events.ForgetIdempotencyKeys(ctx, time.Now().Add(-eventstore.IdempotencyKeyRetention)); err != nil && ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "forgetting old idempotency keys failed", "error", err)
+		} else if n > 0 {
+			s.logger.InfoContext(ctx, "forgot old idempotency keys", "count", n)
+		}
+		if n, err := s.identity.DeleteExpiredRunnerTokens(ctx); err != nil && ctx.Err() == nil {
+			s.logger.ErrorContext(ctx, "deleting expired runner tokens failed", "error", err)
+		} else if n > 0 {
+			s.logger.InfoContext(ctx, "deleted expired runner tokens", "count", n)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }
 
 // Close releases resources.

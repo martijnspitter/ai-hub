@@ -41,6 +41,8 @@ answered, and `HUB_TRIGGER` for the loop guard (below).
   workdir's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
   machine. A runner the hub hasn't heard from for 90 seconds is marked offline. The agent's presence (working,
   idle, offline) is the best of its runners' (`get_agent_presence`, `runner.presence_changed` on the stream).
+- **Clean-up (#139):** the hub forgets a runner's tokens a day after they expire (keeping each runner's most
+  recently used one, for `last_seen_at`) and assertion ids once they expire.
 - **Revoking:** `hub runners` lists your agent's runners; `hub runners revoke <id>` (owner-only) stops one: its
   tokens fail on their next request and it gets no new ones, so the daemon exits. Deactivating a person or an
   admin's `hub admin revoke <person> --all` revokes their runners too.

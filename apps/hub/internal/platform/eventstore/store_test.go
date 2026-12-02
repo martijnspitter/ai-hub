@@ -264,6 +264,29 @@ func TestIdempotencyKeyReplays(t *testing.T) {
 	}
 }
 
+// Keys older than the retention are forgotten: a retry after that runs again (#139).
+func TestOldIdempotencyKeysAreForgotten(t *testing.T) {
+	ctx := context.Background()
+	pool := newPool(t)
+	s := eventstore.New(pool, eventstore.Options{})
+	cmd := eventstore.Command{ActorID: actor, Operation: "post_note", IdempotencyKey: "old", RequestHash: "h"}
+	if _, err := write(ctx, s, cmd, note("once")); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.ForgetIdempotencyKeys(ctx, time.Now().Add(-eventstore.IdempotencyKeyRetention)); err != nil || n != 0 {
+		t.Fatalf("forgetting keys within the retention: %d %v", n, err)
+	}
+	if out, err := write(ctx, s, cmd, note("once")); err != nil || !out.Replayed {
+		t.Fatalf("a retry within the retention: %v %+v", err, out)
+	}
+	if n, err := s.ForgetIdempotencyKeys(ctx, time.Now().Add(time.Second)); err != nil || n != 1 {
+		t.Fatalf("forgetting keys past the retention: %d %v", n, err)
+	}
+	if out, err := write(ctx, s, cmd, note("again")); err != nil || out.Replayed {
+		t.Fatalf("a retry after the key was forgotten: %v %+v", err, out)
+	}
+}
+
 func TestConcurrentRetriesWithTheSameKeyWriteOnce(t *testing.T) {
 	ctx := context.Background()
 	pool := newPool(t)

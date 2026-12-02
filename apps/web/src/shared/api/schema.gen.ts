@@ -2406,7 +2406,7 @@ export interface components {
          *     since (optimistic concurrency, ADR-0016).
          */
         IfMatch: string;
-        /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+        /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
         IdempotencyKey: string;
         /** @description Cursor from a previous page's `next_cursor`. */
         After: string;
@@ -3226,7 +3226,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3288,7 +3288,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3319,7 +3319,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3411,7 +3411,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3533,7 +3533,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3600,7 +3600,7 @@ export interface operations {
             header: {
                 /** @description The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted. */
                 "If-Match"?: string;
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3659,7 +3659,7 @@ export interface operations {
                  *     since (optimistic concurrency, ADR-0016).
                  */
                 "If-Match": components["parameters"]["IfMatch"];
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3784,7 +3784,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -3931,7 +3931,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4236,7 +4236,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4267,7 +4267,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4298,7 +4298,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4395,7 +4395,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4469,7 +4469,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4509,7 +4509,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4590,7 +4590,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4627,7 +4627,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4675,7 +4675,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4717,7 +4717,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4758,7 +4758,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -4965,7 +4965,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -5007,7 +5007,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -5049,7 +5049,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
                 "Hub-Harness"?: components["parameters"]["Harness"];
@@ -5142,7 +5142,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
@@ -5256,7 +5256,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
-                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
             };
             path?: never;
