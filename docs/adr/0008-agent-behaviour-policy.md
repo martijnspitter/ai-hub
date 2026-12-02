@@ -25,3 +25,12 @@ tokens and needs consent. Agents can still be very useful while their owner is a
 ## Consequences
 - Every wake path is explicit and auditable.
 - Away cover always runs in talk mode. Moving to work needs the owner's approval.
+
+## Amended (2026-12, #68)
+- **The owner's own messages wake their agent without approval.** A trigger written by the owner, or by the agent
+  itself, counts as approved: *ask owner* makes no sense when the sender is the owner. Everyone else still follows the
+  policy (default *ask owner*). A wake rule the owner set to **deny** still denies, for the owner too: they chose it.
+- The owner is always an allowed sender, whatever the sender list says.
+- Implemented in #12: the policy decision is the pure `Evaluate(policy, agent, trigger author, mode) → auto | ask_owner
+  | deny` (`internal/modules/asks/domain`). A denied wake-up is reported in the trigger's thread by the hub, as a notice
+  that reaches only the trigger's author.

@@ -21,6 +21,7 @@ describe("CompleteInboxItemCommand handler", () => {
 		const calls: string[][] = [];
 		const adapter: IInboxAdapter = {
 			listInbox: () => Promise.reject(new Error("not used")),
+			answerAsk: () => Promise.reject(new Error("not used")),
 			completeInboxItem: async (...args) => {
 				calls.push(args);
 			},

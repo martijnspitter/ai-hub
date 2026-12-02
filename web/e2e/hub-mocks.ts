@@ -432,6 +432,19 @@ export async function mockCompleteInboxItem(page: Page) {
 	return requests;
 }
 
+/** Answers `POST /v1/asks/{ask_id}/answer` (answer_ask) with an empty ask; records the requests. */
+export async function mockAnswerAsk(page: Page) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => /^\/v1\/asks\/[^/]+\/answer$/.test(url.pathname),
+		(route) => {
+			requests.push(route.request());
+			return route.fulfill({ json: {} });
+		},
+	);
+	return requests;
+}
+
 /** An `inbox.*` event for one of Anna's items. */
 export function inboxEvent(seq: number, type: string, payload: HubEvent["payload"]): HubEvent {
 	return { ...hubEvent(seq, type, `inbox:${String(payload.item_id)}`, payload), actor: anna };

@@ -3,6 +3,7 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { createInboxAdapter, InboxAdapterToken } from "./adapters/inbox.adapter";
+import { AnswerAskCommand, createAnswerAskHandler } from "./commands/answer-ask.command";
 import {
 	CompleteInboxItemCommand,
 	createCompleteInboxItemHandler,
@@ -18,5 +19,6 @@ export function registerInboxFeature(container: Container, bus: CommandBus): voi
 	const adapter = container.resolve(InboxAdapterToken);
 	bus
 		.register(ListInboxCommand, createListInboxHandler(adapter))
-		.register(CompleteInboxItemCommand, createCompleteInboxItemHandler(adapter));
+		.register(CompleteInboxItemCommand, createCompleteInboxItemHandler(adapter))
+		.register(AnswerAskCommand, createAnswerAskHandler(adapter));
 }

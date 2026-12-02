@@ -1,13 +1,16 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
 import { toMessage } from "@/features/channels";
-import type { InboxItem } from "../types/inbox.types";
+import type { components } from "@/shared/api/schema.gen";
+import type { InboxAsk, InboxItem } from "../types/inbox.types";
 
 export interface IInboxAdapter {
 	/** Your open inbox items, newest first (`list_inbox`, all pages). */
 	listInbox(): Promise<InboxItem[]>;
 	/** Marks an item done (`complete_inbox_item`). */
 	completeInboxItem(itemId: string, key: string): Promise<void>;
+	/** Answers an ask that is for you (`answer_ask`). */
+	answerAsk(askId: string, answer: string, key: string): Promise<void>;
 }
 
 export const InboxAdapterToken = createToken<IInboxAdapter>("InboxAdapter");
@@ -33,11 +36,20 @@ export function createInboxAdapter(client: HubApiClient): IInboxAdapter {
 						spaceId: item.channel_id,
 						createdAt: item.created_at,
 						message: toMessage(item.message),
+						ask: item.ask ? toAsk(item.ask) : null,
 					})),
 				);
 				after = page.next_cursor ?? undefined;
 			} while (after);
 			return out;
+		},
+		async answerAsk(askId, answer, key) {
+			await unwrap(
+				client.POST("/asks/{ask_id}/answer", {
+					params: { path: { ask_id: askId }, header: { "Idempotency-Key": key } },
+					body: { answer },
+				}),
+			);
 		},
 		async completeInboxItem(itemId, key) {
 			await unwrap(
@@ -46,5 +58,15 @@ export function createInboxAdapter(client: HubApiClient): IInboxAdapter {
 				}),
 			);
 		},
+	};
+}
+
+function toAsk(ask: components["schemas"]["Ask"]): InboxAsk {
+	return {
+		id: ask.id,
+		kind: ask.kind,
+		state: ask.state,
+		options: ask.options,
+		messageId: ask.message_id,
 	};
 }
