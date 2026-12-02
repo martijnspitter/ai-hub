@@ -32,8 +32,9 @@ jobs:
       # The install script against these very files: picks the build, verifies it, installs it without sudo.
       - name: install.sh
         run: |
-          HUB_INSTALL_BASE_URL="file://$PWD/dist" sh deploy/install.sh --dir "$RUNNER_TEMP/bin" --pi-bridge
+          HUB_INSTALL_BASE_URL="file://$PWD/dist" sh deploy/install.sh --dir "$RUNNER_TEMP/bin"
           "$RUNNER_TEMP/bin/hub" version
+          XDG_DATA_HOME="$RUNNER_TEMP/data" "$RUNNER_TEMP/bin/hub" pi path # the hub carries the pi bridge (#142)
       - uses: actions/upload-artifact@v7
         with:
           name: dist

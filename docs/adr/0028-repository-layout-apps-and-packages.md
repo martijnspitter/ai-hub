@@ -41,3 +41,13 @@ top-level folders (the API spec, the agent skill, the built web app). Each new a
 - The embedded spec and skill are copies: editing the copy instead of the source is caught by `make gen-check` in CI.
 - From a checkout, the pi bridge is `./packages/pi-hub-bridge` (`hub daemon --pi-bridge`, `pi install`).
 - Data and config don't move: `~/.config/ai-hub/hub.env` and `make dev` work from the repository root as before.
+
+## Amended (2026-12, #142)
+- **The files the hub embeds are build output, not committed** (owner's decision). `make assets` (copies only) writes
+  `packages/api/openapi.yaml` into `apps/hub/internal/apispec`, `skills/hub/SKILL.md` into `apps/hub/internal/skills`,
+  and the pi hub bridge's runtime files (`packages/pi-hub-bridge`: `package.json` stamped with the hub's version,
+  `README.md`, `src/` without tests) into `apps/hub/internal/pibridge/bridge`, which the hub embeds so
+  `hub daemon --harness pi` and `hub pi install` need no checkout. All three copies are gitignored, like the web build.
+- Every `make` target that builds, tests, lints, runs or generates Go depends on `make assets`, and `make setup` runs
+  it: a fresh clone needs `make setup`, and `go test`/`go build` directly need `make assets` first. `make gen-check`
+  no longer checks the copies; the Dockerfile runs `make assets` itself.

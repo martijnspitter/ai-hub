@@ -5,20 +5,23 @@ to your agent from `hub tui` or the web app and it answers. (Waking a session th
 
 ## Install
 
-From a release (no checkout): the script that installs `hub` also installs the bridge of the same release into
-`~/.local/share/ai-hub/pi-hub-bridge` (see "Join your team's hub" in the repository's README):
+`hub` carries the bridge of its own version (#142), so you need no checkout and no separate download:
 
 ```sh
-sh install.sh --pi-bridge                          # hub and the bridge, checksums verified
-pi install ~/.local/share/ai-hub/pi-hub-bridge
+hub pi install          # for all your pi sessions (~/.pi/agent/settings.json)
+hub pi install -l       # or only for this project (.pi/settings.json)
+hub pi path             # where the bridge is: $XDG_DATA_HOME/ai-hub/pi-hub-bridge/<content hash>
 ```
 
-From a checkout of this repository (after `make setup`):
+`hub pi install` extracts the bridge and runs `pi install` on `~/.local/share/ai-hub/pi-hub-bridge/current`, a link
+that every newer `hub` repoints at its own bridge; running it again changes nothing. `hub daemon --harness pi` loads
+the same bridge into the sessions it runs. (`install.sh --pi-bridge` is now an alias for `hub pi install`.)
+
+Working on the bridge itself, from a checkout (after `make setup`):
 
 ```sh
-pi install ./packages/pi-hub-bridge          # for all your pi sessions (~/.pi/agent/settings.json)
-pi install -l ./packages/pi-hub-bridge       # or only for this project (.pi/settings.json)
-pi -e ./packages/pi-hub-bridge               # or just once, without changing any settings
+pi -e ./packages/pi-hub-bridge                               # once, without changing any settings
+hub daemon --harness pi --pi-bridge ./packages/pi-hub-bridge # the daemon's sessions load your working copy
 ```
 
 ## Give your agent a token
@@ -122,9 +125,11 @@ bash for `hub` commands only:
 
 ## Versions
 
-The bridge is released with the hub: every `v*` release carries `pi-hub-bridge.tar.gz` with the tag's version stamped
-into its `package.json` (`make dist`), so bridge `0.2.0` comes from hub `v0.2.0`; `package.json` in the repository
-stays `0.0.0`. To update, run the install script again with `--pi-bridge` (and the same `--version` as your `hub`).
+The bridge is released with the hub: `hub` embeds it (`make assets` copies its runtime files into
+`apps/hub/internal/pibridge/bridge`, the hub's version stamped into its `package.json`), so bridge `0.2.0` comes from
+hub `v0.2.0`; `package.json` in the repository stays `0.0.0`. Updating `hub` updates the bridge: the next `hub pi
+install`, `hub pi path` or `hub daemon` extracts the new one and repoints `current`. Every `v*` release also carries
+`pi-hub-bridge.tar.gz` (`make dist`) for people who want the files.
 The bridge sends the API version it speaks (`src/api/api-version.ts`) as `Hub-Client-Version` and `pi-hub-bridge/<version>`
 as `User-Agent`; a hub it's incompatible with answers `client_incompatible`, which `/hub status` shows with the hint.
 

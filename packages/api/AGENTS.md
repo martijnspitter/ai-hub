@@ -74,5 +74,5 @@ The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCa
 - **Quote YAML strings that contain `: `** (e.g. a description containing `Authorization: Bearer <token>` must be in double quotes).
 - Property names and `operationId`s must be snake_case; Redocly enforces it (`/redocly.yaml`).
 - Never edit `*.gen.*` files; `make gen-check` fails CI on drift.
-- The hub embeds a copy of the document (`apps/hub/internal/apispec`, written by `make gen`; a Go module can't embed files
+- The hub embeds a copy of the document (`apps/hub/internal/apispec`, written by `make assets`, gitignored; a Go module can't embed files
   outside it) and serves it at `GET /v1/openapi.json`. Edit `openapi.yaml` here, never the copy.

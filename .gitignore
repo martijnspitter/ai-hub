@@ -22,6 +22,10 @@ coverage.*
 node_modules/
 apps/web/dist/
 apps/hub/internal/webembed/dist/
+# Copies the hub embeds, written by `make assets` (#142)
+apps/hub/internal/apispec/openapi.yaml
+apps/hub/internal/skills/hub/
+apps/hub/internal/pibridge/bridge/
 .vite/
 playwright-report/
 test-results/

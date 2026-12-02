@@ -26,9 +26,12 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 | `skills/` | agent skills (`hub skill`); `skills/hub/SKILL.md` is the source |
 | `deploy/`, `docs/` | self-hosting and install script; ADRs and design docs |
 
-A Go module can't embed files outside it, so `make gen` copies `packages/api/openapi.yaml` and `skills/hub/SKILL.md`
-into `apps/hub/internal/apispec` and `apps/hub/internal/skills` (`make gen-check` fails when a copy is stale; edit the
-source, never the copy), and `make build` copies the built web app into `apps/hub/internal/webembed` (gitignored).
+A Go module can't embed files outside it, so `make assets` copies `packages/api/openapi.yaml`, `skills/hub/SKILL.md` and
+the pi bridge's runtime files into `apps/hub/internal/apispec`, `apps/hub/internal/skills` and
+`apps/hub/internal/pibridge/bridge`, and `make build` copies the built web app into `apps/hub/internal/webembed`. All
+these copies are gitignored build output (ADR-0028, amended in #142): edit the source, never the copy. After a fresh
+clone run `make setup` (it runs `make assets`); every `make` target that builds, tests, lints or generates Go runs it
+too, but `go test`/`go build` directly need `make assets` first.
 
 ## Area guides
 Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit. **Read it before changing code there**
@@ -42,7 +45,7 @@ Each area has an `AGENTS.md` with its invariants and the pitfalls we already hit
 | the `hub` CLI | [`apps/hub/internal/cli/AGENTS.md`](apps/hub/internal/cli/AGENTS.md) |
 | the terminal UI (`hub tui`) | [`apps/hub/internal/tui/AGENTS.md`](apps/hub/internal/tui/AGENTS.md) |
 | the web app (layers, boundaries, i18n, design system) | [`apps/web/AGENTS.md`](apps/web/AGENTS.md) |
-| the pi extension that delivers hub messages to a pi session | [`packages/pi-hub-bridge/README.md`](packages/pi-hub-bridge/README.md) |
+| the pi extension that delivers hub messages to a pi session (`hub` embeds it: `hub pi install`, `hub daemon --harness pi`) | [`packages/pi-hub-bridge/README.md`](packages/pi-hub-bridge/README.md) |
 
 How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/0023-how-agent-guidance-is-organised.md).
 
@@ -111,14 +114,15 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 
   | Command | What it does |
   |---|---|
-  | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
+  | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) and copy the embedded files (`make assets`) |
+  | `make assets` | copy the files the hub embeds (spec, hub skill, pi bridge) into `apps/hub` (gitignored; cheap, copies only) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `packages/pi-hub-bridge`) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web and `packages/pi-hub-bridge`) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
-  | `make gen` | regenerate the Go server (`apps/hub/internal/api`), Go client (`apps/hub/internal/client`) and TS types (`apps/web/src/shared/api`, `packages/pi-hub-bridge/src/api`) from `packages/api/openapi.yaml`, the sqlc stores, and the hub's embedded copies of the spec and the hub skill. Never edit `*.gen.*` files or the copies. |
+  | `make gen` | regenerate the Go server (`apps/hub/internal/api`), Go client (`apps/hub/internal/client`) and TS types (`apps/web/src/shared/api`, `packages/pi-hub-bridge/src/api`) from `packages/api/openapi.yaml`, and the sqlc stores (after `make assets`). Never edit `*.gen.*` files or the embedded copies. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build (copied into `apps/hub/internal/webembed`) + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
   | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` for macOS/Linux × arm64/amd64, the pi bridge, `install.sh`, `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |

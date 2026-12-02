@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: docker db-reset install help setup web-add check lint lint-go lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
+.PHONY: assets docker db-reset install help setup web-add check lint lint-go lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -28,16 +28,31 @@ setup: ## Install dependencies (pnpm, Playwright browser, Go modules) and git ho
 	$(PNPM) exec playwright install chromium
 	$(GO) mod download
 	go -C $(HUB_DIR)/tools mod download
+	$(MAKE) assets
 
 web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDependencies); justify them in the PR
 	@test -n "$(PKG)" || (echo 'usage: make web-add PKG="name …" [DEV=1]' && exit 2)
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
+# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/apispec), the hub skill
+# (internal/skills) and the pi hub bridge's runtime files (internal/pibridge/bridge, package.json stamped with VERSION).
+# They are gitignored build output: every target that builds, tests, lints or generates Go depends on assets.
+PI_BRIDGE_EMBED := $(HUB_DIR)/internal/pibridge/bridge
+assets: ## Copy the files the hub embeds (spec, hub skill, pi bridge) into apps/hub (cheap: copies only)
+	cp $(API_SPEC) $(HUB_DIR)/internal/apispec/openapi.yaml
+	mkdir -p $(HUB_DIR)/internal/skills/hub
+	cp skills/hub/SKILL.md $(HUB_DIR)/internal/skills/hub/SKILL.md
+	rm -rf $(PI_BRIDGE_EMBED)
+	mkdir -p $(PI_BRIDGE_EMBED)
+	cp -R packages/pi-hub-bridge/README.md packages/pi-hub-bridge/src $(PI_BRIDGE_EMBED)/
+	find $(PI_BRIDGE_EMBED)/src \( -name '*.test.ts' -o -name 'test-fixtures.ts' \) -delete
+	sed 's/"version": "0\.0\.0"/"version": "$(patsubst v%,%,$(VERSION))"/' packages/pi-hub-bridge/package.json > $(PI_BRIDGE_EMBED)/package.json
+
 check: lint test ## Everything CI runs, except e2e
 
 lint: lint-api lint-go lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
 
-lint-go:
+lint-go: assets
 	$(GO_TOOL) golangci-lint run ./...
 
 lint-web:
@@ -85,25 +100,20 @@ fmt: ## Format Go and web code
 
 test: test-go test-web ## Unit and integration tests (Go integration tests need Docker)
 
-test-go:
+test-go: assets
 	$(GO) test -race ./...
 
 test-web:
 	$(PNPM) test
 	$(PI_BRIDGE) test
 
-e2e: ## Playwright end-to-end tests
+e2e: assets ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := $(HUB_DIR)/internal/api $(HUB_DIR)/internal/client $(HUB_DIR)/internal/modules $(HUB_DIR)/internal/apispec \
-	$(HUB_DIR)/internal/skills apps/web/src/shared/api packages/pi-hub-bridge/src/api
+GEN_PATHS := $(HUB_DIR)/internal/api $(HUB_DIR)/internal/client $(HUB_DIR)/internal/modules apps/web/src/shared/api \
+	packages/pi-hub-bridge/src/api
 
-# The Go module can't embed files outside apps/hub, so gen copies the spec and the hub skill into the packages that
-# embed them (internal/apispec, internal/skills); gen-check fails when a copy is stale.
-gen: ## Regenerate Go server, Go client, TS types (web, pi bridge), sqlc stores and the embedded copies of the spec and skill
-	cp $(API_SPEC) $(HUB_DIR)/internal/apispec/openapi.yaml
-	mkdir -p $(HUB_DIR)/internal/skills/hub
-	cp skills/hub/SKILL.md $(HUB_DIR)/internal/skills/hub/SKILL.md
+gen: assets ## Regenerate Go server, Go client, TS types (web, pi bridge) and sqlc stores (from the copied spec)
 	$(GO_TOOL) sqlc generate
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/apispec/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/apispec/openapi.yaml
@@ -122,20 +132,20 @@ build-web:
 	rm -rf $(WEBEMBED_DIST)
 	cp -R apps/web/dist $(WEBEMBED_DIST)
 
-install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
+install: assets ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
 	$(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
 	@command -v hub >/dev/null 2>&1 || echo "note: add $$(go env GOBIN || echo $$(go env GOPATH)/bin) to your PATH to run hub"
 
 # GO_TAGS=webembed embeds the web app that build-web copied into package webembed; without it the hub serves a "web app
 # not built" page at /.
-build-go:
+build-go: assets
 	$(GO) build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub ./cmd/hub
 
 # Release files (.github/workflows/release.yml): hub for each platform (web embedded) as hub_<os>_<arch>.tar.gz, the pi
 # bridge stamped with this version, the install script, and checksums.txt (SHA-256) over all of them.
 DIST := dist
 RELEASE_PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
-dist: build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: git describe)
+dist: assets build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: git describe)
 	rm -rf $(DIST)
 	mkdir -p $(DIST)/pi-hub-bridge
 	@set -e; for p in $(RELEASE_PLATFORMS); do \
@@ -156,7 +166,7 @@ dist: build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: 
 	cp deploy/install.sh $(DIST)/
 	cd $(DIST) && shasum -a 256 *.tar.gz install.sh > checksums.txt
 
-dev: db build-web ## Run hub serve --dev from source with the web app at http://127.0.0.1:8080 (loads $(HUB_ENV_FILE) if it exists)
+dev: assets db build-web ## Run hub serve --dev from source with the web app at http://127.0.0.1:8080 (loads $(HUB_ENV_FILE) if it exists)
 	@if [ -f "$(HUB_ENV_FILE)" ]; then echo "loading $(HUB_ENV_FILE)"; set -a; . "$(HUB_ENV_FILE)"; set +a; fi; \
 	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" $(GO) run -tags webembed ./cmd/hub serve --dev
 
@@ -166,7 +176,7 @@ dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; us
 db: ## Start only Postgres (Docker), published on 127.0.0.1:55432
 	$(COMPOSE) up -d --wait postgres
 
-docker: ## Build the self-hosting image (web app embedded) as ai-hub:dev
+docker: assets ## Build the self-hosting image (web app embedded) as ai-hub:dev
 	docker build -f deploy/Dockerfile -t ai-hub:dev .
 
 db-reset: ## DELETE all local hub data (dev database volume) and start fresh Postgres
