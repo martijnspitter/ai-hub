@@ -182,6 +182,14 @@ func TestCatalogMatchesTheSpec(t *testing.T) {
 		{"StatusCardV1Step", "title", "maxLength", statusMaxStepTitle},
 		{"StatusCardV1Link", "label", "maxLength", statusMaxLinkLabel},
 		{"StatusCardV1Link", "url", "maxLength", statusMaxLinkURL},
+		{"LinkCardV1", "title", "maxLength", linkMaxTitle},
+		{"LinkCardV1", "url", "maxLength", linkMaxURL},
+		{"LinkCardV1", "repo", "maxLength", linkMaxRepo},
+		{"TableCardV1", "caption", "maxLength", tableMaxCaption},
+		{"TableCardV1", "columns", "maxItems", tableMaxColumns},
+		{"TableCardV1", "rows", "maxItems", tableMaxRows},
+		{"ChartCardV1", "title", "maxLength", chartMaxTitle},
+		{"ChartCardV1", "summary", "maxLength", chartMaxSummary},
 	} {
 		if got := prop(c.schema, c.field)[c.limit]; got != float64(c.want) {
 			t.Errorf("%s.%s %s: spec %v, Go %d", c.schema, c.field, c.limit, got, c.want)
@@ -189,5 +197,51 @@ func TestCatalogMatchesTheSpec(t *testing.T) {
 	}
 	if got := schemas["PostMessageRequest"].(map[string]any)["properties"].(map[string]any)["cards"].(map[string]any)["maxItems"]; got != float64(MaxPerMessage) {
 		t.Errorf("cards per message: spec %v, Go %d", got, MaxPerMessage)
+	}
+}
+
+// The enums the Go checks accept are the spec's; the nested table limits match too.
+func TestCardEnumsAndNestedLimitsMatchTheSpec(t *testing.T) {
+	doc, err := apispec.Document()
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemas := doc["components"].(map[string]any)["schemas"].(map[string]any)
+	prop := func(schema, field string) map[string]any {
+		return schemas[schema].(map[string]any)["properties"].(map[string]any)[field].(map[string]any)
+	}
+	enum := func(s map[string]any) []string {
+		var out []string
+		for _, v := range s["enum"].([]any) {
+			out = append(out, v.(string))
+		}
+		return out
+	}
+	if got := enum(prop("LinkCardV1", "kind")); !slices.Equal(got, linkKinds) {
+		t.Errorf("link kinds: spec %v, Go %v", got, linkKinds)
+	}
+	if got := enum(prop("LinkCardV1", "state")); !slices.Equal(got, linkStates) {
+		t.Errorf("link states: spec %v, Go %v", got, linkStates)
+	}
+	for _, k := range linkKinds {
+		if linkKindNames[k] == "" {
+			t.Errorf("link kind %s has no name in the text version", k)
+		}
+	}
+	column := prop("TableCardV1", "columns")["items"].(map[string]any)
+	row := prop("TableCardV1", "rows")["items"].(map[string]any)
+	cell := row["items"].(map[string]any)
+	for _, c := range []struct {
+		name string
+		got  any
+		want int
+	}{
+		{"column maxLength", column["maxLength"], tableMaxColumn},
+		{"row maxItems", row["maxItems"], tableMaxColumns},
+		{"cell maxLength", cell["maxLength"], tableMaxCell},
+	} {
+		if c.got != float64(c.want) {
+			t.Errorf("table %s: spec %v, Go %d", c.name, c.got, c.want)
+		}
 	}
 }

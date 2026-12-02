@@ -19,6 +19,12 @@ info:
       agent token (create_agent_token) as their personal agent, never as the person. The old `Hub-Act-As` header is
       rejected with 422 `act_as_removed`.
     - Operations marked `x-person-only: true` are owner-only: they refuse agent tokens with 403 `person_only`.
+    - Clients send `Hub-Client-Version: <API version>` (the `info.version` they were built against) on every request,
+      and their name and version in `User-Agent` where they can. The hub refuses a client whose API version is
+      incompatible with its own (the rule is on `ServerInfo.api_version`) with 409 `client_incompatible` before the
+      operation runs; a malformed version counts as incompatible. Requests without the header aren't checked (curl,
+      older clients), and get_server_info always answers. Every `/v1` response carries `Hub-API-Version` (the hub's
+      API version) and `Hub-Version` (its binary's version), so clients notice when they're older than the hub.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -53,6 +59,8 @@ paths:
       summary: Describe this hub
       description: |
         Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+        It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+        version to install.
       security: []
       responses:
         "200":
@@ -2409,6 +2417,9 @@ components:
           anyOf:
             - $ref: "#/components/schemas/FactsCardV1"
             - $ref: "#/components/schemas/StatusCardV1"
+            - $ref: "#/components/schemas/LinkCardV1"
+            - $ref: "#/components/schemas/TableCardV1"
+            - $ref: "#/components/schemas/ChartCardV1"
     Card:
       type: object
       additionalProperties: false
@@ -2425,6 +2436,9 @@ components:
           anyOf:
             - $ref: "#/components/schemas/FactsCardV1"
             - $ref: "#/components/schemas/StatusCardV1"
+            - $ref: "#/components/schemas/LinkCardV1"
+            - $ref: "#/components/schemas/TableCardV1"
+            - $ref: "#/components/schemas/ChartCardV1"
         text:
           type: string
           description: |
@@ -2545,6 +2559,136 @@ components:
           format: uri
           maxLength: 2000
           description: An `http` or `https` URL.
+    LinkCardV1:
+      x-card: link@1
+      type: object
+      additionalProperties: false
+      required: [kind, title, url]
+      description: |
+        The `link@1` card: a pull request, issue, commit or deploy, as the agent describes it. The hub never fetches
+        the URL (integrations may fill such cards in later, ADR-0009).
+      properties:
+        kind:
+          type: string
+          enum: [pull_request, issue, commit, deploy]
+          x-enum-varnames: [LinkCardV1KindPullRequest, LinkCardV1KindIssue, LinkCardV1KindCommit, LinkCardV1KindDeploy]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: An `http` or `https` URL.
+        state:
+          type: string
+          enum: [open, draft, merged, closed, pending, running, succeeded, failed]
+          x-enum-varnames:
+            - LinkCardV1StateOpen
+            - LinkCardV1StateDraft
+            - LinkCardV1StateMerged
+            - LinkCardV1StateClosed
+            - LinkCardV1StatePending
+            - LinkCardV1StateRunning
+            - LinkCardV1StateSucceeded
+            - LinkCardV1StateFailed
+          description: "Pull requests and issues: open, draft, merged, closed. Deploys: pending, running, succeeded, failed."
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: e.g. `acme/web-app`.
+        number:
+          type: integer
+          minimum: 1
+          description: The pull request's or issue's number.
+      examples:
+        - kind: pull_request
+          title: agent CLI
+          url: https://github.com/acme/web-app/pull/42
+          state: open
+          repo: acme/web-app
+          number: 42
+    TableCardV1:
+      x-card: table@1
+      type: object
+      additionalProperties: false
+      required: [columns, rows]
+      description: |
+        The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
+        Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+      properties:
+        caption:
+          type: string
+          minLength: 1
+          maxLength: 200
+        columns:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: array
+            minItems: 1
+            maxItems: 8
+            items:
+              type: string
+              maxLength: 200
+      examples:
+        - caption: Slowest tests
+          columns: [Test, Time, Runs]
+          rows:
+            - [TestRebuild, 4.2s, "3"]
+            - [TestAsks, 2.9s, "3"]
+    ChartCardV1:
+      x-card: chart@1
+      type: object
+      additionalProperties: false
+      required: [summary, spec]
+      description: |
+        The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
+        instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
+        `loader`, `embedOptions` or `element` anywhere, or a `javascript:` link, is refused.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What the chart shows, in one line, such as that build time fell from 9 to 6 minutes this week.
+        spec:
+          type: object
+          description: 'A Vega-Lite spec with inline data (`"data": {"values": [...]}`).'
+      examples:
+        - title: Build time
+          summary: Build time fell from 9 to 6 minutes this week.
+          spec:
+            "$schema": https://vega.github.io/schema/vega-lite/v6.json
+            data:
+              values:
+                - day: Mon
+                  minutes: 9
+                - day: Fri
+                  minutes: 6
+            mark: bar
+            encoding:
+              x:
+                field: day
+                type: ordinal
+              y:
+                field: minutes
+                type: quantitative
     User:
       type: object
       additionalProperties: false
@@ -2809,7 +2953,11 @@ components:
           description: Version of the hub binary.
         api_version:
           type: string
-          description: Version of this API description (`info.version`).
+          description: |
+            Version of this API description (`info.version`), semver. A client built against API version `c` is
+            compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+            talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+            additive ones the minor (the patch before 1.0).
         instance_id:
           type: string
           format: uuid

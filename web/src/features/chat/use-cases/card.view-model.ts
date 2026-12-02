@@ -22,6 +22,32 @@ export type CardViewModel =
 			readonly rows: readonly FactsRowViewModel[];
 	  }
 	| {
+			readonly kind: "link@1";
+			readonly key: string;
+			/** What it is in words, e.g. "Pull request". */
+			readonly linkKind: string;
+			/** e.g. "acme/web-app#42"; empty when the card doesn't say. */
+			readonly where: string;
+			readonly title: string;
+			readonly url: string;
+			readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
+	  }
+	| {
+			readonly kind: "table@1";
+			readonly key: string;
+			readonly caption: string | null;
+			readonly columns: readonly string[];
+			readonly rows: readonly { readonly key: string; readonly cells: readonly string[] }[];
+	  }
+	| {
+			readonly kind: "chart@1";
+			readonly key: string;
+			readonly title: string | null;
+			readonly summary: string;
+			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
+			readonly spec: string;
+	  }
+	| {
 			readonly kind: "status@1";
 			readonly key: string;
 			readonly title: string;
@@ -44,12 +70,8 @@ export function toCardViewModels(cards: readonly Card[] | undefined): readonly C
 	const out: CardViewModel[] = [];
 	(cards ?? []).forEach((card, index) => {
 		const key = `${card.type}@${card.version}`;
-		const drawn =
-			key === "facts@1"
-				? toFactsV1(card.data, `${index}`)
-				: key === "status@1"
-					? toStatusV1(card.data, `${index}`)
-					: null;
+		const draw = drawers[key];
+		const drawn = draw ? draw(card.data, `${index}`) : null;
 		if (drawn) {
 			out.push(drawn);
 		}
@@ -79,6 +101,100 @@ function toFactsV1(data: unknown, key: string): CardViewModel | null {
 		title: typeof data.title === "string" && data.title !== "" ? data.title : null,
 		rows,
 	};
+}
+
+const drawers: Readonly<Record<string, (data: unknown, key: string) => CardViewModel | null>> = {
+	"facts@1": (data, key) => toFactsV1(data, key),
+	"status@1": (data, key) => toStatusV1(data, key),
+	"link@1": (data, key) => toLinkV1(data, key),
+	"table@1": (data, key) => toTableV1(data, key),
+	"chart@1": (data, key) => toChartV1(data, key),
+};
+
+// link@1 kinds and states (LinkCardV1 in the spec) in words; states with their tones.
+const linkKinds = {
+	pull_request: "card.link.pull_request",
+	issue: "card.link.issue",
+	commit: "card.link.commit",
+	deploy: "card.link.deploy",
+} as const;
+
+const linkStates = {
+	open: { label: "card.link.open", tone: "accent" },
+	draft: { label: "card.link.draft", tone: "neutral" },
+	merged: { label: "card.link.merged", tone: "success" },
+	closed: { label: "card.link.closed", tone: "neutral" },
+	pending: { label: "card.link.pending", tone: "neutral" },
+	running: { label: "card.link.running", tone: "accent" },
+	succeeded: { label: "card.link.succeeded", tone: "success" },
+	failed: { label: "card.link.failed", tone: "danger" },
+} as const;
+
+function isKeyOf<T extends object>(record: T, value: unknown): value is keyof T {
+	return typeof value === "string" && Object.hasOwn(record, value);
+}
+
+function toLinkV1(data: unknown, key: string): CardViewModel | null {
+	if (
+		!isRecord(data) ||
+		!isKeyOf(linkKinds, data.kind) ||
+		typeof data.title !== "string" ||
+		typeof data.url !== "string" ||
+		!isWebLink(data.url)
+	) {
+		return null;
+	}
+	const repo = typeof data.repo === "string" ? data.repo : "";
+	const number = typeof data.number === "number" ? `#${data.number}` : "";
+	const state = isKeyOf(linkStates, data.state) ? linkStates[data.state] : null;
+	return {
+		kind: "link@1",
+		key,
+		linkKind: translate(linkKinds[data.kind]),
+		where: `${repo}${number}`,
+		title: data.title,
+		url: data.url,
+		state: state ? { label: translate(state.label), tone: state.tone } : null,
+	};
+}
+
+function toTableV1(data: unknown, key: string): CardViewModel | null {
+	if (
+		!isRecord(data) ||
+		!isStringArray(data.columns) ||
+		!Array.isArray(data.rows) ||
+		!data.rows.every((row) => isStringArray(row))
+	) {
+		return null;
+	}
+	const columns = data.columns;
+	return {
+		kind: "table@1",
+		key,
+		caption: typeof data.caption === "string" && data.caption !== "" ? data.caption : null,
+		columns,
+		rows: (data.rows as string[][]).map((cells, index) => ({
+			key: `${index}`,
+			cells: columns.map((_, column) => cells[column] ?? ""),
+		})),
+	};
+}
+
+function toChartV1(data: unknown, key: string): CardViewModel | null {
+	if (!isRecord(data) || typeof data.summary !== "string" || !isRecord(data.spec)) {
+		return null;
+	}
+	return {
+		kind: "chart@1",
+		key,
+		title: typeof data.title === "string" && data.title !== "" ? data.title : null,
+		summary: data.summary,
+		spec: JSON.stringify(data.spec),
+	};
+}
+
+function isStringArray(value: unknown): value is string[] {
+	return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
 // The states of status@1 (StatusCardV1 in the spec) in words, and their tones; steps also have "pending".

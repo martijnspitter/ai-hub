@@ -6,13 +6,19 @@ import (
 	"io"
 
 	"github.com/spf13/cobra"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
 )
 
 func newInfoCmd(opts *options, stdout io.Writer) *cobra.Command {
 	return &cobra.Command{
 		Use:   "info",
-		Short: "Show information about a hub server",
-		Args:  cobra.NoArgs,
+		Short: "Show information about a hub server, and whether this CLI can talk to it",
+		Long: `Show information about a hub server, and whether this CLI can talk to it.
+
+Every other command sends the API version this CLI speaks; a hub that isn't compatible refuses it with exit code 12.
+hub info always answers, so you can see which version to install.`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := newSession(opts)
 			if err != nil {
@@ -33,8 +39,19 @@ func newInfoCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if info.Dev {
 				mode = "DEV MODE"
 			}
-			_, err = fmt.Fprintf(stdout, "hub %s at %s\n  api %s · %s · instance %s\n",
-				info.Version, s.server, info.ApiVersion, mode, info.InstanceId)
+			v, err := opts.sys.versions()
+			if err != nil {
+				return err
+			}
+			verdict := "compatible"
+			switch {
+			case !v.compatibleWith(info.ApiVersion):
+				verdict = "incompatible: " + installHint(info.Version)
+			case v.olderThan(client.HubVersions{APIVersion: info.ApiVersion, Version: info.Version}) != "":
+				verdict = "older than the hub: " + installHint(info.Version)
+			}
+			_, err = fmt.Fprintf(stdout, "hub %s at %s\n  api %s · %s · instance %s\n  this CLI: hub %s · api %s (%s)\n",
+				info.Version, s.server, info.ApiVersion, mode, info.InstanceId, v.version, v.apiVersion, verdict)
 			return err
 		},
 	}

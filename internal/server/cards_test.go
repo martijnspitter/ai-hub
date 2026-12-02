@@ -134,3 +134,51 @@ func TestMessagesCarryCards(t *testing.T) {
 		}
 	}
 }
+
+// link@1, table@1 and chart@1 (#89): an agent reports a PR, test timings and a trend; each comes back with its data
+// and text version, and a chart that loads remote data is refused.
+func TestLinkTableAndChartCards(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	createChannel(t, anna, "dev")
+
+	cards := []client.CardInput{
+		cardInput(t, "link", 1, `{"kind":"pull_request","title":"agent CLI","url":"https://github.com/acme/web-app/pull/42","state":"open","repo":"acme/web-app","number":42}`),
+		cardInput(t, "table", 1, `{"caption":"Slowest tests","columns":["Test","Time"],"rows":[["TestRebuild","4.2s"],["TestAsks","2.9s"]]}`),
+		cardInput(t, "chart", 1, `{"title":"Build time","summary":"Build time fell from 9 to 6 minutes.","spec":{"data":{"values":[{"day":"Mon","minutes":9},{"day":"Fri","minutes":6}]},"mark":"bar","encoding":{"x":{"field":"day","type":"ordinal"},"y":{"field":"minutes","type":"quantitative"}}}}`),
+	}
+	posted, err := annasAgent.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()},
+		client.PostMessageRequest{Body: "PR #42 is up; the build got faster.", Cards: &cards})
+	if err != nil || posted.JSON201 == nil || posted.JSON201.Cards == nil {
+		t.Fatalf("post with link, table and chart cards: %v %s", err, posted.Body)
+	}
+	want := []string{
+		"Pull request acme/web-app#42: agent CLI (open)\n  https://github.com/acme/web-app/pull/42",
+		"Slowest tests\n  Test         Time\n  -----------  ----\n  TestRebuild  4.2s\n  TestAsks     2.9s",
+		"Chart: Build time\n  Build time fell from 9 to 6 minutes.",
+	}
+	thread, _ := anna.GetThreadWithResponse(ctx, posted.JSON201.Id, &client.GetThreadParams{})
+	if thread.JSON200 == nil || thread.JSON200.Thread.Root.Cards == nil {
+		t.Fatalf("get_thread: %s", thread.Body)
+	}
+	got := *thread.JSON200.Thread.Root.Cards
+	for i, w := range want {
+		if i >= len(got) || got[i].Text != w {
+			t.Fatalf("card %d text:\n%v\nwant\n%s", i, got, w)
+		}
+	}
+	chart, err := got[2].Data.AsChartCardV1()
+	if err != nil || chart.Summary != "Build time fell from 9 to 6 minutes." || chart.Spec["mark"] != "bar" {
+		t.Fatalf("the chart's data: %+v %v", chart, err)
+	}
+
+	remote := []client.CardInput{cardInput(t, "chart", 1, `{"summary":"s","spec":{"data":{"url":"https://example.test/data.csv"},"mark":"bar"}}`)}
+	r, _ := annasAgent.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()},
+		client.PostMessageRequest{Body: "A chart", Cards: &remote})
+	if p := r.ApplicationproblemJSONDefault; r.StatusCode() != 422 || p == nil || p.Code != "invalid_card" || p.Errors == nil ||
+		(*p.Errors)[0].Field != "/cards/0/data/spec/data/url" {
+		t.Fatalf("a chart with remote data: %d %s", r.StatusCode(), r.Body)
+	}
+}

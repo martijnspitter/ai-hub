@@ -278,7 +278,7 @@ func messageLines(msg client.Message, width int) []string {
 }
 
 // cardLines renders a message's cards below its body: their text version from the hub (aligned columns, so long
-// lines wrap instead of reflowing), each behind a bar.
+// lines wrap instead of reflowing; a table's lines are cut instead), each behind a bar.
 func cardLines(msg client.Message, width int) []string {
 	if msg.Cards == nil {
 		return nil
@@ -287,6 +287,11 @@ func cardLines(msg client.Message, width int) []string {
 	var lines []string
 	for _, c := range *msg.Cards {
 		for _, l := range strings.Split(sanitize(c.Text), "\n") {
+			if c.Type == "table" {
+				// A table's rows stay rows: the columns that don't fit are cut, not wrapped (#89).
+				lines = append(lines, bar+ansi.Truncate(l, max(width-2, 10), "…"))
+				continue
+			}
 			for _, w := range strings.Split(ansi.Hardwrap(l, max(width-2, 10), true), "\n") {
 				lines = append(lines, bar+w)
 			}

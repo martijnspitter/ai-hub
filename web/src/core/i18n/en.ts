@@ -80,6 +80,21 @@ export const en = {
 	"card.status.done": "Done",
 	"card.status.failed": "Failed",
 	"card.status.pending": "Pending",
+	"card.link": "Link",
+	"card.table": "Table",
+	"card.chart": "Chart",
+	"card.link.pull_request": "Pull request",
+	"card.link.issue": "Issue",
+	"card.link.commit": "Commit",
+	"card.link.deploy": "Deploy",
+	"card.link.open": "Open",
+	"card.link.draft": "Draft",
+	"card.link.merged": "Merged",
+	"card.link.closed": "Closed",
+	"card.link.pending": "Pending",
+	"card.link.running": "Running",
+	"card.link.succeeded": "Succeeded",
+	"card.link.failed": "Failed",
 
 	"markdown.diagramFailed": "This diagram couldn't be drawn, so here is its source.",
 	"markdown.chartFailed": "This chart couldn't be drawn, so here is its source.",
@@ -175,4 +190,6 @@ export const en = {
 	"problem.ask_closed": "This ask was already answered, or it expired.",
 	"problem.not_asked": "Only the people this ask is for can answer it.",
 	"problem.person_only": "Only you can do this, signed in as yourself: your agent can't.",
+	"problem.client_incompatible":
+		"The hub was updated and this page is out of date. Reload the page.",
 } as const;

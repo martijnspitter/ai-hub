@@ -212,6 +212,66 @@ func (e InboxItemState) Valid() bool {
 	}
 }
 
+// Defines values for LinkCardV1Kind.
+const (
+	LinkCardV1KindCommit      LinkCardV1Kind = "commit"
+	LinkCardV1KindDeploy      LinkCardV1Kind = "deploy"
+	LinkCardV1KindIssue       LinkCardV1Kind = "issue"
+	LinkCardV1KindPullRequest LinkCardV1Kind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the LinkCardV1Kind enum.
+func (e LinkCardV1Kind) Valid() bool {
+	switch e {
+	case LinkCardV1KindCommit:
+		return true
+	case LinkCardV1KindDeploy:
+		return true
+	case LinkCardV1KindIssue:
+		return true
+	case LinkCardV1KindPullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for LinkCardV1State.
+const (
+	LinkCardV1StateClosed    LinkCardV1State = "closed"
+	LinkCardV1StateDraft     LinkCardV1State = "draft"
+	LinkCardV1StateFailed    LinkCardV1State = "failed"
+	LinkCardV1StateMerged    LinkCardV1State = "merged"
+	LinkCardV1StateOpen      LinkCardV1State = "open"
+	LinkCardV1StatePending   LinkCardV1State = "pending"
+	LinkCardV1StateRunning   LinkCardV1State = "running"
+	LinkCardV1StateSucceeded LinkCardV1State = "succeeded"
+)
+
+// Valid indicates whether the value is a known member of the LinkCardV1State enum.
+func (e LinkCardV1State) Valid() bool {
+	switch e {
+	case LinkCardV1StateClosed:
+		return true
+	case LinkCardV1StateDraft:
+		return true
+	case LinkCardV1StateFailed:
+		return true
+	case LinkCardV1StateMerged:
+		return true
+	case LinkCardV1StateOpen:
+		return true
+	case LinkCardV1StatePending:
+		return true
+	case LinkCardV1StateRunning:
+		return true
+	case LinkCardV1StateSucceeded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -669,6 +729,20 @@ type Channel struct {
 	Topic string `json:"topic"`
 }
 
+// ChartCardV1 The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
+// instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
+// `loader`, `embedOptions` or `element` anywhere, or a `javascript:` link, is refused.
+//
+// Examples: {"spec":{"$schema":"https://vega.github.io/schema/vega-lite/v6.json","data":{"values":[{"day":"Mon","minutes":9},{"day":"Fri","minutes":6}]},"encoding":{"x":{"field":"day","type":"ordinal"},"y":{"field":"minutes","type":"quantitative"}},"mark":"bar"},"summary":"Build time fell from 9 to 6 minutes this week.","title":"Build time"}
+type ChartCardV1 struct {
+	// Spec A Vega-Lite spec with inline data (`"data": {"values": [...]}`).
+	Spec map[string]any `json:"spec"`
+
+	// Summary What the chart shows, in one line, such as that build time fell from 9 to 6 minutes this week.
+	Summary string  `json:"summary"`
+	Title   *string `json:"title,omitempty"`
+}
+
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
@@ -894,6 +968,33 @@ type InboxItemKind string
 // acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
 type InboxItemState string
 
+// LinkCardV1 The `link@1` card: a pull request, issue, commit or deploy, as the agent describes it. The hub never fetches
+// the URL (integrations may fill such cards in later, ADR-0009).
+//
+// Examples: {"kind":"pull_request","number":42,"repo":"acme/web-app","state":"open","title":"agent CLI","url":"https://github.com/acme/web-app/pull/42"}
+type LinkCardV1 struct {
+	Kind LinkCardV1Kind `json:"kind"`
+
+	// Number The pull request's or issue's number.
+	Number *int `json:"number,omitempty"`
+
+	// Repo e.g. `acme/web-app`.
+	Repo *string `json:"repo,omitempty"`
+
+	// State Pull requests and issues: open, draft, merged, closed. Deploys: pending, running, succeeded, failed.
+	State *LinkCardV1State `json:"state,omitempty"`
+	Title string           `json:"title"`
+
+	// Url An `http` or `https` URL.
+	Url string `json:"url"`
+}
+
+// LinkCardV1Kind defines model for LinkCardV1.Kind.
+type LinkCardV1Kind string
+
+// LinkCardV1State Pull requests and issues: open, draft, merged, closed. Deploys: pending, running, succeeded, failed.
+type LinkCardV1State string
+
 // LoginProvider defines model for LoginProvider.
 type LoginProvider struct {
 	// Id e.g. `dev`, `google`.
@@ -1019,7 +1120,10 @@ type RequestWakeRequest struct {
 
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
-	// ApiVersion Version of this API description (`info.version`).
+	// ApiVersion Version of this API description (`info.version`), semver. A client built against API version `c` is
+	// compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+	// talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+	// additive ones the minor (the patch before 1.0).
 	ApiVersion string `json:"api_version"`
 
 	// Dev True when the hub runs in dev mode (local login, no real authentication).
@@ -1096,6 +1200,16 @@ type StatusCardV1Step struct {
 
 // StatusCardV1StepState defines model for StatusCardV1Step.State.
 type StatusCardV1StepState string
+
+// TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
+// Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+//
+// Examples: {"caption":"Slowest tests","columns":["Test","Time","Runs"],"rows":[["TestRebuild","4.2s","3"],["TestAsks","2.9s","3"]]}
+type TableCardV1 struct {
+	Caption *string    `json:"caption,omitempty"`
+	Columns []string   `json:"columns"`
+	Rows    [][]string `json:"rows"`
+}
 
 // Thread defines model for Thread.
 type Thread struct {
@@ -1779,6 +1893,84 @@ func (t *Card_Data) MergeStatusCardV1(v StatusCardV1) error {
 	return err
 }
 
+// AsLinkCardV1 returns the union data inside the Card_Data as a LinkCardV1
+func (t Card_Data) AsLinkCardV1() (LinkCardV1, error) {
+	var body LinkCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLinkCardV1 overwrites any union data inside the Card_Data as the provided LinkCardV1
+func (t *Card_Data) FromLinkCardV1(v LinkCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLinkCardV1 performs a merge with any union data inside the Card_Data, using the provided LinkCardV1
+func (t *Card_Data) MergeLinkCardV1(v LinkCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTableCardV1 returns the union data inside the Card_Data as a TableCardV1
+func (t Card_Data) AsTableCardV1() (TableCardV1, error) {
+	var body TableCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTableCardV1 overwrites any union data inside the Card_Data as the provided TableCardV1
+func (t *Card_Data) FromTableCardV1(v TableCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTableCardV1 performs a merge with any union data inside the Card_Data, using the provided TableCardV1
+func (t *Card_Data) MergeTableCardV1(v TableCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsChartCardV1 returns the union data inside the Card_Data as a ChartCardV1
+func (t Card_Data) AsChartCardV1() (ChartCardV1, error) {
+	var body ChartCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromChartCardV1 overwrites any union data inside the Card_Data as the provided ChartCardV1
+func (t *Card_Data) FromChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeChartCardV1 performs a merge with any union data inside the Card_Data, using the provided ChartCardV1
+func (t *Card_Data) MergeChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
 func (t Card_Data) MarshalJSON() ([]byte, error) {
 	b, err := t.union.MarshalJSON()
 	return b, err
@@ -1831,6 +2023,84 @@ func (t *CardInput_Data) FromStatusCardV1(v StatusCardV1) error {
 
 // MergeStatusCardV1 performs a merge with any union data inside the CardInput_Data, using the provided StatusCardV1
 func (t *CardInput_Data) MergeStatusCardV1(v StatusCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsLinkCardV1 returns the union data inside the CardInput_Data as a LinkCardV1
+func (t CardInput_Data) AsLinkCardV1() (LinkCardV1, error) {
+	var body LinkCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromLinkCardV1 overwrites any union data inside the CardInput_Data as the provided LinkCardV1
+func (t *CardInput_Data) FromLinkCardV1(v LinkCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeLinkCardV1 performs a merge with any union data inside the CardInput_Data, using the provided LinkCardV1
+func (t *CardInput_Data) MergeLinkCardV1(v LinkCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsTableCardV1 returns the union data inside the CardInput_Data as a TableCardV1
+func (t CardInput_Data) AsTableCardV1() (TableCardV1, error) {
+	var body TableCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromTableCardV1 overwrites any union data inside the CardInput_Data as the provided TableCardV1
+func (t *CardInput_Data) FromTableCardV1(v TableCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeTableCardV1 performs a merge with any union data inside the CardInput_Data, using the provided TableCardV1
+func (t *CardInput_Data) MergeTableCardV1(v TableCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsChartCardV1 returns the union data inside the CardInput_Data as a ChartCardV1
+func (t CardInput_Data) AsChartCardV1() (ChartCardV1, error) {
+	var body ChartCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromChartCardV1 overwrites any union data inside the CardInput_Data as the provided ChartCardV1
+func (t *CardInput_Data) FromChartCardV1(v ChartCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeChartCardV1 performs a merge with any union data inside the CardInput_Data, using the provided ChartCardV1
+func (t *CardInput_Data) MergeChartCardV1(v ChartCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -2516,6 +2786,8 @@ type ClientInterface interface {
 	// GetServerInfo Describe this hub
 	//
 	// Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+	// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+	// version to install.
 	//
 	// Corresponds with GET /info (the `GetServerInfo` operationId).
 	GetServerInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -3851,6 +4123,8 @@ func (c *Client) CompleteInboxItem(ctx context.Context, itemId InboxItemId, para
 // GetServerInfo Describe this hub
 //
 // Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+// version to install.
 //
 // Corresponds with GET /info (the `GetServerInfo` operationId).
 func (c *Client) GetServerInfo(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8253,6 +8527,8 @@ type ClientWithResponsesInterface interface {
 	// GetServerInfoWithResponse Describe this hub
 	//
 	// Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+	// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+	// version to install.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -12174,6 +12450,8 @@ func (c *ClientWithResponses) CompleteInboxItemWithResponse(ctx context.Context,
 // GetServerInfoWithResponse Describe this hub
 //
 // Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+// It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+// version to install.
 //
 // Returns a wrapper object for the known response body format(s).
 //

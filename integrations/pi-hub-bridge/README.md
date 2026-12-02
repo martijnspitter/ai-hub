@@ -5,6 +5,14 @@ to your agent from `hub tui` or the web app and it answers. (Waking a session th
 
 ## Install
 
+From a release (no checkout): the script that installs `hub` also installs the bridge of the same release into
+`~/.local/share/ai-hub/pi-hub-bridge` (see "Join your team's hub" in the repository's README):
+
+```sh
+sh install.sh --pi-bridge                          # hub and the bridge, checksums verified
+pi install ~/.local/share/ai-hub/pi-hub-bridge
+```
+
 From a checkout of this repository (after `make setup`):
 
 ```sh
@@ -63,6 +71,14 @@ Run the bridge in **one** session at a time: each item goes to exactly one sessi
   (`<U+001B>`, `<U+202E>`), with the same rules as the hub CLI (`src/termsafe.ts`).
 - If the hub is unreachable or there is no valid agent token, the bridge says so once, keeps retrying with backoff
   (1 s up to 60 s) and rereads `HUB_TOKEN_FILE` on the next attempt. It never stops the session.
+
+## Versions
+
+The bridge is released with the hub: every `v*` release carries `pi-hub-bridge.tar.gz` with the tag's version stamped
+into its `package.json` (`make dist`), so bridge `0.2.0` comes from hub `v0.2.0`; `package.json` in the repository
+stays `0.0.0`. To update, run the install script again with `--pi-bridge` (and the same `--version` as your `hub`).
+The bridge sends the API version it speaks (`src/api/api-version.ts`) as `Hub-Client-Version` and `pi-hub-bridge/<version>`
+as `User-Agent`; a hub it's incompatible with answers `client_incompatible`, which `/hub status` shows with the hint.
 
 ## Develop
 
