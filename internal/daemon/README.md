@@ -13,7 +13,8 @@ cd ~/src/acme/web-app                                                  # the che
 HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code   # or --harness pi
 ```
 
-`hub` must be on the harness's `PATH` (`make install`). Woken sessions get the token through `HUB_TOKEN_FILE`
+`hub` must be on the harness's `PATH` (`make install`). pi also needs the pi hub bridge (`install.sh --pi-bridge`,
+or `--pi-bridge ./integrations/pi-hub-bridge` from a checkout): pi sessions talk to the hub only through its tools. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` the daemon writes a private copy and removes it on exit), plus
 `HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness answered, and
 `HUB_TRIGGER` for the loop guard (below).
@@ -39,12 +40,22 @@ waits and joins the thread's session in the next turn, which covers everything q
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |
 |---|---|---|---|
-| pi 1.6.0 | `pi -p --session-id <uuid> --tools read,grep,find,ls,bash -- <prompt>` | the same (`--session-id` opens or creates) | read-only tools + `bash` for `hub` |
+| pi 1.6.0 | `pi -p --session-id <uuid> -e <bridge> --no-mcp --tools read,grep,find,ls,hub_read,hub_reply,hub_post,hub_dm,hub_inbox -- <prompt>` | the same (`--session-id` opens or creates) | read-only tools + the bridge's `hub_*` tools; no bash, no MCP tools |
 | Claude Code 2.1.322 | `claude -p <prompt> --session-id <uuid> --permission-mode dontAsk --tools Read,Grep,Glob,Bash --allowedTools "Read,Grep,Glob,Bash(hub *)"` | `--resume <uuid>` instead of `--session-id` | Read, Grep, Glob and `Bash(hub *)`; everything else denied |
 
-pi can't allow `bash` for one command only, so a pi talk session could run other commands; the prompt says it is
-read-only. Work mode (a session that may change code, in its own worktree) isn't built yet: the daemon always asks
-for and runs talk mode.
+pi can't allow `bash` for one command only, so a pi talk session gets **no bash** (#127): it reaches the hub through
+the `hub_*` tools of the pi hub bridge (`integrations/pi-hub-bridge`), which act as the agent with the token in
+`HUB_TOKEN_FILE`, send `HUB_TRIGGER` as `Hub-Trigger`, and frame and sanitize what they return like the bridge's
+deliveries. The daemon loads the bridge with `-e` from `--pi-bridge` (default `~/.local/share/ai-hub/pi-hub-bridge`,
+or `$XDG_DATA_HOME/ai-hub/pi-hub-bridge`: where `install.sh --pi-bridge` puts it; from a checkout pass
+`--pi-bridge ./integrations/pi-hub-bridge`). Before it starts, it checks that the bridge's `package.json` lists every
+tool of the recipe (`aiHub.tools`); a missing bridge or one from before #127 means `hub daemon --harness pi` refuses
+to start with that hint, instead of falling back to bash. `--no-mcp` keeps MCP tools out (`--tools` would keep
+them). The tools are registered inactive, so interactive pi sessions with the bridge installed don't get them unless
+enabled. Woken sessions never get `HUB_BRIDGE`, so the bridge's inbox poller stays off in them.
+
+Work mode (a session that may change code, in its own worktree) isn't built yet: the daemon always asks for and runs
+talk mode.
 
 ## Loop guard (#95)
 Woken sessions get `HUB_TRIGGER` (the message they were woken for); `hub` sends it as `Hub-Trigger` with what they

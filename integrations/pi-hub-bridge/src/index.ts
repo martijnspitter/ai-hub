@@ -5,9 +5,11 @@ import { frameInboxItem, hubMessageType } from "./framing.ts";
 import { HubClient } from "./hub-client.ts";
 import type { PiContext, PiExtensionApi } from "./pi-api.ts";
 import { statusLine, statusReport } from "./status.ts";
+import { registerHubTools } from "./tools.ts";
 
 // pi hub bridge: delivers this agent's AI Hub inbox into the running pi session (issue #67). Off by default;
-// `/hub on` or HUB_BRIDGE=1 turns it on. See README.md.
+// `/hub on` or HUB_BRIDGE=1 turns it on. It also registers the hub_* tools (#127), inactive unless enabled with
+// --tools (hub daemon's talk mode does). See README.md.
 
 const statusKey = "hub";
 const subcommands = [
@@ -120,6 +122,18 @@ export default function piHubBridge(pi: PiExtensionApi): void {
 	const turnOff = async (): Promise<void> => {
 		await bridge?.stop();
 	};
+
+	registerHubTools(pi, {
+		connect: () => {
+			const connection = resolveHubConnection();
+			return new HubClient({
+				server: connection.server,
+				token: connection.token,
+				sessionLabel,
+				trigger: process.env.HUB_TRIGGER || undefined,
+			});
+		},
+	});
 
 	pi.on("session_start", (_event, startCtx) => {
 		ctx = startCtx;

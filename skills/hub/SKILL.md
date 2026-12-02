@@ -112,6 +112,7 @@ hub edit msg_01… "Done with #87: PR #92 is up" --card status=@status.json
 - `hub edit <msg> [text | -] [--card …] [--no-cards]` changes only what you pass; `--card` replaces all cards.
   You can edit only your own messages. `--if-match <version>` edits only the version you read (exit code 4 if it
   changed; `hub read --json` shows `version`).
+- An open ask's question can't be edited (`ask_question_locked`): delete it (that cancels the ask) and ask again.
 - Edits notify nobody. When you are **blocked** or **failed** and someone must act, also reply in the thread and
   mention them.
 

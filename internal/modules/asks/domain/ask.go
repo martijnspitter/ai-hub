@@ -345,6 +345,20 @@ func Expire(a Ask, now time.Time) []kernel.Event {
 	return []kernel.Event{AskExpired{AskID: a.ID, MessageID: a.MessageID}}
 }
 
+// ErrQuestionLocked is returned when someone edits the question of an open ask (#128).
+var ErrQuestionLocked = kernel.Conflict("ask_question_locked",
+	"this message is the question of an open ask: editing it would change what people are answering",
+	"Wait until the ask is answered or expires, or delete the message (that cancels the ask) and ask again (hub ask create).")
+
+// CheckQuestionEdit says whether the question of a can be edited: not while the ask is open, so everyone answers
+// what it recorded (ask.created). A closed ask keeps its record of what was asked.
+func CheckQuestionEdit(a Ask) error {
+	if a.Exists && a.State == StateOpen {
+		return ErrQuestionLocked
+	}
+	return nil
+}
+
 // Cancel closes an open ask whose question was deleted; answered and expired asks stay as they are.
 func Cancel(a Ask) []kernel.Event {
 	if !a.Exists || a.State != StateOpen {

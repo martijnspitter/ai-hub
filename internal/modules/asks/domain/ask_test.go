@@ -205,3 +205,14 @@ func TestCancel(t *testing.T) {
 		kerneltest.Given(t, Ask{}, apply).When(cancel).ThenNothing()
 	})
 }
+
+// An open ask's question can't be edited (#128); once the ask is closed, or for a message that asks nothing, it can.
+func TestCheckQuestionEdit(t *testing.T) {
+	approve := created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)
+	edit := func(a Ask) ([]kernel.Event, error) { return nil, CheckQuestionEdit(a) }
+	kerneltest.Given(t, Ask{}, apply, approve).When(edit).ThenError("ask_question_locked")
+	kerneltest.Given(t, Ask{}, apply, approve, AskAnswered{AskID: askID, MessageID: question, Answer: AnswerApprove, AnsweredBy: anna}).
+		When(edit).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply, approve, AskExpired{AskID: askID, MessageID: question}).When(edit).ThenNothing()
+	kerneltest.Given(t, Ask{}, apply).When(edit).ThenNothing()
+}

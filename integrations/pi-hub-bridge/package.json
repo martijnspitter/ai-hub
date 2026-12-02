@@ -12,6 +12,15 @@
 			"./src/index.ts"
 		]
 	},
+	"aiHub": {
+		"tools": [
+			"hub_read",
+			"hub_reply",
+			"hub_post",
+			"hub_dm",
+			"hub_inbox"
+		]
+	},
 	"scripts": {
 		"typecheck": "tsc --noEmit -p tsconfig.json",
 		"lint": "biome check . && pnpm typecheck",
