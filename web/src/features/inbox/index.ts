@@ -11,6 +11,7 @@ export {
 	inboxEventTypes,
 } from "./store/inbox-events";
 export type {
+	InboxAsk,
 	InboxItemChangedPayload,
 	InboxItemCreatedPayload,
 	InboxItemKind,

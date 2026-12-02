@@ -180,6 +180,18 @@ func post(c Channel, actorID, messageID, threadID, body string, attached []cards
 	}), nil
 }
 
+// PostNotice posts a notice from the hub itself (authorID is the system actor) as a reply in a thread, e.g. that a
+// wake-up was declined. The hub is no member of the space, and joins none.
+func PostNotice(authorID, spaceID, threadID, messageID, body string, mentions []string) ([]kernel.Event, error) {
+	body, err := checkBody(body)
+	if err != nil {
+		return nil, err
+	}
+	return []kernel.Event{MessagePosted{
+		MessageID: messageID, ThreadID: threadID, SpaceID: spaceID, AuthorID: authorID, Body: body, Mentions: mentions,
+	}}, nil
+}
+
 // checkContent checks a message's body and its cards (against the catalog); the body stays required.
 func checkContent(body string, attached []cards.Card) (string, []cards.Card, error) {
 	body, err := checkBody(body)

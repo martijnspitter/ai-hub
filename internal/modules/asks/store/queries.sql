@@ -1,0 +1,58 @@
+-- name: InsertAsk :exec
+INSERT INTO asks (id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at,
+                  wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq)
+VALUES (sqlc.arg(id), sqlc.arg(kind), 'open', sqlc.arg(question), sqlc.arg(options)::text[], sqlc.arg(asked_by), sqlc.arg(asked_for)::text[],
+        sqlc.arg(message_id), sqlc.arg(thread_id), sqlc.arg(space_id), sqlc.arg(scope), sqlc.narg(expires_at),
+        sqlc.narg(wake_agent_id), sqlc.narg(wake_mode), sqlc.narg(wake_item_id), sqlc.narg(wake_thread_id), sqlc.narg(wake_trigger_author_id),
+        sqlc.arg(created_at), sqlc.arg(seq));
+
+-- name: SetAskAnswered :exec
+UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at = $4 WHERE id = $1;
+
+-- name: SetAskExpired :exec
+UPDATE asks SET state = 'expired' WHERE id = $1;
+
+-- name: AskByID :one
+SELECT * FROM asks WHERE id = $1;
+
+-- name: LockAsk :one
+-- Locks the ask for an answer or its expiry, before the append lock, so two of them queue up instead of deadlocking.
+SELECT * FROM asks WHERE id = $1 FOR UPDATE;
+
+-- name: AskedForMessage :one
+-- The people asked by the ask whose question is this message.
+SELECT asked_for FROM asks WHERE message_id = $1;
+
+-- name: AsksByMessageIDs :many
+SELECT * FROM asks WHERE message_id = ANY(sqlc.arg(message_ids)::text[]);
+
+-- name: ListAsks :many
+-- Asks for the actor or by the actor in any of these states, newest first.
+SELECT * FROM asks
+WHERE (sqlc.arg(actor_id)::text = ANY(asked_for) OR asked_by = sqlc.arg(actor_id)::text)
+  AND state = ANY(sqlc.arg(states)::text[]) AND seq < sqlc.arg(before_seq)::bigint
+ORDER BY seq DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: DueAsks :many
+-- Open asks whose deadline has passed, oldest deadline first.
+SELECT id FROM asks WHERE state = 'open' AND expires_at <= sqlc.arg(now)::timestamptz ORDER BY expires_at LIMIT sqlc.arg(max_rows);
+
+-- name: InsertWakeRequest :exec
+INSERT INTO wake_requests (id, agent_id, item_id, mode, decision, reason, ask_id, message_id, thread_id, space_id, trigger_author_id, created_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
+
+-- name: WakeRequestFor :one
+SELECT * FROM wake_requests WHERE agent_id = $1 AND item_id = $2 AND mode = $3;
+
+-- name: WakeRequestByID :one
+SELECT * FROM wake_requests WHERE id = $1;
+
+-- name: UpsertPolicy :exec
+INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (agent_id) DO UPDATE SET anyone_may_wake = $2, allowed_senders = $3, wake_talk = $4, wake_work = $5,
+                                     away_cover = $6, updated_at = $7;
+
+-- name: PolicyOf :one
+SELECT * FROM agent_policies WHERE agent_id = $1;

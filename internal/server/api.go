@@ -11,6 +11,7 @@ import (
 
 	apispec "github.com/martijnspitter/ai-hub/api"
 	"github.com/martijnspitter/ai-hub/internal/api"
+	askshttp "github.com/martijnspitter/ai-hub/internal/modules/asks/httpapi"
 	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
 	inboxhttp "github.com/martijnspitter/ai-hub/internal/modules/inbox/httpapi"
@@ -29,6 +30,7 @@ type apiHandlers struct {
 	*eventHandlers
 	*inboxhttp.Inbox
 	*adminHandlers
+	*askshttp.Asks
 }
 
 var _ api.StrictServerInterface = apiHandlers{}

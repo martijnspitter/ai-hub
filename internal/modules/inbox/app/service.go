@@ -46,7 +46,7 @@ type ItemView struct {
 
 // Filter narrows which items Next hands out. Empty fields match everything.
 type Filter struct {
-	Kind     string // domain.KindMention, KindDM or KindReply
+	Kind     string // one of domain.Kinds
 	ThreadID string // the thread's root message id
 }
 
@@ -54,7 +54,7 @@ var (
 	errInvalidCursor = kernel.Invalid("invalid_cursor", "the cursor is not valid", "Pass next_cursor from the previous page unchanged.")
 	errInvalidState  = kernel.Invalid("invalid_inbox_state", "unknown inbox item state",
 		"Use pending, delivered, acked, done or dismissed.")
-	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm or reply.")
+	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply or ask.")
 )
 
 // ActorScope is the visibility scope of an actor's inbox events: their unit sees them (ADR-0005).
@@ -131,7 +131,7 @@ func (s *Service) Item(ctx context.Context, a auth.Actor, id string) (ItemView, 
 // poller gets it. Without one it waits up to wait for one to arrive, or until stop closes; ok is false when
 // nothing arrived.
 func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Duration, stop <-chan struct{}) (view ItemView, ok bool, err error) {
-	if f.Kind != "" && !slices.Contains([]string{domain.KindMention, domain.KindDM, domain.KindReply}, f.Kind) {
+	if f.Kind != "" && !slices.Contains(domain.Kinds, f.Kind) {
 		return ItemView{}, false, errInvalidKind
 	}
 	var wake <-chan struct{}
@@ -258,4 +258,32 @@ func (s *Service) views(ctx context.Context, a auth.Actor, rows []store.InboxIte
 		out[i] = ItemView{Item: r, Recipient: recipient}
 	}
 	return out, nil
+}
+
+// TxItems reads inbox items through another module's command transaction (a wake request reads the item it is
+// about). It has no state, so it can be wired before the event store exists.
+type TxItems struct{}
+
+// ItemRef is an inbox item as other modules see it.
+type ItemRef struct {
+	ID          string
+	RecipientID string
+	Kind        string
+	MessageID   string
+	ThreadID    string
+	SpaceID     string
+}
+
+// Item returns the item with this id; ok is false when there is none.
+func (TxItems) Item(ctx context.Context, tx pgx.Tx, id string) (ref ItemRef, ok bool, err error) {
+	row, err := store.New(tx).ItemByID(ctx, id)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ItemRef{}, false, nil
+	}
+	if err != nil {
+		return ItemRef{}, false, err
+	}
+	return ItemRef{
+		ID: row.ID, RecipientID: row.RecipientID, Kind: row.Kind, MessageID: row.MessageID, ThreadID: row.ThreadID, SpaceID: row.SpaceID,
+	}, true, nil
 }

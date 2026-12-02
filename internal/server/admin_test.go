@@ -128,6 +128,20 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 	// She signs in again after the deactivation: replaying it must not revoke this token.
 	annaBergAgain, _ := signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
+	// Asks, answered and open, a wake request with its wake ask, and a changed policy.
+	answered := createAsk(t, annasAgent, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}})
+	if r := answerAsk(anna, answered.Id, "approve"); r.JSON200 == nil {
+		t.Fatalf("answer_ask: %s", r.Body)
+	}
+	createAsk(t, bob, client.CreateAskRequest{Kind: client.CreateAskKindText, Question: "Lunch?", For: []string{"anna"}, ThreadId: &question.Id, ExpiresIn: ptr(3600)})
+	fromBob := dmItem(t, bob, "anna/agent", annasAgent, "Can you look at the flaky test?")
+	requestWake(t, annasAgent, fromBob.Id, client.WakeModeWork)
+	auto := client.WakeRuleAuto
+	if r, _ := anna.SetAgentPolicyWithResponse(ctx, &client.SetAgentPolicyParams{IdempotencyKey: key()},
+		client.SetAgentPolicyRequest{WakeTalk: &auto}); r.JSON200 == nil {
+		t.Fatalf("set_agent_policy: %s", r.Body)
+	}
+
 	before := readModels(t, pool)
 	var events, head int64
 	if err := pool.QueryRow(ctx, "SELECT count(*), max(seq) FROM events").Scan(&events, &head); err != nil {
@@ -148,7 +162,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 
 	r := rebuild(t, anna, "all")
-	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox"}, Events: events, Seq: head}
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks"}, Events: events, Seq: head}
 	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
 		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
 	}

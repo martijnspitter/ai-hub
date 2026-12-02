@@ -166,3 +166,70 @@ func TestWithoutNotifierNothingNotifies(t *testing.T) {
 		t.Fatalf("the item arrives without a notifier: inbox %d, status %q", len(d.m.inbox), d.m.status)
 	}
 }
+
+func createAsk(t *testing.T, api client.ClientWithResponsesInterface, req client.CreateAskRequest) client.Ask {
+	t.Helper()
+	resp, err := api.CreateAskWithResponse(t.Context(), &client.CreateAskParams{IdempotencyKey: newIdempotencyKey()}, req)
+	if err != nil || resp.JSON201 == nil {
+		t.Fatalf("create_ask: %v %s", err, resp.Body)
+	}
+	return *resp.JSON201
+}
+
+func askState(t *testing.T, api client.ClientWithResponsesInterface, id string) client.Ask {
+	t.Helper()
+	resp, err := api.GetAskWithResponse(t.Context(), id, &client.GetAskParams{})
+	if err != nil || resp.JSON200 == nil {
+		t.Fatalf("get_ask: %v %s", err, resp.Body)
+	}
+	return *resp.JSON200
+}
+
+func TestAsksAreAnsweredFromTheInboxWithKeys(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	annasAgent := signInAgent(t, hub, "Anna", client.Credentials{})
+	bob := signIn(t, hub, "Bob", client.Credentials{})
+	choice := createAsk(t, bob, client.CreateAskRequest{
+		Kind: client.CreateAskKindChoice, Question: "Postgres or SQLite?", For: []string{"anna"}, Options: &[]string{"Postgres", "SQLite"},
+	})
+	approve := createAsk(t, annasAgent, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge #12?", For: []string{"anna"}})
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("i")
+	if s := screen(d); !strings.Contains(s, "ask · Anna's agent") || !strings.Contains(s, "May I merge #12?") ||
+		!strings.Contains(d.m.status, "a approve · x deny") {
+		t.Fatalf("the inbox shows the ask and how to answer it (status %q):\n%s", d.m.status, s)
+	}
+
+	// An answer waits for y; anything else cancels it.
+	d.press("x")
+	if d.m.answering == nil || !strings.Contains(d.m.status, `Answer "deny" to Anna's agent's ask?`) {
+		t.Fatalf("x asks to confirm: %q", d.m.status)
+	}
+	d.press("n")
+	if d.m.answering != nil || d.m.status != textAnswerCancelled || askState(t, anna, approve.Id).State != client.AskStateOpen {
+		t.Fatalf("n cancels: %q", d.m.status)
+	}
+	d.press("a", "y")
+	if got := askState(t, anna, approve.Id); got.State != client.AskStateAnswered || *got.Answer != "approve" || d.m.status != `Answered "approve"` {
+		t.Fatalf("a, y approves: %+v %q", got, d.m.status)
+	}
+	if got := inboxBodies(d.m.inbox); len(got) != 1 || got[0] != "Postgres or SQLite?" {
+		t.Fatalf("the answered ask leaves the inbox: %q", got)
+	}
+
+	// A choice by its number.
+	d.press("k")
+	if !strings.Contains(d.m.status, "1 Postgres · 2 SQLite") {
+		t.Fatalf("a choice ask shows its options: %q", d.m.status)
+	}
+	d.press("a") // not an option of a choice ask
+	if d.m.answering != nil {
+		t.Fatal("a doesn't answer a choice ask")
+	}
+	d.press("2", "y")
+	if got := askState(t, anna, choice.Id); *got.Answer != "SQLite" || len(d.m.inbox) != 0 {
+		t.Fatalf("2, y picks SQLite: %+v, inbox %q", got, inboxBodies(d.m.inbox))
+	}
+}

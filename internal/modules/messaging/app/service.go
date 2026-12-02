@@ -177,8 +177,9 @@ func (s *Service) unit(ctx context.Context, a auth.Actor) ([]string, error) {
 	return s.directory.Unit(ctx, a.ID)
 }
 
-// mentions resolves the handles mentioned in body to actor ids; unknown handles stay plain text.
-func (s *Service) mentions(ctx context.Context, body string) ([]string, error) {
+// Mentions resolves the handles mentioned in body to actor ids; unknown handles stay plain text. Other modules that
+// post messages (an ask's question) use it too.
+func (s *Service) Mentions(ctx context.Context, body string) ([]string, error) {
 	handles := domain.MentionedHandles(body)
 	if len(handles) == 0 {
 		return nil, nil
@@ -262,7 +263,7 @@ func requestHash(ref, body string, attached []cards.Card) string {
 // Post starts a thread in a channel, with the cards attached (checked against the catalog).
 func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card) (MessageView, error) {
 	id := kernel.NewID("msg")
-	mentions, err := s.mentions(ctx, body)
+	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
 		return MessageView{}, err
 	}
@@ -290,7 +291,7 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 // conversation the actor can see.
 func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card) (MessageView, error) {
 	id := kernel.NewID("msg")
-	mentions, err := s.mentions(ctx, body)
+	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
 		return MessageView{}, err
 	}
@@ -300,33 +301,8 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			q := store.New(tx)
-			m, err := q.MessageByID(ctx, ref)
-			if errors.Is(err, pgx.ErrNoRows) {
-				return eventstore.Decision[string]{}, domain.ErrThreadNotFound
-			}
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			sp, err := q.SpaceByID(ctx, m.SpaceID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			var events []kernel.Event
-			if sp.Kind == kindDirect {
-				d, err := directState(ctx, q, sp)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events, err = domain.ReplyDirect(d, unit, m.ThreadID, a.ID, id, body, attached, mentions)
-				return decision(scopeOf(sp), events, err, id)
-			}
-			c, err := channelState(ctx, q, sp, a.ID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events, err = domain.Reply(c, m.ThreadID, a.ID, id, body, attached, mentions)
-			return decision(scopeOf(sp), events, err, id)
+			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions)
+			return eventstore.Decision[string]{Events: placed.Events, Result: id}, err
 		})
 	if err != nil {
 		return MessageView{}, err
@@ -596,7 +572,7 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 // participant adds them (ADR-0007).
 func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card) (MessageView, error) {
 	id := kernel.NewID("msg")
-	mentions, err := s.mentions(ctx, body)
+	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
 		return MessageView{}, err
 	}

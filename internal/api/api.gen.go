@@ -79,6 +79,72 @@ func (e ApiTokenKind) Valid() bool {
 	}
 }
 
+// Defines values for AskKind.
+const (
+	AskKindApprove AskKind = "approve"
+	AskKindChoice  AskKind = "choice"
+	AskKindText    AskKind = "text"
+	AskKindWake    AskKind = "wake"
+)
+
+// Valid indicates whether the value is a known member of the AskKind enum.
+func (e AskKind) Valid() bool {
+	switch e {
+	case AskKindApprove:
+		return true
+	case AskKindChoice:
+		return true
+	case AskKindText:
+		return true
+	case AskKindWake:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AskState.
+const (
+	AskStateAnswered AskState = "answered"
+	AskStateExpired  AskState = "expired"
+	AskStateOpen     AskState = "open"
+)
+
+// Valid indicates whether the value is a known member of the AskState enum.
+func (e AskState) Valid() bool {
+	switch e {
+	case AskStateAnswered:
+		return true
+	case AskStateExpired:
+		return true
+	case AskStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAskRequestKind.
+const (
+	CreateAskKindApprove CreateAskRequestKind = "approve"
+	CreateAskKindChoice  CreateAskRequestKind = "choice"
+	CreateAskKindText    CreateAskRequestKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the CreateAskRequestKind enum.
+func (e CreateAskRequestKind) Valid() bool {
+	switch e {
+	case CreateAskKindApprove:
+		return true
+	case CreateAskKindChoice:
+		return true
+	case CreateAskKindText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceLoginPendingStatus.
 const (
 	Pending  DeviceLoginPendingStatus = "pending"
@@ -99,6 +165,7 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
+	InboxItemKindAsk     InboxItemKind = "ask"
 	InboxItemKindDM      InboxItemKind = "dm"
 	InboxItemKindMention InboxItemKind = "mention"
 	InboxItemKindReply   InboxItemKind = "reply"
@@ -107,6 +174,8 @@ const (
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
 func (e InboxItemKind) Valid() bool {
 	switch e {
+	case InboxItemKindAsk:
+		return true
 	case InboxItemKindDM:
 		return true
 	case InboxItemKindMention:
@@ -232,6 +301,69 @@ func (e ViaCredential) Valid() bool {
 	}
 }
 
+// Defines values for WakeMode.
+const (
+	WakeModeTalk WakeMode = "talk"
+	WakeModeWork WakeMode = "work"
+)
+
+// Valid indicates whether the value is a known member of the WakeMode enum.
+func (e WakeMode) Valid() bool {
+	switch e {
+	case WakeModeTalk:
+		return true
+	case WakeModeWork:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WakeRequestReason.
+const (
+	WakeRequestReasonNoOwner          WakeRequestReason = "no_owner"
+	WakeRequestReasonOwnTrigger       WakeRequestReason = "own_trigger"
+	WakeRequestReasonPolicy           WakeRequestReason = "policy"
+	WakeRequestReasonSenderNotAllowed WakeRequestReason = "sender_not_allowed"
+)
+
+// Valid indicates whether the value is a known member of the WakeRequestReason enum.
+func (e WakeRequestReason) Valid() bool {
+	switch e {
+	case WakeRequestReasonNoOwner:
+		return true
+	case WakeRequestReasonOwnTrigger:
+		return true
+	case WakeRequestReasonPolicy:
+		return true
+	case WakeRequestReasonSenderNotAllowed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WakeRule.
+const (
+	WakeRuleAskOwner WakeRule = "ask_owner"
+	WakeRuleAuto     WakeRule = "auto"
+	WakeRuleDeny     WakeRule = "deny"
+)
+
+// Valid indicates whether the value is a known member of the WakeRule enum.
+func (e WakeRule) Valid() bool {
+	switch e {
+	case WakeRuleAskOwner:
+		return true
+	case WakeRuleAuto:
+		return true
+	case WakeRuleDeny:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 type Actor struct {
 	DisplayName string `json:"display_name"`
@@ -274,6 +406,28 @@ type Agent struct {
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
 
+// AgentPolicy An agent's wake policy (ADR-0008).
+type AgentPolicy struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent          Actor   `json:"agent"`
+	AllowedSenders []Actor `json:"allowed_senders"`
+
+	// AnyoneMayWake Whether anyone in the org may wake the agent (default), or only `allowed_senders`. You always may.
+	AnyoneMayWake bool `json:"anyone_may_wake"`
+
+	// AwayCover Answer in talk mode while you are away. Off until you turn it on.
+	AwayCover bool `json:"away_cover"`
+
+	// UpdatedAt When you last changed it; null while it has the defaults.
+	UpdatedAt *time.Time `json:"updated_at"`
+
+	// WakeTalk `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeTalk WakeRule `json:"wake_talk"`
+
+	// WakeWork `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeWork WakeRule `json:"wake_work"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -289,6 +443,12 @@ type AgentTokenResponse struct {
 
 	// TokenType How to send the token: `Authorization: Bearer <token>`.
 	TokenType TokenType `json:"token_type"`
+}
+
+// AnswerAskRequest defines model for AnswerAskRequest.
+type AnswerAskRequest struct {
+	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
+	Answer string `json:"answer"`
 }
 
 // ApiToken A token, without its secret value.
@@ -314,6 +474,77 @@ type ApiToken struct {
 
 // ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
 type ApiTokenKind string
+
+// Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
+type Ask struct {
+	// Answer The answer, once answered.
+	Answer     *string    `json:"answer"`
+	AnsweredAt *time.Time `json:"answered_at"`
+
+	// AnsweredBy Who answered, once answered.
+	AnsweredBy *Actor `json:"answered_by,omitempty"`
+
+	// AskedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	AskedBy Actor `json:"asked_by"`
+
+	// AskedFor The people who may answer.
+	AskedFor []Actor `json:"asked_for"`
+
+	// ChannelId The space (`spc_…`) of that thread, a channel or a direct conversation.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt When it expires unanswered; null for never.
+	ExpiresAt *time.Time `json:"expires_at"`
+
+	// Id `ask_…`
+	Id string `json:"id"`
+
+	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+	// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+	Kind AskKind `json:"kind"`
+
+	// MessageId The question, posted as a message.
+	MessageId string `json:"message_id"`
+
+	// Options The answers it takes; empty for `text`.
+	Options  []string `json:"options"`
+	Question string   `json:"question"`
+
+	// State `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+	State AskState `json:"state"`
+
+	// ThreadId The thread it was asked in (its root message's id).
+	ThreadId string `json:"thread_id"`
+
+	// Wake Wake asks only. What waking the agent is about.
+	Wake *AskWakeContext `json:"wake,omitempty"`
+}
+
+// AskKind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+type AskKind string
+
+// AskState `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+type AskState string
+
+// AskWakeContext Wake asks only. What waking the agent is about.
+type AskWakeContext struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ItemId The inbox item (`inb_…`) in the agent's inbox that would wake it.
+	ItemId string `json:"item_id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// ThreadId The thread that item is in.
+	ThreadId string `json:"thread_id"`
+
+	// TriggerAuthor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	TriggerAuthor Actor `json:"trigger_author"`
+}
 
 // Bootstrap defines model for Bootstrap.
 type Bootstrap struct {
@@ -393,6 +624,26 @@ type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
 	Name *string `json:"name,omitempty"`
 }
+
+// CreateAskRequest defines model for CreateAskRequest.
+type CreateAskRequest struct {
+	// ExpiresIn Seconds until it expires unanswered. Without it, it never expires.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+
+	// For Handles of the people asked (`anna`); people only, not yourself.
+	For  []string             `json:"for"`
+	Kind CreateAskRequestKind `json:"kind"`
+
+	// Options `choice` only: 2–8 options to choose from.
+	Options  *[]string `json:"options,omitempty"`
+	Question string    `json:"question"`
+
+	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
+	ThreadId *string `json:"thread_id,omitempty"`
+}
+
+// CreateAskRequestKind defines model for CreateAskRequest.Kind.
+type CreateAskRequestKind string
 
 // CreateChannelRequest defines model for CreateChannelRequest.
 type CreateChannelRequest struct {
@@ -535,6 +786,9 @@ type FieldError struct {
 
 // InboxItem defines model for InboxItem.
 type InboxItem struct {
+	// Ask Items of kind `ask` only. The ask the message is the question of, as it is now.
+	Ask *Ask `json:"ask,omitempty"`
+
 	// ChannelId The space (`spc_…`) it is in, a channel or a direct conversation.
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
@@ -542,8 +796,9 @@ type InboxItem struct {
 	// Id `inb_…`
 	Id string `json:"id"`
 
-	// Kind Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
-	// (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+	// Kind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
 	Kind    InboxItemKind `json:"kind"`
 	Message Message       `json:"message"`
@@ -564,8 +819,9 @@ type InboxItem struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// InboxItemKind Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
-// (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+// InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
 // dm over reply.
 type InboxItemKind string
 
@@ -679,6 +935,15 @@ type RebuiltProjections struct {
 	Seq int64 `json:"seq"`
 }
 
+// RequestWakeRequest defines model for RequestWakeRequest.
+type RequestWakeRequest struct {
+	// ItemId An item (`inb_…`) in the agent's inbox.
+	ItemId string `json:"item_id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+}
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
 	// ApiVersion Version of this API description (`info.version`).
@@ -699,6 +964,20 @@ type Session struct {
 	// ExpiresAt When the session cookie expires.
 	ExpiresAt time.Time `json:"expires_at"`
 	Me        Me        `json:"me"`
+}
+
+// SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
+type SetAgentPolicyRequest struct {
+	// AllowedSenders Handles who may wake the agent; only with `anyone_may_wake` false.
+	AllowedSenders *[]string `json:"allowed_senders,omitempty"`
+	AnyoneMayWake  *bool     `json:"anyone_may_wake,omitempty"`
+	AwayCover      *bool     `json:"away_cover,omitempty"`
+
+	// WakeTalk `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeTalk *WakeRule `json:"wake_talk,omitempty"`
+
+	// WakeWork `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeWork *WakeRule `json:"wake_work,omitempty"`
 }
 
 // SetUserRoleRequest defines model for SetUserRoleRequest.
@@ -785,8 +1064,46 @@ type Via struct {
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
 type ViaCredential string
 
+// WakeMode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+type WakeMode string
+
+// WakeRequest An agent's request to wake up, and what its policy decided (ADR-0008).
+type WakeRequest struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// Ask With `ask_owner`, the wake ask as it is now.
+	Ask       *Ask      `json:"ask,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Decision `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	Decision WakeRule `json:"decision"`
+
+	// Id `wak_…`
+	Id     string `json:"id"`
+	ItemId string `json:"item_id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// Reason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+	Reason   WakeRequestReason `json:"reason"`
+	ThreadId string            `json:"thread_id"`
+}
+
+// WakeRequestReason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+type WakeRequestReason string
+
+// WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+type WakeRule string
+
 // After defines model for After.
 type After = string
+
+// AskId defines model for AskId.
+type AskId = string
 
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
@@ -870,6 +1187,54 @@ type ListUserTokensParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListAsksParams defines parameters for ListAsks.
+type ListAsksParams struct {
+	// State Only asks in these states (repeat the parameter for several). Defaults to `open`.
+	State *[]AskState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateAskParams defines parameters for CreateAsk.
+type CreateAskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetAskParams defines parameters for GetAsk.
+type GetAskParams struct {
+	// Wait Seconds to wait while the ask is open (long-poll). 0 returns at once.
+	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// AnswerAskParams defines parameters for AnswerAsk.
+type AnswerAskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
 // FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
@@ -1103,6 +1468,27 @@ type GetMeParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// GetAgentPolicyParams defines parameters for GetAgentPolicy.
+type GetAgentPolicyParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// SetAgentPolicyParams defines parameters for SetAgentPolicy.
+type SetAgentPolicyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
@@ -1145,11 +1531,29 @@ type ListUsersParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// RequestWakeParams defines parameters for RequestWake.
+type RequestWakeParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
+
+// CreateAskJSONRequestBody defines body for CreateAsk for application/json ContentType.
+type CreateAskJSONRequestBody = CreateAskRequest
+
+// AnswerAskJSONRequestBody defines body for AnswerAsk for application/json ContentType.
+type AnswerAskJSONRequestBody = AnswerAskRequest
 
 // CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
 type CreateDevSessionJSONRequestBody = DevSessionRequest
@@ -1178,8 +1582,14 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
 
+// SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
+type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
+
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
+
+// RequestWakeJSONRequestBody defines body for RequestWake for application/json ContentType.
+type RequestWakeJSONRequestBody = RequestWakeRequest
 
 // AsFactsCardV1 returns the union data inside the Card_Data as a FactsCardV1
 func (t Card_Data) AsFactsCardV1() (FactsCardV1, error) {
@@ -1279,6 +1689,18 @@ type ServerInterface interface {
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// ListAsks List my asks
+	// (GET /asks)
+	ListAsks(w http.ResponseWriter, r *http.Request, params ListAsksParams)
+	// CreateAsk Ask people a question
+	// (POST /asks)
+	CreateAsk(w http.ResponseWriter, r *http.Request, params CreateAskParams)
+	// GetAsk Get an ask (long-poll for its answer)
+	// (GET /asks/{ask_id})
+	GetAsk(w http.ResponseWriter, r *http.Request, askId AskId, params GetAskParams)
+	// AnswerAsk Answer an ask
+	// (POST /asks/{ask_id}/answer)
+	AnswerAsk(w http.ResponseWriter, r *http.Request, askId AskId, params AnswerAskParams)
 	// CreateDevSession Sign in to the web app with dev login
 	// (POST /auth/dev/session)
 	CreateDevSession(w http.ResponseWriter, r *http.Request)
@@ -1378,6 +1800,12 @@ type ServerInterface interface {
 	// GetMe Who am I
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request, params GetMeParams)
+	// GetAgentPolicy My agent's wake policy
+	// (GET /me/agent/policy)
+	GetAgentPolicy(w http.ResponseWriter, r *http.Request, params GetAgentPolicyParams)
+	// SetAgentPolicy Change my agent's wake policy
+	// (POST /me/agent/policy)
+	SetAgentPolicy(w http.ResponseWriter, r *http.Request, params SetAgentPolicyParams)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId string, params DeleteMessageParams)
@@ -1393,6 +1821,9 @@ type ServerInterface interface {
 	// ListUsers List people
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
+	// RequestWake Ask whether my agent may wake up for an inbox item
+	// (POST /wake-requests)
+	RequestWake(w http.ResponseWriter, r *http.Request, params RequestWakeParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -1896,6 +2327,322 @@ func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListAsks operation middleware
+func (siw *ServerInterfaceWrapper) ListAsks(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAsksParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAsks(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateAsk operation middleware
+func (siw *ServerInterfaceWrapper) CreateAsk(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateAskParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateAsk(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAsk operation middleware
+func (siw *ServerInterfaceWrapper) GetAsk(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ask_id" -------------
+	var askId AskId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ask_id", r.PathValue("ask_id"), &askId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ask_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAskParams
+
+	// ------------- Optional query parameter "wait" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "wait", r.URL.Query(), &params.Wait, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "wait"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "wait", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAsk(w, r, askId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerAsk operation middleware
+func (siw *ServerInterfaceWrapper) AnswerAsk(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "ask_id" -------------
+	var askId AskId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "ask_id", r.PathValue("ask_id"), &askId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "ask_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnswerAskParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerAsk(w, r, askId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -3608,6 +4355,149 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 	handler.ServeHTTP(w, r)
 }
 
+// GetAgentPolicy operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetAgentPolicyParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgentPolicy(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetAgentPolicy operation middleware
+func (siw *ServerInterfaceWrapper) SetAgentPolicy(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetAgentPolicyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAgentPolicy(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMessage operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 
@@ -3907,6 +4797,89 @@ func (siw *ServerInterfaceWrapper) ListUsers(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// RequestWake operation middleware
+func (siw *ServerInterfaceWrapper) RequestWake(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestWakeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestWake(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -4066,6 +5039,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/inbox/{item_id}/ack", wrapper.AckInboxItem)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/inbox/{item_id}/done", wrapper.CompleteInboxItem)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/inbox/{item_id}/dismiss", wrapper.DismissInboxItem)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/asks", wrapper.ListAsks)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/asks", wrapper.CreateAsk)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/asks/{ask_id}", wrapper.GetAsk)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/asks/{ask_id}/answer", wrapper.AnswerAsk)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/wake-requests", wrapper.RequestWake)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/policy", wrapper.SetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/users/{user}/deactivate", wrapper.DeactivateUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/users/{user}/reactivate", wrapper.ReactivateUser)
@@ -4380,6 +5360,171 @@ type GetAgentdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAgentdefaultApplicationProblemPlusJSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAsksRequestObject struct {
+	Params ListAsksParams
+}
+
+type ListAsksResponseObject interface {
+	VisitListAsksResponse(w http.ResponseWriter) error
+}
+
+type ListAsks200JSONResponse struct {
+	Data []Ask `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListAsks200JSONResponse) VisitListAsksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAsksdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAsksdefaultApplicationProblemPlusJSONResponse) VisitListAsksResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAskRequestObject struct {
+	Params CreateAskParams
+	Body   *CreateAskJSONRequestBody
+}
+
+type CreateAskResponseObject interface {
+	VisitCreateAskResponse(w http.ResponseWriter) error
+}
+
+type CreateAsk201JSONResponse Ask
+
+func (response CreateAsk201JSONResponse) VisitCreateAskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateAskdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateAskdefaultApplicationProblemPlusJSONResponse) VisitCreateAskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAskRequestObject struct {
+	AskId  AskId `json:"ask_id"`
+	Params GetAskParams
+}
+
+type GetAskResponseObject interface {
+	VisitGetAskResponse(w http.ResponseWriter) error
+}
+
+type GetAsk200JSONResponse Ask
+
+func (response GetAsk200JSONResponse) VisitGetAskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAskdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAskdefaultApplicationProblemPlusJSONResponse) VisitGetAskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerAskRequestObject struct {
+	AskId  AskId `json:"ask_id"`
+	Params AnswerAskParams
+	Body   *AnswerAskJSONRequestBody
+}
+
+type AnswerAskResponseObject interface {
+	VisitAnswerAskResponse(w http.ResponseWriter) error
+}
+
+type AnswerAsk200JSONResponse Ask
+
+func (response AnswerAsk200JSONResponse) VisitAnswerAskResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerAskdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AnswerAskdefaultApplicationProblemPlusJSONResponse) VisitAnswerAskResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -5832,6 +6977,85 @@ func (response GetMedefaultApplicationProblemPlusJSONResponse) VisitGetMeRespons
 	return err
 }
 
+type GetAgentPolicyRequestObject struct {
+	Params GetAgentPolicyParams
+}
+
+type GetAgentPolicyResponseObject interface {
+	VisitGetAgentPolicyResponse(w http.ResponseWriter) error
+}
+
+type GetAgentPolicy200JSONResponse AgentPolicy
+
+func (response GetAgentPolicy200JSONResponse) VisitGetAgentPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentPolicydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAgentPolicydefaultApplicationProblemPlusJSONResponse) VisitGetAgentPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAgentPolicyRequestObject struct {
+	Params SetAgentPolicyParams
+	Body   *SetAgentPolicyJSONRequestBody
+}
+
+type SetAgentPolicyResponseObject interface {
+	VisitSetAgentPolicyResponse(w http.ResponseWriter) error
+}
+
+type SetAgentPolicy200JSONResponse AgentPolicy
+
+func (response SetAgentPolicy200JSONResponse) VisitSetAgentPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAgentPolicydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetAgentPolicydefaultApplicationProblemPlusJSONResponse) VisitSetAgentPolicyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMessageRequestObject struct {
 	MessageId string `json:"message_id"`
 	Params    DeleteMessageParams
@@ -6041,6 +7265,46 @@ func (response ListUsersdefaultApplicationProblemPlusJSONResponse) VisitListUser
 	return err
 }
 
+type RequestWakeRequestObject struct {
+	Params RequestWakeParams
+	Body   *RequestWakeJSONRequestBody
+}
+
+type RequestWakeResponseObject interface {
+	VisitRequestWakeResponse(w http.ResponseWriter) error
+}
+
+type RequestWake200JSONResponse WakeRequest
+
+func (response RequestWake200JSONResponse) VisitRequestWakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestWakedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RequestWakedefaultApplicationProblemPlusJSONResponse) VisitRequestWakeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// RebuildProjections Rebuild read models from the event log
@@ -6067,6 +7331,18 @@ type StrictServerInterface interface {
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// ListAsks List my asks
+	// (GET /asks)
+	ListAsks(ctx context.Context, request ListAsksRequestObject) (ListAsksResponseObject, error)
+	// CreateAsk Ask people a question
+	// (POST /asks)
+	CreateAsk(ctx context.Context, request CreateAskRequestObject) (CreateAskResponseObject, error)
+	// GetAsk Get an ask (long-poll for its answer)
+	// (GET /asks/{ask_id})
+	GetAsk(ctx context.Context, request GetAskRequestObject) (GetAskResponseObject, error)
+	// AnswerAsk Answer an ask
+	// (POST /asks/{ask_id}/answer)
+	AnswerAsk(ctx context.Context, request AnswerAskRequestObject) (AnswerAskResponseObject, error)
 	// CreateDevSession Sign in to the web app with dev login
 	// (POST /auth/dev/session)
 	CreateDevSession(ctx context.Context, request CreateDevSessionRequestObject) (CreateDevSessionResponseObject, error)
@@ -6166,6 +7442,12 @@ type StrictServerInterface interface {
 	// GetMe Who am I
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// GetAgentPolicy My agent's wake policy
+	// (GET /me/agent/policy)
+	GetAgentPolicy(ctx context.Context, request GetAgentPolicyRequestObject) (GetAgentPolicyResponseObject, error)
+	// SetAgentPolicy Change my agent's wake policy
+	// (POST /me/agent/policy)
+	SetAgentPolicy(ctx context.Context, request SetAgentPolicyRequestObject) (SetAgentPolicyResponseObject, error)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
@@ -6181,6 +7463,9 @@ type StrictServerInterface interface {
 	// ListUsers List people
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
+	// RequestWake Ask whether my agent may wake up for an inbox item
+	// (POST /wake-requests)
+	RequestWake(ctx context.Context, request RequestWakeRequestObject) (RequestWakeResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -6445,6 +7730,126 @@ func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentI
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAgentResponseObject); ok {
 		if err := validResponse.VisitGetAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListAsks operation middleware
+func (sh *strictHandler) ListAsks(w http.ResponseWriter, r *http.Request, params ListAsksParams) {
+	var request ListAsksRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAsks(ctx, request.(ListAsksRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAsks")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAsksResponseObject); ok {
+		if err := validResponse.VisitListAsksResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateAsk operation middleware
+func (sh *strictHandler) CreateAsk(w http.ResponseWriter, r *http.Request, params CreateAskParams) {
+	var request CreateAskRequestObject
+
+	request.Params = params
+
+	var body CreateAskJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateAsk(ctx, request.(CreateAskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateAsk")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateAskResponseObject); ok {
+		if err := validResponse.VisitCreateAskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAsk operation middleware
+func (sh *strictHandler) GetAsk(w http.ResponseWriter, r *http.Request, askId AskId, params GetAskParams) {
+	var request GetAskRequestObject
+
+	request.AskId = askId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAsk(ctx, request.(GetAskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAsk")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAskResponseObject); ok {
+		if err := validResponse.VisitGetAskResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnswerAsk operation middleware
+func (sh *strictHandler) AnswerAsk(w http.ResponseWriter, r *http.Request, askId AskId, params AnswerAskParams) {
+	var request AnswerAskRequestObject
+
+	request.AskId = askId
+	request.Params = params
+
+	var body AnswerAskJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AnswerAsk(ctx, request.(AnswerAskRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerAsk")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerAskResponseObject); ok {
+		if err := validResponse.VisitAnswerAskResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -7364,6 +8769,65 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request, params Ge
 	}
 }
 
+// GetAgentPolicy operation middleware
+func (sh *strictHandler) GetAgentPolicy(w http.ResponseWriter, r *http.Request, params GetAgentPolicyParams) {
+	var request GetAgentPolicyRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgentPolicy(ctx, request.(GetAgentPolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgentPolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentPolicyResponseObject); ok {
+		if err := validResponse.VisitGetAgentPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetAgentPolicy operation middleware
+func (sh *strictHandler) SetAgentPolicy(w http.ResponseWriter, r *http.Request, params SetAgentPolicyParams) {
+	var request SetAgentPolicyRequestObject
+
+	request.Params = params
+
+	var body SetAgentPolicyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetAgentPolicy(ctx, request.(SetAgentPolicyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAgentPolicy")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAgentPolicyResponseObject); ok {
+		if err := validResponse.VisitSetAgentPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // DeleteMessage operation middleware
 func (sh *strictHandler) DeleteMessage(w http.ResponseWriter, r *http.Request, messageId string, params DeleteMessageParams) {
 	var request DeleteMessageRequestObject
@@ -7495,6 +8959,39 @@ func (sh *strictHandler) ListUsers(w http.ResponseWriter, r *http.Request, param
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListUsersResponseObject); ok {
 		if err := validResponse.VisitListUsersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestWake operation middleware
+func (sh *strictHandler) RequestWake(w http.ResponseWriter, r *http.Request, params RequestWakeParams) {
+	var request RequestWakeRequestObject
+
+	request.Params = params
+
+	var body RequestWakeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RequestWake(ctx, request.(RequestWakeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestWake")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestWakeResponseObject); ok {
+		if err := validResponse.VisitRequestWakeResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

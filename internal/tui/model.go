@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -64,6 +66,8 @@ type Model struct {
 	inboxLoaded bool
 	item        int             // selected inbox item
 	completing  map[string]bool // inbox items marked done because they were seen
+	answering   *pendingAnswer  // an answer to an ask, waiting for y to confirm it
+	askHint     bool            // the status line says how to answer the selected ask
 	// notifier raises desktop notifications for inbox items newer than inboxNewest (nil: off). inboxNewest is
 	// the newest item's time as the hub recorded it, so the clocks of hub and terminal never mix.
 	notifier    desktopnotify.Notifier
@@ -150,6 +154,13 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case notifyFailedMsg:
 		m.setError(fmt.Errorf(textNotifyFailed, msg.err))
 		return m, nil
+	case askAnsweredMsg:
+		answer := ""
+		if msg.ask.Answer != nil {
+			answer = *msg.ask.Answer
+		}
+		m.setStatus(fmt.Sprintf(textAnswered, answer))
+		return m, loadInbox(m.ctx, m.api)
 	case itemDoneMsg:
 		if msg.explicit {
 			m.setStatus(textMarkedDone)
@@ -193,6 +204,9 @@ func (m Model) keyPress(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	if m.focus == focusInput {
 		return m.inputKey(msg)
 	}
+	if m.answering != nil {
+		return m.confirmAnswer(key)
+	}
 	if m.help {
 		switch key {
 		case "q":
@@ -233,6 +247,7 @@ func (m Model) sidebarKey(key string) (tea.Model, tea.Cmd) {
 		return m.enterConversation(focusChat)
 	case "i":
 		m.inboxView, m.focus = true, focusList
+		m.showAskKeys()
 		return m, loadInbox(m.ctx, m.api)
 	}
 	return m, nil
@@ -257,8 +272,84 @@ func (m Model) inboxKey(key string) (tea.Model, tea.Cmd) {
 		}
 	case "tab", "l", "right":
 		return m.enterConversation(focusInput)
+	default:
+		return m.answerKey(key)
 	}
+	m.showAskKeys()
 	return m, nil
+}
+
+// pendingAnswer is an answer to an ask that waits for confirmation: answering is owner-only (ADR-0027).
+type pendingAnswer struct {
+	askID, answer, asker string
+}
+
+// selectedAsk is the ask of the selected inbox item, if it is one.
+func (m Model) selectedAsk() *client.Ask {
+	if !m.inboxView || m.item >= len(m.inbox) || m.inbox[m.item].Kind != client.InboxItemKindAsk {
+		return nil
+	}
+	return m.inbox[m.item].Ask
+}
+
+// showAskKeys says how to answer the selected item when it is an open ask, and stops saying it otherwise.
+func (m *Model) showAskKeys() {
+	a := m.selectedAsk()
+	if a == nil || a.State != client.AskStateOpen {
+		if m.askHint {
+			m.setStatus("")
+		}
+		return
+	}
+	defer func() { m.askHint = true }()
+	if len(a.Options) == 0 {
+		m.setStatus(fmt.Sprintf(textAskTextOnly, a.Id))
+		return
+	}
+	var keys []string
+	for _, k := range answerKeyLabels {
+		if slices.Contains(a.Options, answerKeys[k[0]]) {
+			keys = append(keys, k[0]+" "+k[1])
+		}
+	}
+	if a.Kind == client.AskKindChoice {
+		for i, o := range a.Options {
+			keys = append(keys, fmt.Sprintf("%d %s", i+1, sanitize(o)))
+		}
+	}
+	m.setStatus(fmt.Sprintf(textAskKeys, strings.Join(keys, " · ")))
+}
+
+// answerKey starts answering the selected ask with the answer key pressed; y then confirms it.
+func (m Model) answerKey(key string) (tea.Model, tea.Cmd) {
+	a := m.selectedAsk()
+	if a == nil || a.State != client.AskStateOpen {
+		return m, nil
+	}
+	answer, ok := answerKeys[key]
+	if a.Kind == client.AskKindChoice {
+		n, err := strconv.Atoi(key)
+		if ok = err == nil && n >= 1 && n <= len(a.Options); ok {
+			answer = a.Options[n-1]
+		}
+	}
+	if !ok || !slices.Contains(a.Options, answer) {
+		return m, nil
+	}
+	m.answering = &pendingAnswer{askID: a.Id, answer: answer, asker: a.AskedBy.DisplayName}
+	m.setStatus(fmt.Sprintf(textConfirmAnswer, answer, sanitize(a.AskedBy.DisplayName)))
+	return m, nil
+}
+
+// confirmAnswer sends the pending answer on y; any other key cancels it.
+func (m Model) confirmAnswer(key string) (tea.Model, tea.Cmd) {
+	pending := m.answering
+	m.answering = nil
+	if key != "y" {
+		m.setStatus(textAnswerCancelled)
+		return m, nil
+	}
+	return m, answerAsk(m.ctx, m.api, pending.askID, pending.answer)
 }
 
 // chatKey handles keys in the open conversation: j/k pick the thread to reply in, enter writes.
@@ -681,7 +772,8 @@ func (m Model) completeSeen() tea.Cmd {
 	}
 	var cmds []tea.Cmd
 	for _, it := range m.inbox {
-		if it.ChannelId == m.openID && shown[it.MessageId] && !m.completing[it.Id] {
+		// Seeing an ask doesn't answer it: its item closes when it is answered.
+		if it.ChannelId == m.openID && shown[it.MessageId] && !m.completing[it.Id] && it.Kind != client.InboxItemKindAsk {
 			m.completing[it.Id] = true
 			cmds = append(cmds, completeItem(m.ctx, m.api, it.Id, false))
 		}
@@ -762,11 +854,11 @@ func (m *Model) inboxLoadedItems(items []client.InboxItem) {
 }
 
 func (m *Model) setStatus(s string) {
-	m.status, m.hint, m.isError = s, "", false
+	m.status, m.hint, m.isError, m.askHint = s, "", false, false
 }
 
 func (m *Model) setError(err error) {
-	m.status, m.hint, m.isError = err.Error(), "", true
+	m.status, m.hint, m.isError, m.askHint = err.Error(), "", true, false
 	var p *problem
 	if errors.As(err, &p) {
 		m.hint = p.hint

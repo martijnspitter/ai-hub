@@ -40,6 +40,8 @@ tags:
     description: Each person's and agent's durable queue of messages that need their attention.
   - name: admin
     description: Running the hub. Admins only.
+  - name: asks
+    description: Questions that wait for a person's answer, and agents' wake approvals (ADR-0008).
 security:
   - bearerAuth: []
   - cookieAuth: []
@@ -1391,8 +1393,8 @@ paths:
       tags: [inbox]
       summary: List my inbox
       description: |
-        Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-        in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+        Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+        direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
         (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
         Without `state`, only open items (pending, delivered, acked) are listed.
       parameters:
@@ -1573,6 +1575,281 @@ paths:
               examples:
                 delivered:
                   $ref: "#/components/examples/InboxItemDelivered"
+        default:
+          $ref: "#/components/responses/Problem"
+  /asks:
+    get:
+      operationId: list_asks
+      tags: [asks]
+      summary: List my asks
+      description: |
+        Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+        first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+        only open asks are listed.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only asks in these states (repeat the parameter for several). Defaults to `open`.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/AskState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of asks.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Ask"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: ask_01jd7k6n9fexbr5q2w8y3zt4ha
+                    kind: approve
+                    state: open
+                    question: May I merge #12 now that CI is green?
+                    options: [approve, deny]
+                    asked_by:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    asked_for:
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                        handle: anna
+                        display_name: Anna
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hb
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hb
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    created_at: "2026-12-01T10:30:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_ask
+      tags: [asks]
+      summary: Ask people a question
+      description: |
+        Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+        approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+        new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+        and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+        any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+        (request_wake), never here.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAskRequest"
+            example:
+              kind: approve
+              question: May I merge #12 now that CI is green?
+              for: [anna]
+              expires_in: 14400
+      responses:
+        "201":
+          description: The ask, now open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ask"
+              examples:
+                wake:
+                  $ref: "#/components/examples/AskWake"
+        default:
+          $ref: "#/components/responses/Problem"
+  /asks/{ask_id}:
+    get:
+      operationId: get_ask
+      tags: [asks]
+      summary: Get an ask (long-poll for its answer)
+      description: |
+        An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+        while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
+        wake approval while other work continues.
+      parameters:
+        - $ref: "#/components/parameters/AskId"
+        - name: wait
+          in: query
+          required: false
+          description: Seconds to wait while the ask is open (long-poll). 0 returns at once.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 60
+            default: 0
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The ask as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ask"
+              examples:
+                wake:
+                  $ref: "#/components/examples/AskWake"
+        default:
+          $ref: "#/components/responses/Problem"
+  /asks/{ask_id}/answer:
+    post:
+      operationId: answer_ask
+      tags: [asks]
+      x-person-only: true
+      summary: Answer an ask
+      description: |
+        Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+        ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+        `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+        `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+        answered `deny` is reported in the thread that would have woken the agent.
+      parameters:
+        - $ref: "#/components/parameters/AskId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerAskRequest"
+            example:
+              answer: approve_talk
+      responses:
+        "200":
+          description: The answered ask.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ask"
+              examples:
+                wake:
+                  $ref: "#/components/examples/AskWake"
+        default:
+          $ref: "#/components/responses/Problem"
+  /wake-requests:
+    post:
+      operationId: request_wake
+      tags: [asks]
+      summary: Ask whether my agent may wake up for an inbox item
+      description: |
+        The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+        with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+        owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+        `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+        author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+        per item and mode: asking again returns the first decision, with the wake ask as it is now.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestWakeRequest"
+            example:
+              item_id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+              mode: work
+      responses:
+        "200":
+          description: The policy's decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WakeRequest"
+              example:
+                id: wak_01jd7k6n9fexbr5q2w8y3zt4hc
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                item_id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                mode: work
+                decision: auto
+                reason: own_trigger
+                created_at: "2026-12-01T10:31:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/agent/policy:
+    get:
+      operationId: get_agent_policy
+      tags: [asks]
+      x-person-only: true
+      summary: My agent's wake policy
+      description: |
+        Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+        may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+        approval (#68). Owner-only: an agent token gets 403 `person_only`.
+      parameters:
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPolicy"
+              examples:
+                defaults:
+                  $ref: "#/components/examples/AgentPolicyDefaults"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: set_agent_policy
+      tags: [asks]
+      x-person-only: true
+      summary: Change my agent's wake policy
+      description: |
+        Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+        agent can never loosen its own policy (ADR-0027).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAgentPolicyRequest"
+            example:
+              wake_talk: auto
+      responses:
+        "200":
+          description: The policy, changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPolicy"
+              examples:
+                defaults:
+                  $ref: "#/components/examples/AgentPolicyDefaults"
         default:
           $ref: "#/components/responses/Problem"
   /admin/rebuild:
@@ -2468,11 +2745,12 @@ components:
           description: How many of your inbox items (as you act now) are pending.
     InboxItemKind:
       type: string
-      enum: [mention, dm, reply]
-      x-enum-varnames: [InboxItemKindMention, InboxItemKindDM, InboxItemKindReply]
+      enum: [mention, dm, reply, ask]
+      x-enum-varnames: [InboxItemKindMention, InboxItemKindDM, InboxItemKindReply, InboxItemKindAsk]
       description: |
-        Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
-        (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+        Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+        `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+        reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
         dm over reply.
     InboxItemState:
       type: string
@@ -2504,6 +2782,9 @@ components:
           description: The space (`spc_…`) it is in, a channel or a direct conversation.
         message:
           $ref: "#/components/schemas/Message"
+        ask:
+          $ref: "#/components/schemas/Ask"
+          description: Items of kind `ask` only. The ask the message is the question of, as it is now.
         created_at:
           type: string
           format: date-time
@@ -2548,8 +2829,239 @@ components:
           type: integer
           format: int64
           description: Seq of the last event replayed. The read models now reflect the log up to here.
+    AskKind:
+      type: string
+      enum: [text, choice, approve, wake]
+      x-enum-varnames: [AskKindText, AskKindChoice, AskKindApprove, AskKindWake]
+      description: |
+        `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+        wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+    AskState:
+      type: string
+      enum: [open, answered, expired]
+      x-enum-varnames: [AskStateOpen, AskStateAnswered, AskStateExpired]
+      description: "`open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`)."
+    WakeMode:
+      type: string
+      enum: [talk, work]
+      x-enum-varnames: [WakeModeTalk, WakeModeWork]
+      description: "`talk`: a read-only session. `work`: a session that may change code (ADR-0008)."
+    WakeRule:
+      type: string
+      enum: [auto, ask_owner, deny]
+      x-enum-varnames: [WakeRuleAuto, WakeRuleAskOwner, WakeRuleDeny]
+      description: "`auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake."
+    Ask:
+      type: object
+      description: A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
+      additionalProperties: false
+      required: [id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, channel_id, created_at]
+      properties:
+        id:
+          type: string
+          description: "`ask_…`"
+        kind:
+          $ref: "#/components/schemas/AskKind"
+        state:
+          $ref: "#/components/schemas/AskState"
+        question:
+          type: string
+        options:
+          type: array
+          description: The answers it takes; empty for `text`.
+          items:
+            type: string
+        asked_by:
+          $ref: "#/components/schemas/Actor"
+        asked_for:
+          type: array
+          description: The people who may answer.
+          items:
+            $ref: "#/components/schemas/Actor"
+        message_id:
+          type: string
+          description: The question, posted as a message.
+        thread_id:
+          type: string
+          description: The thread it was asked in (its root message's id).
+        channel_id:
+          type: string
+          description: The space (`spc_…`) of that thread, a channel or a direct conversation.
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: When it expires unanswered; null for never.
+        answer:
+          type: [string, "null"]
+          description: The answer, once answered.
+        answered_by:
+          $ref: "#/components/schemas/Actor"
+          description: Who answered, once answered.
+        answered_at:
+          type: [string, "null"]
+          format: date-time
+        wake:
+          $ref: "#/components/schemas/AskWakeContext"
+        created_at:
+          type: string
+          format: date-time
+    AskWakeContext:
+      type: object
+      description: Wake asks only. What waking the agent is about.
+      additionalProperties: false
+      required: [agent, mode, item_id, thread_id, trigger_author]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        item_id:
+          type: string
+          description: The inbox item (`inb_…`) in the agent's inbox that would wake it.
+        thread_id:
+          type: string
+          description: The thread that item is in.
+        trigger_author:
+          $ref: "#/components/schemas/Actor"
+    CreateAskRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, question, for]
+      properties:
+        kind:
+          type: string
+          enum: [text, choice, approve]
+          x-enum-varnames: [CreateAskKindText, CreateAskKindChoice, CreateAskKindApprove]
+        question:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        for:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Handles of the people asked (`anna`); people only, not yourself.
+          items:
+            type: string
+        thread_id:
+          type: string
+          description: Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
+        options:
+          type: array
+          maxItems: 8
+          description: "`choice` only: 2–8 options to choose from."
+          items:
+            type: string
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 2592000
+          description: Seconds until it expires unanswered. Without it, it never expires.
+    AnswerAskRequest:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Free text for `text` asks, otherwise one of the ask's `options`.
+    RequestWakeRequest:
+      type: object
+      additionalProperties: false
+      required: [item_id, mode]
+      properties:
+        item_id:
+          type: string
+          description: An item (`inb_…`) in the agent's inbox.
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+    WakeRequest:
+      type: object
+      description: An agent's request to wake up, and what its policy decided (ADR-0008).
+      additionalProperties: false
+      required: [id, agent, item_id, thread_id, mode, decision, reason, created_at]
+      properties:
+        id:
+          type: string
+          description: "`wak_…`"
+        agent:
+          $ref: "#/components/schemas/Actor"
+        item_id:
+          type: string
+        thread_id:
+          type: string
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        decision:
+          $ref: "#/components/schemas/WakeRule"
+        reason:
+          type: string
+          enum: [own_trigger, policy, sender_not_allowed, no_owner]
+          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner]
+          description: |
+            `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+            `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+        ask:
+          $ref: "#/components/schemas/Ask"
+          description: With `ask_owner`, the wake ask as it is now.
+        created_at:
+          type: string
+          format: date-time
+    AgentPolicy:
+      type: object
+      description: An agent's wake policy (ADR-0008).
+      additionalProperties: false
+      required: [agent, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        anyone_may_wake:
+          type: boolean
+          description: Whether anyone in the org may wake the agent (default), or only `allowed_senders`. You always may.
+        allowed_senders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Actor"
+        wake_talk:
+          $ref: "#/components/schemas/WakeRule"
+        wake_work:
+          $ref: "#/components/schemas/WakeRule"
+        away_cover:
+          type: boolean
+          description: Answer in talk mode while you are away. Off until you turn it on.
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          description: When you last changed it; null while it has the defaults.
+    SetAgentPolicyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        anyone_may_wake:
+          type: boolean
+        allowed_senders:
+          type: array
+          maxItems: 100
+          description: Handles who may wake the agent; only with `anyone_may_wake` false.
+          items:
+            type: string
+        wake_talk:
+          $ref: "#/components/schemas/WakeRule"
+        wake_work:
+          $ref: "#/components/schemas/WakeRule"
+        away_cover:
+          type: boolean
 
   parameters:
+    AskId:
+      name: ask_id
+      in: path
+      required: true
+      description: Ask id (`ask_…`).
+      schema:
+        type: string
     InboxItemId:
       name: item_id
       in: path
@@ -2629,6 +3141,62 @@ components:
         default: 50
 
   examples:
+    AskWake:
+      value:
+        id: ask_01jd7k6n9fexbr5q2w8y3zt4hd
+        kind: wake
+        state: answered
+        question: "May I wake up to work on it in work mode (may change code)? Bob (@bob) wrote to me in thread msg_01jd7k6n9fexbr5q2w8y3zt4hq."
+        options: [approve, approve_talk, deny]
+        asked_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        asked_for:
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+            handle: anna
+            display_name: Anna
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hf
+        expires_at: "2026-12-02T10:31:00Z"
+        answer: approve_talk
+        answered_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        answered_at: "2026-12-01T10:40:00Z"
+        wake:
+          agent:
+            type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          mode: work
+          item_id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          trigger_author:
+            type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+        created_at: "2026-12-01T10:31:00Z"
+    AgentPolicyDefaults:
+      value:
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        anyone_may_wake: true
+        allowed_senders: []
+        wake_talk: ask_owner
+        wake_work: ask_owner
+        away_cover: false
+        updated_at: null
     InboxItemDelivered:
       value:
         id: inb_01jd7k6n9fexbr5q2w8y3zt4hv

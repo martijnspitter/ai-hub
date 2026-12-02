@@ -8,6 +8,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/internal/api"
 	"github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
+	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
 )
@@ -16,14 +17,21 @@ import (
 // Items embed their message so a client needn't fetch it.
 type MessagesByID func(ctx context.Context, ids []string) (map[string]api.Message, error)
 
+// AsksByMessage returns the asks whose questions are these messages, keyed by message id, as the API shows them;
+// the asks module implements it. Items of kind ask embed their ask.
+type AsksByMessage func(ctx context.Context, messageIDs []string) (map[string]api.Ask, error)
+
 // Inbox serves the inbox operations.
 type Inbox struct {
 	svc      *app.Service
 	messages MessagesByID
+	asks     AsksByMessage
 }
 
 // New creates the handlers.
-func New(svc *app.Service, messages MessagesByID) *Inbox { return &Inbox{svc: svc, messages: messages} }
+func New(svc *app.Service, messages MessagesByID, asks AsksByMessage) *Inbox {
+	return &Inbox{svc: svc, messages: messages, asks: asks}
+}
 
 // ListInbox implements list_inbox.
 func (h *Inbox) ListInbox(ctx context.Context, req api.ListInboxRequestObject) (api.ListInboxResponseObject, error) {
@@ -140,10 +148,18 @@ func (h *Inbox) toItem(ctx context.Context, v app.ItemView) (api.InboxItem, erro
 
 func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxItem, error) {
 	ids := make([]string, len(views))
+	var askIDs []string
 	for i, v := range views {
 		ids[i] = v.Item.MessageID
+		if v.Item.Kind == domain.KindAsk {
+			askIDs = append(askIDs, v.Item.MessageID)
+		}
 	}
 	messages, err := h.messages(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	asks, err := h.asks(ctx, askIDs)
 	if err != nil {
 		return nil, err
 	}
@@ -158,6 +174,9 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 			Recipient: toActor(v.Recipient),
 			MessageId: v.Item.MessageID, ThreadId: v.Item.ThreadID, ChannelId: v.Item.SpaceID, Message: m,
 			CreatedAt: v.Item.CreatedAt, UpdatedAt: v.Item.UpdatedAt,
+		}
+		if ask, ok := asks[v.Item.MessageID]; ok && v.Item.Kind == domain.KindAsk {
+			out[i].Ask = &ask
 		}
 	}
 	return out, nil

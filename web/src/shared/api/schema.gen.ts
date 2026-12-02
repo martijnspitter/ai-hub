@@ -709,8 +709,8 @@ export interface paths {
         };
         /**
          * List my inbox
-         * @description Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-         *     in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+         * @description Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+         *     direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
          *     (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
          *     Without `state`, only open items (pending, delivered, acked) are listed.
          */
@@ -800,6 +800,135 @@ export interface paths {
          * @description Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
          */
         post: operations["dismiss_inbox_item"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my asks
+         * @description Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+         *     first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+         *     only open asks are listed.
+         */
+        get: operations["list_asks"];
+        put?: never;
+        /**
+         * Ask people a question
+         * @description Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+         *     approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+         *     new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+         *     and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+         *     any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+         *     (request_wake), never here.
+         */
+        post: operations["create_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asks/{ask_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an ask (long-poll for its answer)
+         * @description An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+         *     while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
+         *     wake approval while other work continues.
+         */
+        get: operations["get_ask"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/asks/{ask_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer an ask
+         * @description Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+         *     ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+         *     `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+         *     `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+         *     answered `deny` is reported in the thread that would have woken the agent.
+         */
+        post: operations["answer_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/wake-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask whether my agent may wake up for an inbox item
+         * @description The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+         *     with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+         *     owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+         *     `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+         *     author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+         *     per item and mode: asking again returns the first decision, with the wake ask as it is now.
+         */
+        post: operations["request_wake"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/agent/policy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My agent's wake policy
+         * @description Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+         *     may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+         *     approval (#68). Owner-only: an agent token gets 403 `person_only`.
+         */
+        get: operations["get_agent_policy"];
+        put?: never;
+        /**
+         * Change my agent's wake policy
+         * @description Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+         *     agent can never loosen its own policy (ADR-0027).
+         */
+        post: operations["set_agent_policy"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1365,12 +1494,13 @@ export interface components {
             inbox_pending: number;
         };
         /**
-         * @description Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
-         *     (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+         * @description Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+         *     `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+         *     reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
          *     dm over reply.
          * @enum {string}
          */
-        InboxItemKind: "mention" | "dm" | "reply";
+        InboxItemKind: "mention" | "dm" | "reply" | "ask";
         /**
          * @description `pending` → `delivered` (handed to a client by `next_inbox_item`) → `acked` (taken) → `done`; or `dismissed`.
          * @enum {string}
@@ -1389,6 +1519,8 @@ export interface components {
             /** @description The space (`spc_…`) it is in, a channel or a direct conversation. */
             channel_id: string;
             message: components["schemas"]["Message"];
+            /** @description Items of kind `ask` only. The ask the message is the question of, as it is now. */
+            ask?: components["schemas"]["Ask"];
             /** Format: date-time */
             created_at: string;
             /**
@@ -1422,6 +1554,136 @@ export interface components {
              */
             seq: number;
         };
+        /**
+         * @description `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+         *     wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+         * @enum {string}
+         */
+        AskKind: "text" | "choice" | "approve" | "wake";
+        /**
+         * @description `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+         * @enum {string}
+         */
+        AskState: "open" | "answered" | "expired";
+        /**
+         * @description `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+         * @enum {string}
+         */
+        WakeMode: "talk" | "work";
+        /**
+         * @description `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+         * @enum {string}
+         */
+        WakeRule: "auto" | "ask_owner" | "deny";
+        /** @description A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread. */
+        Ask: {
+            /** @description `ask_…` */
+            id: string;
+            kind: components["schemas"]["AskKind"];
+            state: components["schemas"]["AskState"];
+            question: string;
+            /** @description The answers it takes; empty for `text`. */
+            options: string[];
+            asked_by: components["schemas"]["Actor"];
+            /** @description The people who may answer. */
+            asked_for: components["schemas"]["Actor"][];
+            /** @description The question, posted as a message. */
+            message_id: string;
+            /** @description The thread it was asked in (its root message's id). */
+            thread_id: string;
+            /** @description The space (`spc_…`) of that thread, a channel or a direct conversation. */
+            channel_id: string;
+            /**
+             * Format: date-time
+             * @description When it expires unanswered; null for never.
+             */
+            expires_at?: string | null;
+            /** @description The answer, once answered. */
+            answer?: string | null;
+            /** @description Who answered, once answered. */
+            answered_by?: components["schemas"]["Actor"];
+            /** Format: date-time */
+            answered_at?: string | null;
+            wake?: components["schemas"]["AskWakeContext"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description Wake asks only. What waking the agent is about. */
+        AskWakeContext: {
+            agent: components["schemas"]["Actor"];
+            mode: components["schemas"]["WakeMode"];
+            /** @description The inbox item (`inb_…`) in the agent's inbox that would wake it. */
+            item_id: string;
+            /** @description The thread that item is in. */
+            thread_id: string;
+            trigger_author: components["schemas"]["Actor"];
+        };
+        CreateAskRequest: {
+            /** @enum {string} */
+            kind: "text" | "choice" | "approve";
+            question: string;
+            /** @description Handles of the people asked (`anna`); people only, not yourself. */
+            for: string[];
+            /** @description Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked. */
+            thread_id?: string;
+            /** @description `choice` only: 2–8 options to choose from. */
+            options?: string[];
+            /** @description Seconds until it expires unanswered. Without it, it never expires. */
+            expires_in?: number;
+        };
+        AnswerAskRequest: {
+            /** @description Free text for `text` asks, otherwise one of the ask's `options`. */
+            answer: string;
+        };
+        RequestWakeRequest: {
+            /** @description An item (`inb_…`) in the agent's inbox. */
+            item_id: string;
+            mode: components["schemas"]["WakeMode"];
+        };
+        /** @description An agent's request to wake up, and what its policy decided (ADR-0008). */
+        WakeRequest: {
+            /** @description `wak_…` */
+            id: string;
+            agent: components["schemas"]["Actor"];
+            item_id: string;
+            thread_id: string;
+            mode: components["schemas"]["WakeMode"];
+            decision: components["schemas"]["WakeRule"];
+            /**
+             * @description `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+             *     `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+             * @enum {string}
+             */
+            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner";
+            /** @description With `ask_owner`, the wake ask as it is now. */
+            ask?: components["schemas"]["Ask"];
+            /** Format: date-time */
+            created_at: string;
+        };
+        /** @description An agent's wake policy (ADR-0008). */
+        AgentPolicy: {
+            agent: components["schemas"]["Actor"];
+            /** @description Whether anyone in the org may wake the agent (default), or only `allowed_senders`. You always may. */
+            anyone_may_wake: boolean;
+            allowed_senders: components["schemas"]["Actor"][];
+            wake_talk: components["schemas"]["WakeRule"];
+            wake_work: components["schemas"]["WakeRule"];
+            /** @description Answer in talk mode while you are away. Off until you turn it on. */
+            away_cover: boolean;
+            /**
+             * Format: date-time
+             * @description When you last changed it; null while it has the defaults.
+             */
+            updated_at: string | null;
+        };
+        SetAgentPolicyRequest: {
+            anyone_may_wake?: boolean;
+            /** @description Handles who may wake the agent; only with `anyone_may_wake` false. */
+            allowed_senders?: string[];
+            wake_talk?: components["schemas"]["WakeRule"];
+            wake_work?: components["schemas"]["WakeRule"];
+            away_cover?: boolean;
+        };
     };
     responses: {
         /** @description An error, as RFC 9457 problem details. */
@@ -1446,6 +1708,8 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Ask id (`ask_…`). */
+        AskId: string;
         /** @description Inbox item id (`inb_…`). */
         InboxItemId: string;
         /** @description A person's id (`usr_…`) or handle (`bob`). */
@@ -3211,6 +3475,304 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_asks: {
+        parameters: {
+            query?: {
+                /** @description Only asks in these states (repeat the parameter for several). Defaults to `open`. */
+                state?: components["schemas"]["AskState"][];
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of asks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "ask_01jd7k6n9fexbr5q2w8y3zt4ha",
+                     *           "kind": "approve",
+                     *           "state": "open",
+                     *           "question": "May I merge",
+                     *           "options": [
+                     *             "approve",
+                     *             "deny"
+                     *           ],
+                     *           "asked_by": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "asked_for": [
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *               "handle": "anna",
+                     *               "display_name": "Anna"
+                     *             }
+                     *           ],
+                     *           "message_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hb",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hb",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "created_at": "2026-12-01T10:30:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Ask"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_ask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "kind": "approve",
+                 *       "question": "May I merge",
+                 *       "for": [
+                 *         "anna"
+                 *       ],
+                 *       "expires_in": 14400
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateAskRequest"];
+            };
+        };
+        responses: {
+            /** @description The ask, now open. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ask"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_ask: {
+        parameters: {
+            query?: {
+                /** @description Seconds to wait while the ask is open (long-poll). 0 returns at once. */
+                wait?: number;
+            };
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Ask id (`ask_…`). */
+                ask_id: components["parameters"]["AskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The ask as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ask"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    answer_ask: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Ask id (`ask_…`). */
+                ask_id: components["parameters"]["AskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "answer": "approve_talk"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AnswerAskRequest"];
+            };
+        };
+        responses: {
+            /** @description The answered ask. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Ask"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    request_wake: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "item_id": "inb_01jd7k6n9fexbr5q2w8y3zt4hv",
+                 *       "mode": "work"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RequestWakeRequest"];
+            };
+        };
+        responses: {
+            /** @description The policy's decision. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "wak_01jd7k6n9fexbr5q2w8y3zt4hc",
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "item_id": "inb_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "mode": "work",
+                     *       "decision": "auto",
+                     *       "reason": "own_trigger",
+                     *       "created_at": "2026-12-01T10:31:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WakeRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_agent_policy: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The policy. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPolicy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_agent_policy: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "wake_talk": "auto"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetAgentPolicyRequest"];
+            };
+        };
+        responses: {
+            /** @description The policy, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentPolicy"];
                 };
             };
             default: components["responses"]["Problem"];

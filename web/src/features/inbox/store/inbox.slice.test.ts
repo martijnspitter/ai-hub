@@ -6,6 +6,7 @@ import {
 	inboxItemCompleting,
 	inboxLoaded,
 	inboxReducer,
+	selectInboxAsk,
 	selectInboxCount,
 	selectInboxItemIdsBySpace,
 	selectInboxItems,
@@ -61,6 +62,7 @@ const item = (id: string): InboxItem => ({
 	spaceId: "spc_dm",
 	createdAt: "2026-12-01T09:00:00Z",
 	message: null,
+	ask: null,
 });
 const root = (state: ReturnType<typeof inboxReducer>) => ({ inbox: state });
 
@@ -101,5 +103,47 @@ describe("inbox slice", () => {
 		);
 		expect(selectInboxItems(root(state))).toEqual([]);
 		expect(inboxReducer(state, signedOut()).recipientId).toBeNull();
+	});
+
+	it("projects the asks it can see; seeing an ask doesn't mark its item done", () => {
+		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
+		state = inboxReducer(state, inboxLoaded([]));
+		state = inboxReducer(
+			state,
+			eventsReceived([
+				event("ask.created", {
+					ask_id: "ask_1",
+					kind: "approve",
+					options: ["approve", "deny"],
+					message_id: "msg_q",
+					space_id: "spc_dm",
+				}),
+				event("inbox.item_created", {
+					item_id: "inb_ask",
+					recipient_id: "usr_anna",
+					kind: "ask",
+					message_id: "msg_q",
+					thread_id: "msg_q",
+					space_id: "spc_dm",
+				}),
+			]),
+		);
+		expect(selectInboxAsk(root(state), "msg_q")).toEqual({
+			id: "ask_1",
+			kind: "approve",
+			state: "open",
+			options: ["approve", "deny"],
+			messageId: "msg_q",
+		});
+		expect(selectInboxItems(root(state)).map((it) => it.kind)).toEqual(["ask"]);
+		expect(selectInboxItemIdsBySpace(root(state))).toEqual({});
+
+		state = inboxReducer(
+			state,
+			eventsReceived([
+				event("ask.answered", { ask_id: "ask_1", message_id: "msg_q", answer: "deny" }),
+			]),
+		);
+		expect(selectInboxAsk(root(state), "msg_q")?.state).toBe("answered");
 	});
 });

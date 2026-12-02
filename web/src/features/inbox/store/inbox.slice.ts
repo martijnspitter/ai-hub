@@ -3,11 +3,17 @@ import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
+	AskClosedPayload,
+	AskCreatedPayload,
+	InboxAsk,
 	InboxItem,
 	InboxItemChangedPayload,
 	InboxItemCreatedPayload,
 } from "../types/inbox.types";
 import {
+	ASK_ANSWERED,
+	ASK_CREATED,
+	ASK_EXPIRED,
 	INBOX_ITEM_ACKED,
 	INBOX_ITEM_CREATED,
 	INBOX_ITEM_DELIVERED,
@@ -33,6 +39,8 @@ interface InboxState {
 	/** `inbox_pending` from bootstrap: the count to show until `list_inbox` answers. */
 	readonly bootstrapPending: number;
 	readonly loaded: boolean;
+	/** Asks you can see, by the message that is their question: what an item of kind ask shows. */
+	readonly asks: Readonly<Record<string, InboxAsk>>;
 }
 
 const initialState: InboxState = {
@@ -40,6 +48,7 @@ const initialState: InboxState = {
 	recipientId: null,
 	bootstrapPending: 0,
 	loaded: false,
+	asks: {},
 };
 
 // Client-side projection of your inbox: open items only (pending, delivered, acked). Seeded by `list_inbox`, kept live
@@ -56,6 +65,11 @@ const inboxSlice = createSlice({
 			})
 			.addCase(inboxLoaded, (state, action) => {
 				items.setAll(state.items, action.payload);
+				for (const item of action.payload) {
+					if (item.ask) {
+						state.asks[item.ask.messageId] = { ...item.ask, options: [...item.ask.options] };
+					}
+				}
 				state.loaded = true;
 			})
 			.addCase(inboxItemCompleting, (state, action) => {
@@ -63,6 +77,28 @@ const inboxSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					if (isEventOfType<AskCreatedPayload>(event, ASK_CREATED)) {
+						const { ask_id, kind, options, message_id } = event.payload;
+						state.asks[message_id] = {
+							id: ask_id,
+							kind,
+							state: "open",
+							options: [...(options ?? [])],
+							messageId: message_id,
+						};
+						continue;
+					}
+					if (event.type === ASK_ANSWERED || event.type === ASK_EXPIRED) {
+						const { message_id } = event.payload as unknown as AskClosedPayload;
+						const ask = state.asks[message_id];
+						if (ask) {
+							state.asks[message_id] = {
+								...ask,
+								state: event.type === ASK_ANSWERED ? "answered" : "expired",
+							};
+						}
+						continue;
+					}
 					const payload = event.payload as Partial<InboxItemChangedPayload>;
 					if (!event.type.startsWith("inbox.") || payload.recipient_id !== state.recipientId) {
 						continue;
@@ -78,6 +114,7 @@ const inboxSlice = createSlice({
 							spaceId: space_id,
 							createdAt: event.occurred_at,
 							message: null,
+							ask: null,
 						});
 						if (!state.loaded) {
 							state.bootstrapPending += 1;
@@ -120,10 +157,20 @@ export const selectInboxLoaded = (state: InboxRootState) => state.inbox.loaded;
 export const selectInboxCount = (state: InboxRootState) =>
 	state.inbox.loaded ? state.inbox.items.ids.length : state.inbox.bootstrapPending;
 
-/** Open item ids per space, for unread markers. */
+/** The ask whose question is this message, if you can see it. */
+export const selectInboxAsk = (state: InboxRootState, messageId: string): InboxAsk | null =>
+	state.inbox.asks[messageId] ?? null;
+
+/**
+ * Open item ids per space, for unread markers; opening the space marks them done. Asks aren't among them: seeing an
+ * ask doesn't answer it, so its item stays until it is answered.
+ */
 export const selectInboxItemIdsBySpace = createSelector([selectInboxItems], (all) => {
 	const out: Record<string, string[]> = {};
 	for (const item of all) {
+		if (item.kind === "ask") {
+			continue;
+		}
 		const ids = out[item.spaceId] ?? [];
 		ids.push(item.id);
 		out[item.spaceId] = ids;

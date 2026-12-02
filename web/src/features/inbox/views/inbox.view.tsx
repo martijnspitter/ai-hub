@@ -4,9 +4,13 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { Markdown } from "@/shared/ui/markdown";
-import { type InboxItemTarget, useInbox } from "../use-cases/use-inbox.use-case";
+import {
+	type InboxAskViewModel,
+	type InboxItemTarget,
+	useInbox,
+} from "../use-cases/use-inbox.use-case";
 
-/** What needs you: mentions, direct messages and replies, newest first. */
+/** What needs you: asks, mentions, direct messages and replies, newest first. */
 export function InboxView() {
 	const { viewModel, handlers } = useInbox();
 	return (
@@ -26,6 +30,9 @@ export function InboxView() {
 									<time className="text-ink-muted text-xs">{item.time}</time>
 								</header>
 								<Markdown body={item.body} labels={markdownLabels()} />
+								{item.ask && (
+									<AskAnswers itemId={item.id} ask={item.ask} onAnswer={handlers.onAnswer} />
+								)}
 								<footer className="flex gap-2">
 									<Button asChild variant="primary">
 										<TargetLink target={item.target} />
@@ -40,6 +47,34 @@ export function InboxView() {
 				</ul>
 			)}
 		</div>
+	);
+}
+
+function AskAnswers({
+	itemId,
+	ask,
+	onAnswer,
+}: {
+	itemId: string;
+	ask: InboxAskViewModel;
+	onAnswer: (itemId: string, askId: string, answer: string) => void;
+}) {
+	return (
+		<fieldset
+			aria-label={translate("inbox.ask.answers")}
+			className="flex flex-wrap items-center gap-2"
+		>
+			{ask.answers.map((a) => (
+				<Button
+					key={a.answer}
+					variant={a.variant}
+					onClick={() => onAnswer(itemId, ask.id, a.answer)}
+				>
+					{a.label}
+				</Button>
+			))}
+			{ask.textHint && <p className="text-ink-muted text-sm">{ask.textHint}</p>}
+		</fieldset>
 	);
 }
 

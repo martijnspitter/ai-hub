@@ -5,7 +5,12 @@ import {
 	selectChannelById,
 	selectMessage,
 } from "@/features/channels";
-import { type InboxRootState, selectInboxItems, selectInboxLoaded } from "../store/inbox.slice";
+import {
+	type InboxRootState,
+	selectInboxAsk,
+	selectInboxItems,
+	selectInboxLoaded,
+} from "../store/inbox.slice";
 import type { InboxItem } from "../types/inbox.types";
 
 export interface InboxRecord {
@@ -16,7 +21,10 @@ export interface InboxRecord {
 
 type State = InboxRootState & MessagesRootState & ChannelsRootState;
 
-/** Your open inbox items, newest first, each with its message (embedded, or from the messages projection). */
+/**
+ * Your open inbox items, newest first, each with its message (embedded, or from the messages projection) and, for
+ * asks, the ask as it is now (from the asks projection, or embedded).
+ */
 export function useInboxRepository(): {
 	readonly items: readonly InboxRecord[];
 	readonly loaded: boolean;
@@ -26,7 +34,11 @@ export function useInboxRepository(): {
 	const records = useSelector(
 		(state: State) =>
 			items.map((item) => ({
-				item: item.message ? item : { ...item, message: selectMessage(state, item.messageId) },
+				item: {
+					...item,
+					message: item.message ?? selectMessage(state, item.messageId),
+					ask: item.kind === "ask" ? (selectInboxAsk(state, item.messageId) ?? item.ask) : null,
+				},
 				channelName: selectChannelById(state, item.spaceId)?.name ?? null,
 			})),
 		shallowRecords,
@@ -41,6 +53,7 @@ function shallowRecords(a: readonly InboxRecord[], b: readonly InboxRecord[]): b
 			(record, i) =>
 				record.item.id === b[i]?.item.id &&
 				record.item.message === b[i]?.item.message &&
+				record.item.ask === b[i]?.item.ask &&
 				record.channelName === b[i]?.channelName,
 		)
 	);

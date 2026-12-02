@@ -75,9 +75,10 @@ type (
 		item     client.InboxItem
 		explicit bool // the user pressed d; done because it was seen says nothing
 	}
-	sendFailedMsg struct{ err error }
-	failedMsg     struct{ err error }
-	changeMsg     Change
+	askAnsweredMsg struct{ ask client.Ask }
+	sendFailedMsg  struct{ err error }
+	failedMsg      struct{ err error }
+	changeMsg      Change
 )
 
 func loadChannels(ctx context.Context, api client.ClientWithResponsesInterface) tea.Cmd {
@@ -394,6 +395,21 @@ func completeItem(ctx context.Context, api client.ClientWithResponsesInterface, 
 			return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
 		}
 		return itemDoneMsg{item: *resp.JSON200, explicit: explicit}
+	}
+}
+
+// answerAsk answers an ask for the caller (owner-only: the hub refuses agent tokens).
+func answerAsk(ctx context.Context, api client.ClientWithResponsesInterface, id, answer string) tea.Cmd {
+	return func() tea.Msg {
+		resp, err := api.AnswerAskWithResponse(ctx, id, &client.AnswerAskParams{IdempotencyKey: newIdempotencyKey()},
+			client.AnswerAskRequest{Answer: answer})
+		if err != nil {
+			return failedMsg{unreachable(err)}
+		}
+		if resp.JSON200 == nil {
+			return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
+		}
+		return askAnsweredMsg{ask: *resp.JSON200}
 	}
 }
 

@@ -6,10 +6,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	apispec "github.com/martijnspitter/ai-hub/api"
+	asksapp "github.com/martijnspitter/ai-hub/internal/modules/asks/app"
+	askshttp "github.com/martijnspitter/ai-hub/internal/modules/asks/httpapi"
+	asksstore "github.com/martijnspitter/ai-hub/internal/modules/asks/store"
 	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
 	identitydomain "github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
 	"github.com/martijnspitter/ai-hub/internal/modules/identity/google"
@@ -30,6 +34,9 @@ import (
 	"github.com/martijnspitter/ai-hub/web"
 )
 
+// askExpiryInterval is how often the hub expires asks whose deadline passed.
+const askExpiryInterval = 30 * time.Second
+
 // Server is a fully wired hub server.
 type Server struct {
 	cfg    config.Config
@@ -39,6 +46,7 @@ type Server struct {
 	events *eventstore.Store
 	wake   *eventstore.Listener
 	runner *eventstore.Runner
+	asks   *asksapp.Service
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
@@ -65,10 +73,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
-		Guard:      secretguard.Guard{},
-		Projectors: append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-		// A posted message creates inbox items for whoever it needs (#10).
-		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{})},
+		Guard: secretguard.Guard{},
+		Projectors: append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...),
+		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
+		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{})},
 		Logger:   logger,
 	})
 	identity := identityapp.New(events, pool, nil,
@@ -87,15 +96,23 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		pool.Close()
 		return nil, err
 	}
-	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items
-	// (scope actor:<id>) to their recipient's unit (ADR-0005).
-	var visibility auth.Visibility = anyScope(messaging.CanSeeScope, inbox.CanSeeScope)
+	// Asks are as visible as the thread they are asked in.
+	asks := asksapp.New(events, pool, asksapp.Deps{
+		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
+		Mentions: messaging.Mentions, Wake: wake,
+	})
+	asksHandlers := askshttp.New(asks)
+	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
+	// wake requests (scope actor:<id>) to their recipient's unit (ADR-0005), an agent's policy only to its owner
+	// (scope owner:<id>, ADR-0027).
+	var visibility auth.Visibility = anyScope(messaging.CanSeeScope, inbox.CanSeeScope, asks.CanSeeScope)
 	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, inbox: inbox, visibility: visibility, logger: logger}
 
 	messagingHandlers := messaginghttp.New(messaging)
 	handlers := apiHandlers{
 		systemHandlers: system, Identity: identityhttp.New(identity, loginConfig(cfg, logger)), Messaging: messagingHandlers, eventHandlers: stream,
-		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID),
+		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage),
+		Asks:          asksHandlers,
 		adminHandlers: &adminHandlers{events: events, identity: identity},
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc))
@@ -103,7 +120,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, InstanceID: instanceID}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, InstanceID: instanceID}, nil
 }
 
 // loginConfig says how people sign in: dev login in dev mode, Google when configured (ADR-0011).
@@ -139,6 +156,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 			s.logger.ErrorContext(bg, "reactors stopped", "error", err)
 		}
 	}()
+	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	return s.http.Serve(ctx, ln)
 }
 

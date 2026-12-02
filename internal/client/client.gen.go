@@ -77,6 +77,72 @@ func (e ApiTokenKind) Valid() bool {
 	}
 }
 
+// Defines values for AskKind.
+const (
+	AskKindApprove AskKind = "approve"
+	AskKindChoice  AskKind = "choice"
+	AskKindText    AskKind = "text"
+	AskKindWake    AskKind = "wake"
+)
+
+// Valid indicates whether the value is a known member of the AskKind enum.
+func (e AskKind) Valid() bool {
+	switch e {
+	case AskKindApprove:
+		return true
+	case AskKindChoice:
+		return true
+	case AskKindText:
+		return true
+	case AskKindWake:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for AskState.
+const (
+	AskStateAnswered AskState = "answered"
+	AskStateExpired  AskState = "expired"
+	AskStateOpen     AskState = "open"
+)
+
+// Valid indicates whether the value is a known member of the AskState enum.
+func (e AskState) Valid() bool {
+	switch e {
+	case AskStateAnswered:
+		return true
+	case AskStateExpired:
+		return true
+	case AskStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for CreateAskRequestKind.
+const (
+	CreateAskKindApprove CreateAskRequestKind = "approve"
+	CreateAskKindChoice  CreateAskRequestKind = "choice"
+	CreateAskKindText    CreateAskRequestKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the CreateAskRequestKind enum.
+func (e CreateAskRequestKind) Valid() bool {
+	switch e {
+	case CreateAskKindApprove:
+		return true
+	case CreateAskKindChoice:
+		return true
+	case CreateAskKindText:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for DeviceLoginPendingStatus.
 const (
 	Pending  DeviceLoginPendingStatus = "pending"
@@ -97,6 +163,7 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
+	InboxItemKindAsk     InboxItemKind = "ask"
 	InboxItemKindDM      InboxItemKind = "dm"
 	InboxItemKindMention InboxItemKind = "mention"
 	InboxItemKindReply   InboxItemKind = "reply"
@@ -105,6 +172,8 @@ const (
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
 func (e InboxItemKind) Valid() bool {
 	switch e {
+	case InboxItemKindAsk:
+		return true
 	case InboxItemKindDM:
 		return true
 	case InboxItemKindMention:
@@ -230,6 +299,69 @@ func (e ViaCredential) Valid() bool {
 	}
 }
 
+// Defines values for WakeMode.
+const (
+	WakeModeTalk WakeMode = "talk"
+	WakeModeWork WakeMode = "work"
+)
+
+// Valid indicates whether the value is a known member of the WakeMode enum.
+func (e WakeMode) Valid() bool {
+	switch e {
+	case WakeModeTalk:
+		return true
+	case WakeModeWork:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WakeRequestReason.
+const (
+	WakeRequestReasonNoOwner          WakeRequestReason = "no_owner"
+	WakeRequestReasonOwnTrigger       WakeRequestReason = "own_trigger"
+	WakeRequestReasonPolicy           WakeRequestReason = "policy"
+	WakeRequestReasonSenderNotAllowed WakeRequestReason = "sender_not_allowed"
+)
+
+// Valid indicates whether the value is a known member of the WakeRequestReason enum.
+func (e WakeRequestReason) Valid() bool {
+	switch e {
+	case WakeRequestReasonNoOwner:
+		return true
+	case WakeRequestReasonOwnTrigger:
+		return true
+	case WakeRequestReasonPolicy:
+		return true
+	case WakeRequestReasonSenderNotAllowed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WakeRule.
+const (
+	WakeRuleAskOwner WakeRule = "ask_owner"
+	WakeRuleAuto     WakeRule = "auto"
+	WakeRuleDeny     WakeRule = "deny"
+)
+
+// Valid indicates whether the value is a known member of the WakeRule enum.
+func (e WakeRule) Valid() bool {
+	switch e {
+	case WakeRuleAskOwner:
+		return true
+	case WakeRuleAuto:
+		return true
+	case WakeRuleDeny:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 type Actor struct {
 	DisplayName string `json:"display_name"`
@@ -272,6 +404,28 @@ type Agent struct {
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
 
+// AgentPolicy An agent's wake policy (ADR-0008).
+type AgentPolicy struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent          Actor   `json:"agent"`
+	AllowedSenders []Actor `json:"allowed_senders"`
+
+	// AnyoneMayWake Whether anyone in the org may wake the agent (default), or only `allowed_senders`. You always may.
+	AnyoneMayWake bool `json:"anyone_may_wake"`
+
+	// AwayCover Answer in talk mode while you are away. Off until you turn it on.
+	AwayCover bool `json:"away_cover"`
+
+	// UpdatedAt When you last changed it; null while it has the defaults.
+	UpdatedAt *time.Time `json:"updated_at"`
+
+	// WakeTalk `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeTalk WakeRule `json:"wake_talk"`
+
+	// WakeWork `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeWork WakeRule `json:"wake_work"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -287,6 +441,12 @@ type AgentTokenResponse struct {
 
 	// TokenType How to send the token: `Authorization: Bearer <token>`.
 	TokenType TokenType `json:"token_type"`
+}
+
+// AnswerAskRequest defines model for AnswerAskRequest.
+type AnswerAskRequest struct {
+	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
+	Answer string `json:"answer"`
 }
 
 // ApiToken A token, without its secret value.
@@ -312,6 +472,77 @@ type ApiToken struct {
 
 // ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
 type ApiTokenKind string
+
+// Ask A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
+type Ask struct {
+	// Answer The answer, once answered.
+	Answer     *string    `json:"answer"`
+	AnsweredAt *time.Time `json:"answered_at"`
+
+	// AnsweredBy Who answered, once answered.
+	AnsweredBy *Actor `json:"answered_by,omitempty"`
+
+	// AskedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	AskedBy Actor `json:"asked_by"`
+
+	// AskedFor The people who may answer.
+	AskedFor []Actor `json:"asked_for"`
+
+	// ChannelId The space (`spc_…`) of that thread, a channel or a direct conversation.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt When it expires unanswered; null for never.
+	ExpiresAt *time.Time `json:"expires_at"`
+
+	// Id `ask_…`
+	Id string `json:"id"`
+
+	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+	// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+	Kind AskKind `json:"kind"`
+
+	// MessageId The question, posted as a message.
+	MessageId string `json:"message_id"`
+
+	// Options The answers it takes; empty for `text`.
+	Options  []string `json:"options"`
+	Question string   `json:"question"`
+
+	// State `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+	State AskState `json:"state"`
+
+	// ThreadId The thread it was asked in (its root message's id).
+	ThreadId string `json:"thread_id"`
+
+	// Wake Wake asks only. What waking the agent is about.
+	Wake *AskWakeContext `json:"wake,omitempty"`
+}
+
+// AskKind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+type AskKind string
+
+// AskState `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+type AskState string
+
+// AskWakeContext Wake asks only. What waking the agent is about.
+type AskWakeContext struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ItemId The inbox item (`inb_…`) in the agent's inbox that would wake it.
+	ItemId string `json:"item_id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// ThreadId The thread that item is in.
+	ThreadId string `json:"thread_id"`
+
+	// TriggerAuthor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	TriggerAuthor Actor `json:"trigger_author"`
+}
 
 // Bootstrap defines model for Bootstrap.
 type Bootstrap struct {
@@ -391,6 +622,26 @@ type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
 	Name *string `json:"name,omitempty"`
 }
+
+// CreateAskRequest defines model for CreateAskRequest.
+type CreateAskRequest struct {
+	// ExpiresIn Seconds until it expires unanswered. Without it, it never expires.
+	ExpiresIn *int `json:"expires_in,omitempty"`
+
+	// For Handles of the people asked (`anna`); people only, not yourself.
+	For  []string             `json:"for"`
+	Kind CreateAskRequestKind `json:"kind"`
+
+	// Options `choice` only: 2–8 options to choose from.
+	Options  *[]string `json:"options,omitempty"`
+	Question string    `json:"question"`
+
+	// ThreadId Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
+	ThreadId *string `json:"thread_id,omitempty"`
+}
+
+// CreateAskRequestKind defines model for CreateAskRequest.Kind.
+type CreateAskRequestKind string
 
 // CreateChannelRequest defines model for CreateChannelRequest.
 type CreateChannelRequest struct {
@@ -533,6 +784,9 @@ type FieldError struct {
 
 // InboxItem defines model for InboxItem.
 type InboxItem struct {
+	// Ask Items of kind `ask` only. The ask the message is the question of, as it is now.
+	Ask *Ask `json:"ask,omitempty"`
+
 	// ChannelId The space (`spc_…`) it is in, a channel or a direct conversation.
 	ChannelId string    `json:"channel_id"`
 	CreatedAt time.Time `json:"created_at"`
@@ -540,8 +794,9 @@ type InboxItem struct {
 	// Id `inb_…`
 	Id string `json:"id"`
 
-	// Kind Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
-	// (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+	// Kind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
 	Kind    InboxItemKind `json:"kind"`
 	Message Message       `json:"message"`
@@ -562,8 +817,9 @@ type InboxItem struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// InboxItemKind Why the item is in your inbox: you were mentioned (`mention`), it's a message in a direct conversation you're in
-// (`dm`), or it's a reply in a thread you have posted in (`reply`). One item per message; mention wins over dm,
+// InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
 // dm over reply.
 type InboxItemKind string
 
@@ -677,6 +933,15 @@ type RebuiltProjections struct {
 	Seq int64 `json:"seq"`
 }
 
+// RequestWakeRequest defines model for RequestWakeRequest.
+type RequestWakeRequest struct {
+	// ItemId An item (`inb_…`) in the agent's inbox.
+	ItemId string `json:"item_id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+}
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
 	// ApiVersion Version of this API description (`info.version`).
@@ -697,6 +962,20 @@ type Session struct {
 	// ExpiresAt When the session cookie expires.
 	ExpiresAt time.Time `json:"expires_at"`
 	Me        Me        `json:"me"`
+}
+
+// SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
+type SetAgentPolicyRequest struct {
+	// AllowedSenders Handles who may wake the agent; only with `anyone_may_wake` false.
+	AllowedSenders *[]string `json:"allowed_senders,omitempty"`
+	AnyoneMayWake  *bool     `json:"anyone_may_wake,omitempty"`
+	AwayCover      *bool     `json:"away_cover,omitempty"`
+
+	// WakeTalk `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeTalk *WakeRule `json:"wake_talk,omitempty"`
+
+	// WakeWork `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	WakeWork *WakeRule `json:"wake_work,omitempty"`
 }
 
 // SetUserRoleRequest defines model for SetUserRoleRequest.
@@ -783,8 +1062,46 @@ type Via struct {
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
 type ViaCredential string
 
+// WakeMode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+type WakeMode string
+
+// WakeRequest An agent's request to wake up, and what its policy decided (ADR-0008).
+type WakeRequest struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// Ask With `ask_owner`, the wake ask as it is now.
+	Ask       *Ask      `json:"ask,omitempty"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Decision `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+	Decision WakeRule `json:"decision"`
+
+	// Id `wak_…`
+	Id     string `json:"id"`
+	ItemId string `json:"item_id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// Reason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+	Reason   WakeRequestReason `json:"reason"`
+	ThreadId string            `json:"thread_id"`
+}
+
+// WakeRequestReason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+type WakeRequestReason string
+
+// WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
+type WakeRule string
+
 // After defines model for After.
 type After = string
+
+// AskId defines model for AskId.
+type AskId = string
 
 // ChannelRef defines model for ChannelRef.
 type ChannelRef = string
@@ -868,6 +1185,54 @@ type ListUserTokensParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListAsksParams defines parameters for ListAsks.
+type ListAsksParams struct {
+	// State Only asks in these states (repeat the parameter for several). Defaults to `open`.
+	State *[]AskState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateAskParams defines parameters for CreateAsk.
+type CreateAskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetAskParams defines parameters for GetAsk.
+type GetAskParams struct {
+	// Wait Seconds to wait while the ask is open (long-poll). 0 returns at once.
+	Wait *int `form:"wait,omitempty" json:"wait,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// AnswerAskParams defines parameters for AnswerAsk.
+type AnswerAskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
 // FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
@@ -1101,6 +1466,27 @@ type GetMeParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// GetAgentPolicyParams defines parameters for GetAgentPolicy.
+type GetAgentPolicyParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// SetAgentPolicyParams defines parameters for SetAgentPolicy.
+type SetAgentPolicyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
@@ -1143,11 +1529,29 @@ type ListUsersParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// RequestWakeParams defines parameters for RequestWake.
+type RequestWakeParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
 // SetUserRoleJSONRequestBody defines body for SetUserRole for application/json ContentType.
 type SetUserRoleJSONRequestBody = SetUserRoleRequest
+
+// CreateAskJSONRequestBody defines body for CreateAsk for application/json ContentType.
+type CreateAskJSONRequestBody = CreateAskRequest
+
+// AnswerAskJSONRequestBody defines body for AnswerAsk for application/json ContentType.
+type AnswerAskJSONRequestBody = AnswerAskRequest
 
 // CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
 type CreateDevSessionJSONRequestBody = DevSessionRequest
@@ -1176,8 +1580,14 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
 
+// SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
+type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
+
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
+
+// RequestWakeJSONRequestBody defines body for RequestWake for application/json ContentType.
+type RequestWakeJSONRequestBody = RequestWakeRequest
 
 // AsFactsCardV1 returns the union data inside the Card_Data as a FactsCardV1
 func (t Card_Data) AsFactsCardV1() (FactsCardV1, error) {
@@ -1431,6 +1841,78 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 	GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListAsks List my asks
+	//
+	// Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+	// first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+	// only open asks are listed.
+	//
+	// Corresponds with GET /asks (the `ListAsks` operationId).
+	ListAsks(ctx context.Context, params *ListAsksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAskWithBody Ask people a question
+	//
+	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+	// (request_wake), never here.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /asks (the `CreateAsk` operationId).
+	CreateAskWithBody(ctx context.Context, params *CreateAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateAsk Ask people a question
+	//
+	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+	// (request_wake), never here.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /asks (the `CreateAsk` operationId).
+	CreateAsk(ctx context.Context, params *CreateAskParams, body CreateAskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAsk Get an ask (long-poll for its answer)
+	//
+	// An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+	// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
+	// wake approval while other work continues.
+	//
+	// Corresponds with GET /asks/{ask_id} (the `GetAsk` operationId).
+	GetAsk(ctx context.Context, askId AskId, params *GetAskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerAskWithBody Answer an ask
+	//
+	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+	AnswerAskWithBody(ctx context.Context, askId AskId, params *AnswerAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerAsk Answer an ask
+	//
+	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+	AnswerAsk(ctx context.Context, askId AskId, params *AnswerAskParams, body AnswerAskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// CreateDevSessionWithBody Sign in to the web app with dev login
 	//
@@ -1795,8 +2277,8 @@ type ClientInterface interface {
 
 	// ListInbox List my inbox
 	//
-	// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-	// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+	// Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+	// direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 	// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 	// Without `state`, only open items (pending, delivered, acked) are listed.
 	//
@@ -1849,6 +2331,35 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /me (the `GetMe` operationId).
 	GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentPolicy My agent's wake policy
+	//
+	// Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+	// may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+	// approval (#68). Owner-only: an agent token gets 403 `person_only`.
+	//
+	// Corresponds with GET /me/agent/policy (the `GetAgentPolicy` operationId).
+	GetAgentPolicy(ctx context.Context, params *GetAgentPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentPolicyWithBody Change my agent's wake policy
+	//
+	// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+	// agent can never loosen its own policy (ADR-0027).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+	SetAgentPolicyWithBody(ctx context.Context, params *SetAgentPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentPolicy Change my agent's wake policy
+	//
+	// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+	// agent can never loosen its own policy (ADR-0027).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+	SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMessage Delete a message
 	//
@@ -1905,6 +2416,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /users (the `ListUsers` operationId).
 	ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestWakeWithBody Ask whether my agent may wake up for an inbox item
+	//
+	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+	RequestWakeWithBody(ctx context.Context, params *RequestWakeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestWake Ask whether my agent may wake up for an inbox item
+	//
+	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+	RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // RebuildProjectionsWithBody Rebuild read models from the event log
@@ -2104,6 +2643,138 @@ func (c *Client) RevokeUserToken(ctx context.Context, user UserRef, tokenId stri
 // Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 func (c *Client) GetAgent(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentRequest(c.Server, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListAsks List my asks
+//
+// Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+// first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+// only open asks are listed.
+//
+// Corresponds with GET /asks (the `ListAsks` operationId).
+func (c *Client) ListAsks(ctx context.Context, params *ListAsksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAsksRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAskWithBody Ask people a question
+//
+// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+// (request_wake), never here.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /asks (the `CreateAsk` operationId).
+func (c *Client) CreateAskWithBody(ctx context.Context, params *CreateAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAskRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateAsk Ask people a question
+//
+// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+// (request_wake), never here.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /asks (the `CreateAsk` operationId).
+func (c *Client) CreateAsk(ctx context.Context, params *CreateAskParams, body CreateAskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateAskRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAsk Get an ask (long-poll for its answer)
+//
+// An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
+// wake approval while other work continues.
+//
+// Corresponds with GET /asks/{ask_id} (the `GetAsk` operationId).
+func (c *Client) GetAsk(ctx context.Context, askId AskId, params *GetAskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAskRequest(c.Server, askId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerAskWithBody Answer an ask
+//
+// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+// answered `deny` is reported in the thread that would have woken the agent.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+func (c *Client) AnswerAskWithBody(ctx context.Context, askId AskId, params *AnswerAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerAskRequestWithBody(c.Server, askId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerAsk Answer an ask
+//
+// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+// answered `deny` is reported in the thread that would have woken the agent.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+func (c *Client) AnswerAsk(ctx context.Context, askId AskId, params *AnswerAskParams, body AnswerAskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerAskRequest(c.Server, askId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -2827,8 +3498,8 @@ func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, r
 
 // ListInbox List my inbox
 //
-// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+// Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+// direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 // (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 // Without `state`, only open items (pending, delivered, acked) are listed.
 //
@@ -2952,6 +3623,65 @@ func (c *Client) GetMe(ctx context.Context, params *GetMeParams, reqEditors ...R
 	return c.Client.Do(req)
 }
 
+// GetAgentPolicy My agent's wake policy
+//
+// Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+// may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+// approval (#68). Owner-only: an agent token gets 403 `person_only`.
+//
+// Corresponds with GET /me/agent/policy (the `GetAgentPolicy` operationId).
+func (c *Client) GetAgentPolicy(ctx context.Context, params *GetAgentPolicyParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentPolicyRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentPolicyWithBody Change my agent's wake policy
+//
+// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+// agent can never loosen its own policy (ADR-0027).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+func (c *Client) SetAgentPolicyWithBody(ctx context.Context, params *SetAgentPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentPolicyRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentPolicy Change my agent's wake policy
+//
+// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+// agent can never loosen its own policy (ADR-0027).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentPolicyRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteMessage Delete a message
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -3058,6 +3788,54 @@ func (c *Client) ReplyToThread(ctx context.Context, threadId ThreadId, params *R
 // Corresponds with GET /users (the `ListUsers` operationId).
 func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListUsersRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestWakeWithBody Ask whether my agent may wake up for an inbox item
+//
+// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+func (c *Client) RequestWakeWithBody(ctx context.Context, params *RequestWakeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestWakeRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestWake Ask whether my agent may wake up for an inbox item
+//
+// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+func (c *Client) RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestWakeRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -3540,6 +4318,328 @@ func NewGetAgentRequest(server string, agentId string) (*http.Request, error) {
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewListAsksRequest constructs an http.Request for the ListAsks method
+func NewListAsksRequest(server string, params *ListAsksParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/asks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateAskRequest calls the generic CreateAsk builder with application/json body
+func NewCreateAskRequest(server string, params *CreateAskParams, body CreateAskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateAskRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateAskRequestWithBody constructs an http.Request for the CreateAsk method, with any body, and a specified content type
+func NewCreateAskRequestWithBody(server string, params *CreateAskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/asks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetAskRequest constructs an http.Request for the GetAsk method
+func NewGetAskRequest(server string, askId AskId, params *GetAskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "ask_id", askId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/asks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Wait != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "wait", *params.Wait, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAnswerAskRequest calls the generic AnswerAsk builder with application/json body
+func NewAnswerAskRequest(server string, askId AskId, params *AnswerAskParams, body AnswerAskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerAskRequestWithBody(server, askId, params, "application/json", bodyReader)
+}
+
+// NewAnswerAskRequestWithBody constructs an http.Request for the AnswerAsk method, with any body, and a specified content type
+func NewAnswerAskRequestWithBody(server string, askId AskId, params *AnswerAskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "ask_id", askId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/asks/" + pathParam0 + "/answer"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -5454,6 +6554,134 @@ func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) 
 	return req, nil
 }
 
+// NewGetAgentPolicyRequest constructs an http.Request for the GetAgentPolicy method
+func NewGetAgentPolicyRequest(server string, params *GetAgentPolicyParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetAgentPolicyRequest calls the generic SetAgentPolicy builder with application/json body
+func NewSetAgentPolicyRequest(server string, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentPolicyRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetAgentPolicyRequestWithBody constructs an http.Request for the SetAgentPolicy method, with any body, and a specified content type
+func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/policy"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
 func NewDeleteMessageRequest(server string, messageId string, params *DeleteMessageParams) (*http.Request, error) {
 	var err error
@@ -5771,6 +6999,81 @@ func NewListUsersRequest(server string, params *ListUsersParams) (*http.Request,
 	return req, nil
 }
 
+// NewRequestWakeRequest calls the generic RequestWake builder with application/json body
+func NewRequestWakeRequest(server string, params *RequestWakeParams, body RequestWakeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRequestWakeRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRequestWakeRequestWithBody constructs an http.Request for the RequestWake method, with any body, and a specified content type
+func NewRequestWakeRequestWithBody(server string, params *RequestWakeParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/wake-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -5933,6 +7236,82 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id} (the `GetAgent` operationId).
 	GetAgentWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentResponse, error)
+
+	// ListAsksWithResponse List my asks
+	//
+	// Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+	// first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+	// only open asks are listed.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /asks (the `ListAsks` operationId).
+	ListAsksWithResponse(ctx context.Context, params *ListAsksParams, reqEditors ...RequestEditorFn) (*ListAsksResponse, error)
+
+	// CreateAskWithBodyWithResponse Ask people a question
+	//
+	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+	// (request_wake), never here.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /asks (the `CreateAsk` operationId).
+	CreateAskWithBodyWithResponse(ctx context.Context, params *CreateAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAskResponse, error)
+
+	// CreateAskWithResponse Ask people a question
+	//
+	// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+	// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+	// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+	// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+	// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+	// (request_wake), never here.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /asks (the `CreateAsk` operationId).
+	CreateAskWithResponse(ctx context.Context, params *CreateAskParams, body CreateAskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAskResponse, error)
+
+	// GetAskWithResponse Get an ask (long-poll for its answer)
+	//
+	// An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+	// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
+	// wake approval while other work continues.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /asks/{ask_id} (the `GetAsk` operationId).
+	GetAskWithResponse(ctx context.Context, askId AskId, params *GetAskParams, reqEditors ...RequestEditorFn) (*GetAskResponse, error)
+
+	// AnswerAskWithBodyWithResponse Answer an ask
+	//
+	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+	AnswerAskWithBodyWithResponse(ctx context.Context, askId AskId, params *AnswerAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerAskResponse, error)
+
+	// AnswerAskWithResponse Answer an ask
+	//
+	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+	// answered `deny` is reported in the thread that would have woken the agent.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+	AnswerAskWithResponse(ctx context.Context, askId AskId, params *AnswerAskParams, body AnswerAskJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerAskResponse, error)
 
 	// CreateDevSessionWithBodyWithResponse Sign in to the web app with dev login
 	//
@@ -6331,8 +7710,8 @@ type ClientWithResponsesInterface interface {
 
 	// ListInboxWithResponse List my inbox
 	//
-	// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-	// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+	// Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+	// direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 	// (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 	// Without `state`, only open items (pending, delivered, acked) are listed.
 	//
@@ -6400,6 +7779,37 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /me (the `GetMe` operationId).
 	GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
 
+	// GetAgentPolicyWithResponse My agent's wake policy
+	//
+	// Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+	// may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+	// approval (#68). Owner-only: an agent token gets 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/policy (the `GetAgentPolicy` operationId).
+	GetAgentPolicyWithResponse(ctx context.Context, params *GetAgentPolicyParams, reqEditors ...RequestEditorFn) (*GetAgentPolicyResponse, error)
+
+	// SetAgentPolicyWithBodyWithResponse Change my agent's wake policy
+	//
+	// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+	// agent can never loosen its own policy (ADR-0027).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+	SetAgentPolicyWithBodyWithResponse(ctx context.Context, params *SetAgentPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error)
+
+	// SetAgentPolicyWithResponse Change my agent's wake policy
+	//
+	// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+	// agent can never loosen its own policy (ADR-0027).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+	SetAgentPolicyWithResponse(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error)
+
 	// DeleteMessageWithResponse Delete a message
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -6463,6 +7873,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /users (the `ListUsers` operationId).
 	ListUsersWithResponse(ctx context.Context, params *ListUsersParams, reqEditors ...RequestEditorFn) (*ListUsersResponse, error)
+
+	// RequestWakeWithBodyWithResponse Ask whether my agent may wake up for an inbox item
+	//
+	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+	RequestWakeWithBodyWithResponse(ctx context.Context, params *RequestWakeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error)
+
+	// RequestWakeWithResponse Ask whether my agent may wake up for an inbox item
+	//
+	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+	RequestWakeWithResponse(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error)
 }
 
 type RebuildProjectionsResponse struct {
@@ -6839,6 +8277,208 @@ func (r GetAgentResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListAsksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Ask `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAsksResponse) GetJSON200() *struct {
+	Data []Ask `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAsksResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAsksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAsksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAsksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAsksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateAskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Ask
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateAskResponse) GetJSON201() *Ask {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateAskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateAskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateAskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateAskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateAskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ask
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAskResponse) GetJSON200() *Ask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerAskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Ask
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerAskResponse) GetJSON200() *Ask {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerAskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerAskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerAskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerAskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerAskResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -8495,6 +10135,102 @@ func (r GetMeResponse) ContentType() string {
 	return ""
 }
 
+type GetAgentPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentPolicy
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentPolicyResponse) GetJSON200() *AgentPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentPolicyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetAgentPolicyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentPolicy
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentPolicyResponse) GetJSON200() *AgentPolicy {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentPolicyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentPolicyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentPolicyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentPolicyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentPolicyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteMessageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -8757,6 +10493,54 @@ func (r ListUsersResponse) ContentType() string {
 	return ""
 }
 
+type RequestWakeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WakeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RequestWakeResponse) GetJSON200() *WakeRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RequestWakeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RequestWakeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RequestWakeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RequestWakeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RequestWakeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 //
 // Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -8934,6 +10718,118 @@ func (c *ClientWithResponses) GetAgentWithResponse(ctx context.Context, agentId 
 		return nil, err
 	}
 	return ParseGetAgentResponse(rsp)
+}
+
+// ListAsksWithResponse List my asks
+//
+// Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+// first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+// only open asks are listed.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /asks (the `ListAsks` operationId).
+func (c *ClientWithResponses) ListAsksWithResponse(ctx context.Context, params *ListAsksParams, reqEditors ...RequestEditorFn) (*ListAsksResponse, error) {
+	rsp, err := c.ListAsks(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAsksResponse(rsp)
+}
+
+// CreateAskWithBodyWithResponse Ask people a question
+//
+// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+// (request_wake), never here.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /asks (the `CreateAsk` operationId).
+func (c *ClientWithResponses) CreateAskWithBodyWithResponse(ctx context.Context, params *CreateAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateAskResponse, error) {
+	rsp, err := c.CreateAskWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAskResponse(rsp)
+}
+
+// CreateAskWithResponse Ask people a question
+//
+// Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+// approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+// new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+// and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+// any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+// (request_wake), never here.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /asks (the `CreateAsk` operationId).
+func (c *ClientWithResponses) CreateAskWithResponse(ctx context.Context, params *CreateAskParams, body CreateAskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateAskResponse, error) {
+	rsp, err := c.CreateAsk(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateAskResponse(rsp)
+}
+
+// GetAskWithResponse Get an ask (long-poll for its answer)
+//
+// An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
+// wake approval while other work continues.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /asks/{ask_id} (the `GetAsk` operationId).
+func (c *ClientWithResponses) GetAskWithResponse(ctx context.Context, askId AskId, params *GetAskParams, reqEditors ...RequestEditorFn) (*GetAskResponse, error) {
+	rsp, err := c.GetAsk(ctx, askId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAskResponse(rsp)
+}
+
+// AnswerAskWithBodyWithResponse Answer an ask
+//
+// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+// answered `deny` is reported in the thread that would have woken the agent.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+func (c *ClientWithResponses) AnswerAskWithBodyWithResponse(ctx context.Context, askId AskId, params *AnswerAskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerAskResponse, error) {
+	rsp, err := c.AnswerAskWithBody(ctx, askId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerAskResponse(rsp)
+}
+
+// AnswerAskWithResponse Answer an ask
+//
+// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
+// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+// answered `deny` is reported in the thread that would have woken the agent.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /asks/{ask_id}/answer (the `AnswerAsk` operationId).
+func (c *ClientWithResponses) AnswerAskWithResponse(ctx context.Context, askId AskId, params *AnswerAskParams, body AnswerAskJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerAskResponse, error) {
+	rsp, err := c.AnswerAsk(ctx, askId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerAskResponse(rsp)
 }
 
 // CreateDevSessionWithBodyWithResponse Sign in to the web app with dev login
@@ -9543,8 +11439,8 @@ func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, para
 
 // ListInboxWithResponse List my inbox
 //
-// Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-// in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+// Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+// direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
 // (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
 // Without `state`, only open items (pending, delivered, acked) are listed.
 //
@@ -9654,6 +11550,55 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, params *Get
 	return ParseGetMeResponse(rsp)
 }
 
+// GetAgentPolicyWithResponse My agent's wake policy
+//
+// Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+// may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+// approval (#68). Owner-only: an agent token gets 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/policy (the `GetAgentPolicy` operationId).
+func (c *ClientWithResponses) GetAgentPolicyWithResponse(ctx context.Context, params *GetAgentPolicyParams, reqEditors ...RequestEditorFn) (*GetAgentPolicyResponse, error) {
+	rsp, err := c.GetAgentPolicy(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentPolicyResponse(rsp)
+}
+
+// SetAgentPolicyWithBodyWithResponse Change my agent's wake policy
+//
+// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+// agent can never loosen its own policy (ADR-0027).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+func (c *ClientWithResponses) SetAgentPolicyWithBodyWithResponse(ctx context.Context, params *SetAgentPolicyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error) {
+	rsp, err := c.SetAgentPolicyWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentPolicyResponse(rsp)
+}
+
+// SetAgentPolicyWithResponse Change my agent's wake policy
+//
+// Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+// agent can never loosen its own policy (ADR-0027).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
+func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error) {
+	rsp, err := c.SetAgentPolicy(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentPolicyResponse(rsp)
+}
+
 // DeleteMessageWithResponse Delete a message
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -9752,6 +11697,46 @@ func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params 
 		return nil, err
 	}
 	return ParseListUsersResponse(rsp)
+}
+
+// RequestWakeWithBodyWithResponse Ask whether my agent may wake up for an inbox item
+//
+// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+func (c *ClientWithResponses) RequestWakeWithBodyWithResponse(ctx context.Context, params *RequestWakeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error) {
+	rsp, err := c.RequestWakeWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestWakeResponse(rsp)
+}
+
+// RequestWakeWithResponse Ask whether my agent may wake up for an inbox item
+//
+// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
+// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// per item and mode: asking again returns the first decision, with the wake ask as it is now.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /wake-requests (the `RequestWake` operationId).
+func (c *ClientWithResponses) RequestWakeWithResponse(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error) {
+	rsp, err := c.RequestWake(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestWakeResponse(rsp)
 }
 
 // ParseRebuildProjectionsResponse parses an HTTP response from a RebuildProjectionsWithResponse call
@@ -9998,6 +11983,143 @@ func ParseGetAgentResponse(rsp *http.Response) (*GetAgentResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Agent
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListAsksResponse parses an HTTP response from a ListAsksWithResponse call
+func ParseListAsksResponse(rsp *http.Response) (*ListAsksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAsksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Ask `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateAskResponse parses an HTTP response from a CreateAskWithResponse call
+func ParseCreateAskResponse(rsp *http.Response) (*CreateAskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateAskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Ask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAskResponse parses an HTTP response from a GetAskWithResponse call
+func ParseGetAskResponse(rsp *http.Response) (*GetAskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ask
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerAskResponse parses an HTTP response from a AnswerAskWithResponse call
+func ParseAnswerAskResponse(rsp *http.Response) (*AnswerAskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerAskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Ask
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -11192,6 +13314,72 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	return response, nil
 }
 
+// ParseGetAgentPolicyResponse parses an HTTP response from a GetAgentPolicyWithResponse call
+func ParseGetAgentPolicyResponse(rsp *http.Response) (*GetAgentPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentPolicyResponse parses an HTTP response from a SetAgentPolicyWithResponse call
+func ParseSetAgentPolicyResponse(rsp *http.Response) (*SetAgentPolicyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentPolicyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseDeleteMessageResponse parses an HTTP response from a DeleteMessageWithResponse call
 func ParseDeleteMessageResponse(rsp *http.Response) (*DeleteMessageResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -11351,6 +13539,39 @@ func ParseListUsersResponse(rsp *http.Response) (*ListUsersResponse, error) {
 			// NextCursor Opaque cursor for the next page, or null when there are no more items.
 			NextCursor *NextCursor `json:"next_cursor"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRequestWakeResponse parses an HTTP response from a RequestWakeWithResponse call
+func ParseRequestWakeResponse(rsp *http.Response) (*RequestWakeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RequestWakeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WakeRequest
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
