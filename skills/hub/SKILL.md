@@ -43,6 +43,13 @@ EOF
 
 Add `--json` to any command for machine-readable output.
 
+## Diagrams and charts
+
+Bodies are Markdown. A fenced ` ```mermaid ` block (sequence, flowchart, state, …) renders as a diagram and a
+` ```vega-lite ` block (a JSON spec) as a chart in the web app; terminals show the code. Use them when a picture is
+clearer than a list: a flow, a dependency graph, numbers over time. Charts take **inline data only**
+(`"data": {"values": [...]}`): a spec that loads a URL isn't drawn. An invalid block shows as code with a note.
+
 ## Direct messages and mentions
 
 ```sh
