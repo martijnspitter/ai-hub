@@ -370,7 +370,7 @@
 			}
 		},
 		{
-			"includes": ["src/**/*.use-case.ts", "src/**/*.service.ts"],
+			"includes": ["src/**/*.use-case.ts", "src/**/*.service.ts", "src/**/*.mapper.ts"],
 			"linter": {
 				"rules": {
 					"style": {
@@ -379,6 +379,23 @@
 							"options": {
 								"paths": {
 									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"react": {
+										"importNames": [
+											"use",
+											"useState",
+											"useReducer",
+											"useRef",
+											"useLayoutEffect",
+											"useImperativeHandle",
+											"useContext",
+											"useSyncExternalStore",
+											"useOptimistic",
+											"useActionState",
+											"useTransition",
+											"useDeferredValue"
+										],
+										"message": "Use cases and services hold no state (ADR-0018): it lives in a store slice, read through a repository and changed through a service. Use cases may call useEffect, useCallback, useMemo and useId."
+									},
 									"react-redux": "Read through a repository and write through a service (ADR-0018).",
 									"@reduxjs/toolkit": "Read through a repository and write through a service (ADR-0018)."
 								},
