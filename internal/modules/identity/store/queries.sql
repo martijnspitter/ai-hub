@@ -23,7 +23,7 @@ SELECT * FROM users WHERE id = $1;
 SELECT count(*) FROM users;
 
 -- name: HandlesLike :many
--- Handles equal to base or base-N, to pick a free one.
+-- Handles equal to base or starting with base- (base-s, base-sp, base-2, …), to pick a free one.
 SELECT handle FROM users WHERE handle = sqlc.arg(base)::text OR handle LIKE sqlc.arg(base)::text || '-%';
 
 -- name: ListUsers :many

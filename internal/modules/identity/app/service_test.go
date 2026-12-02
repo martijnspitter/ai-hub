@@ -88,6 +88,27 @@ func TestSignInCreatesEachPersonOnceWithExactlyOneAgent(t *testing.T) {
 	}
 }
 
+func TestPeopleWithTheSameFirstNameGetLastNameLettersInTheirHandle(t *testing.T) {
+	ctx := context.Background()
+	svc, pool := setup(t)
+
+	want := []struct{ email, name, handle string }{
+		{"anna.adams@acme.test", "Anna Adams", "anna"},
+		{"anna.berg@acme.test", "Anna Berg", "anna-b"},
+		{"anna.bakker@acme.test", "Anna Bakker", "anna-ba"},
+	}
+	for _, w := range want {
+		u, err := svc.SignIn(ctx, dev(w.email, w.name))
+		if err != nil || u.Handle != w.handle {
+			t.Fatalf("%s: handle %q (%v), want %q", w.name, u.Handle, err, w.handle)
+		}
+		var agent string
+		if err := pool.QueryRow(ctx, "SELECT handle FROM agents WHERE owner_user_id = $1 AND kind = 'personal'", u.ID).Scan(&agent); err != nil || agent != w.handle+"/agent" {
+			t.Fatalf("%s: agent handle %q (%v)", w.name, agent, err)
+		}
+	}
+}
+
 func TestTokensAuthenticateAsPersonOrTheirAgent(t *testing.T) {
 	ctx := context.Background()
 	svc, _ := setup(t)
