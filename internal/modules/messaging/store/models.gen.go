@@ -19,6 +19,8 @@ type Message struct {
 	Seq       int64
 	Mentions  []string
 	Cards     []byte
+	DeletedAt *time.Time
+	DeletedBy *string
 }
 
 type Space struct {

@@ -184,6 +184,42 @@ func (q *Queries) LockNextPending(ctx context.Context, arg LockNextPendingParams
 	return i, err
 }
 
+const openItemsOfMessage = `-- name: OpenItemsOfMessage :many
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
+`
+
+// The items of a message that still need attention, to dismiss them when it is deleted.
+func (q *Queries) OpenItemsOfMessage(ctx context.Context, messageID string) ([]InboxItem, error) {
+	rows, err := q.db.Query(ctx, openItemsOfMessage, messageID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxItem
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientID,
+			&i.Kind,
+			&i.State,
+			&i.MessageID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const setItemState = `-- name: SetItemState :exec
 UPDATE inbox_items SET state = $2, updated_at = $3 WHERE id = $1
 `

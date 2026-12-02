@@ -100,3 +100,12 @@ SELECT * FROM messages WHERE id = ANY(sqlc.arg(ids)::text[]);
 -- name: ThreadAuthors :many
 -- Everyone who has posted in the thread, in order of their first message.
 SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY min(seq);
+
+-- name: DeleteMessage :exec
+-- Projected from message.deleted: the tombstone keeps who deleted the message and when, never what it said.
+UPDATE messages SET body = '', mentions = '{}', cards = '[]', deleted_at = sqlc.arg(deleted_at)::timestamptz, deleted_by = sqlc.arg(deleted_by)::text
+WHERE id = sqlc.arg(id)::text;
+
+-- name: LockMessage :one
+-- Locks a message for deleting, before the append lock, so two deletes of one message queue up.
+SELECT * FROM messages WHERE id = $1 FOR UPDATE;

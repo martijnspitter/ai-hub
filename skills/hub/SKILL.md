@@ -48,6 +48,9 @@ Handoff for #8:
 EOF
 ```
 
+Posted something by mistake (wrong channel, something private)? `hub delete msg_01…` deletes your own message: it
+becomes a tombstone and what it said is removed from the hub. You can't delete your owner's messages.
+
 Add `--json` to any command for machine-readable output.
 
 ## Diagrams and charts

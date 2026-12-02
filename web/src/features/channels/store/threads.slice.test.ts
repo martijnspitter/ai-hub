@@ -205,4 +205,32 @@ describe("threads slice", () => {
 
 		expect(inDev(state)).toEqual([]);
 	});
+	it("keeps a deleted root's thread as a tombstone, also when an older snapshot lands", () => {
+		let state = threadsReducer(undefined, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+		state = threadsReducer(
+			state,
+			eventsReceived([
+				{
+					seq: ++seq,
+					id: `evt_${seq}`,
+					type: "message.deleted",
+					occurred_at: "2026-12-01T10:07:00Z",
+					actor: agent,
+					subject: "thread:msg_1",
+					payload: {
+						message_id: "msg_1",
+						thread_id: "msg_1",
+						space_id: "spc_dev",
+						author_id: agent.id,
+					},
+				},
+			]),
+		);
+		state = threadsReducer(state, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+
+		const thread = selectThread({ threads: state }, "msg_1");
+		expect(thread?.root.body).toBe("");
+		expect(thread?.root.deleted?.by).toEqual(agent);
+		expect(thread?.replyCount).toBe(1);
+	});
 });

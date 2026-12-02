@@ -531,6 +531,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/messages/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete a message
+         * @description Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+         *     it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+         *     itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+         *     and when, and the message's open inbox items are dismissed.
+         *
+         *     Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+         *     messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+         *     messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+         *     see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+         */
+        delete: operations["delete_message"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -965,6 +993,12 @@ export interface components {
             via?: components["schemas"]["Via"];
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When the message was deleted (delete_message). A deleted message is a tombstone; `body` is empty.
+             */
+            deleted_at?: string;
+            deleted_by?: components["schemas"]["Actor"];
         };
         Thread: {
             /** @description The root message's id. */
@@ -2538,6 +2572,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    delete_message: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Message id (`msg_…`). */
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tombstone. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *       "author": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "body": "",
+                     *       "created_at": "2026-12-01T10:05:00Z",
+                     *       "deleted_at": "2026-12-01T10:07:00Z",
+                     *       "deleted_by": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       }
+                     *     }
+                     */
                     "application/json": components["schemas"]["Message"];
                 };
             };

@@ -200,3 +200,12 @@ func Dismiss(it Item, actorID string) ([]kernel.Event, error) {
 	}
 	return []kernel.Event{ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
 }
+
+// DismissDeleted dismisses an item whose message was deleted (#99): nobody needs to act on it any more. Items that
+// are done or dismissed stay as they are.
+func DismissDeleted(it Item) []kernel.Event {
+	if !it.Exists || it.final() {
+		return nil
+	}
+	return []kernel.Event{ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}}
+}

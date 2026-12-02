@@ -407,6 +407,34 @@ func TestOlderThreadsLoadPageByPage(t *testing.T) {
 	}
 }
 
+func TestADeletedMessageShowsAsATombstone(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	bob := signIn(t, hub, "Bob", client.Credentials{})
+	dev := createChannel(t, anna, "dev", "")
+	root := post(t, anna, "dev", "Hello")
+	oops := reply(t, bob, root.ThreadId, "posted by mistake")
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("j", "enter")
+	if got := bodies(d.m.messages[root.ThreadId]); len(got) != 2 || got[1] != "posted by mistake" {
+		t.Fatalf("before the deletion: %q", got)
+	}
+	r, err := bob.DeleteMessageWithResponse(t.Context(), oops.Id, &client.DeleteMessageParams{IdempotencyKey: "del-1"})
+	if err != nil || r.JSON200 == nil {
+		t.Fatalf("delete_message: %v %s", err, r.Body)
+	}
+	// What the stream sends for message.deleted: the thread's activity didn't move, but it is fetched again.
+	d.send(changeMsg{ChannelID: dev.Id, ThreadID: root.ThreadId})
+	msgs := d.m.messages[root.ThreadId]
+	if len(msgs) != 2 || msgs[1].DeletedAt == nil {
+		t.Fatalf("after the deletion: %q", bodies(msgs))
+	}
+	if s := screen(d); strings.Contains(s, "posted by mistake") || !strings.Contains(s, "message deleted by Bob") {
+		t.Fatalf("the chat should show the tombstone:\n%s", s)
+	}
+}
+
 // A message's cards show below its body as their text version: aligned key-value lines (#86).
 func TestCardsShowAsAlignedLines(t *testing.T) {
 	hub := startHub(t)

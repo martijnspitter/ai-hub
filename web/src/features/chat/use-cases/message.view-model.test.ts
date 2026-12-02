@@ -33,6 +33,17 @@ describe("toMessageViewModel", () => {
 		expect(view.provenance).toBe("pi · #94 agent tokens");
 	});
 
+	it("shows a deleted message as its tombstone: who deleted it and when, never what it said", () => {
+		const view = toMessageViewModel({
+			...message(anna),
+			body: "",
+			deleted: { at: "2026-12-01T10:07:00Z", by: anna },
+		});
+		expect(view.deleted).toMatch(/^Message deleted by Anna · /);
+		expect(view.body).toBe("");
+		expect(toMessageViewModel(message(anna)).deleted).toBeNull();
+	});
+
 	it("shows a person's message under their name", () => {
 		const view = toMessageViewModel(message(anna));
 		expect(view.author).toBe("Anna");

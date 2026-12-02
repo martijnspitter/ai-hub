@@ -325,6 +325,24 @@ export function messagePosted(seq: number, posted: Message): HubEvent {
 	};
 }
 
+/** The `message.deleted` event: `by` deleted the message, which becomes a tombstone (#99). */
+export function messageDeleted(seq: number, deleted: Message, by: Actor, at: string): HubEvent {
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.deleted",
+		occurred_at: at,
+		actor: by,
+		subject: `thread:${deleted.thread_id}`,
+		payload: {
+			message_id: deleted.id,
+			thread_id: deleted.thread_id,
+			space_id: deleted.channel_id,
+			author_id: deleted.author.id,
+		},
+	};
+}
+
 /** Answers `GET /v1/conversations` (list_direct_conversations). Later mocks win. */
 export async function mockConversations(page: Page, conversations: readonly DirectConversation[]) {
 	await page.route(

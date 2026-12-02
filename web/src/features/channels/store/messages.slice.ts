@@ -2,8 +2,14 @@ import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolk
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type { Message, MessagePostedPayload } from "../types/channel.types";
-import { MESSAGE_POSTED, messageFromEvent } from "./channel-events";
+import type { Message, MessageDeletedPayload, MessagePostedPayload } from "../types/channel.types";
+import {
+	keepTombstone,
+	MESSAGE_DELETED,
+	MESSAGE_POSTED,
+	messageFromEvent,
+	tombstone,
+} from "./channel-events";
 import { threadLoaded } from "./snapshots";
 
 const messages = createEntityAdapter<Message>({
@@ -11,8 +17,9 @@ const messages = createEntityAdapter<Message>({
 	sortComparer: (a, b) => compareTimestamps(a.createdAt, b.createdAt) || a.id.localeCompare(b.id),
 });
 
-// Messages by id: seeded by `get_thread`, kept live by `message.posted`. Events are kept even for a thread whose
-// snapshot is still loading, so a message posted meanwhile isn't lost when the (older) snapshot lands.
+// Messages by id: seeded by `get_thread`, kept live by `message.posted` and `message.deleted`. Events are kept even
+// for a thread whose snapshot is still loading, so a message posted (or deleted) meanwhile isn't lost when the
+// (older) snapshot lands.
 const messagesSlice = createSlice({
 	name: "messages",
 	initialState: messages.getInitialState(),
@@ -20,12 +27,20 @@ const messagesSlice = createSlice({
 	extraReducers: (builder) => {
 		builder
 			.addCase(threadLoaded, (state, action) => {
-				messages.upsertMany(state, action.payload.messages);
+				messages.setMany(
+					state,
+					action.payload.messages.map((m) => keepTombstone(state.entities[m.id], m)),
+				);
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
 					if (isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
 						messages.addOne(state, messageFromEvent(event));
+					} else if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
+						const known = state.entities[event.payload.message_id];
+						if (known) {
+							messages.setOne(state, tombstone(known, event));
+						}
 					}
 				}
 			})
