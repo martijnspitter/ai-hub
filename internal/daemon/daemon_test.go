@@ -58,6 +58,7 @@ type Turn struct {
 	SessionLabel string    `json:"session_label"`
 	TokenFile    string    `json:"token_file"`
 	TokenInEnv   bool      `json:"token_in_env"`
+	Trigger      string    `json:"trigger"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -323,7 +324,8 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 			})
 			// The turn ran in the workdir, as the agent through the token file, labelled with its harness and thread.
 			if turn.Thread != question.ThreadId || turn.Dir != r.workdir || turn.Harness != recipe.Harness || turn.TokenFile != r.tokenFile ||
-				turn.TokenInEnv || turn.SessionLabel != "thread "+question.ThreadId || slices.Contains(turn.Args, r.token) {
+				turn.TokenInEnv || turn.SessionLabel != "thread "+question.ThreadId || slices.Contains(turn.Args, r.token) ||
+				turn.Trigger != question.Id {
 				t.Fatalf("the turn's environment: %+v", turn)
 			}
 			// The prompt points at the thread; the message itself never goes into it.
@@ -536,4 +538,95 @@ func TestAFailedFirstTurnEndsItsSessionAndKeepsTheItem(t *testing.T) {
 	if got := itemState(t, r.agent, question.Id); got != client.InboxItemStateDelivered {
 		t.Fatalf("the item after a failed turn: %s", got)
 	}
+}
+
+// threadMessages are the thread's replies, oldest first.
+func threadMessages(t *testing.T, c *client.ClientWithResponses, thread string) []client.Message {
+	t.Helper()
+	resp, _ := c.GetThreadWithResponse(context.Background(), thread, &client.GetThreadParams{Limit: ptr(200)})
+	if resp.JSON200 == nil {
+		t.Fatalf("get_thread: %s", resp.Body)
+	}
+	return resp.JSON200.Messages
+}
+
+func mentionItem(t *testing.T, c *client.ClientWithResponses, messageID string) bool {
+	t.Helper()
+	resp, _ := c.ListInboxWithResponse(context.Background(), &client.ListInboxParams{})
+	if resp.JSON200 == nil {
+		t.Fatalf("list_inbox: %s", resp.Body)
+	}
+	return slices.ContainsFunc(resp.JSON200.Data, func(it client.InboxItem) bool {
+		return it.MessageId == messageID && it.Kind == client.InboxItemKindMention
+	})
+}
+
+// Two agents that wake each other automatically stop at the hop limit, and both owners are told; a person's
+// message lets them carry on (#95).
+func TestTwoAutoWakingAgentsStopAtTheHopLimit(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	bobFile, bobToken := agentToken(t, r.bob)
+	auto := client.WakeRuleAuto
+	for _, owner := range []*client.ClientWithResponses{r.anna, r.bob} {
+		if resp, _ := owner.SetAgentPolicyWithResponse(ctx, &client.SetAgentPolicyParams{IdempotencyKey: uuid.NewString()},
+			client.SetAgentPolicyRequest{WakeTalk: &auto}); resp.JSON200 == nil {
+			t.Fatalf("set_agent_policy: %s", resp.Body)
+		}
+	}
+	if resp, _ := r.anna.CreateChannelWithResponse(ctx, &client.CreateChannelParams{IdempotencyKey: uuid.NewString()},
+		client.CreateChannelRequest{Name: "dev"}); resp.JSON201 == nil {
+		t.Fatalf("create_channel: %s", resp.Body)
+	}
+	run(t, r.config(daemon.Pi))
+	bobs := r.config(daemon.ClaudeCode)
+	bobs.API, bobs.TokenFile = api(t, r.base, bobToken), bobFile
+	bobs.Env = append(os.Environ(), "HUB_TOKEN="+bobToken, "FAKE_HARNESS_LOG="+r.log)
+	run(t, bobs)
+
+	posted, _ := r.anna.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: uuid.NewString()},
+		client.PostMessageRequest{Body: "@anna/agent @bob/agent agree on who reviews the migration"})
+	if posted.JSON201 == nil {
+		t.Fatalf("post_message: %s", posted.Body)
+	}
+	thread := posted.JSON201.Id
+
+	var notice client.Message
+	eventually(t, "the hub stops the agents and tells both owners", func() bool {
+		for _, m := range threadMessages(t, r.anna, thread) {
+			if m.Author.Type == client.ActorTypeSystem {
+				notice = m
+				return mentionItem(t, r.anna, m.Id) && mentionItem(t, r.bob, m.Id)
+			}
+		}
+		return false
+	})
+	time.Sleep(2 * time.Second) // the agents settle down: no further messages
+	before := threadMessages(t, r.anna, thread)
+	for _, m := range before {
+		if m.Author.Type == client.ActorTypeAgent && (m.Hop == nil || *m.Hop > 4) {
+			t.Fatalf("an agent posted past the hop limit: %+v", m)
+		}
+	}
+	if agents := len(before) - 1; agents < 4 {
+		t.Fatalf("the agents answered each other %d times", agents)
+	}
+	time.Sleep(time.Second)
+	if after := threadMessages(t, r.anna, thread); len(after) != len(before) {
+		t.Fatalf("the thread kept growing after the notice %s: %d → %d messages", notice.Id, len(before), len(after))
+	}
+
+	// Anna steps in: her message resets the count, and the agents answer again from hop 1.
+	resp, _ := r.anna.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()},
+		client.PostMessageRequest{Body: "Bob reviews it. One line each to confirm, then stop."})
+	if resp.JSON201 == nil {
+		t.Fatalf("reply_to_thread: %s", resp.Body)
+	}
+	eventually(t, "an agent answers again at hop 1", func() bool {
+		msgs := threadMessages(t, r.anna, thread)
+		i := slices.IndexFunc(msgs, func(m client.Message) bool { return m.Id == resp.JSON201.Id })
+		return slices.ContainsFunc(msgs[i+1:], func(m client.Message) bool {
+			return m.Author.Type == client.ActorTypeAgent && m.Hop != nil && *m.Hop == 1
+		})
+	})
 }

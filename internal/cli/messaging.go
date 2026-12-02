@@ -186,7 +186,7 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text, Cards: attached})
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -230,7 +230,7 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key)}, client.PostMessageRequest{Body: text, Cards: attached})
+			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
 			if err != nil {
 				return unreachable(s.server, err)
 			}

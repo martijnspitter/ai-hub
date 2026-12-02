@@ -17,6 +17,7 @@ const (
 	ExitNotImplemented  = 9  // command exists but is not built yet
 	ExitTimeout         = 11 // waited (hub wait) and nothing arrived in time
 	ExitIncompatible    = 12 // this CLI and the hub speak incompatible API versions: install the hub's version
+	ExitRateLimited     = 13 // too many writes with this agent token: wait (Retry-After) and retry
 )
 
 // exitError carries an exit code and a hint for the caller.

@@ -32,6 +32,7 @@ type Turn struct {
 	SessionLabel string    `json:"session_label"` // $HUB_SESSION_LABEL
 	TokenFile    string    `json:"token_file"`    // $HUB_TOKEN_FILE
 	TokenInEnv   bool      `json:"token_in_env"`  // whether $HUB_TOKEN was set (it must not be)
+	Trigger      string    `json:"trigger"`       // $HUB_TRIGGER: the message that woke the session
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -48,7 +49,7 @@ func main() {
 func run() error {
 	args := os.Args[1:]
 	turn := Turn{Args: args, Start: time.Now(), Harness: os.Getenv("HUB_HARNESS"), SessionLabel: os.Getenv("HUB_SESSION_LABEL"),
-		TokenFile: os.Getenv("HUB_TOKEN_FILE"), TokenInEnv: os.Getenv("HUB_TOKEN") != ""}
+		TokenFile: os.Getenv("HUB_TOKEN_FILE"), TokenInEnv: os.Getenv("HUB_TOKEN") != "", Trigger: os.Getenv("HUB_TRIGGER")}
 	turn.Dir, _ = os.Getwd()
 	for i, a := range args {
 		switch a {
@@ -104,7 +105,11 @@ func reply(turn Turn) error {
 	if err != nil {
 		return err
 	}
-	resp, err := api.ReplyToThreadWithResponse(context.Background(), turn.Thread, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()},
+	params := &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()}
+	if turn.Trigger != "" {
+		params.HubTrigger = &turn.Trigger
+	}
+	resp, err := api.ReplyToThreadWithResponse(context.Background(), turn.Thread, params,
 		client.PostMessageRequest{Body: "fake turn in session " + turn.Session})
 	if err != nil {
 		return err

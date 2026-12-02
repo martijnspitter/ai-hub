@@ -122,7 +122,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// unit as scope (actor:<id>), which inbox.CanSeeScope already lets the unit see.
 		Sessions: sessionshttp.New(sessionsapp.New(events, pool, identity, threadRoot(messaging), nil)),
 	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info)
+	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
 	h.Handle("/", webApp(web.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
