@@ -267,6 +267,24 @@ func messageLines(msg client.Message, width int) []string {
 	for _, l := range renderMarkdown(msg.Body, width-2) {
 		lines = append(lines, "  "+l)
 	}
+	return append(lines, cardLines(msg, width-2)...)
+}
+
+// cardLines renders a message's cards below its body: their text version from the hub (aligned columns, so long
+// lines wrap instead of reflowing), each behind a bar.
+func cardLines(msg client.Message, width int) []string {
+	if msg.Cards == nil {
+		return nil
+	}
+	bar := "  " + styleCurrent.Render("▎") + " "
+	var lines []string
+	for _, c := range *msg.Cards {
+		for _, l := range strings.Split(sanitize(c.Text), "\n") {
+			for _, w := range strings.Split(ansi.Hardwrap(l, max(width-2, 10), true), "\n") {
+				lines = append(lines, bar+w)
+			}
+		}
+	}
 	return lines
 }
 

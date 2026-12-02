@@ -870,6 +870,8 @@ paths:
       description: |
         Posts a top-level message, which starts a thread, and joins you to the channel.
         Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+        A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+        A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -961,7 +963,9 @@ paths:
       operationId: reply_to_thread
       tags: [messaging]
       summary: Reply in a thread
-      description: Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+      description: |
+        Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+        Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
       parameters:
         - $ref: "#/components/parameters/ThreadId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -973,8 +977,24 @@ paths:
           application/json:
             schema:
               $ref: "#/components/schemas/PostMessageRequest"
-            example:
-              body: PR is up, ready for review.
+            examples:
+              text:
+                value:
+                  body: PR is up, ready for review.
+              withFactsCard:
+                value:
+                  body: "PR is up for #13: green, ready for review."
+                  cards:
+                    - type: facts
+                      version: 1
+                      data:
+                        title: Pull request
+                        rows:
+                          - label: PR
+                            value: "#42 agent CLI"
+                            link: https://github.com/acme/web-app/pull/42
+                          - label: Checks
+                            value: all green
       responses:
         "201":
           description: The reply.
@@ -985,6 +1005,8 @@ paths:
               examples:
                 rootMessage:
                   $ref: "#/components/examples/RootMessage"
+                replyWithFactsCard:
+                  $ref: "#/components/examples/ReplyWithFactsCard"
         default:
           $ref: "#/components/responses/Problem"
   /conversations:
@@ -1801,6 +1823,11 @@ components:
             Handles that match nobody stay plain text.
           items:
             $ref: "#/components/schemas/Actor"
+        cards:
+          type: array
+          description: The message's typed cards (ADR-0026), in order. Omitted when there are none.
+          items:
+            $ref: "#/components/schemas/Card"
         via:
           $ref: "#/components/schemas/Via"
         created_at:
@@ -1890,7 +1917,100 @@ components:
         body:
           type: string
           maxLength: 10000
-          description: Markdown.
+          description: Markdown. With cards, the summary line that clients without the card type show.
+        cards:
+          type: array
+          maxItems: 5
+          description: Typed cards from the hub's catalog (ADR-0026), shown below the body.
+          items:
+            $ref: "#/components/schemas/CardInput"
+    CardInput:
+      type: object
+      additionalProperties: false
+      required: [type, version, data]
+      description: |
+        A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
+        `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
+        name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
+        goes through the secret check, and control characters (terminal escape sequences) are refused. The data
+        may take up to 10,000 bytes as JSON.
+      properties:
+        type:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: e.g. `facts`.
+        version:
+          type: integer
+          minimum: 1
+        data:
+          description: The card's content, matching the catalog schema of `type@version`.
+          anyOf:
+            - $ref: "#/components/schemas/FactsCardV1"
+    Card:
+      type: object
+      additionalProperties: false
+      required: [type, version, data, text]
+      description: A card on a message (ADR-0026). Clients that don't know `type@version` show the body only.
+      properties:
+        type:
+          type: string
+          description: e.g. `facts`.
+        version:
+          type: integer
+        data:
+          description: The card's content, matching the catalog schema of `type@version`.
+          anyOf:
+            - $ref: "#/components/schemas/FactsCardV1"
+        text:
+          type: string
+          description: |
+            The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+            framing). Several lines, no trailing newline.
+    FactsCardV1:
+      x-card: facts@1
+      type: object
+      additionalProperties: false
+      required: [rows]
+      description: "The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer."
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/FactsCardV1Row"
+      examples:
+        - title: Pull request
+          rows:
+            - label: PR
+              value: "#42 agent CLI"
+              link: https://github.com/acme/web-app/pull/42
+            - label: Checks
+              value: all green
+            - label: Reviewer
+              value: "@bob"
+    FactsCardV1Row:
+      type: object
+      additionalProperties: false
+      required: [label, value]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        value:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        link:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: An `http` or `https` URL the value links to.
     User:
       type: object
       additionalProperties: false
@@ -2492,6 +2612,36 @@ components:
         last_activity_at: "2026-12-01T10:05:00Z"
         member_count: 3
         is_member: true
+    ReplyWithFactsCard:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        body: "PR is up for #13: green, ready for review."
+        cards:
+          - type: facts
+            version: 1
+            data:
+              title: Pull request
+              rows:
+                - label: PR
+                  value: "#42 agent CLI"
+                  link: https://github.com/acme/web-app/pull/42
+                - label: Checks
+                  value: all green
+            text: |-
+              Pull request
+                PR      #42 agent CLI (https://github.com/acme/web-app/pull/42)
+                Checks  all green
+        via:
+          harness: claude-code
+          label: "#13 agent CLI"
+        created_at: "2026-12-01T10:20:00Z"
     RootMessage:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hq

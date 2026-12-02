@@ -406,3 +406,29 @@ func TestOlderThreadsLoadPageByPage(t *testing.T) {
 		t.Fatalf("k then moves into the older threads: %q", d.m.selected)
 	}
 }
+
+// A message's cards show below its body as their text version: aligned key-value lines (#86).
+func TestCardsShowAsAlignedLines(t *testing.T) {
+	hub := startHub(t)
+	anna := signIn(t, hub, "Anna", client.Credentials{})
+	createChannel(t, anna, "dev", "")
+	card := client.CardInput{Type: "facts", Version: 1}
+	if err := card.Data.UnmarshalJSON([]byte(`{"title":"Pull request","rows":[{"label":"PR","value":"#42 agent CLI"},{"label":"Checks","value":"all green"}]}`)); err != nil {
+		t.Fatal(err)
+	}
+	cards := []client.CardInput{card}
+	resp, err := anna.PostMessageWithResponse(t.Context(), "dev", &client.PostMessageParams{IdempotencyKey: newIdempotencyKey()},
+		client.PostMessageRequest{Body: "PR is up for #13", Cards: &cards})
+	if err != nil || resp.JSON201 == nil {
+		t.Fatalf("post with a card: %v %s", err, resp.Body)
+	}
+
+	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
+	d.press("j", "shift+tab")
+	s := screen(d)
+	for _, want := range []string{"PR is up for #13", "▎ Pull request", "▎   PR      #42 agent CLI", "▎   Checks  all green"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("chat lacks %q:\n%s", want, s)
+		}
+	}
+}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Message } from "./api/types.ts";
 import { frameInboxItem, isFromOwner, replyCommandPrefix, shellQuote } from "./framing.ts";
 import {
 	anna,
@@ -106,6 +107,30 @@ describe("frameInboxItem", () => {
 		});
 		expect(delivery.content).toContain("in space `spc_");
 		expect(delivery.content).toContain("> ping");
+	});
+
+	it("quotes the hub's text version of the message's cards below the body", () => {
+		const msg: Message = {
+			...message("msg_1", bob, "PR is up for #13."),
+			cards: [
+				{
+					type: "facts",
+					version: 1,
+					data: { rows: [{ label: "PR", value: "#42" }] },
+					text: "Pull request\n  PR      #42\n  Checks  all green",
+				},
+			],
+		};
+		const delivery = frameInboxItem({
+			item: inboxItem("inb_3", msg, "reply"),
+			me: annaAgentMe,
+			thread: undefined,
+			sessionLabel: "",
+		});
+
+		expect(delivery.content).toContain(
+			"> PR is up for #13.\n>\n> Pull request\n>   PR      #42\n>   Checks  all green",
+		);
 	});
 });
 

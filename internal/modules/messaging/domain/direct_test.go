@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel/kerneltest"
 )
@@ -81,7 +83,7 @@ func TestStartDirectReusesTheConversationWithTheSameParticipants(t *testing.T) {
 func TestPostDirectStartsAThread(t *testing.T) {
 	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
 		When(func(d Direct) ([]kernel.Event, error) {
-			return PostDirect(d, bobUnit, bob, "msg_1", " Can you review? ", nil)
+			return PostDirect(d, bobUnit, bob, "msg_1", " Can you review? ", nil, nil)
 		}).
 		Then(MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dm, AuthorID: bob, Body: "Can you review?"})
 }
@@ -89,23 +91,25 @@ func TestPostDirectStartsAThread(t *testing.T) {
 func TestTheAgentOfAParticipantCanReplyWithoutJoining(t *testing.T) {
 	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
 		When(func(d Direct) ([]kernel.Event, error) {
-			return ReplyDirect(d, bobUnit, "msg_1", bobAgent, "msg_2", "On it", nil)
+			return ReplyDirect(d, bobUnit, "msg_1", bobAgent, "msg_2", "On it", nil, nil)
 		}).
 		Then(MessagePosted{MessageID: "msg_2", ThreadID: "msg_1", SpaceID: dm, AuthorID: bobAgent, Body: "On it"})
 }
 
 func TestOutsidersCannotSeeOrPostInADirectConversation(t *testing.T) {
 	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
-		When(func(d Direct) ([]kernel.Event, error) { return PostDirect(d, carolUnit, carol, "msg_1", "hi", nil) }).
+		When(func(d Direct) ([]kernel.Event, error) {
+			return PostDirect(d, carolUnit, carol, "msg_1", "hi", nil, nil)
+		}).
 		ThenError("conversation_not_found")
 	// Replying doesn't reveal that the thread exists either.
 	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
 		When(func(d Direct) ([]kernel.Event, error) {
-			return ReplyDirect(d, carolUnit, "msg_1", carol, "msg_2", "hi", nil)
+			return ReplyDirect(d, carolUnit, "msg_1", carol, "msg_2", "hi", nil, nil)
 		}).
 		ThenError("thread_not_found")
 	kerneltest.Given(t, Direct{}, applyDirect).
-		When(func(d Direct) ([]kernel.Event, error) { return PostDirect(d, annaUnit, agent, "msg_1", "hi", nil) }).
+		When(func(d Direct) ([]kernel.Event, error) { return PostDirect(d, annaUnit, agent, "msg_1", "hi", nil, nil) }).
 		ThenError("conversation_not_found")
 }
 
@@ -113,7 +117,7 @@ func TestMentioningSomeoneInADirectConversationPullsThemIn(t *testing.T) {
 	mentions := []string{carol, bob}
 	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
 		When(func(d Direct) ([]kernel.Event, error) {
-			return PostDirect(d, annaUnit, agent, "msg_1", "@carol knows the backfill, @bob", mentions)
+			return PostDirect(d, annaUnit, agent, "msg_1", "@carol knows the backfill, @bob", nil, mentions)
 		}).
 		Then(
 			ParticipantAdded{SpaceID: dm, ActorID: carol, AddedBy: agent},
@@ -128,7 +132,9 @@ func TestMentioningSomeoneInADirectConversationPullsThemIn(t *testing.T) {
 
 func TestMentionsInAChannelAreRecorded(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply, created, MemberJoined{SpaceID: dev, ActorID: agent}).
-		When(func(c Channel) ([]kernel.Event, error) { return Post(c, agent, "msg_1", "@bob review?", []string{bob}) }).
+		When(func(c Channel) ([]kernel.Event, error) {
+			return Post(c, agent, "msg_1", "@bob review?", nil, []string{bob})
+		}).
 		Then(MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dev, AuthorID: agent, Body: "@bob review?", Mentions: []string{bob}})
 }
 
@@ -160,4 +166,17 @@ func TestResolveMentionsKeepsUnknownHandlesAsText(t *testing.T) {
 func hasCode(err error, code string) bool {
 	var ke *kernel.Error
 	return err != nil && errors.As(err, &ke) && ke.Code == code
+}
+
+func TestDirectMessagesCarryCards(t *testing.T) {
+	attached := []cards.Card{{Type: "facts", Version: 1, Data: json.RawMessage(`{"rows":[{"label":"Lunch","value":"noon"}]}`)}}
+	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
+		When(func(d Direct) ([]kernel.Event, error) {
+			return PostDirect(d, bobUnit, bob, "msg_1", "Plan", attached, nil)
+		}).
+		Then(MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dm, AuthorID: bob, Body: "Plan", Cards: attached})
+	kerneltest.Given(t, Direct{}, applyDirect, dmCreated).
+		When(func(d Direct) ([]kernel.Event, error) {
+			return ReplyDirect(d, bobUnit, "msg_1", bob, "msg_2", "Plan", []cards.Card{{Type: "facts", Version: 1, Data: json.RawMessage(`{}`)}}, nil)
+		}).ThenError("invalid_card")
 }

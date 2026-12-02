@@ -8,7 +8,7 @@ INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 
 -- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
 
 -- name: InsertThread :exec
 INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4);

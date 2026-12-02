@@ -29,6 +29,7 @@ export {
 } from "./store/threads.slice";
 export type {
 	Actor,
+	Card,
 	Channel,
 	Message,
 	MessagePostedPayload,
