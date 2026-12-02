@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useId } from "react";
 import { useInjected } from "@/core/di/use-injected";
+import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
+import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useSessionRepository } from "../repositories/use-session.repository";
 import { SessionServiceToken } from "../services/session.service";
 
@@ -11,22 +13,19 @@ export type LoginStatus = "loading" | "failed" | "ready";
 /** The login screen: the sign-in options this hub offers (ADR-0011), and why the last Google sign-in failed. */
 export function useLogin() {
 	const service = useInjected(SessionServiceToken);
+	const scopes = useInjected(ViewScopeServiceToken);
+	const scope = useId();
 	const { providers } = useSessionRepository();
-	const [failed, setFailed] = useState(false);
-
-	const load = useCallback(async () => {
-		setFailed(false);
-		const result = await service.loadLoginOptions();
-		setFailed(!result.ok);
-	}, [service]);
+	const options = useLoadStatusRepository(scope, "options");
 
 	useEffect(() => {
-		void load();
-	}, [load]);
+		void scopes.track(scope, "options", () => service.loadLoginOptions());
+		return () => void scopes.end(scope);
+	}, [scopes, scope, service]);
 
 	let status: LoginStatus = "ready";
 	if (providers === null) {
-		status = failed ? "failed" : "loading";
+		status = options === "failed" ? "failed" : "loading";
 	}
 	const google = providers?.includes("google") ?? false;
 	const dev = providers?.includes("dev") ?? false;
@@ -39,6 +38,8 @@ export function useLogin() {
 			both: google && dev,
 			none: status === "ready" && !google && !dev,
 		},
-		handlers: { onRetry: load },
+		handlers: {
+			onRetry: () => void scopes.track(scope, "options", () => service.loadLoginOptions()),
+		},
 	};
 }

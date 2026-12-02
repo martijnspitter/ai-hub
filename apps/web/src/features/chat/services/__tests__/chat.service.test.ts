@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnyCommand, CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
+import { ChangeDraftCommand } from "../../commands/change-draft.command";
 import { ChatService } from "../chat.service";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
@@ -99,6 +100,34 @@ describe("ChatService.loadOlderThreads", () => {
 				type: "list_direct_conversation_threads",
 				payload: { conversationId: "spc_dm", after: "d1" },
 			},
+		]);
+	});
+});
+
+describe("ChatService.loadSpace", () => {
+	it("loads a channel by name, else a direct conversation by id, else nothing", async () => {
+		const { fake, executed } = bus({});
+		const service = new ChatService(fake);
+
+		await service.loadSpace("dev", null);
+		await service.loadSpace(null, "spc_dm");
+		await expect(service.loadSpace(null, null)).resolves.toEqual({ ok: true, value: undefined });
+
+		expect(executed.map(({ type, payload }) => ({ type, payload }))).toEqual([
+			{ type: "list_threads", payload: { channel: "dev" } },
+			{ type: "list_direct_conversation_threads", payload: { conversationId: "spc_dm" } },
+		]);
+	});
+});
+
+describe("ChatService.changeDraft", () => {
+	it("changes a composer's draft with ChangeDraftCommand", async () => {
+		const { fake, executed } = bus({});
+
+		await new ChatService(fake).changeDraft("s1", { text: "hi", caret: 2 });
+
+		expect(executed).toEqual([
+			ChangeDraftCommand({ scope: "s1", change: { text: "hi", caret: 2 } }),
 		]);
 	});
 });

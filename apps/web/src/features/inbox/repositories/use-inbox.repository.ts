@@ -11,13 +11,7 @@ import {
 	selectInboxItems,
 	selectInboxLoaded,
 } from "../store/inbox.slice";
-import type { InboxItem } from "../types/inbox.types";
-
-export interface InboxRecord {
-	readonly item: InboxItem;
-	/** The channel's name when the item is in a channel; null for a direct conversation. */
-	readonly channelName: string | null;
-}
+import type { InboxRecord } from "../types/inbox.types";
 
 type State = InboxRootState & MessagesRootState & ChannelsRootState;
 

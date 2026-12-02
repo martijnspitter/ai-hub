@@ -5,6 +5,10 @@ import type { Container } from "@/core/di/container";
 import { createInboxAdapter, InboxAdapterToken } from "./adapters/inbox.adapter";
 import { AnswerAskCommand, createAnswerAskHandler } from "./commands/answer-ask.command";
 import {
+	ChangeAskConfirmationCommand,
+	changeAskConfirmationHandler,
+} from "./commands/change-ask-confirmation.command";
+import {
 	CompleteInboxItemCommand,
 	createCompleteInboxItemHandler,
 } from "./commands/complete-inbox-item.command";
@@ -20,5 +24,6 @@ export function registerInboxFeature(container: Container, bus: CommandBus): voi
 	bus
 		.register(ListInboxCommand, createListInboxHandler(adapter))
 		.register(CompleteInboxItemCommand, createCompleteInboxItemHandler(adapter))
-		.register(AnswerAskCommand, createAnswerAskHandler(adapter));
+		.register(AnswerAskCommand, createAnswerAskHandler(adapter))
+		.register(ChangeAskConfirmationCommand, changeAskConfirmationHandler);
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { AnyCommand, CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
+import { ChangeDevLoginCommand } from "../../commands/change-dev-login.command";
 import { CreateDevSessionCommand } from "../../commands/create-dev-session.command";
 import { DeleteSessionCommand } from "../../commands/delete-session.command";
 import { GetBootstrapCommand } from "../../commands/get-bootstrap.command";
@@ -78,5 +79,15 @@ describe("SessionService", () => {
 		await new SessionService(bus).signOut();
 
 		expect(executed).toEqual([DeleteSessionCommand()]);
+	});
+
+	it("changes the dev login form with ChangeDevLoginCommand", async () => {
+		const { bus, executed } = busAnswering(() => ({ ok: true, value: undefined }));
+
+		await new SessionService(bus).changeDevLogin("s1", { email: "anna@acme.test" });
+
+		expect(executed).toEqual([
+			ChangeDevLoginCommand({ scope: "s1", change: { email: "anna@acme.test" } }),
+		]);
 	});
 });

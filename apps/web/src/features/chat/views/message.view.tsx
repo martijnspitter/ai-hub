@@ -2,8 +2,8 @@ import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Markdown } from "@/shared/ui/markdown";
-import type { ApprovalHandlers } from "../use-cases/card.view-model";
-import type { MessageViewModel } from "../use-cases/message.view-model";
+import type { ApprovalHandlers } from "../types/card.types";
+import type { MessageViewModel } from "../types/message.types";
 import { CardView } from "./card.view";
 
 /**

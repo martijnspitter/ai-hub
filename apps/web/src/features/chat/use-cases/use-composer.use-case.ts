@@ -5,17 +5,17 @@ import {
 	type SyntheticEvent,
 	useEffect,
 	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
 } from "react";
 import { useInjected } from "@/core/di/use-injected";
+import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { InboxServiceToken, useUnreadRepository } from "@/features/inbox";
 import { completeMention, mentionQueryAt } from "@/shared/lib/mentions";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
+import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
 import { ChatServiceToken, type SendTarget } from "../services/chat.service";
-import { suggest } from "./suggestions";
+import { suggest } from "../services/suggestions.mapper";
+import type { Draft } from "../types/chat.types";
 
 export interface ComposerProps {
 	/** Where the message goes; null while the space is still loading. */
@@ -34,44 +34,30 @@ export interface ComposerProps {
 export function useComposer({ target, spaceId, threadId, label }: ComposerProps) {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
+	const scopes = useInjected(ViewScopeServiceToken);
 	const me = useChatMeRepository();
 	const people = usePeopleRepository();
 	const unread = useUnreadRepository();
-	const [text, setText] = useState("");
-	const [caret, setCaret] = useState(0);
-	const [active, setActive] = useState(0);
-	const [dismissedAt, setDismissedAt] = useState<number | null>(null);
-	const inputRef = useRef<HTMLTextAreaElement>(null);
-	// Where to put the caret once a completed mention has rendered (before the next key reaches the input).
-	const caretAfterRender = useRef<number | null>(null);
+	// The composer's view scope, which keeps its draft, doubles as the id of its suggestions.
 	const listboxId = useId();
+	const { text, caret, active, dismissedAt, caretAfterRender } = useDraftRepository(listboxId);
 
 	useEffect(() => {
 		void service.loadPeople();
-	}, [service]);
-
-	useLayoutEffect(() => {
-		const at = caretAfterRender.current;
-		if (at !== null && inputRef.current?.value === text) {
-			caretAfterRender.current = null;
-			inputRef.current.setSelectionRange(at, at);
-		}
-	}, [text]);
+		return () => void scopes.end(listboxId);
+	}, [service, scopes, listboxId]);
 
 	const query = mentionQueryAt(text, caret);
 	const suggestions = query && query.start !== dismissedAt ? suggest(people, query.prefix) : [];
 	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
+	const change = (draft: Partial<Draft>) => void service.changeDraft(listboxId, draft);
 
 	const pick = (handle: string) => {
 		if (!query) {
 			return;
 		}
 		const next = completeMention(text, query, caret, handle);
-		setText(next.text);
-		setCaret(next.caret);
-		setActive(0);
-		caretAfterRender.current = next.caret;
-		inputRef.current?.focus();
+		change({ text: next.text, caret: next.caret, active: 0, caretAfterRender: next.caret });
 	};
 
 	const send = () => {
@@ -79,8 +65,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		if (!target || !me || body.trim() === "") {
 			return;
 		}
-		setText("");
-		setCaret(0);
+		change({ text: "", caret: 0 });
 		const seen = spaceId ? (unread[spaceId] ?? []) : [];
 		if (seen.length > 0) {
 			void inbox.complete(seen);
@@ -95,17 +80,17 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		if (suggestions.length > 0) {
 			switch (event.key) {
 				case "ArrowDown":
-					setActive((activeIndex + 1) % suggestions.length);
+					change({ active: (activeIndex + 1) % suggestions.length });
 					break;
 				case "ArrowUp":
-					setActive((activeIndex + suggestions.length - 1) % suggestions.length);
+					change({ active: (activeIndex + suggestions.length - 1) % suggestions.length });
 					break;
 				case "Enter":
 				case "Tab":
 					pick(suggestions[activeIndex]?.handle ?? "");
 					break;
 				case "Escape":
-					setDismissedAt(query?.start ?? null);
+					change({ dismissedAt: query?.start ?? null });
 					break;
 				default:
 					return;
@@ -119,16 +104,13 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		}
 	};
 
-	const track = (event: SyntheticEvent<HTMLTextAreaElement>) =>
-		setCaret(event.currentTarget.selectionStart);
-
 	return {
 		viewModel: {
 			text,
 			label,
 			disabled: target === null,
 			canSend: target !== null && text.trim() !== "",
-			inputRef,
+			caretAfterRender,
 			listboxId,
 			suggestions: suggestions.map((suggestion, index) => ({
 				id: `${listboxId}-${index}`,
@@ -139,12 +121,10 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 			activeId: suggestions.length > 0 ? `${listboxId}-${activeIndex}` : undefined,
 		},
 		handlers: {
-			onChange: (event: ChangeEvent<HTMLTextAreaElement>) => {
-				setText(event.target.value);
-				setCaret(event.target.selectionStart);
-				setActive(0);
-			},
-			onSelect: track,
+			onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
+				change({ text: event.target.value, caret: event.target.selectionStart, active: 0 }),
+			onSelect: (event: SyntheticEvent<HTMLTextAreaElement>) =>
+				change({ caret: event.currentTarget.selectionStart }),
 			onKeyDown,
 			onPick: pick,
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {

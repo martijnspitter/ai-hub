@@ -4,9 +4,7 @@ import { AgentCockpitView } from "@/features/agent";
 import { ChannelListView } from "@/features/channels";
 import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
-import { AppShellView } from "./layout/app-shell.view";
-import { LevelPlaceholderView } from "./layout/level-placeholder.view";
-import { NotFoundView } from "./layout/not-found.view";
+import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
 
 const rootRoute = createRootRoute({
 	component: AppShellView,

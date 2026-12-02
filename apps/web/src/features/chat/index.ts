@@ -3,6 +3,7 @@
 export { registerChatFeature } from "./chat.feature";
 export { chatEventTypes } from "./store/chat-events";
 export { type ConversationsRootState, conversationsReducer } from "./store/conversations.slice";
+export { type DraftsRootState, draftsReducer } from "./store/drafts.slice";
 export {
 	type PendingMessagesRootState,
 	pendingMessagesReducer,

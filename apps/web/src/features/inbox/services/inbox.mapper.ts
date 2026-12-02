@@ -1,0 +1,66 @@
+import { formatDateTime } from "@/core/i18n/format";
+import { type TranslationKey, translate } from "@/core/i18n/translate";
+import type { AskConfirmation, InboxAsk, InboxItemKind, InboxRecord } from "../types/inbox.types";
+import type { InboxAskViewModel, InboxItemViewModel } from "../types/inbox-item.types";
+
+const kinds: Record<InboxItemKind, TranslationKey> = {
+	mention: "inbox.kind.mention",
+	dm: "inbox.kind.dm",
+	reply: "inbox.kind.reply",
+	ask: "inbox.kind.ask",
+};
+
+/** How the fixed answers of approve and wake asks read; a choice's options are shown as they are. */
+const answerLabels: Record<string, TranslationKey> = {
+	approve: "inbox.ask.approve",
+	approve_talk: "inbox.ask.approveTalk",
+	deny: "inbox.ask.deny",
+};
+
+/** An item as the inbox shows it; `confirming`: the answer waiting for confirmation in the inbox, if any. */
+export function toInboxItemViewModel(
+	{ item, channelName }: InboxRecord,
+	confirming: AskConfirmation | null,
+): InboxItemViewModel {
+	return {
+		id: item.id,
+		why: translate(item.ask?.kind === "wake" ? "inbox.kind.wake" : kinds[item.kind]),
+		author: item.message?.author.display_name ?? "",
+		where:
+			channelName === null
+				? translate("inbox.where.direct")
+				: translate("channels.name", { name: channelName }),
+		time: formatDateTime(item.createdAt),
+		body: item.message?.body ?? "",
+		target:
+			channelName === null
+				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
+				: { kind: "channel", channel: channelName, threadId: item.threadId },
+		ask:
+			item.ask && item.ask.state === "open"
+				? toAskViewModel(item.ask, confirming?.itemId === item.id ? confirming.answer : null)
+				: null,
+	};
+}
+
+function toAskViewModel(ask: InboxAsk, confirming: string | null): InboxAskViewModel {
+	const fixed = ask.kind === "approve" || ask.kind === "wake";
+	const label = (answer: string) => {
+		const key = answerLabels[answer];
+		return fixed && key ? translate(key) : answer;
+	};
+	return {
+		id: ask.id,
+		answers: ask.options.map((answer) => ({
+			answer,
+			label: label(answer),
+			variant: answer === "deny" ? "secondary" : "primary",
+			confirm: ask.irreversible && answer !== "deny",
+		})),
+		textHint: ask.kind === "text" ? translate("inbox.ask.textHint", { id: ask.id }) : null,
+		confirming:
+			confirming === null
+				? null
+				: translate("card.approval.confirm", { answer: label(confirming) }),
+	};
+}

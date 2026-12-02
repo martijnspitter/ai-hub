@@ -1,8 +1,13 @@
 // Public surface of the inbox feature. Other features and the app shell import only from here.
 export { registerInboxFeature } from "./inbox.feature";
+export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";
 export { useUnreadRepository } from "./repositories/use-unread.repository";
 export { type IInboxService, InboxServiceToken } from "./services/inbox.service";
+export {
+	type AskConfirmationsRootState,
+	askConfirmationsReducer,
+} from "./store/ask-confirmations.slice";
 export { type InboxRootState, inboxReducer } from "./store/inbox.slice";
 export {
 	INBOX_ITEM_CREATED,
@@ -11,6 +16,7 @@ export {
 	inboxEventTypes,
 } from "./store/inbox-events";
 export type {
+	AskConfirmation,
 	InboxAsk,
 	InboxItemChangedPayload,
 	InboxItemCreatedPayload,

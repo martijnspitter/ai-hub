@@ -85,3 +85,15 @@ export type SpaceLink =
 	| { readonly kind: "channel"; readonly channel: string }
 	| { readonly kind: "direct"; readonly conversationId: string }
 	| { readonly kind: "self" };
+
+/** What is typed into a composer (or the new conversation's handles), and where its caret and suggestions are. */
+export interface Draft {
+	readonly text: string;
+	readonly caret: number;
+	/** The highlighted suggestion. */
+	readonly active: number;
+	/** Where the mention whose suggestions were dismissed (escape) starts; null when none were. */
+	readonly dismissedAt: number | null;
+	/** Where to put the caret once a completed mention has rendered; null otherwise. */
+	readonly caretAfterRender: number | null;
+}

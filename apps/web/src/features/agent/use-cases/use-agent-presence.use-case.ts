@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useAgentPresenceRepository } from "../repositories/use-agent-presence.repository";
+import { type PresenceViewModel, presenceViewModel } from "../services/agent.mapper";
 import { AgentServiceToken } from "../services/agent.service";
-import { type PresenceViewModel, presenceViewModel } from "./agent.view-model";
 
 export type AgentPresenceViewModel = { readonly ariaLabel: string } & (
 	| { readonly status: "loading" }
