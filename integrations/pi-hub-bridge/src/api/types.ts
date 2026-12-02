@@ -4,6 +4,8 @@ import type { components } from "./schema.gen.ts";
 type Schemas = components["schemas"];
 
 export type Actor = Schemas["Actor"];
+export type Channel = Schemas["Channel"];
+export type DirectConversation = Schemas["DirectConversation"];
 export type InboxItem = Schemas["InboxItem"];
 export type Me = Schemas["Me"];
 export type Message = Schemas["Message"];

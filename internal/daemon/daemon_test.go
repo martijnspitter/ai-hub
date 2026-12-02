@@ -59,6 +59,7 @@ type Turn struct {
 	TokenFile    string    `json:"token_file"`
 	TokenInEnv   bool      `json:"token_in_env"`
 	Trigger      string    `json:"trigger"`
+	Bridge       string    `json:"bridge"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -244,10 +245,10 @@ func newRig(t *testing.T) rig {
 
 // config is a daemon for Anna's agent that runs the fake harness with recipe's arguments; env adds to the fake's.
 func (r rig) config(recipe daemon.Recipe, env ...string) daemon.Config {
-	recipe.Bin = fakeHarness
+	recipe.Bin, recipe.Extension = fakeHarness, "/opt/pi-hub-bridge"
 	return daemon.Config{
 		API: r.agent, Server: r.base, TokenFile: r.tokenFile, Recipe: recipe, Workdir: r.workdir,
-		Env:    append(append(os.Environ(), "HUB_TOKEN="+r.token, "FAKE_HARNESS_LOG="+r.log), env...),
+		Env:    append(append(os.Environ(), "HUB_TOKEN="+r.token, "HUB_BRIDGE=1", "FAKE_HARNESS_LOG="+r.log), env...),
 		MinAge: 0, Poll: 5 * time.Second, Hold: 30 * time.Second,
 	}
 }
@@ -325,11 +326,11 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 			// The turn ran in the workdir, as the agent through the token file, labelled with its harness and thread.
 			if turn.Thread != question.ThreadId || turn.Dir != r.workdir || turn.Harness != recipe.Harness || turn.TokenFile != r.tokenFile ||
 				turn.TokenInEnv || turn.SessionLabel != "thread "+question.ThreadId || slices.Contains(turn.Args, r.token) ||
-				turn.Trigger != question.Id {
+				turn.Trigger != question.Id || turn.Bridge != "" {
 				t.Fatalf("the turn's environment: %+v", turn)
 			}
 			// The prompt points at the thread; the message itself never goes into it.
-			if !strings.Contains(turn.Prompt, "hub read "+question.ThreadId) || strings.Contains(turn.Prompt, "migration") {
+			if turn.Prompt != recipe.Prompt(question.ThreadId, question.ChannelId) || strings.Contains(turn.Prompt, "migration") {
 				t.Fatalf("prompt: %q", turn.Prompt)
 			}
 			eventually(t, "the item is done", func() bool { return itemState(t, r.agent, question.Id) == client.InboxItemStateDone })

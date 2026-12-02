@@ -23,6 +23,35 @@ export interface PiAutocompleteItem {
 	description?: string;
 }
 
+/** What a tool returns: `content` goes to the model, `details` is stored with the result. */
+export interface PiToolResult {
+	content: Array<{ type: "text"; text: string }>;
+	details: unknown;
+}
+
+/**
+ * A tool the model can call (docs/extensions.md, "Custom Tools"). `parameters` is a JSON Schema (pi validates the
+ * arguments with it, TypeBox or not), so `execute` gets the validated arguments as a plain object. Throwing reports
+ * an error result to the model.
+ */
+export interface PiToolDefinition {
+	name: string;
+	label: string;
+	description: string;
+	promptSnippet?: string;
+	promptGuidelines?: string[];
+	parameters: Record<string, unknown>;
+	/** false: registered inactive; `--tools`, the `defaultTools` setting or `pi.setActiveTools()` activates it. */
+	defaultActive?: boolean;
+	execute(
+		toolCallId: string,
+		params: Record<string, unknown>,
+		signal: AbortSignal | undefined,
+		onUpdate: unknown,
+		ctx: PiContext,
+	): Promise<PiToolResult>;
+}
+
 export interface PiExtensionApi {
 	on(
 		event: "session_start",
@@ -42,4 +71,5 @@ export interface PiExtensionApi {
 		options?: { triggerTurn?: boolean; deliverAs?: "steer" | "followUp" | "nextTurn" },
 	): void;
 	getSessionName(): string | undefined;
+	registerTool(tool: PiToolDefinition): void;
 }

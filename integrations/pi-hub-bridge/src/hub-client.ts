@@ -1,6 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { apiVersion, bridgeVersion } from "./api/api-version.ts";
-import type { InboxItem, Me, Message, Problem, Thread } from "./api/types.ts";
+import type {
+	Channel,
+	DirectConversation,
+	InboxItem,
+	Me,
+	Message,
+	Problem,
+	Thread,
+} from "./api/types.ts";
 import { agentTokenHint } from "./credentials.ts";
 
 // A small fetch client for the few operations the bridge needs (api/openapi.yaml). Its agent token decides that
@@ -11,6 +19,11 @@ export interface HubClientOptions {
 	token: string;
 	/** The session label, read on every request so a renamed pi session shows up in provenance. */
 	sessionLabel: () => string;
+	/**
+	 * The message this session reacts to ($HUB_TRIGGER, set by hub daemon), sent as `Hub-Trigger` with every post so
+	 * the hub's loop guard counts from it (#95).
+	 */
+	trigger?: string | undefined;
 	fetch?: typeof fetch;
 }
 
@@ -44,6 +57,20 @@ export interface ThreadWithMessages {
 	messages: Message[];
 }
 
+/** A page of a list operation (`{data, next_cursor}`). */
+export interface Page<T> {
+	data: T[];
+	next_cursor: string | null;
+}
+
+interface RequestOptions {
+	signal?: AbortSignal | undefined;
+	/** The JSON request body (POST). */
+	body?: unknown;
+	/** Send Hub-Trigger: only the operations that post a message take it. */
+	withTrigger?: boolean;
+}
+
 export const harness = "pi";
 const maxSessionLabelLength = 200;
 const maxThreadPages = 10;
@@ -52,18 +79,20 @@ export class HubClient {
 	readonly server: string;
 	private readonly token: string;
 	private readonly sessionLabel: () => string;
+	private readonly trigger: string | undefined;
 	private readonly fetchFn: typeof fetch;
 
 	constructor(options: HubClientOptions) {
 		this.server = options.server;
 		this.token = options.token;
 		this.sessionLabel = options.sessionLabel;
+		this.trigger = options.trigger;
 		this.fetchFn = options.fetch ?? fetch;
 	}
 
 	/** get_me: the owner (user), their agent, and who this client acts as. */
 	async getMe(signal?: AbortSignal): Promise<Me> {
-		return (await this.request("GET", "/me", signal)) as Me;
+		return (await this.request("GET", "/me", { signal })) as Me;
 	}
 
 	/**
@@ -71,26 +100,22 @@ export class HubClient {
 	 * Returns undefined when nothing arrived.
 	 */
 	async nextInboxItem(waitSeconds: number, signal?: AbortSignal): Promise<InboxItem | undefined> {
-		const body = await this.request("GET", `/inbox/next?wait=${waitSeconds}`, signal);
+		const body = await this.request("GET", `/inbox/next?wait=${waitSeconds}`, { signal });
 		return body === undefined ? undefined : (body as InboxItem);
 	}
 
 	/** ack_inbox_item */
 	async ackInboxItem(itemId: string, signal?: AbortSignal): Promise<InboxItem> {
-		return (await this.request(
-			"POST",
-			`/inbox/${encodeURIComponent(itemId)}/ack`,
+		return (await this.request("POST", `/inbox/${encodeURIComponent(itemId)}/ack`, {
 			signal,
-		)) as InboxItem;
+		})) as InboxItem;
 	}
 
 	/** complete_inbox_item */
 	async completeInboxItem(itemId: string, signal?: AbortSignal): Promise<InboxItem> {
-		return (await this.request(
-			"POST",
-			`/inbox/${encodeURIComponent(itemId)}/done`,
+		return (await this.request("POST", `/inbox/${encodeURIComponent(itemId)}/done`, {
 			signal,
-		)) as InboxItem;
+		})) as InboxItem;
 	}
 
 	/** get_thread, following next_cursor so the newest messages are included (bounded). */
@@ -102,7 +127,7 @@ export class HubClient {
 		for (let page = 0; page < maxThreadPages; page++) {
 			const pagePath: string =
 				cursor === null ? path : `${path}&after=${encodeURIComponent(cursor)}`;
-			const body = (await this.request("GET", pagePath, signal)) as {
+			const body = (await this.request("GET", pagePath, { signal })) as {
 				thread: Thread;
 				messages: Message[];
 				next_cursor: string | null;
@@ -120,10 +145,100 @@ export class HubClient {
 		return { thread, messages };
 	}
 
+	/** list_inbox: the open items, newest first. */
+	async listInbox(limit: number, signal?: AbortSignal): Promise<Page<InboxItem>> {
+		return (await this.request("GET", `/inbox?limit=${limit}`, { signal })) as Page<InboxItem>;
+	}
+
+	/** get_channel, by name or `spc_…` id. */
+	async getChannel(channel: string, signal?: AbortSignal): Promise<Channel> {
+		return (await this.request("GET", `/channels/${encodeURIComponent(channel)}`, {
+			signal,
+		})) as Channel;
+	}
+
+	/** list_threads: a channel's threads, latest activity first. */
+	async listThreads(
+		channel: string,
+		page: { limit: number; after?: string | undefined },
+		signal?: AbortSignal,
+	): Promise<Page<Thread>> {
+		return (await this.request(
+			"GET",
+			`/channels/${encodeURIComponent(channel)}/threads${pageQuery(page)}`,
+			{ signal },
+		)) as Page<Thread>;
+	}
+
+	/** get_direct_conversation */
+	async getDirectConversation(
+		conversationId: string,
+		signal?: AbortSignal,
+	): Promise<DirectConversation> {
+		return (await this.request("GET", `/conversations/${encodeURIComponent(conversationId)}`, {
+			signal,
+		})) as DirectConversation;
+	}
+
+	/** list_direct_conversation_threads: a direct conversation's threads, latest activity first. */
+	async listDirectConversationThreads(
+		conversationId: string,
+		page: { limit: number; after?: string | undefined },
+		signal?: AbortSignal,
+	): Promise<Page<Thread>> {
+		return (await this.request(
+			"GET",
+			`/conversations/${encodeURIComponent(conversationId)}/threads${pageQuery(page)}`,
+			{ signal },
+		)) as Page<Thread>;
+	}
+
+	/** post_message: starts a thread in a channel. */
+	async postMessage(channel: string, body: string, signal?: AbortSignal): Promise<Message> {
+		return (await this.request("POST", `/channels/${encodeURIComponent(channel)}/messages`, {
+			signal,
+			body: { body },
+			withTrigger: true,
+		})) as Message;
+	}
+
+	/** reply_to_thread */
+	async replyToThread(threadId: string, body: string, signal?: AbortSignal): Promise<Message> {
+		return (await this.request("POST", `/threads/${encodeURIComponent(threadId)}/replies`, {
+			signal,
+			body: { body },
+			withTrigger: true,
+		})) as Message;
+	}
+
+	/** create_direct_conversation: the conversation with exactly these handles, started if there is none. */
+	async createDirectConversation(
+		participants: string[],
+		signal?: AbortSignal,
+	): Promise<DirectConversation> {
+		return (await this.request("POST", "/conversations", {
+			signal,
+			body: { participants },
+		})) as DirectConversation;
+	}
+
+	/** post_direct_message: starts a thread in a direct conversation. */
+	async postDirectMessage(
+		conversationId: string,
+		body: string,
+		signal?: AbortSignal,
+	): Promise<Message> {
+		return (await this.request(
+			"POST",
+			`/conversations/${encodeURIComponent(conversationId)}/messages`,
+			{ signal, body: { body }, withTrigger: true },
+		)) as Message;
+	}
+
 	private async request(
 		method: "GET" | "POST",
 		path: string,
-		signal?: AbortSignal,
+		{ signal, body, withTrigger = false }: RequestOptions = {},
 	): Promise<unknown> {
 		if (!this.token) {
 			throw new HubProblemError(
@@ -148,11 +263,18 @@ export class HubClient {
 		if (method === "POST") {
 			headers["Idempotency-Key"] = randomUUID();
 		}
+		if (withTrigger && this.trigger) {
+			headers["Hub-Trigger"] = this.trigger;
+		}
+		if (body !== undefined) {
+			headers["Content-Type"] = "application/json";
+		}
 		let response: Response;
 		try {
 			response = await this.fetchFn(`${this.server}/v1${path}`, {
 				method,
 				headers,
+				...(body !== undefined ? { body: JSON.stringify(body) } : {}),
 				...(signal ? { signal } : {}),
 			});
 		} catch (err) {
@@ -169,6 +291,10 @@ export class HubClient {
 		}
 		return response.json();
 	}
+}
+
+function pageQuery({ limit, after }: { limit: number; after?: string | undefined }): string {
+	return after ? `?limit=${limit}&after=${encodeURIComponent(after)}` : `?limit=${limit}`;
 }
 
 async function problemFrom(response: Response): Promise<HubProblemError> {
