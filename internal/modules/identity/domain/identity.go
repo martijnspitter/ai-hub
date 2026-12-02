@@ -125,7 +125,8 @@ func Join(s JoinState, id ProviderIdentity, ids NewIDs) ([]kernel.Event, error) 
 	if s.FirstUser {
 		role = RoleAdmin
 	}
-	handle := PickHandle(PreferredHandle(id), s.TakenHandles)
+	first, last := HandleParts(id)
+	handle := PickHandle(first, last, s.TakenHandles)
 	return []kernel.Event{
 		UserJoined{
 			UserID: ids.UserID, Handle: handle, Email: email, DisplayName: name, AvatarURL: id.AvatarURL,
@@ -182,15 +183,35 @@ var reserved = map[string]bool{"agent": true, "admin": true, "system": true, "hu
 const maxHandle = 32
 
 // PreferredHandle is the handle a person would get if it's free: their first name from the display
-// name ("Martijn Spitter" → martijn), else the email's local part (bob.smith@… → bob-smith).
+// name ("Martijn Spitter" → martijn), else the email's local part (bob.smith@… → bob-smith). When it's taken,
+// PickHandle extends it with their last name.
 func PreferredHandle(id ProviderIdentity) string {
+	first, _ := HandleParts(id)
+	return first
+}
+
+// HandleParts splits a person's name into what PickHandle needs. first is PreferredHandle. last is the rest of the
+// display name after the first word, as lowercase letters only ("Anna van der Berg" → vanderberg); it is empty
+// when the display name has one word or first came from the email's local part.
+func HandleParts(id ProviderIdentity) (first, last string) {
 	if fields := strings.Fields(id.DisplayName); len(fields) > 0 {
 		if h := BaseHandle(fields[0]); !strings.HasPrefix(h, "user") || strings.HasPrefix(strings.ToLower(fields[0]), "user") {
-			return h
+			return h, lastNameLetters(strings.Join(fields[1:], ""))
 		}
 	}
 	local, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(id.Email)), "@")
-	return BaseHandle(local)
+	return BaseHandle(local), ""
+}
+
+// lastNameLetters keeps only the letters a handle may hold. Digits are dropped too, so a last-name candidate
+// never looks like a numeric suffix (anna-2).
+func lastNameLetters(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r >= 'a' && r <= 'z' {
+			return r
+		}
+		return -1
+	}, strings.ToLower(name))
 }
 
 // BaseHandle turns a name or email local part into a handle candidate: lowercase letters, digits and dashes.
@@ -213,18 +234,30 @@ func BaseHandle(local string) string {
 	return strings.TrimRight(h, "-")
 }
 
-// PickHandle returns base, or base-2, base-3, … whichever is free and not reserved.
-func PickHandle(base string, taken map[string]bool) string {
-	if !taken[base] && !reserved[base] {
-		return base
+// PickHandle returns the first free handle that is not reserved, in this order (for "Martijn Spitter"):
+//  1. first: martijn
+//  2. first plus a growing prefix of last: martijn-s, martijn-sp, … up to martijn-spitter, stopping early at a
+//     candidate longer than maxHandle
+//  3. first with a number: martijn-2, martijn-3, …
+//
+// With no last name it goes straight from first to the numbers.
+func PickHandle(first, last string, taken map[string]bool) string {
+	free := func(h string) bool { return !taken[h] && !reserved[h] }
+	if free(first) {
+		return first
+	}
+	for n := 1; n <= len(last) && len(first)+1+n <= maxHandle; n++ {
+		if c := first + "-" + last[:n]; free(c) {
+			return c
+		}
 	}
 	for n := 2; ; n++ {
 		suffix := "-" + strconv.Itoa(n)
-		stem := base
+		stem := first
 		if len(stem)+len(suffix) > maxHandle {
 			stem = strings.TrimRight(stem[:maxHandle-len(suffix)], "-")
 		}
-		if c := stem + suffix; !taken[c] {
+		if c := stem + suffix; free(c) {
 			return c
 		}
 	}

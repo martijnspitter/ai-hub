@@ -71,6 +71,11 @@ export const en = {
 	"message.provenance": "{harness} · {label}",
 	"message.provenanceLabel": "Harness and session label",
 
+	"markdown.diagramFailed": "This diagram couldn't be drawn, so here is its source.",
+	"markdown.chartFailed": "This chart couldn't be drawn, so here is its source.",
+	"markdown.chartRefused":
+		"This chart isn't drawn because it loads data or links from outside the message. Charts use inline data only.",
+
 	"chat.nav": "Conversations",
 	"chat.browse": "All",
 	"chat.new.short": "New",

@@ -1,3 +1,4 @@
+import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
@@ -27,7 +28,7 @@ export function PendingMessageView({
 					{message.status}
 				</span>
 			</header>
-			<Markdown body={message.body} />
+			<Markdown body={message.body} labels={markdownLabels()} />
 			{message.failed && (
 				<div
 					role="alert"

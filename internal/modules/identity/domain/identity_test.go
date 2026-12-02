@@ -114,9 +114,75 @@ func TestPreferredHandle(t *testing.T) {
 	}
 }
 
-func TestPickHandleAvoidsReservedNames(t *testing.T) {
-	if got := PickHandle("admin", nil); got != "admin-2" {
-		t.Fatalf("got %q", got)
+func taken(handles ...string) map[string]bool {
+	m := map[string]bool{}
+	for _, h := range handles {
+		m[h] = true
+	}
+	return m
+}
+
+func TestAClashIsMadeUniqueWithLastNameLettersFirst(t *testing.T) {
+	martijn := ProviderIdentity{Provider: "dev", Subject: "s", Email: "m@acme.test", EmailVerified: true, DisplayName: "Martijn Spitter"}
+	kerneltest.Given(t, JoinState{TakenHandles: taken("martijn")}, apply).When(join(martijn)).Then(
+		UserJoined{UserID: "usr_1", Handle: "martijn-s", Email: "m@acme.test", DisplayName: "Martijn Spitter", Role: RoleMember, Provider: "dev", Subject: "s"},
+		AgentRegistered{AgentID: "agt_1", Kind: "personal", Handle: "martijn-s/agent", DisplayName: "Martijn Spitter's agent", OwnerUserID: "usr_1"},
+	)
+}
+
+func TestHandleParts(t *testing.T) {
+	cases := []struct {
+		id          ProviderIdentity
+		first, last string
+	}{
+		{ProviderIdentity{DisplayName: "Martijn Spitter", Email: "info@spitter.test"}, "martijn", "spitter"},
+		{ProviderIdentity{DisplayName: "Anna van der Berg", Email: "a@acme.test"}, "anna", "vanderberg"},
+		{ProviderIdentity{DisplayName: "Anna Berg-Smith", Email: "a@acme.test"}, "anna", "bergsmith"},
+		{ProviderIdentity{DisplayName: "Bob Müller 2nd", Email: "b@acme.test"}, "bob", "mllernd"},
+		{ProviderIdentity{DisplayName: "Anna", Email: "a@acme.test"}, "anna", ""},
+		{ProviderIdentity{DisplayName: "", Email: "bob.smith@acme.test"}, "bob-smith", ""},
+		{ProviderIdentity{DisplayName: "李雷 韩梅", Email: "lilei@acme.test"}, "lilei", ""},
+	}
+	for _, tc := range cases {
+		if first, last := HandleParts(tc.id); first != tc.first || last != tc.last {
+			t.Errorf("HandleParts(%q) = %q, %q, want %q, %q", tc.id.DisplayName, first, last, tc.first, tc.last)
+		}
+	}
+}
+
+func TestPickHandle(t *testing.T) {
+	long30 := "abcdefghijklmnopqrstuvwxyzabcd"
+	long32 := long30 + "ef"
+	cases := []struct {
+		name, first, last string
+		taken             map[string]bool
+		want              string
+	}{
+		{"free first name", "martijn", "spitter", nil, "martijn"},
+		{"clash takes the first last-name letter", "martijn", "spitter", taken("martijn"), "martijn-s"},
+		{"clash on -s takes two letters", "martijn", "spitter", taken("martijn", "martijn-s"), "martijn-sp"},
+		{
+			"full last name taken falls back to numbers", "martijn", "spitter",
+			taken("martijn", "martijn-s", "martijn-sp", "martijn-spi", "martijn-spit", "martijn-spitt", "martijn-spitte", "martijn-spitter"), "martijn-2",
+		},
+		{"numbers skip taken ones", "anna", "b", taken("anna", "anna-b", "anna-2"), "anna-3"},
+		{"no last name goes straight to numbers", "anna", "", taken("anna"), "anna-2"},
+		{"multi-word last name", "anna", "vanderberg", taken("anna", "anna-v"), "anna-va"},
+		{"last-name letters stop at the length limit", long30, "smith", taken(long30, long30+"-s"), long30 + "-2"},
+		{"a first name at the limit goes straight to numbers", long32, "smith", taken(long32), long30 + "-2"},
+		{"reserved first name", "admin", "smith", nil, "admin-s"},
+		{"reserved first name without last name", "admin", "", nil, "admin-2"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := PickHandle(tc.first, tc.last, tc.taken)
+			if got != tc.want {
+				t.Fatalf("PickHandle(%q, %q) = %q, want %q", tc.first, tc.last, got, tc.want)
+			}
+			if len(got) > maxHandle {
+				t.Fatalf("%q is longer than %d", got, maxHandle)
+			}
+		})
 	}
 }
 
