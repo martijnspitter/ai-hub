@@ -52,6 +52,20 @@ func (Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]ev
 
 var _ messagingapp.ContentCopies = TxAsks{}
 
+// CheckEdit implements messagingapp.ContentCopies: the question of an open ask can't be edited (#128), or the
+// people asked would answer something else than what ask.created recorded. Once the ask is closed, its record of
+// the question stays what was asked, and the message may change. It locks the ask first, like Redactions.
+func (TxAsks) CheckEdit(ctx context.Context, tx pgx.Tx, messageID string) (refused, err error) {
+	row, err := store.New(tx).LockAskOfQuestion(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return domain.CheckQuestionEdit(toAsk(row)), nil
+}
+
 // Redactions implements messagingapp.ContentCopies: an ask copies its question message's text (and a choice ask
 // its options) into ask.created, so deleting the message blanks them there too. It locks the ask first, so an
 // answer and the deletion queue up instead of deadlocking or answering a question that is gone.
