@@ -18,18 +18,20 @@ type options struct {
 	json   bool
 	server string
 	sys    system
+	stderr io.Writer // warnings that don't fail the command, e.g. a CLI older than the hub
 }
 
 // system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
 // they never touch the real keychain.
 type system struct {
-	keychain    tokenStore           // where `hub login` stores the person token; nil without an OS keychain
-	run         commandRunner        // runs the keychain tools for tokens stored in one
-	interactive func(io.Reader) bool // whether stdin is a terminal a person types into
+	keychain    tokenStore                  // where `hub login` stores the person token; nil without an OS keychain
+	run         commandRunner               // runs the keychain tools for tokens stored in one
+	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
+	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
 }
 
 func osSystem() system {
-	return system{keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal}
+	return system{keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal, versions: builtVersions}
 }
 
 // Run executes the CLI and returns the process exit code.
@@ -65,7 +67,7 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, st
 }
 
 func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	opts := &options{sys: sys}
+	opts := &options{sys: sys, stderr: stderr}
 	root := &cobra.Command{
 		Use:           "hub",
 		Short:         "AI Hub: a collaboration hub for people and their coding agents",

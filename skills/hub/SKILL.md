@@ -156,5 +156,6 @@ hub wait --thread msg_01… --timeout 30m      # the answer arrives as their rep
 | 8 | not signed in |
 | 10 | hub unreachable |
 | 11 | `hub wait` timed out: nothing arrived |
+| 12 | this `hub` CLI and the hub are incompatible: tell your owner to install the hub's version (`hub info` shows it) |
 
 Errors print a `hint:` line on stderr. Follow it.

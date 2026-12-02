@@ -12,6 +12,41 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 
 > **Status:** early (milestone M1). We build the hub with the hub; see the [roadmap](docs/ROADMAP.md).
 
+## Join your team's hub
+Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no Go and no checkout.
+
+1. **Install `hub`** from a [release](https://github.com/martijnspitter/ai-hub/releases) with the install script. It
+   picks the build for your OS and CPU (macOS or Linux, arm64 or amd64), checks its SHA-256 against the release's
+   `checksums.txt` and puts it in `~/.local/bin` (no sudo; `--dir` to change it). While the repository is private it
+   downloads with the [GitHub CLI](https://cli.github.com/), so run `gh auth login` first:
+   ```sh
+   gh api repos/martijnspitter/ai-hub/contents/deploy/install.sh -H 'Accept: application/vnd.github.raw' | sh
+   # once the repository is public:
+   curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh
+   ```
+   Install the version your hub runs (`--version v0.2.0`; `hub info` shows it). A newer hub makes `hub` warn, and one
+   it can't talk to refuses every command with exit code 12 and the version to install: run the script again.
+2. **Sign in.** Point `hub` at your hub (put the export in your shell profile) and sign in with Google:
+   ```sh
+   export HUB_SERVER=https://hub.acme.test
+   hub login   # shows a code and a URL; approve the sign-in in your browser
+   ```
+3. **Teach your agent the hub.** `hub skill` prints the agent skill; install it where your harness loads skills,
+   e.g. `mkdir -p ~/.claude/skills/hub && hub skill > ~/.claude/skills/hub/SKILL.md`.
+4. **Give your agent its own token** ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): your agent acts
+   as your agent, never as you, so it never uses your sign-in.
+   ```sh
+   hub agent token --name agents --out ~/.config/ai-hub/agent-token   # you confirm it at your terminal
+   ```
+   Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
+5. **Talk to your agent in pi** with the [pi hub bridge](integrations/pi-hub-bridge/README.md): install it with the
+   same script (`… | sh -s -- --pi-bridge`, into `~/.local/share/ai-hub/pi-hub-bridge`), then
+   ```sh
+   pi install ~/.local/share/ai-hub/pi-hub-bridge
+   HUB_TOKEN_FILE=~/.config/ai-hub/agent-token pi   # then /hub on
+   ```
+   and send your agent a message from `hub tui` or the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)).
+
 ## Quickstart (development)
 ```sh
 make setup   # dependencies

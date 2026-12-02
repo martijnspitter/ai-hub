@@ -11,6 +11,10 @@
   `=-` (then the text must be in args). Output prints a card's `text` from the hub; `hub watch` reads event payloads,
   which hold only card data, so it renders them with `internal/cards` (the one text renderer).
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
+- **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
+  incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on
+  stderr. `hub info` and `hub login` check `get_server_info` themselves; `hub logout` sends no version, so signing out
+  works against any hub. Tests pretend to be other versions with `runAs`.
 - **The token decides who the CLI acts as** (ADR-0027): `HUB_TOKEN`, else `HUB_TOKEN_FILE`, else the person token from
   `hub login`. There is no `--as`; a set `HUB_AS` is refused, because an agent following old instructions would act
   as its owner.

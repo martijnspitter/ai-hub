@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { apiVersion } from "@/shared/api/api-version";
 import {
 	createHubApiClient,
 	HubApiProblem,
@@ -58,7 +59,7 @@ describe("hub API adapter", () => {
 		});
 	});
 
-	it("sends the CSRF header the session cookie requires", async () => {
+	it("sends the CSRF header the session cookie requires, and the API version it speaks", async () => {
 		const seen: Request[] = [];
 		const client = createHubApiClient({
 			baseUrl: "http://hub.test/v1",
@@ -71,6 +72,7 @@ describe("hub API adapter", () => {
 		await client.DELETE("/auth/session");
 
 		expect(seen[0]?.headers.get("Hub-CSRF")).toBe("1");
+		expect(seen[0]?.headers.get("Hub-Client-Version")).toBe(apiVersion);
 	});
 
 	it("accepts 204 No Content and still throws problems for operations without a body", async () => {
