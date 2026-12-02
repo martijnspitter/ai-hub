@@ -36,6 +36,8 @@ type Service struct {
 	q      *store.Queries
 	clock  kernel.Clock
 	allow  domain.AllowList
+
+	instanceID string // the audience of runner assertions (WithInstanceID)
 }
 
 // Option configures the service.
@@ -126,6 +128,9 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 	for i, e := range events {
 		subject := ""
 		switch ev := e.(type) {
+		case domain.RunnerRevoked:
+			out[i] = runnerEvent(ev)
+			continue
 		case domain.UserJoined:
 			subject = "user:" + ev.UserID
 		case domain.LoginLinked:
@@ -189,8 +194,8 @@ func (s *Service) IssueAgentToken(ctx context.Context, a auth.Actor, name string
 
 // issue stores a new token for the user: a person token, or with agentID an agent token.
 func (s *Service) issue(ctx context.Context, userID string, agentID *string, name, defaultName string) (IssuedToken, error) {
-	raw := make([]byte, 32)
-	if _, err := rand.Read(raw); err != nil {
+	token, hash, err := newToken()
+	if err != nil {
 		return IssuedToken{}, err
 	}
 	kind := tokenKindPerson
@@ -198,19 +203,29 @@ func (s *Service) issue(ctx context.Context, userID string, agentID *string, nam
 		kind = tokenKindAgent
 	}
 	out := IssuedToken{
-		Token: TokenPrefix + base64.RawURLEncoding.EncodeToString(raw), ID: kernel.NewID("tok"),
+		Token: token, ID: kernel.NewID("tok"),
 		Name: strings.TrimSpace(name), ExpiresAt: s.clock.Now().Add(TokenTTL),
 	}
 	if out.Name == "" {
 		out.Name = defaultName
 	}
-	err := s.q.InsertToken(ctx, store.InsertTokenParams{
-		ID: out.ID, UserID: userID, Kind: kind, AgentID: agentID, TokenHash: hashToken(out.Token), Name: out.Name, ExpiresAt: out.ExpiresAt,
+	err = s.q.InsertToken(ctx, store.InsertTokenParams{
+		ID: out.ID, UserID: userID, Kind: kind, AgentID: agentID, TokenHash: hash, Name: out.Name, ExpiresAt: out.ExpiresAt,
 	})
 	if err != nil {
 		return IssuedToken{}, fmt.Errorf("store token: %w", err)
 	}
 	return out, nil
+}
+
+// newToken makes a new API token and the hash it is stored by.
+func newToken() (token, hash string, err error) {
+	raw := make([]byte, 32)
+	if _, err := rand.Read(raw); err != nil {
+		return "", "", err
+	}
+	token = TokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	return token, hashToken(token), nil
 }
 
 func hashToken(token string) string {
@@ -240,6 +255,9 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label string
 		return auth.Actor{}, err
 	}
 	a := auth.Actor{UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label}
+	if t.RunnerID != nil {
+		a.RunnerID = *t.RunnerID
+	}
 	switch {
 	case t.Kind == tokenKindPerson && t.AgentID == nil:
 		a.Kind, a.ID, a.Credential = auth.KindUser, t.UserID, auth.CredentialPerson

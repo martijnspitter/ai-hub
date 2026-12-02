@@ -1,0 +1,356 @@
+package app
+
+import (
+	"context"
+	"crypto/ed25519"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"log/slog"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/internal/runnerauth"
+)
+
+// Runners (#11, ADR-0006, ADR-0011): an owner registers a runner's public key; the runner trades signed assertions
+// for short-lived agent tokens, which act only as its agent and stop working the moment the runner is revoked
+// (ActiveTokenByHash checks the runner on every request).
+
+// RunnerTokenTTL is how long a token a runner got for an assertion stays valid; the runner gets a new one before.
+const RunnerTokenTTL = time.Hour
+
+// RunnerStaleAfter is how long a connected runner may go without using any of its tokens before the hub marks it
+// offline. Runners report their status every 30 seconds.
+const RunnerStaleAfter = 90 * time.Second
+
+// WithInstanceID sets this hub's instance id: the audience runner assertions must name.
+func WithInstanceID(id string) Option { return func(s *Service) { s.instanceID = id } }
+
+// ErrInvalidRunnerAssertion is every refusal of create_runner_token: the caller learns nothing about which check
+// failed.
+var ErrInvalidRunnerAssertion = kernel.Unauthenticated("invalid_runner_assertion",
+	"the runner assertion is invalid, expired, replayed, or its runner is revoked",
+	"Sign a new assertion for this hub (aud = instance_id from GET /v1/info). If the runner was revoked, register it again with `hub daemon login`.")
+
+// RunnerView is a runner with when it was last seen (when it last used one of its tokens).
+type RunnerView struct {
+	Runner     store.Runner
+	LastSeenAt *time.Time
+}
+
+// RunnerScope is the visibility scope of a runner's own events (registered, inventory, revoked): its agent's unit
+// sees them (ADR-0005), like the agent's sessions. Its presence is for everyone (scope org).
+func RunnerScope(agentID string) string { return "actor:" + agentID }
+
+func runnerEvent(e kernel.Event) eventstore.NewEvent {
+	var runnerID, agentID, scope string
+	switch ev := e.(type) {
+	case domain.RunnerRegistered:
+		runnerID, agentID = ev.RunnerID, ev.AgentID
+	case domain.RunnerInventoryReported:
+		runnerID, agentID = ev.RunnerID, ev.AgentID
+	case domain.RunnerRevoked:
+		runnerID, agentID = ev.RunnerID, ev.AgentID
+	case domain.RunnerPresenceChanged:
+		runnerID, scope = ev.RunnerID, "org"
+	}
+	if scope == "" {
+		scope = RunnerScope(agentID)
+	}
+	return eventstore.NewEvent{Subject: "runner:" + runnerID, Scope: scope, Data: e}
+}
+
+func runnerEvents(events []kernel.Event) []eventstore.NewEvent {
+	out := make([]eventstore.NewEvent, len(events))
+	for i, e := range events {
+		out[i] = runnerEvent(e)
+	}
+	return out
+}
+
+func toRunner(r store.Runner) domain.Runner {
+	return domain.Runner{
+		Exists: true, ID: r.ID, AgentID: r.AgentID, Presence: r.Presence, Revoked: r.RevokedAt != nil,
+		Harnesses: r.Harnesses, Repos: r.Repos,
+	}
+}
+
+// runnerAgentOf is the agent whose runners a manages or sees: itself with an agent token, a person's own agent.
+func (s *Service) runnerAgentOf(ctx context.Context, q *store.Queries, a auth.Actor) (string, error) {
+	if a.Kind == auth.KindAgent {
+		return a.ID, nil
+	}
+	agent, err := q.PersonalAgentOf(ctx, &a.UserID)
+	if err != nil {
+		return "", fmt.Errorf("personal agent of %s: %w", a.UserID, err)
+	}
+	return agent.ID, nil
+}
+
+// RegisterRunner registers a runner for the actor's personal agent with its public key. Owner-only
+// (auth.RequirePerson): the runner's tokens act as the agent.
+func (s *Service) RegisterRunner(ctx context.Context, a auth.Actor, idemKey, name, publicKey string) (RunnerView, error) {
+	if name == "" {
+		name = "runner"
+	}
+	cmd := a.Command("register_runner", idemKey, eventstore.HashRequest(name, publicKey))
+	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		q := store.New(tx)
+		agentID, err := s.runnerAgentOf(ctx, q, a)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		id := kernel.NewID("run")
+		events, err := domain.RegisterRunner(domain.NewRunner{RunnerID: id, AgentID: agentID, UserID: a.UserID, Name: name, PublicKey: publicKey})
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return eventstore.Decision[string]{Events: runnerEvents(events), Result: id}, nil
+	})
+	if err != nil {
+		return RunnerView{}, err
+	}
+	return s.runnerView(ctx, out.Result)
+}
+
+func (s *Service) runnerView(ctx context.Context, id string) (RunnerView, error) {
+	r, err := s.q.RunnerByID(ctx, id)
+	if err != nil {
+		return RunnerView{}, err
+	}
+	views, err := s.withLastSeen(ctx, []store.Runner{r})
+	if err != nil {
+		return RunnerView{}, err
+	}
+	return views[0], nil
+}
+
+func (s *Service) withLastSeen(ctx context.Context, runners []store.Runner) ([]RunnerView, error) {
+	ids := make([]string, len(runners))
+	for i, r := range runners {
+		ids[i] = r.ID
+	}
+	seen, err := s.q.RunnersLastSeen(ctx, ids)
+	if err != nil {
+		return nil, err
+	}
+	at := make(map[string]time.Time, len(seen))
+	for _, row := range seen {
+		at[row.RunnerID] = row.LastSeenAt
+	}
+	out := make([]RunnerView, len(runners))
+	for i, r := range runners {
+		out[i] = RunnerView{Runner: r}
+		if t, ok := at[r.ID]; ok {
+			out[i].LastSeenAt = &t
+		}
+	}
+	return out, nil
+}
+
+// ListRunners returns a page of the runners of a's agent that aren't revoked, oldest first. The cursor is a runner id.
+func (s *Service) ListRunners(ctx context.Context, a auth.Actor, after string, limit int) ([]RunnerView, string, error) {
+	agentID, err := s.runnerAgentOf(ctx, s.q, a)
+	if err != nil {
+		return nil, "", err
+	}
+	rows, err := s.q.ActiveRunnersOfAgent(ctx, store.ActiveRunnersOfAgentParams{AgentID: agentID, After: after, MaxRows: int32(limit + 1)})
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[len(rows)-1].ID
+	}
+	views, err := s.withLastSeen(ctx, rows)
+	return views, next, err
+}
+
+// RevokeRunner revokes one of the runners of a's agent: its tokens stop working with the next request. Owner-only
+// (auth.RequirePerson).
+func (s *Service) RevokeRunner(ctx context.Context, a auth.Actor, runnerID string) error {
+	_, err := eventstore.Execute(ctx, s.events, a.Command("revoke_runner", "", ""), func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		q := store.New(tx)
+		agentID, err := s.runnerAgentOf(ctx, q, a)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		var r domain.Runner
+		switch row, err := q.RunnerOfAgent(ctx, store.RunnerOfAgentParams{ID: runnerID, AgentID: agentID}); {
+		case err == nil:
+			r = toRunner(row)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return eventstore.Decision[string]{}, err
+		}
+		events, err := domain.RevokeRunner(r)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return eventstore.Decision[string]{Events: runnerEvents(events), Result: runnerID}, nil
+	})
+	return err
+}
+
+// RunnerToken is an agent token a runner got for its assertion, and the agent's owner.
+type RunnerToken struct {
+	AgentToken
+	Owner store.User
+}
+
+// IssueRunnerToken trades a runner's signed assertion for a short-lived agent token: the assertion must be signed
+// with the runner's registered key, name this hub as its audience, be valid now and not used before; the runner
+// must not be revoked and its owner not deactivated. The token acts only as the runner's agent.
+func (s *Service) IssueRunnerToken(ctx context.Context, assertion string) (RunnerToken, error) {
+	now := s.clock.Now()
+	a, err := runnerauth.Parse(assertion)
+	if err != nil {
+		return RunnerToken{}, ErrInvalidRunnerAssertion
+	}
+	r, err := s.q.RunnerByID(ctx, a.Issuer)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return RunnerToken{}, ErrInvalidRunnerAssertion
+	}
+	if err != nil {
+		return RunnerToken{}, err
+	}
+	key, err := base64.RawURLEncoding.DecodeString(r.PublicKey)
+	if err != nil {
+		return RunnerToken{}, fmt.Errorf("runner %s public key: %w", r.ID, err)
+	}
+	if err := a.Verify(ed25519.PublicKey(key), s.instanceID, now); err != nil || r.RevokedAt != nil {
+		return RunnerToken{}, ErrInvalidRunnerAssertion
+	}
+	owner, err := s.q.UserByID(ctx, r.UserID)
+	if err != nil {
+		return RunnerToken{}, err
+	}
+	if owner.DeactivatedAt != nil {
+		return RunnerToken{}, ErrInvalidRunnerAssertion
+	}
+	fresh, err := s.q.InsertRunnerAssertion(ctx, store.InsertRunnerAssertionParams{RunnerID: r.ID, Jti: a.ID, ExpiresAt: a.Expires()})
+	if err != nil {
+		return RunnerToken{}, err
+	}
+	if fresh == 0 {
+		return RunnerToken{}, ErrInvalidRunnerAssertion // a replay
+	}
+	agent, err := s.q.AgentByID(ctx, r.AgentID)
+	if err != nil {
+		return RunnerToken{}, err
+	}
+	token, hash, err := newToken()
+	if err != nil {
+		return RunnerToken{}, err
+	}
+	out := RunnerToken{
+		AgentToken: AgentToken{
+			IssuedToken: IssuedToken{Token: token, ID: kernel.NewID("tok"), Name: r.Name, ExpiresAt: now.Add(RunnerTokenTTL)},
+			Agent:       agent,
+		},
+		Owner: owner,
+	}
+	runnerID := r.ID
+	if err := s.q.InsertRunnerToken(ctx, store.InsertRunnerTokenParams{
+		ID: out.ID, UserID: r.UserID, AgentID: &agent.ID, RunnerID: &runnerID, TokenHash: hash, Name: out.Name, ExpiresAt: out.ExpiresAt,
+	}); err != nil {
+		return RunnerToken{}, fmt.Errorf("store runner token: %w", err)
+	}
+	return out, nil
+}
+
+// ReportRunnerStatus records the presence and inventory the runner behind a's token reports. Only with a token
+// from IssueRunnerToken.
+func (s *Service) ReportRunnerStatus(ctx context.Context, a auth.Actor, idemKey, presence string, inv domain.Inventory) (RunnerView, error) {
+	if a.RunnerID == "" || a.Credential != auth.CredentialAgent {
+		return RunnerView{}, domain.ErrRunnerTokenRequired
+	}
+	cmd := a.Command("report_runner_status", idemKey, eventstore.HashRequest(presence, fmt.Sprint(inv.Harnesses), fmt.Sprint(inv.Repos)))
+	_, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		var r domain.Runner
+		switch row, err := store.New(tx).RunnerByID(ctx, a.RunnerID); {
+		case err == nil:
+			r = toRunner(row)
+		case !errors.Is(err, pgx.ErrNoRows):
+			return eventstore.Decision[string]{}, err
+		}
+		events, err := domain.ReportStatus(r, presence, inv)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return eventstore.Decision[string]{Events: runnerEvents(events), Result: a.RunnerID}, nil
+	})
+	if err != nil {
+		return RunnerView{}, err
+	}
+	return s.runnerView(ctx, a.RunnerID)
+}
+
+// AgentPresence is an agent's presence through its runners that aren't revoked, and when it last changed (nil for
+// an agent that never had a runner).
+func (s *Service) AgentPresence(ctx context.Context, agentID string) (string, *time.Time, error) {
+	if _, err := s.Agent(ctx, agentID); err != nil {
+		return "", nil, err
+	}
+	rows, err := s.q.PresenceOfAgent(ctx, agentID)
+	if err != nil {
+		return "", nil, err
+	}
+	presences := make([]string, len(rows))
+	for i, r := range rows {
+		presences[i] = r.Presence
+	}
+	if len(rows) == 0 {
+		return domain.PresenceOffline, nil, nil
+	}
+	return domain.AgentPresence(presences), &rows[0].PresenceChangedAt, nil
+}
+
+// MarkStaleRunnersOffline marks connected runners offline that haven't used any of their tokens for
+// RunnerStaleAfter: they stopped without saying so. It also forgets expired assertion ids.
+func (s *Service) MarkStaleRunnersOffline(ctx context.Context) (int, error) {
+	if err := s.q.DeleteExpiredRunnerAssertions(ctx); err != nil {
+		return 0, err
+	}
+	cutoff := s.clock.Now().Add(-RunnerStaleAfter)
+	stale, err := s.q.StaleRunners(ctx, cutoff)
+	if err != nil || len(stale) == 0 {
+		return 0, err
+	}
+	cmd := eventstore.Command{ActorID: eventstore.SystemActor, Operation: "mark_runners_offline"}
+	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[int], error) {
+		rows, err := store.New(tx).StaleRunners(ctx, cutoff) // again, in the transaction: one may have reported since
+		if err != nil {
+			return eventstore.Decision[int]{}, err
+		}
+		var events []kernel.Event
+		for _, r := range rows {
+			events = append(events, domain.MarkOffline(toRunner(r))...)
+		}
+		return eventstore.Decision[int]{Events: runnerEvents(events), Result: len(events)}, nil
+	})
+	return out.Result, err
+}
+
+// RunRunnerSweep marks stale runners offline every interval until ctx is cancelled.
+func (s *Service) RunRunnerSweep(ctx context.Context, interval time.Duration, logger *slog.Logger) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		if _, err := s.MarkStaleRunnersOffline(ctx); err != nil && ctx.Err() == nil {
+			logger.ErrorContext(ctx, "marking stale runners offline failed", "error", err)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
+}

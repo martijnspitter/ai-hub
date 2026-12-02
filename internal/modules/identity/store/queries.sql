@@ -39,15 +39,20 @@ SELECT * FROM agents WHERE owner_user_id = $1 AND kind = 'personal';
 INSERT INTO api_tokens (id, user_id, kind, agent_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ActiveTokenByHash :one
--- A token that works: not revoked, not expired, and its person isn't deactivated.
+-- A token that works: not revoked, not expired, its person isn't deactivated, and the runner it was issued to (if
+-- any) isn't revoked.
 SELECT api_tokens.* FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
-WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL;
+LEFT JOIN runners r ON r.id = api_tokens.runner_id
+WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
+  AND r.revoked_at IS NULL;
 
 -- name: TokenWorks :one
 -- Whether a token still works (see ActiveTokenByHash), for long-lived requests such as the event stream.
 SELECT EXISTS (
     SELECT 1 FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+    LEFT JOIN runners r ON r.id = api_tokens.runner_id
     WHERE api_tokens.id = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
+      AND r.revoked_at IS NULL
 );
 
 -- name: TouchToken :exec

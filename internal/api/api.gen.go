@@ -319,6 +319,27 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	}
 }
 
+// Defines values for RunnerPresence.
+const (
+	RunnerPresenceIdle    RunnerPresence = "idle"
+	RunnerPresenceOffline RunnerPresence = "offline"
+	RunnerPresenceWorking RunnerPresence = "working"
+)
+
+// Valid indicates whether the value is a known member of the RunnerPresence enum.
+func (e RunnerPresence) Valid() bool {
+	switch e {
+	case RunnerPresenceIdle:
+		return true
+	case RunnerPresenceOffline:
+		return true
+	case RunnerPresenceWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -624,6 +645,17 @@ type AgentPolicy struct {
 	WakeWork WakeRule `json:"wake_work"`
 }
 
+// AgentPresence defines model for AgentPresence.
+type AgentPresence struct {
+	AgentId string `json:"agent_id"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence RunnerPresence `json:"presence"`
+
+	// Since When it last changed; null for an agent that never had a runner.
+	Since *time.Time `json:"since"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -666,6 +698,9 @@ type ApiToken struct {
 
 	// Name Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi".
 	Name string `json:"name"`
+
+	// RunnerId The runner it was issued to (create_runner_token); absent for tokens a person issued.
+	RunnerId *string `json:"runner_id,omitempty"`
 }
 
 // ApiTokenKind `person`: acts as you (from signing in). `agent`: acts as your personal agent.
@@ -1222,6 +1257,15 @@ type RebuiltProjections struct {
 	Seq int64 `json:"seq"`
 }
 
+// RegisterRunnerRequest defines model for RegisterRunnerRequest.
+type RegisterRunnerRequest struct {
+	// Name The machine, e.g. "hub daemon on anna-mbp". Defaults to "runner".
+	Name *string `json:"name,omitempty"`
+
+	// PublicKey The runner's Ed25519 public key (32 bytes), base64url without padding.
+	PublicKey string `json:"public_key"`
+}
+
 // ReleaseThreadSessionRequest defines model for ReleaseThreadSessionRequest.
 type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
@@ -1241,6 +1285,53 @@ type RequestWakeRequest struct {
 
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
+}
+
+// Runner A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
+type Runner struct {
+	// AgentId The agent it runs sessions for.
+	AgentId string `json:"agent_id"`
+
+	// Harnesses The harnesses it can run, e.g. `claude-code`, `pi`.
+	Harnesses []string `json:"harnesses"`
+
+	// Id `run_…`
+	Id string `json:"id"`
+
+	// LastSeenAt When it last used one of its tokens; null if never.
+	LastSeenAt *time.Time `json:"last_seen_at"`
+
+	// Name e.g. "hub daemon on anna-mbp".
+	Name string `json:"name"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence          RunnerPresence `json:"presence"`
+	PresenceChangedAt time.Time      `json:"presence_changed_at"`
+	RegisteredAt      time.Time      `json:"registered_at"`
+
+	// Repos Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+	Repos []string `json:"repos"`
+}
+
+// RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+type RunnerPresence string
+
+// RunnerStatusRequest defines model for RunnerStatusRequest.
+type RunnerStatusRequest struct {
+	// Harnesses The harnesses it can run. Omit to keep what it reported before.
+	Harnesses *[]string `json:"harnesses,omitempty"`
+
+	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
+	Presence RunnerPresence `json:"presence"`
+
+	// Repos Its repos as normalised remotes. Omit to keep what it reported before.
+	Repos *[]string `json:"repos,omitempty"`
+}
+
+// RunnerTokenRequest defines model for RunnerTokenRequest.
+type RunnerTokenRequest struct {
+	// Assertion The signed assertion (a compact JWT, see create_runner_token).
+	Assertion string `json:"assertion"`
 }
 
 // ServerInfo defines model for ServerInfo.
@@ -1475,6 +1566,9 @@ type Via struct {
 
 	// Label Free-form session label, e.g. the task at hand.
 	Label *string `json:"label,omitempty"`
+
+	// RunnerId The runner whose token the request came with (create_runner_token), if any.
+	RunnerId *string `json:"runner_id,omitempty"`
 }
 
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
@@ -1972,6 +2066,27 @@ type EditMessageParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// ListRunnersParams defines parameters for ListRunners.
+type ListRunnersParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// RegisterRunnerParams defines parameters for RegisterRunner.
+type RegisterRunnerParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
+// ReportRunnerStatusParams defines parameters for ReportRunnerStatus.
+type ReportRunnerStatusParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+}
+
 // ListThreadSessionsParams defines parameters for ListThreadSessions.
 type ListThreadSessionsParams struct {
 	// ThreadId Only the sessions of this thread (its root message's id, see `Thread.id`).
@@ -2120,6 +2235,15 @@ type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
+
+// RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
+type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
+
+// ReportRunnerStatusJSONRequestBody defines body for ReportRunnerStatus for application/json ContentType.
+type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
+
+// CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
+type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
@@ -2442,6 +2566,9 @@ type ServerInterface interface {
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
+	// GetAgentPresence Get an agent's presence
+	// (GET /agents/{agent_id}/presence)
+	GetAgentPresence(w http.ResponseWriter, r *http.Request, agentId string)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(w http.ResponseWriter, r *http.Request, params ListAsksParams)
@@ -2571,6 +2698,21 @@ type ServerInterface interface {
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(w http.ResponseWriter, r *http.Request)
+	// ListRunners List my agent's runners
+	// (GET /runners)
+	ListRunners(w http.ResponseWriter, r *http.Request, params ListRunnersParams)
+	// RegisterRunner Register a runner for my agent
+	// (POST /runners)
+	RegisterRunner(w http.ResponseWriter, r *http.Request, params RegisterRunnerParams)
+	// ReportRunnerStatus Report this runner's presence and inventory
+	// (POST /runners/me/status)
+	ReportRunnerStatus(w http.ResponseWriter, r *http.Request, params ReportRunnerStatusParams)
+	// CreateRunnerToken Trade a runner's signed assertion for an agent token
+	// (POST /runners/token)
+	CreateRunnerToken(w http.ResponseWriter, r *http.Request)
+	// RevokeRunner Revoke a runner
+	// (DELETE /runners/{runner_id})
+	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
 	// ListThreadSessions List my agent's thread sessions
 	// (GET /thread-sessions)
 	ListThreadSessions(w http.ResponseWriter, r *http.Request, params ListThreadSessionsParams)
@@ -3098,6 +3240,32 @@ func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Reque
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAgent(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAgentPresence operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentPresence(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgentPresence(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5599,6 +5767,182 @@ func (siw *ServerInterfaceWrapper) GetOpenapiSpec(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListRunners operation middleware
+func (siw *ServerInterfaceWrapper) ListRunners(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListRunnersParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListRunners(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RegisterRunner operation middleware
+func (siw *ServerInterfaceWrapper) RegisterRunner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RegisterRunnerParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RegisterRunner(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReportRunnerStatus operation middleware
+func (siw *ServerInterfaceWrapper) ReportRunnerStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReportRunnerStatusParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportRunnerStatus(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateRunnerToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateRunnerToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateRunnerToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeRunner operation middleware
+func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "runner_id" -------------
+	var runnerId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "runner_id", r.PathValue("runner_id"), &runnerId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "runner_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeRunner(w, r, runnerId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListThreadSessions operation middleware
 func (siw *ServerInterfaceWrapper) ListThreadSessions(w http.ResponseWriter, r *http.Request) {
 
@@ -6410,6 +6754,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}", wrapper.GetAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/presence", wrapper.GetAgentPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels", wrapper.ListChannels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels", wrapper.CreateChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}", wrapper.GetChannel)
@@ -6452,6 +6797,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions", wrapper.StartThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
 
 	return m
 }
@@ -6759,6 +7109,45 @@ type GetAgentdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAgentdefaultApplicationProblemPlusJSONResponse) VisitGetAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentPresenceRequestObject struct {
+	AgentId string `json:"agent_id"`
+}
+
+type GetAgentPresenceResponseObject interface {
+	VisitGetAgentPresenceResponse(w http.ResponseWriter) error
+}
+
+type GetAgentPresence200JSONResponse AgentPresence
+
+func (response GetAgentPresence200JSONResponse) VisitGetAgentPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentPresencedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAgentPresencedefaultApplicationProblemPlusJSONResponse) VisitGetAgentPresenceResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -8613,6 +9002,202 @@ func (response GetOpenapiSpecdefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type ListRunnersRequestObject struct {
+	Params ListRunnersParams
+}
+
+type ListRunnersResponseObject interface {
+	VisitListRunnersResponse(w http.ResponseWriter) error
+}
+
+type ListRunners200JSONResponse struct {
+	Data []Runner `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListRunners200JSONResponse) VisitListRunnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListRunnersdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListRunnersdefaultApplicationProblemPlusJSONResponse) VisitListRunnersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterRunnerRequestObject struct {
+	Params RegisterRunnerParams
+	Body   *RegisterRunnerJSONRequestBody
+}
+
+type RegisterRunnerResponseObject interface {
+	VisitRegisterRunnerResponse(w http.ResponseWriter) error
+}
+
+type RegisterRunner201JSONResponse Runner
+
+func (response RegisterRunner201JSONResponse) VisitRegisterRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RegisterRunnerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RegisterRunnerdefaultApplicationProblemPlusJSONResponse) VisitRegisterRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportRunnerStatusRequestObject struct {
+	Params ReportRunnerStatusParams
+	Body   *ReportRunnerStatusJSONRequestBody
+}
+
+type ReportRunnerStatusResponseObject interface {
+	VisitReportRunnerStatusResponse(w http.ResponseWriter) error
+}
+
+type ReportRunnerStatus200JSONResponse Runner
+
+func (response ReportRunnerStatus200JSONResponse) VisitReportRunnerStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReportRunnerStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportRunnerStatusdefaultApplicationProblemPlusJSONResponse) VisitReportRunnerStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRunnerTokenRequestObject struct {
+	Body *CreateRunnerTokenJSONRequestBody
+}
+
+type CreateRunnerTokenResponseObject interface {
+	VisitCreateRunnerTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateRunnerToken201JSONResponse AgentTokenResponse
+
+func (response CreateRunnerToken201JSONResponse) VisitCreateRunnerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateRunnerTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateRunnerTokendefaultApplicationProblemPlusJSONResponse) VisitCreateRunnerTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeRunnerRequestObject struct {
+	RunnerId string `json:"runner_id"`
+}
+
+type RevokeRunnerResponseObject interface {
+	VisitRevokeRunnerResponse(w http.ResponseWriter) error
+}
+
+type RevokeRunner204Response struct {
+}
+
+func (response RevokeRunner204Response) VisitRevokeRunnerResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeRunnerdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevokeRunnerResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListThreadSessionsRequestObject struct {
 	Params ListThreadSessionsParams
 }
@@ -8976,6 +9561,9 @@ type StrictServerInterface interface {
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
+	// GetAgentPresence Get an agent's presence
+	// (GET /agents/{agent_id}/presence)
+	GetAgentPresence(ctx context.Context, request GetAgentPresenceRequestObject) (GetAgentPresenceResponseObject, error)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(ctx context.Context, request ListAsksRequestObject) (ListAsksResponseObject, error)
@@ -9105,6 +9693,21 @@ type StrictServerInterface interface {
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(ctx context.Context, request GetOpenapiSpecRequestObject) (GetOpenapiSpecResponseObject, error)
+	// ListRunners List my agent's runners
+	// (GET /runners)
+	ListRunners(ctx context.Context, request ListRunnersRequestObject) (ListRunnersResponseObject, error)
+	// RegisterRunner Register a runner for my agent
+	// (POST /runners)
+	RegisterRunner(ctx context.Context, request RegisterRunnerRequestObject) (RegisterRunnerResponseObject, error)
+	// ReportRunnerStatus Report this runner's presence and inventory
+	// (POST /runners/me/status)
+	ReportRunnerStatus(ctx context.Context, request ReportRunnerStatusRequestObject) (ReportRunnerStatusResponseObject, error)
+	// CreateRunnerToken Trade a runner's signed assertion for an agent token
+	// (POST /runners/token)
+	CreateRunnerToken(ctx context.Context, request CreateRunnerTokenRequestObject) (CreateRunnerTokenResponseObject, error)
+	// RevokeRunner Revoke a runner
+	// (DELETE /runners/{runner_id})
+	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
 	// ListThreadSessions List my agent's thread sessions
 	// (GET /thread-sessions)
 	ListThreadSessions(ctx context.Context, request ListThreadSessionsRequestObject) (ListThreadSessionsResponseObject, error)
@@ -9393,6 +9996,32 @@ func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentI
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAgentResponseObject); ok {
 		if err := validResponse.VisitGetAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAgentPresence operation middleware
+func (sh *strictHandler) GetAgentPresence(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request GetAgentPresenceRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgentPresence(ctx, request.(GetAgentPresenceRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgentPresence")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentPresenceResponseObject); ok {
+		if err := validResponse.VisitGetAgentPresenceResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -10595,6 +11224,155 @@ func (sh *strictHandler) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOpenapiSpecResponseObject); ok {
 		if err := validResponse.VisitGetOpenapiSpecResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListRunners operation middleware
+func (sh *strictHandler) ListRunners(w http.ResponseWriter, r *http.Request, params ListRunnersParams) {
+	var request ListRunnersRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListRunners(ctx, request.(ListRunnersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListRunners")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListRunnersResponseObject); ok {
+		if err := validResponse.VisitListRunnersResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RegisterRunner operation middleware
+func (sh *strictHandler) RegisterRunner(w http.ResponseWriter, r *http.Request, params RegisterRunnerParams) {
+	var request RegisterRunnerRequestObject
+
+	request.Params = params
+
+	var body RegisterRunnerJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RegisterRunner(ctx, request.(RegisterRunnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RegisterRunner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RegisterRunnerResponseObject); ok {
+		if err := validResponse.VisitRegisterRunnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReportRunnerStatus operation middleware
+func (sh *strictHandler) ReportRunnerStatus(w http.ResponseWriter, r *http.Request, params ReportRunnerStatusParams) {
+	var request ReportRunnerStatusRequestObject
+
+	request.Params = params
+
+	var body ReportRunnerStatusJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportRunnerStatus(ctx, request.(ReportRunnerStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportRunnerStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportRunnerStatusResponseObject); ok {
+		if err := validResponse.VisitReportRunnerStatusResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateRunnerToken operation middleware
+func (sh *strictHandler) CreateRunnerToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateRunnerTokenRequestObject
+
+	var body CreateRunnerTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateRunnerToken(ctx, request.(CreateRunnerTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateRunnerToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateRunnerTokenResponseObject); ok {
+		if err := validResponse.VisitCreateRunnerTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeRunner operation middleware
+func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string) {
+	var request RevokeRunnerRequestObject
+
+	request.RunnerId = runnerId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeRunner(ctx, request.(RevokeRunnerRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeRunner")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeRunnerResponseObject); ok {
+		if err := validResponse.VisitRevokeRunnerResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

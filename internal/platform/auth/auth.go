@@ -35,6 +35,7 @@ type Actor struct {
 	UserID     string     // the person behind the request (the agent's owner)
 	TokenID    string     // the credential used
 	Credential Credential // its kind: an agent token never acts as the person
+	RunnerID   string     // the runner the agent token was issued to, if any (#11)
 	Harness    string     // provenance, e.g. "claude-code"
 	Label      string     // provenance, a short session label
 }
@@ -43,7 +44,7 @@ type Actor struct {
 func (a Actor) Command(operation, idempotencyKey, requestHash string) eventstore.Command {
 	return eventstore.Command{
 		ActorID:        a.ID,
-		Via:            eventstore.Via{Credential: string(a.Credential), Harness: a.Harness, Label: a.Label},
+		Via:            eventstore.Via{Credential: string(a.Credential), RunnerID: a.RunnerID, Harness: a.Harness, Label: a.Label},
 		Operation:      operation,
 		IdempotencyKey: idempotencyKey,
 		RequestHash:    requestHash,

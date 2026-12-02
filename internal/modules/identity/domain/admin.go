@@ -49,6 +49,7 @@ type Person struct {
 	Deactivated     bool
 	ActiveAdmins    int      // active admins of the hub, this person included if they are one
 	UnrevokedTokens []string // ids of the person's tokens that aren't revoked yet (person and agent tokens)
+	ActiveRunners   []Runner // the person's agent's runners that aren't revoked yet (#11)
 }
 
 func (p Person) activeAdmin() bool { return !p.Deactivated && p.Role == RoleAdmin }
@@ -65,8 +66,8 @@ var (
 		"Ask an admin of this hub to reactivate you.")
 )
 
-// Deactivate deactivates a person and revokes all their tokens. Deactivating a deactivated person changes nothing;
-// the last active admin can't be deactivated, not even by themselves.
+// Deactivate deactivates a person and revokes all their credentials: tokens and their agent's runners. Deactivating
+// a deactivated person changes nothing; the last active admin can't be deactivated, not even by themselves.
 func Deactivate(p Person) ([]kernel.Event, error) {
 	if !p.Exists {
 		return nil, ErrUserNotFound
@@ -77,11 +78,7 @@ func Deactivate(p Person) ([]kernel.Event, error) {
 	if p.activeAdmin() && p.ActiveAdmins <= 1 {
 		return nil, ErrLastAdmin
 	}
-	out := []kernel.Event{UserDeactivated{UserID: p.ID}}
-	if len(p.UnrevokedTokens) > 0 {
-		out = append(out, TokensRevoked{UserID: p.ID, TokenIDs: p.UnrevokedTokens})
-	}
-	return out, nil
+	return append([]kernel.Event{UserDeactivated{UserID: p.ID}}, credentialsRevoked(p)...), nil
 }
 
 // Reactivate lets a deactivated person sign in again. Reactivating an active person changes nothing.
@@ -123,4 +120,24 @@ func RevokeTokens(p Person, tokenIDs []string) ([]kernel.Event, error) {
 		return nil, nil
 	}
 	return []kernel.Event{TokensRevoked{UserID: p.ID, TokenIDs: tokenIDs}}, nil
+}
+
+// RevokeCredentials revokes all of a person's credentials: their tokens (person and agent tokens) and their agent's
+// runners, so nothing can get new tokens either. With none left to revoke it changes nothing.
+func RevokeCredentials(p Person) ([]kernel.Event, error) {
+	if !p.Exists {
+		return nil, ErrUserNotFound
+	}
+	return credentialsRevoked(p), nil
+}
+
+func credentialsRevoked(p Person) []kernel.Event {
+	var out []kernel.Event
+	if len(p.UnrevokedTokens) > 0 {
+		out = append(out, TokensRevoked{UserID: p.ID, TokenIDs: p.UnrevokedTokens})
+	}
+	for _, r := range p.ActiveRunners {
+		out = append(out, RunnerRevoked{RunnerID: r.ID, AgentID: r.AgentID})
+	}
+	return out
 }

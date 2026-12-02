@@ -60,10 +60,11 @@ func (s *Service) RevokeUserToken(ctx context.Context, a auth.Actor, ref, tokenI
 	return err
 }
 
-// RevokeUserTokens revokes all of a person's tokens: person tokens (CLI, web sessions) and agent tokens.
+// RevokeUserTokens revokes all of a person's credentials: person tokens (CLI, web sessions), agent tokens and their
+// agent's runners, so no runner can get new tokens either.
 func (s *Service) RevokeUserTokens(ctx context.Context, a auth.Actor, ref string) error {
 	_, err := s.managePerson(ctx, a, a.Command("revoke_user_tokens", "", ""), ref,
-		decideWith(func(p domain.Person) ([]kernel.Event, error) { return domain.RevokeTokens(p, p.UnrevokedTokens) }))
+		decideWith(domain.RevokeCredentials))
 	return err
 }
 
@@ -105,6 +106,13 @@ func (s *Service) managePerson(ctx context.Context, a auth.Actor, cmd eventstore
 			p.Exists, p.ID, p.Role, p.Deactivated = true, u.ID, u.Role, u.DeactivatedAt != nil
 			if p.UnrevokedTokens, err = q.UnrevokedTokenIDsOfUser(ctx, u.ID); err != nil {
 				return eventstore.Decision[string]{}, err
+			}
+			runners, err := q.ActiveRunnersOfUser(ctx, u.ID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			for _, r := range runners {
+				p.ActiveRunners = append(p.ActiveRunners, toRunner(r))
 			}
 		case !errors.Is(err, domain.ErrUserNotFound):
 			return eventstore.Decision[string]{}, err
