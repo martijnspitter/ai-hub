@@ -109,9 +109,16 @@ func startServer(t *testing.T, dev bool) string {
 // (waiting for Serve to return); the test's cleanup stops it too.
 func startServerOn(t *testing.T, dev bool, databaseURL string) (string, func()) {
 	t.Helper()
+	return startServerWith(t, dev, databaseURL, func(*config.Config) {})
+}
+
+// startServerWith is startServerOn with configure changing the configuration first.
+func startServerWith(t *testing.T, dev bool, databaseURL string, configure func(*config.Config)) (string, func()) {
+	t.Helper()
 	cfg := config.Defaults()
 	cfg.Dev = dev
 	cfg.Database.URL = databaseURL
+	configure(&cfg)
 	ctx, cancel := context.WithCancel(context.Background())
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

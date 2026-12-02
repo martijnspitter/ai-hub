@@ -27,11 +27,21 @@ type Placed struct {
 
 // ReplyAs posts body by actorID (whose unit is unit) as a reply in the thread of ref (any message in it), with the
 // rules of reply_to_thread, through another module's command transaction.
+// Its hop counts the agent messages that end the thread (#95); asks are for people, so the loop guard's limits don't
+// apply.
 func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string) (Placed, error) {
-	return replyAs(ctx, store.New(tx), actorID, unit, ref, messageID, body, nil, mentions)
+	q := store.New(tx)
+	hop := func(threadID string) (int, error) {
+		trailing, _, err := threadLoad(ctx, q, threadID)
+		return domain.Hop(actorID, trailing, -1), err
+	}
+	return replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, hop)
 }
 
-func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []string, ref, messageID, body string, attached []cards.Card, mentions []string) (Placed, error) {
+// replyAs posts a reply; hop gives the reply's hop for its thread, or refuses it (the loop guard).
+func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []string, ref, messageID, body string, attached []cards.Card, mentions []string,
+	hop func(threadID string) (int, error),
+) (Placed, error) {
 	m, err := q.MessageByID(ctx, ref)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Placed{}, domain.ErrThreadNotFound
@@ -49,7 +59,14 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 		if err != nil {
 			return Placed{}, err
 		}
-		events, err = domain.ReplyDirect(d, unit, m.ThreadID, actorID, messageID, body, attached, mentions)
+		if !d.VisibleTo(unit) {
+			return Placed{}, domain.ErrThreadNotFound
+		}
+		n, err := hop(m.ThreadID)
+		if err != nil {
+			return Placed{}, err
+		}
+		events, err = domain.ReplyDirect(d, unit, m.ThreadID, actorID, messageID, body, attached, mentions, n)
 		if err != nil {
 			return Placed{}, err
 		}
@@ -58,7 +75,11 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 		if err != nil {
 			return Placed{}, err
 		}
-		if events, err = domain.Reply(c, m.ThreadID, actorID, messageID, body, attached, mentions); err != nil {
+		n, err := hop(m.ThreadID)
+		if err != nil {
+			return Placed{}, err
+		}
+		if events, err = domain.Reply(c, m.ThreadID, actorID, messageID, body, attached, mentions, n); err != nil {
 			return Placed{}, err
 		}
 	}
@@ -90,7 +111,7 @@ func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, ot
 	default:
 		return Placed{}, err
 	}
-	posted, err := domain.PostDirect(d, []string{actorID}, actorID, messageID, body, nil, mentions)
+	posted, err := domain.PostDirect(d, []string{actorID}, actorID, messageID, body, nil, mentions, domain.Hop(actorID, 0, -1))
 	if err != nil {
 		return Placed{}, err
 	}

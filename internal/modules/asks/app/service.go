@@ -33,6 +33,10 @@ type Threads interface {
 	PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string) (messagingapp.Placed, error)
 	PostNotice(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string) (messagingapp.Placed, error)
 	MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error)
+	// ReplyLimit is the loop guard's verdict (#95) on agentID's reply to trigger in threadID: "" or a reason.
+	ReplyLimit(ctx context.Context, tx pgx.Tx, agentID, threadID, trigger string, maxAgentHops, agentThreadBudget int) (string, error)
+	// PostLimitNotice tells the owners that the loop guard stopped their agents in threadID.
+	PostLimitNotice(ctx context.Context, tx pgx.Tx, threadID, noticeID, code string, owners []auth.Profile, maxAgentHops, agentThreadBudget int) (messagingapp.Placed, error)
 }
 
 // Items reads the inbox item a wake request is about. The inbox module implements it (inboxapp.TxItems).
@@ -48,8 +52,10 @@ type Deps struct {
 	Items      Items
 	// Mentions resolves the handles mentioned in a question (messaging).
 	Mentions func(ctx context.Context, body string) ([]string, error)
-	Wake     *eventstore.Listener // wakes waiting Get calls when events are committed
-	Clock    kernel.Clock
+	// LimitOwners are whom the loop guard's notice tells when it stops agents in a thread (messaging, #95).
+	LimitOwners func(ctx context.Context, threadID string, agentIDs ...string) ([]auth.Profile, error)
+	Wake        *eventstore.Listener // wakes waiting Get calls when events are committed
+	Clock       kernel.Clock
 }
 
 // Service is the asks module's application service.
@@ -504,6 +510,21 @@ func (TxAsks) AskedFor(ctx context.Context, tx pgx.Tx, messageID string) ([]stri
 	}
 	return ids, err
 }
+
+// AgentLimits reads an agent's loop guard limits from its policy through the command's transaction (#95); it
+// implements messagingapp.Limits.
+func (TxAsks) AgentLimits(ctx context.Context, tx pgx.Tx, agentID string) (maxAgentHops, agentThreadBudget int, err error) {
+	row, err := store.New(tx).PolicyOf(ctx, agentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.DefaultMaxAgentHops, domain.DefaultAgentThreadBudget, nil
+	}
+	if err != nil {
+		return 0, 0, err
+	}
+	return int(row.MaxAgentHops), int(row.AgentThreadBudget), nil
+}
+
+var _ messagingapp.Limits = TxAsks{}
 
 // isUniqueRace reports a lost race on a unique read-model column: the other request's row is there now.
 func isUniqueRace(err error) bool { return db.IsUniqueViolation(err) }

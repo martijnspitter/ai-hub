@@ -136,7 +136,7 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached)
+	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger))
 	if err != nil {
 		return nil, err
 	}
@@ -173,7 +173,7 @@ func (h *Messaging) ReplyToThread(ctx context.Context, req api.ReplyToThreadRequ
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached)
+	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Params.HubTrigger))
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +259,7 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached)
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger))
 	if err != nil {
 		return nil, err
 	}
@@ -345,6 +345,8 @@ func toMessage(v app.MessageView) api.Message {
 		Id: v.Message.ID, ThreadId: v.Message.ThreadID, ChannelId: v.Message.SpaceID, Author: toActor(v.Author),
 		Body: v.Message.Body, CreatedAt: v.Message.CreatedAt,
 	}
+	hop := int(v.Message.Hop)
+	m.Hop = &hop
 	if len(v.Mentions) > 0 {
 		mentions := toActors(v.Mentions)
 		m.Mentions = &mentions
@@ -462,4 +464,11 @@ func toThread(v app.ThreadView) api.Thread {
 		t.Participants = &participants
 	}
 	return t
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

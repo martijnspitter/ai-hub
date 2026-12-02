@@ -65,7 +65,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 				return problemError(conv.ApplicationproblemJSONDefault, conv.StatusCode())
 			}
 			resp, err := s.api.PostDirectMessageWithResponse(cmd.Context(), c.Id,
-				&client.PostDirectMessageParams{IdempotencyKey: base + ":message"}, client.PostMessageRequest{Body: text, Cards: attached})
+				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
 			if err != nil {
 				return unreachable(s.server, err)
 			}

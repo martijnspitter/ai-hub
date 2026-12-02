@@ -64,10 +64,11 @@ SELECT * FROM wake_requests WHERE agent_id = $1 AND item_id = $2 AND mode = $3;
 SELECT * FROM wake_requests WHERE id = $1;
 
 -- name: UpsertPolicy :exec
-INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at,
+                            max_agent_hops, agent_thread_budget)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 ON CONFLICT (agent_id) DO UPDATE SET anyone_may_wake = $2, allowed_senders = $3, wake_talk = $4, wake_work = $5,
-                                     away_cover = $6, updated_at = $7;
+                                     away_cover = $6, updated_at = $7, max_agent_hops = $8, agent_thread_budget = $9;
 
 -- name: PolicyOf :one
 SELECT * FROM agent_policies WHERE agent_id = $1;

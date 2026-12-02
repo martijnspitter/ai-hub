@@ -49,7 +49,7 @@ func applyPolicy(p Policy, e kernel.Event) Policy {
 	if ev, ok := e.(PolicyChanged); ok {
 		return Policy{
 			AnyoneMayWake: ev.AnyoneMayWake, AllowedSenders: ev.AllowedSenders, WakeTalk: ev.WakeTalk, WakeWork: ev.WakeWork,
-			AwayCover: ev.AwayCover,
+			AwayCover: ev.AwayCover, MaxAgentHops: ev.MaxAgentHops, AgentThreadBudget: ev.AgentThreadBudget,
 		}
 	}
 	return p
@@ -66,16 +66,22 @@ func TestChangePolicy(t *testing.T) {
 	auto, no, yes := WakeAuto, false, true
 	t.Run("from the defaults", func(t *testing.T) {
 		kerneltest.Given(t, DefaultPolicy(), applyPolicy).When(change(PolicyChange{WakeTalk: &auto, AwayCover: &yes})).
-			Then(PolicyChanged{AgentID: annaAgent, AnyoneMayWake: true, WakeTalk: WakeAuto, WakeWork: WakeAskOwner, AwayCover: true})
+			Then(PolicyChanged{AgentID: annaAgent, AnyoneMayWake: true, WakeTalk: WakeAuto, WakeWork: WakeAskOwner, AwayCover: true, MaxAgentHops: 4, AgentThreadBudget: 20})
+	})
+	t.Run("loop guard limits (#95)", func(t *testing.T) {
+		hops, budget, tooMany := 6, 50, 21
+		kerneltest.Given(t, DefaultPolicy(), applyPolicy).When(change(PolicyChange{MaxAgentHops: &hops, AgentThreadBudget: &budget})).
+			Then(PolicyChanged{AgentID: annaAgent, AnyoneMayWake: true, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner, MaxAgentHops: 6, AgentThreadBudget: 50})
+		kerneltest.Given(t, DefaultPolicy(), applyPolicy).When(change(PolicyChange{MaxAgentHops: &tooMany})).ThenError("invalid_max_agent_hops")
 	})
 	t.Run("only some senders", func(t *testing.T) {
 		kerneltest.Given(t, DefaultPolicy(), applyPolicy).When(change(PolicyChange{AnyoneMayWake: &no, AllowedSenders: []string{carol, bob, bob}})).
-			Then(PolicyChanged{AgentID: annaAgent, AllowedSenders: []string{bob, carol}, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner})
+			Then(PolicyChanged{AgentID: annaAgent, AllowedSenders: []string{bob, carol}, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner, MaxAgentHops: 4, AgentThreadBudget: 20})
 	})
 	t.Run("anyone again drops the list", func(t *testing.T) {
-		kerneltest.Given(t, DefaultPolicy(), applyPolicy, PolicyChanged{AgentID: annaAgent, AllowedSenders: []string{bob}, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner}).
+		kerneltest.Given(t, DefaultPolicy(), applyPolicy, PolicyChanged{AgentID: annaAgent, AllowedSenders: []string{bob}, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner, MaxAgentHops: 4, AgentThreadBudget: 20}).
 			When(change(PolicyChange{AnyoneMayWake: &yes})).
-			Then(PolicyChanged{AgentID: annaAgent, AnyoneMayWake: true, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner})
+			Then(PolicyChanged{AgentID: annaAgent, AnyoneMayWake: true, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner, MaxAgentHops: 4, AgentThreadBudget: 20})
 	})
 	t.Run("no change, nothing recorded", func(t *testing.T) {
 		ask := WakeAskOwner
@@ -147,6 +153,11 @@ func TestRequestWake(t *testing.T) {
 		r.Trigger = trigger(bob)
 		p := Policy{AnyoneMayWake: true, WakeTalk: WakeAskOwner, WakeWork: WakeDeny}
 		kerneltest.Given(t, p, nil).When(request(p, r)).Then(requested(bob, WakeDeny, ReasonPolicy, ""))
+	})
+	t.Run("the loop guard denies whatever the policy says (#95)", func(t *testing.T) {
+		r := base
+		r.Trigger, r.LoopGuard = trigger(anna), ReasonAgentLoopLimit
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(requested(anna, WakeDeny, ReasonAgentLoopLimit, ""))
 	})
 	t.Run("only items in the agent's own inbox", func(t *testing.T) {
 		r := base

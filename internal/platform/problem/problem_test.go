@@ -55,6 +55,7 @@ func TestFromErrorMapsKernelErrors(t *testing.T) {
 		kernel.Forbidden("nope", "m", "h"):         http.StatusForbidden,
 		kernel.Unauthenticated("who", "m", "h"):    http.StatusUnauthorized,
 		kernel.PreconditionFailed("old", "m", "h"): http.StatusPreconditionFailed,
+		kernel.Limit("too_far", "m", "h"):          http.StatusTooManyRequests,
 	}
 	for ke, status := range cases {
 		p := FromError(fmt.Errorf("wrapped: %w", ke))

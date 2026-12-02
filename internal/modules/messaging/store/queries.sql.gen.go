@@ -178,7 +178,7 @@ func (q *Queries) InsertMember(ctx context.Context, arg InsertMemberParams) erro
 }
 
 const insertMessage = `-- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 `
 
 type InsertMessageParams struct {
@@ -192,6 +192,7 @@ type InsertMessageParams struct {
 	Via       []byte
 	CreatedAt time.Time
 	Seq       int64
+	Hop       int32
 }
 
 func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) error {
@@ -206,6 +207,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) er
 		arg.Via,
 		arg.CreatedAt,
 		arg.Seq,
+		arg.Hop,
 	)
 	return err
 }
@@ -272,6 +274,36 @@ func (q *Queries) IsMember(ctx context.Context, arg IsMemberParams) (bool, error
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const latestAuthorsInThread = `-- name: LatestAuthorsInThread :many
+SELECT author_id FROM messages WHERE thread_id = $1 ORDER BY seq DESC LIMIT $2
+`
+
+type LatestAuthorsInThreadParams struct {
+	ThreadID string
+	MaxRows  int32
+}
+
+// Who wrote the thread's latest messages, newest first: the loop guard counts the agent messages that end it (#95).
+func (q *Queries) LatestAuthorsInThread(ctx context.Context, arg LatestAuthorsInThreadParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, latestAuthorsInThread, arg.ThreadID, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var author_id string
+		if err := rows.Scan(&author_id); err != nil {
+			return nil, err
+		}
+		items = append(items, author_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listChannels = `-- name: ListChannels :many
@@ -415,7 +447,7 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 }
 
 const listThreads = `-- name: ListThreads :many
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.space_id = $1::text AND t.last_seq < $2::bigint
 ORDER BY t.last_seq DESC
@@ -463,6 +495,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Message.DeletedBy,
 			&i.Message.Version,
 			&i.Message.EditedAt,
+			&i.Message.Hop,
 			&i.ChannelName,
 		); err != nil {
 			return nil, err
@@ -476,7 +509,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 }
 
 const lockMessage = `-- name: LockMessage :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at FROM messages WHERE id = $1 FOR UPDATE
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = $1 FOR UPDATE
 `
 
 // Locks a message for deleting, before the append lock, so two deletes of one message queue up.
@@ -498,12 +531,13 @@ func (q *Queries) LockMessage(ctx context.Context, id string) (Message, error) {
 		&i.DeletedBy,
 		&i.Version,
 		&i.EditedAt,
+		&i.Hop,
 	)
 	return i, err
 }
 
 const messageByID = `-- name: MessageByID :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at FROM messages WHERE id = $1
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = $1
 `
 
 func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
@@ -524,12 +558,13 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 		&i.DeletedBy,
 		&i.Version,
 		&i.EditedAt,
+		&i.Hop,
 	)
 	return i, err
 }
 
 const messagesByIDs = `-- name: MessagesByIDs :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at FROM messages WHERE id = ANY($1::text[])
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, error) {
@@ -556,6 +591,7 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 			&i.DeletedBy,
 			&i.Version,
 			&i.EditedAt,
+			&i.Hop,
 		); err != nil {
 			return nil, err
 		}
@@ -568,7 +604,7 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 }
 
 const messagesInThread = `-- name: MessagesInThread :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages
 WHERE thread_id = $1::text AND seq > $2::bigint
 ORDER BY seq
 LIMIT $3
@@ -604,6 +640,7 @@ func (q *Queries) MessagesInThread(ctx context.Context, arg MessagesInThreadPara
 			&i.DeletedBy,
 			&i.Version,
 			&i.EditedAt,
+			&i.Hop,
 		); err != nil {
 			return nil, err
 		}
@@ -645,6 +682,25 @@ func (q *Queries) Participants(ctx context.Context, spaceIds []string) ([]Partic
 		return nil, err
 	}
 	return items, nil
+}
+
+const recentAgentMessagesInThread = `-- name: RecentAgentMessagesInThread :one
+SELECT count(*)::int FROM messages m
+WHERE m.thread_id = $1::text AND m.author_id LIKE 'agt\_%' AND m.created_at > $2::timestamptz
+  AND m.seq > coalesce((SELECT max(p.seq) FROM messages p WHERE p.thread_id = $1::text AND p.author_id LIKE 'usr\_%'), 0)
+`
+
+type RecentAgentMessagesInThreadParams struct {
+	ThreadID string
+	Since    time.Time
+}
+
+// How many agent messages the thread got since since, after its latest person's message: the agent budget (#95).
+func (q *Queries) RecentAgentMessagesInThread(ctx context.Context, arg RecentAgentMessagesInThreadParams) (int32, error) {
+	row := q.db.QueryRow(ctx, recentAgentMessagesInThread, arg.ThreadID, arg.Since)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const spaceByID = `-- name: SpaceByID :one
@@ -693,7 +749,7 @@ func (q *Queries) ThreadAuthors(ctx context.Context, threadID string) ([]string,
 }
 
 const threadView = `-- name: ThreadView :one
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.id = $1
 `
@@ -727,6 +783,7 @@ func (q *Queries) ThreadView(ctx context.Context, id string) (ThreadViewRow, err
 		&i.Message.DeletedBy,
 		&i.Message.Version,
 		&i.Message.EditedAt,
+		&i.Message.Hop,
 		&i.ChannelName,
 	)
 	return i, err

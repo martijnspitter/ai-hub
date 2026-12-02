@@ -39,7 +39,9 @@ type apiHandlers struct {
 var _ api.StrictServerInterface = apiHandlers{}
 
 // mountAPI serves the spec-first API under /v1 (ADR-0016).
-func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules, info api.ServerInfo) {
+func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules, info api.ServerInfo,
+	limiter *agentRateLimiter,
+) {
 	writeErr := func(w http.ResponseWriter, r *http.Request, err error) {
 		p := problem.FromError(err)
 		if p.Status >= http.StatusInternalServerError {
@@ -48,7 +50,8 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		problem.Write(w, httpserver.RequestID(r.Context()), p)
 	}
 	// The last middleware runs first: an incompatible client hears that before anything about its credentials.
-	middlewares := []api.StrictMiddlewareFunc{requireAuth(rules), requireCompatibleClient(info)}
+	// Agent tokens' writes are rate limited once they have passed both (#95).
+	middlewares := []api.StrictMiddlewareFunc{limitAgentWrites(limiter), requireAuth(rules), requireCompatibleClient(info)}
 	strict := api.NewStrictHandlerWithOptions(handlers, middlewares, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem.Write(w, httpserver.RequestID(r.Context()),

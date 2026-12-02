@@ -28,6 +28,14 @@ type Config struct {
 	Database         Database `yaml:"database"`
 	Log              Log      `yaml:"log"`
 	Auth             Auth     `yaml:"auth"`
+	Limits           Limits   `yaml:"limits"`
+}
+
+// Limits are the hub's rate limits (#95).
+type Limits struct {
+	// AgentWritesPerMinute is how many writes (POST) each agent token may make a minute (HUB_AGENT_RATE_LIMIT);
+	// 0 turns the limit off. Kept in memory: one hub replica.
+	AgentWritesPerMinute int `yaml:"agent_writes_per_minute"`
 }
 
 // Auth configures how people sign in (ADR-0011). Dev login (email only, no real authentication) exists in dev
@@ -107,8 +115,9 @@ type LoadOptions struct {
 // Defaults returns the built-in defaults.
 func Defaults() Config {
 	return Config{
-		HTTP: HTTP{Addr: "127.0.0.1:8080"},
-		Log:  Log{Level: "info"},
+		HTTP:   HTTP{Addr: "127.0.0.1:8080"},
+		Log:    Log{Level: "info"},
+		Limits: Limits{AgentWritesPerMinute: 60},
 	}
 }
 
@@ -195,6 +204,13 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 			return fmt.Errorf("%s=%q is not a boolean (use true or false)", key, v)
 		}
 		*dst = b
+	}
+	if v, ok := lookup("HUB_AGENT_RATE_LIMIT"); ok && strings.TrimSpace(v) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < 0 {
+			return fmt.Errorf("HUB_AGENT_RATE_LIMIT=%q is not a number of writes a minute (0 turns the limit off)", v)
+		}
+		cfg.Limits.AgentWritesPerMinute = n
 	}
 	if v, ok := lookup("HUB_DEV_LOGIN"); ok && strings.TrimSpace(v) != "" {
 		b, err := strconv.ParseBool(strings.TrimSpace(v))

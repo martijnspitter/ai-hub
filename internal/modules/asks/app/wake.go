@@ -31,13 +31,29 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 		return WakeView{}, err
 	}
 
+	policy, _, err := s.policyOf(ctx, s.q, a.ID)
+	if err != nil {
+		return WakeView{}, err
+	}
 	// What the texts need to say, read before the command (no pool reads while it holds the append lock).
-	var trigger domain.Trigger
+	var (
+		trigger   domain.Trigger
+		loopGuard string
+	)
 	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		trigger, err = s.trigger(ctx, tx, itemID)
+		if trigger, err = s.trigger(ctx, tx, itemID); err != nil || !trigger.Exists {
+			return err
+		}
+		loopGuard, err = s.Threads.ReplyLimit(ctx, tx, a.ID, trigger.ThreadID, trigger.MessageID, policy.MaxAgentHops, policy.AgentThreadBudget)
 		return err
 	}); err != nil {
 		return WakeView{}, err
+	}
+	var owners []auth.Profile // whom the loop guard's notice tells
+	if loopGuard != "" {
+		if owners, err = s.LimitOwners(ctx, trigger.ThreadID, a.ID, trigger.AuthorID); err != nil {
+			return WakeView{}, err
+		}
 	}
 	profiles, err := s.resolve(ctx, []string{a.ID, trigger.AuthorID})
 	if err != nil {
@@ -47,10 +63,6 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 	wakee := domain.Wakee{AgentID: a.ID}
 	if agent.OnBehalfOf != nil {
 		wakee.OwnerID = agent.OnBehalfOf.ID
-	}
-	policy, _, err := s.policyOf(ctx, s.q, a.ID)
-	if err != nil {
-		return WakeView{}, err
 	}
 	author := profiles[trigger.AuthorID]
 	requestID, askID := kernel.NewID("wak"), kernel.NewID("ask")
@@ -75,6 +87,12 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 			if r.Trigger.AuthorID != trigger.AuthorID {
 				return eventstore.Decision[string]{}, fmt.Errorf("wake request: the author of item %s changed", itemID)
 			}
+			if r.Trigger.Exists {
+				r.LoopGuard, err = s.Threads.ReplyLimit(ctx, tx, a.ID, r.Trigger.ThreadID, r.Trigger.MessageID, policy.MaxAgentHops, policy.AgentThreadBudget)
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+			}
 			requested, ask, outcome, err := domain.RequestWake(policy, r)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -89,7 +107,15 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 				created := ask.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, domain.WakeContextOf(requested))
 				events = append(append(events, placed.Events...), askEvent(ask.ID, placed.Scope, created))
 			}
-			if outcome.Decision == domain.WakeDeny && r.Trigger.AuthorID != eventstore.SystemActor {
+			if domain.LoopGuarded(outcome.Reason) {
+				// The owners hear it, not the trigger's author: that may be the other agent, whom a notice would wake.
+				placed, err := s.Threads.PostLimitNotice(ctx, tx, r.Trigger.ThreadID, noticeID, outcome.Reason, owners,
+					policy.MaxAgentHops, policy.AgentThreadBudget)
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				events = append(events, placed.Events...)
+			} else if outcome.Decision == domain.WakeDeny && r.Trigger.AuthorID != eventstore.SystemActor {
 				body := deniedNotice(author, agent, policyDenied(agent, outcome.Reason, mode))
 				placed, err := s.Threads.PostNotice(ctx, tx, r.Trigger.ThreadID, noticeID, body, []string{r.Trigger.AuthorID})
 				if err != nil {
@@ -194,7 +220,7 @@ func (s *Service) policyOf(ctx context.Context, q *store.Queries, agentID string
 	}
 	return domain.Policy{
 		AnyoneMayWake: row.AnyoneMayWake, AllowedSenders: row.AllowedSenders, WakeTalk: row.WakeTalk, WakeWork: row.WakeWork,
-		AwayCover: row.AwayCover,
+		AwayCover: row.AwayCover, MaxAgentHops: int(row.MaxAgentHops), AgentThreadBudget: int(row.AgentThreadBudget),
 	}, &row, nil
 }
 
@@ -240,11 +266,13 @@ func (s *Service) Policy(ctx context.Context, a auth.Actor) (PolicyView, error) 
 
 // SetPolicy is a change to an agent's policy, with senders named by handle.
 type SetPolicy struct {
-	AnyoneMayWake *bool
-	Senders       []string // handles; with AnyoneMayWake false
-	WakeTalk      *string
-	WakeWork      *string
-	AwayCover     *bool
+	AnyoneMayWake     *bool
+	Senders           []string // handles; with AnyoneMayWake false
+	WakeTalk          *string
+	WakeWork          *string
+	AwayCover         *bool
+	MaxAgentHops      *int
+	AgentThreadBudget *int
 }
 
 // SetPolicy changes the policy of the person's own agent. Owner-only: the caller checked the person token.
@@ -257,8 +285,11 @@ func (s *Service) SetPolicy(ctx context.Context, a auth.Actor, idemKey string, i
 	if err != nil {
 		return PolicyView{}, err
 	}
-	change := domain.PolicyChange{AnyoneMayWake: in.AnyoneMayWake, AllowedSenders: senders, WakeTalk: in.WakeTalk, WakeWork: in.WakeWork, AwayCover: in.AwayCover}
-	hash := eventstore.HashRequest(in.AnyoneMayWake, in.Senders, in.WakeTalk, in.WakeWork, in.AwayCover)
+	change := domain.PolicyChange{
+		AnyoneMayWake: in.AnyoneMayWake, AllowedSenders: senders, WakeTalk: in.WakeTalk, WakeWork: in.WakeWork, AwayCover: in.AwayCover,
+		MaxAgentHops: in.MaxAgentHops, AgentThreadBudget: in.AgentThreadBudget,
+	}
+	hash := eventstore.HashRequest(in.AnyoneMayWake, in.Senders, in.WakeTalk, in.WakeWork, in.AwayCover, in.MaxAgentHops, in.AgentThreadBudget)
 	_, err = eventstore.Execute(ctx, s.events, a.Command("set_agent_policy", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			current, _, err := s.policyOf(ctx, store.New(tx), agentID)

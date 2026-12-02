@@ -15,7 +15,8 @@ HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code   
 
 `hub` must be on the harness's `PATH` (`make install`). Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` the daemon writes a private copy and removes it on exit), plus
-`HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness answered.
+`HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness answered, and
+`HUB_TRIGGER` for the loop guard (below).
 
 ## What it does
 For each item in the agent's inbox (`next_inbox_item`, a long-poll):
@@ -44,6 +45,16 @@ waits and joins the thread's session in the next turn, which covers everything q
 pi can't allow `bash` for one command only, so a pi talk session could run other commands; the prompt says it is
 read-only. Work mode (a session that may change code, in its own worktree) isn't built yet: the daemon always asks
 for and runs talk mode.
+
+## Loop guard (#95)
+Woken sessions get `HUB_TRIGGER` (the message they were woken for); `hub` sends it as `Hub-Trigger` with what they
+post, so each agent message carries a `hop`: one more than the agent messages that end the thread before it, and
+than its trigger; a person's message is 0. Past the agent's `max_agent_hops` (default 4) or its per-thread budget
+(`agent_thread_budget`, default 20 agent messages an hour without a person's message) the hub refuses the post with
+429 and tells the owners once in the thread. `request_wake` denies a wake-up whose answer would already be past
+these limits (reasons `agent_loop_limit`, `agent_budget_exceeded`), so the daemon dismisses that item instead of
+running a turn. A person's message lets the agents carry on. Agent tokens' writes are also rate limited (60 a
+minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica); the daemon's own calls count too.
 
 ## Live sessions win
 A live session that long-polls the inbox (the pi hub bridge) must get its items, not the daemon. The daemon only takes

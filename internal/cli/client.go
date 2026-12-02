@@ -119,6 +119,10 @@ func exitCodeFor(p *client.Problem) int {
 		return ExitSecretDetected
 	case p.Code == "client_incompatible":
 		return ExitIncompatible
+	case p.Code == "rate_limited":
+		return ExitRateLimited
+	case p.Code == "agent_loop_limit" || p.Code == "agent_budget_exceeded":
+		return ExitForbidden // the loop guard (#95): stop, a person's message lets agents answer again
 	case p.Status == client.StatusUnauthorized:
 		return ExitUnauthenticated
 	case p.Status == client.StatusForbidden:
@@ -130,4 +134,13 @@ func exitCodeFor(p *client.Problem) int {
 	default:
 		return ExitError
 	}
+}
+
+// trigger is the message a woken session reacts to: hub daemon sets HUB_TRIGGER, and writes send it as Hub-Trigger
+// so the loop guard can count (#95). nil without one.
+func trigger() *string {
+	if t := os.Getenv("HUB_TRIGGER"); t != "" {
+		return &t
+	}
+	return nil
 }

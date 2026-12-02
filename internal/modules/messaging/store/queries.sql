@@ -8,7 +8,7 @@ INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 
 -- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10);
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: InsertThread :exec
 INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4);
@@ -115,3 +115,13 @@ WHERE id = sqlc.arg(id);
 -- name: LockMessage :one
 -- Locks a message for deleting, before the append lock, so two deletes of one message queue up.
 SELECT * FROM messages WHERE id = $1 FOR UPDATE;
+
+-- name: LatestAuthorsInThread :many
+-- Who wrote the thread's latest messages, newest first: the loop guard counts the agent messages that end it (#95).
+SELECT author_id FROM messages WHERE thread_id = $1 ORDER BY seq DESC LIMIT sqlc.arg(max_rows);
+
+-- name: RecentAgentMessagesInThread :one
+-- How many agent messages the thread got since since, after its latest person's message: the agent budget (#95).
+SELECT count(*)::int FROM messages m
+WHERE m.thread_id = sqlc.arg(thread_id)::text AND m.author_id LIKE 'agt\_%' AND m.created_at > sqlc.arg(since)::timestamptz
+  AND m.seq > coalesce((SELECT max(p.seq) FROM messages p WHERE p.thread_id = sqlc.arg(thread_id)::text AND p.author_id LIKE 'usr\_%'), 0);

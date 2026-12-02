@@ -89,6 +89,8 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return q.UpsertPolicy(ctx, UpsertPolicyParams{
 			AgentID: ev.AgentID, AnyoneMayWake: ev.AnyoneMayWake, AllowedSenders: nonNil(ev.AllowedSenders),
 			WakeTalk: ev.WakeTalk, WakeWork: ev.WakeWork, AwayCover: ev.AwayCover, UpdatedAt: e.OccurredAt,
+			MaxAgentHops:      int32(orDefault(ev.MaxAgentHops, domain.DefaultMaxAgentHops)),
+			AgentThreadBudget: int32(orDefault(ev.AgentThreadBudget, domain.DefaultAgentThreadBudget)),
 		})
 	}
 	return nil
@@ -112,3 +114,11 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+
+// orDefault is n, or def for a field an older event doesn't have.
+func orDefault(n, def int) int {
+	if n == 0 {
+		return def
+	}
+	return n
+}

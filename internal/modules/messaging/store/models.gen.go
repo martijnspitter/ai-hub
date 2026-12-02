@@ -23,6 +23,7 @@ type Message struct {
 	DeletedBy *string
 	Version   int32
 	EditedAt  *time.Time
+	Hop       int32
 }
 
 type Space struct {

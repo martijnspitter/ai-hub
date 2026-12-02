@@ -87,7 +87,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	})
 	identity := identityapp.New(events, pool, nil,
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}))
-	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{})
+	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}))
 	wake := eventstore.NewListener(pool, logger)
 	inbox := inboxapp.New(events, pool, identity, wake, nil)
 
@@ -104,7 +104,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Asks are as visible as the thread they are asked in.
 	asks := asksapp.New(events, pool, asksapp.Deps{
 		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
-		Mentions: messaging.Mentions, Wake: wake,
+		Mentions: messaging.Mentions, LimitOwners: messaging.LimitOwners, Wake: wake,
 	})
 	asksHandlers := askshttp.New(asks)
 	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
@@ -123,7 +123,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// unit as scope (actor:<id>), which inbox.CanSeeScope already lets the unit see.
 		Sessions: sessionshttp.New(sessionsapp.New(events, pool, identity, threadRoot(messaging), nil)),
 	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info)
+	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
 	h.Handle("/", webApp(web.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})

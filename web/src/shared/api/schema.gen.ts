@@ -1234,6 +1234,11 @@ export interface components {
             /** @description The message's typed cards (ADR-0026), in order. Omitted when there are none. */
             cards?: components["schemas"]["Card"][];
             via?: components["schemas"]["Via"];
+            /**
+             * @description Loop guard (#95): 0 for a person's message (and the hub's notices); for an agent's, one more than the
+             *     message it reacts to, and at least one more than the agent messages that end the thread before it.
+             */
+            hop?: number;
             /** Format: date-time */
             created_at: string;
             /**
@@ -1729,6 +1734,8 @@ export interface components {
             docs_url?: string;
             /** @description Field-level validation errors. */
             errors?: components["schemas"]["FieldError"][];
+            /** @description With 429 `rate_limited`, seconds until a retry can succeed (also the `Retry-After` header). */
+            retry_after?: number;
         };
         FieldError: {
             /** @description JSON pointer or parameter name, e.g. `/body` or `limit`. */
@@ -1953,9 +1960,11 @@ export interface components {
             /**
              * @description `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
              *     `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+             *     `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
+             *     thread budget, so it isn't woken.
              * @enum {string}
              */
-            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner";
+            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded";
             /** @description With `ask_owner`, the wake ask as it is now. */
             ask?: components["schemas"]["Ask"];
             /** Format: date-time */
@@ -1971,6 +1980,13 @@ export interface components {
             wake_work: components["schemas"]["WakeRule"];
             /** @description Answer in talk mode while you are away. Off until you turn it on. */
             away_cover: boolean;
+            /** @description Loop guard (#95): the highest `hop` your agent may post at; agents answering each other stop there. Default 4. */
+            max_agent_hops: number;
+            /**
+             * @description Loop guard (#95): how many agent messages a thread may get within an hour without a person's message in
+             *     between before your agent may post no more there. Default 20.
+             */
+            agent_thread_budget: number;
             /**
              * Format: date-time
              * @description When you last changed it; null while it has the defaults.
@@ -1984,6 +2000,8 @@ export interface components {
             wake_talk?: components["schemas"]["WakeRule"];
             wake_work?: components["schemas"]["WakeRule"];
             away_cover?: boolean;
+            max_agent_hops?: number;
+            agent_thread_budget?: number;
         };
         /**
          * @description `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
@@ -2094,6 +2112,12 @@ export interface components {
         ThreadId: string;
         /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
         Harness: string;
+        /**
+         * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+         *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+         *     lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+         */
+        Trigger: string;
         /** @description A short label for the agent session, for provenance. */
         SessionLabel: string;
         /** @description Message id (`msg_…`). */
@@ -3083,6 +3107,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+                 *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+                 *     lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+                 */
+                "Hub-Trigger"?: components["parameters"]["Trigger"];
             };
             path: {
                 /** @description Channel id (`spc_…`) or name (`dev`). */
@@ -3199,6 +3229,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+                 *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+                 *     lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+                 */
+                "Hub-Trigger"?: components["parameters"]["Trigger"];
             };
             path: {
                 /** @description Id of any message in the thread (usually the root). */
@@ -3591,6 +3627,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+                 *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+                 *     lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+                 */
+                "Hub-Trigger"?: components["parameters"]["Trigger"];
             };
             path: {
                 /** @description Direct conversation id (`spc_…`). */

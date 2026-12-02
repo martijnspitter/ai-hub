@@ -27,6 +27,7 @@ type Service struct {
 	q         *store.Queries
 	directory auth.Directory
 	admins    Admins
+	limits    Limits // agents' loop guard limits; nil: the defaults
 	copies    ContentCopies
 }
 
@@ -45,8 +46,12 @@ type Admins interface {
 
 // New creates the service. directory resolves authors, mentions and units, admins tells admins apart (both
 // implemented by the identity module); copies are other modules' copies of message content (nil: none).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, copies ContentCopies) *Service {
-	return &Service{events: events, q: store.New(pool), directory: directory, admins: admins, copies: copies}
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, copies ContentCopies, opts ...Option) *Service {
+	s := &Service{events: events, q: store.New(pool), directory: directory, admins: admins, copies: copies}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // ChannelView is a channel as one actor sees it.
@@ -271,10 +276,15 @@ func requestHash(ref, body string, attached []cards.Card) string {
 	return eventstore.HashRequest(ref, body, attached)
 }
 
-// Post starts a thread in a channel, with the cards attached (checked against the catalog).
-func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card) (MessageView, error) {
+// Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
+// an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
+func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger string) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
+	if err != nil {
+		return MessageView{}, err
+	}
+	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return MessageView{}, err
 	}
@@ -289,10 +299,15 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.Post(c, a.ID, id, body, attached, mentions)
+			hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := domain.Post(c, a.ID, id, body, attached, mentions, hop)
 			return decision(orgScope, events, err, id)
 		})
 	if err != nil {
+		s.notifyLimit(ctx, a, err, trigger, trigger)
 		return MessageView{}, err
 	}
 	return s.Message(ctx, out.Result)
@@ -300,7 +315,7 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 
 // Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
 // conversation the actor can see.
-func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card) (MessageView, error) {
+func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger string) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -312,10 +327,12 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions)
+			hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, unit, trigger, threadID) }
+			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions, hop)
 			return eventstore.Decision[string]{Events: placed.Events, Result: id}, err
 		})
 	if err != nil {
+		s.notifyLimit(ctx, a, err, ref, trigger)
 		return MessageView{}, err
 	}
 	return s.Message(ctx, out.Result)
@@ -581,7 +598,7 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 
 // PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
 // participant adds them (ADR-0007).
-func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card) (MessageView, error) {
+func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger string) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -602,10 +619,15 @@ func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, convers
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			events, err := domain.PostDirect(d, unit, a.ID, id, body, attached, mentions)
+			hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := domain.PostDirect(d, unit, a.ID, id, body, attached, mentions, hop)
 			return decision(scopeOf(sp), events, err, id)
 		})
 	if err != nil {
+		s.notifyLimit(ctx, a, err, trigger, trigger)
 		return MessageView{}, err
 	}
 	return s.Message(ctx, out.Result)

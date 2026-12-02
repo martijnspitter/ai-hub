@@ -502,15 +502,21 @@ func (e WakeMode) Valid() bool {
 
 // Defines values for WakeRequestReason.
 const (
-	WakeRequestReasonNoOwner          WakeRequestReason = "no_owner"
-	WakeRequestReasonOwnTrigger       WakeRequestReason = "own_trigger"
-	WakeRequestReasonPolicy           WakeRequestReason = "policy"
-	WakeRequestReasonSenderNotAllowed WakeRequestReason = "sender_not_allowed"
+	WakeRequestReasonAgentBudgetExceeded WakeRequestReason = "agent_budget_exceeded"
+	WakeRequestReasonAgentLoopLimit      WakeRequestReason = "agent_loop_limit"
+	WakeRequestReasonNoOwner             WakeRequestReason = "no_owner"
+	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
+	WakeRequestReasonPolicy              WakeRequestReason = "policy"
+	WakeRequestReasonSenderNotAllowed    WakeRequestReason = "sender_not_allowed"
 )
 
 // Valid indicates whether the value is a known member of the WakeRequestReason enum.
 func (e WakeRequestReason) Valid() bool {
 	switch e {
+	case WakeRequestReasonAgentBudgetExceeded:
+		return true
+	case WakeRequestReasonAgentLoopLimit:
+		return true
 	case WakeRequestReasonNoOwner:
 		return true
 	case WakeRequestReasonOwnTrigger:
@@ -590,14 +596,21 @@ type AgentKind string
 // AgentPolicy An agent's wake policy (ADR-0008).
 type AgentPolicy struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
-	Agent          Actor   `json:"agent"`
-	AllowedSenders []Actor `json:"allowed_senders"`
+	Agent Actor `json:"agent"`
+
+	// AgentThreadBudget Loop guard (#95): how many agent messages a thread may get within an hour without a person's message in
+	// between before your agent may post no more there. Default 20.
+	AgentThreadBudget int     `json:"agent_thread_budget"`
+	AllowedSenders    []Actor `json:"allowed_senders"`
 
 	// AnyoneMayWake Whether anyone in the org may wake the agent (default), or only `allowed_senders`. You always may.
 	AnyoneMayWake bool `json:"anyone_may_wake"`
 
 	// AwayCover Answer in talk mode while you are away. Off until you turn it on.
 	AwayCover bool `json:"away_cover"`
+
+	// MaxAgentHops Loop guard (#95): the highest `hop` your agent may post at; agents answering each other stop there. Default 4.
+	MaxAgentHops int `json:"max_agent_hops"`
 
 	// UpdatedAt When you last changed it; null while it has the defaults.
 	UpdatedAt *time.Time `json:"updated_at"`
@@ -1128,6 +1141,10 @@ type Message struct {
 	// EditedAt When the message was last edited; absent until it is.
 	EditedAt *time.Time `json:"edited_at,omitempty"`
 
+	// Hop Loop guard (#95): 0 for a person's message (and the hub's notices); for an agent's, one more than the
+	// message it reacts to, and at least one more than the agent messages that end the thread before it.
+	Hop *int `json:"hop,omitempty"`
+
 	// Id `msg_…`
 	Id string `json:"id"`
 
@@ -1175,7 +1192,10 @@ type Problem struct {
 
 	// RequestId Correlates with server logs (`X-Request-ID`).
 	RequestId *string `json:"request_id,omitempty"`
-	Status    int     `json:"status"`
+
+	// RetryAfter With 429 `rate_limited`, seconds until a retry can succeed (also the `Retry-After` header).
+	RetryAfter *int `json:"retry_after,omitempty"`
+	Status     int  `json:"status"`
 
 	// Title Short, human-readable summary of the problem type.
 	Title string `json:"title"`
@@ -1248,10 +1268,13 @@ type Session struct {
 
 // SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
 type SetAgentPolicyRequest struct {
+	AgentThreadBudget *int `json:"agent_thread_budget,omitempty"`
+
 	// AllowedSenders Handles who may wake the agent; only with `anyone_may_wake` false.
 	AllowedSenders *[]string `json:"allowed_senders,omitempty"`
 	AnyoneMayWake  *bool     `json:"anyone_may_wake,omitempty"`
 	AwayCover      *bool     `json:"away_cover,omitempty"`
+	MaxAgentHops   *int      `json:"max_agent_hops,omitempty"`
 
 	// WakeTalk `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
 	WakeTalk *WakeRule `json:"wake_talk,omitempty"`
@@ -1479,12 +1502,16 @@ type WakeRequest struct {
 
 	// Reason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+	// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
+	// thread budget, so it isn't woken.
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
 
 // WakeRequestReason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 // `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
+// thread budget, so it isn't woken.
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
@@ -1528,6 +1555,9 @@ type ThreadId = string
 
 // ThreadSessionId defines model for ThreadSessionId.
 type ThreadSessionId = string
+
+// Trigger defines model for Trigger.
+type Trigger = string
 
 // UserRef defines model for UserRef.
 type UserRef = string
@@ -1731,6 +1761,11 @@ type PostMessageParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubTrigger Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
 }
 
 // ListThreadsParams defines parameters for ListThreads.
@@ -1773,6 +1808,11 @@ type PostDirectMessageParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubTrigger Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
 }
 
 // ListDirectConversationThreadsParams defines parameters for ListDirectConversationThreads.
@@ -2001,6 +2041,11 @@ type ReplyToThreadParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubTrigger Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -6715,6 +6760,17 @@ func NewPostMessageRequestWithBody(server string, channel ChannelRef, params *Po
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubTrigger != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Trigger", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -7043,6 +7099,17 @@ func NewPostDirectMessageRequestWithBody(server string, conversationId Conversat
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubTrigger != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Trigger", headerParam3)
 		}
 
 	}
@@ -8536,6 +8603,17 @@ func NewReplyToThreadRequestWithBody(server string, threadId ThreadId, params *R
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubTrigger != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Trigger", headerParam3)
 		}
 
 	}

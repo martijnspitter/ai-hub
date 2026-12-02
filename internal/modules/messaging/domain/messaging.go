@@ -64,6 +64,8 @@ type MessagePosted struct {
 	Mentions []string `json:"mentions,omitempty"`
 	// Cards are typed cards from the catalog (ADR-0026), checked against it; Body is their summary line.
 	Cards []cards.Card `json:"cards,omitempty"`
+	// Hop is the loop guard's count (#95): 0 for a person's message (and before #95), see Hop.
+	Hop int `json:"hop,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -154,16 +156,16 @@ func Leave(c Channel, actorID string) ([]kernel.Event, error) {
 
 // Post starts a thread in the channel, joining the author if needed. mentions are the resolved actor ids;
 // attached are the message's cards.
-func Post(c Channel, actorID, messageID, body string, attached []cards.Card, mentions []string) ([]kernel.Event, error) {
-	return post(c, actorID, messageID, messageID, body, attached, mentions)
+func Post(c Channel, actorID, messageID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
+	return post(c, actorID, messageID, messageID, body, attached, mentions, hop)
 }
 
 // Reply adds a message to an existing thread, joining the author to its channel if needed.
-func Reply(c Channel, threadID, actorID, messageID, body string, attached []cards.Card, mentions []string) ([]kernel.Event, error) {
-	return post(c, actorID, messageID, threadID, body, attached, mentions)
+func Reply(c Channel, threadID, actorID, messageID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
+	return post(c, actorID, messageID, threadID, body, attached, mentions, hop)
 }
 
-func post(c Channel, actorID, messageID, threadID, body string, attached []cards.Card, mentions []string) ([]kernel.Event, error) {
+func post(c Channel, actorID, messageID, threadID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
 	if !c.Exists {
 		return nil, ErrChannelNotFound
 	}
@@ -176,7 +178,7 @@ func post(c Channel, actorID, messageID, threadID, body string, attached []cards
 		events = append(events, MemberJoined{SpaceID: c.ID, ActorID: actorID})
 	}
 	return append(events, MessagePosted{
-		MessageID: messageID, ThreadID: threadID, SpaceID: c.ID, AuthorID: actorID, Body: body, Mentions: mentions, Cards: attached,
+		MessageID: messageID, ThreadID: threadID, SpaceID: c.ID, AuthorID: actorID, Body: body, Mentions: mentions, Cards: attached, Hop: hop,
 	}), nil
 }
 
@@ -315,22 +317,22 @@ func StartDirect(existing Direct, spaceID, creatorID string, participants []stri
 
 // PostDirect starts a thread in a direct conversation: every top-level message does. unit is the author's unit.
 // Mentioned actors who aren't participants yet are added first.
-func PostDirect(d Direct, unit []string, actorID, messageID, body string, attached []cards.Card, mentions []string) ([]kernel.Event, error) {
+func PostDirect(d Direct, unit []string, actorID, messageID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
 	if !d.VisibleTo(unit) {
 		return nil, ErrConversationNotFound
 	}
-	return postDirect(d, actorID, messageID, messageID, body, attached, mentions)
+	return postDirect(d, actorID, messageID, messageID, body, attached, mentions, hop)
 }
 
 // ReplyDirect adds a message to a thread in a direct conversation, like PostDirect.
-func ReplyDirect(d Direct, unit []string, threadID, actorID, messageID, body string, attached []cards.Card, mentions []string) ([]kernel.Event, error) {
+func ReplyDirect(d Direct, unit []string, threadID, actorID, messageID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
 	if !d.VisibleTo(unit) {
 		return nil, ErrThreadNotFound
 	}
-	return postDirect(d, actorID, messageID, threadID, body, attached, mentions)
+	return postDirect(d, actorID, messageID, threadID, body, attached, mentions, hop)
 }
 
-func postDirect(d Direct, actorID, messageID, threadID, body string, attached []cards.Card, mentions []string) ([]kernel.Event, error) {
+func postDirect(d Direct, actorID, messageID, threadID, body string, attached []cards.Card, mentions []string, hop int) ([]kernel.Event, error) {
 	body, attached, err := checkContent(body, attached)
 	if err != nil {
 		return nil, err
@@ -342,7 +344,7 @@ func postDirect(d Direct, actorID, messageID, threadID, body string, attached []
 		}
 	}
 	return append(events, MessagePosted{
-		MessageID: messageID, ThreadID: threadID, SpaceID: d.ID, AuthorID: actorID, Body: body, Mentions: mentions, Cards: attached,
+		MessageID: messageID, ThreadID: threadID, SpaceID: d.ID, AuthorID: actorID, Body: body, Mentions: mentions, Cards: attached, Hop: hop,
 	}), nil
 }
 
