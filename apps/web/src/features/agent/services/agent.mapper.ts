@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { AgentSession, Presence, Runner, SessionState } from "../types/agent.types";
@@ -86,6 +87,8 @@ export interface SessionViewModel {
 	readonly tone: BadgeTone;
 	/** Who runs it now, or null when nobody holds it (or the hold expired by `now`). */
 	readonly heldBy: string | null;
+	/** The repo it works in without its host (`acme/web-app`), or null. */
+	readonly repo: string | null;
 	readonly updated: string;
 }
 
@@ -113,6 +116,7 @@ export function sessionsViewModel(
 				s.holder && s.heldUntil && Date.parse(s.heldUntil) > now
 					? translate("agent.session.heldBy", { holder: s.holder })
 					: null,
+			repo: s.repo ? shortRepo(s.repo) : null,
 			updated: formatDateTime(s.updatedAt),
 		}));
 }

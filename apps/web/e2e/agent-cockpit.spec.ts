@@ -55,6 +55,8 @@ const idleSession: ThreadSession = {
 	state: "idle",
 	holder: null,
 	held_until: null,
+	repo: "github.com/acme/web-app",
+	runner_id: "run_01jd7k6n9fexbr5q2w8y3zt4hr",
 	created_at: "2026-12-01T10:31:00Z",
 	updated_at: "2026-12-01T10:33:40Z",
 };
@@ -129,6 +131,7 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 	const sessions = page.getByRole("list", { name: "Sessions" });
 	await expect(sessions).toContainText(`Thread ${idleSession.thread_id}`);
 	await expect(sessions).toContainText("claude-code · talk");
+	await expect(sessions).toContainText("acme/web-app");
 	await expect(sessions.getByRole("listitem").first()).toContainText("idle");
 
 	// A wake-up: the runner works, a new session starts and is held; the old one ends.

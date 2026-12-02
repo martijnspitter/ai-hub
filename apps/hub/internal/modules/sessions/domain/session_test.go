@@ -63,6 +63,20 @@ func TestAThreadGetsOneSessionAtATime(t *testing.T) {
 		When(start(daemon, now)).Then(second)
 }
 
+// A session records the repo it works in and the runner that started it (#139).
+func TestASessionRecordsItsRepoAndRunner(t *testing.T) {
+	in := Start{
+		SessionID: "ses_2", AgentID: agent, ThreadID: thread, Harness: "pi", ResumeID: "r2", Mode: ModeTalk, Holder: daemon,
+		Repo: "github.com/acme/web-app", RunnerID: "run_1",
+	}
+	kerneltest.Given(t, Session{}, apply).When(func(s Session) ([]kernel.Event, error) { return StartSession(s, in, now) }).Then(
+		SessionStarted{
+			SessionID: "ses_2", AgentID: agent, ThreadID: thread, Harness: "pi", ResumeID: "r2", Mode: ModeTalk, Holder: daemon,
+			HeldUntil: now.Add(DefaultHold), Repo: "github.com/acme/web-app", RunnerID: "run_1",
+		},
+	)
+}
+
 func TestOneProcessHoldsASessionAtATime(t *testing.T) {
 	// Held by another process: nobody else starts over it, takes it or releases it…
 	kerneltest.Given(t, Session{}, apply, started).When(start(another, now)).ThenError("thread_session_held")
@@ -99,6 +113,7 @@ func TestSessionInputsAreChecked(t *testing.T) {
 	kerneltest.Given(t, Session{}, apply).When(bad(with(func(s *Start) { s.Holder = "a\nb" }))).ThenError("invalid_holder")
 	kerneltest.Given(t, Session{}, apply).When(bad(with(func(s *Start) { s.Mode = "play" }))).ThenError("invalid_mode")
 	kerneltest.Given(t, Session{}, apply).When(bad(with(func(s *Start) { s.Hold = time.Second }))).ThenError("invalid_hold_seconds")
+	kerneltest.Given(t, Session{}, apply).When(bad(with(func(s *Start) { s.Repo = "/Users/anna/src/web-app" }))).ThenError("invalid_repo")
 	kerneltest.Given(t, Session{}, apply, started).When(hold(daemon, StateEnded, now)).ThenError("invalid_thread_session_state")
 	kerneltest.Given(t, Session{}, apply, started).When(release(daemon, StateWorking, now)).ThenError("invalid_thread_session_state")
 }

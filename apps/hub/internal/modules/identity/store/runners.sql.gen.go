@@ -92,6 +92,31 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 	return items, nil
 }
 
+const connectedRunnersOfAgent = `-- name: ConnectedRunnersOfAgent :many
+SELECT id FROM runners WHERE agent_id = $1 AND revoked_at IS NULL AND presence <> 'offline' ORDER BY id
+`
+
+// The agent's runners that aren't revoked or offline.
+func (q *Queries) ConnectedRunnersOfAgent(ctx context.Context, agentID string) ([]string, error) {
+	rows, err := q.db.Query(ctx, connectedRunnersOfAgent, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteExpiredRunnerAssertions = `-- name: DeleteExpiredRunnerAssertions :exec
 DELETE FROM runner_assertions WHERE expires_at < now()
 `

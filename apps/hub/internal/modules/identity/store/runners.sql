@@ -39,6 +39,10 @@ SELECT presence, presence_changed_at FROM runners
 WHERE agent_id = $1 AND revoked_at IS NULL
 ORDER BY presence_changed_at DESC;
 
+-- name: ConnectedRunnersOfAgent :many
+-- The agent's runners that aren't revoked or offline.
+SELECT id FROM runners WHERE agent_id = $1 AND revoked_at IS NULL AND presence <> 'offline' ORDER BY id;
+
 -- name: StaleRunners :many
 -- Connected runners none of whose tokens was used since the cutoff: they stopped without saying so.
 SELECT * FROM runners r

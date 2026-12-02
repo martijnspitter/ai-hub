@@ -49,6 +49,7 @@ export interface ThreadSessionStartedPayload {
 	readonly mode: "talk" | "work";
 	readonly holder: string;
 	readonly held_until: string;
+	readonly repo?: string;
 }
 
 export interface ThreadSessionHeldPayload {

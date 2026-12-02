@@ -160,7 +160,7 @@ func ReportStatus(r Runner, presence string, inv Inventory) ([]kernel.Event, err
 		}
 	}
 	if inv.Repos != nil {
-		if repos = normalizeList(inv.Repos); len(repos) > MaxRunnerRepos || !all(repos, ValidRepo) {
+		if repos = normalizeList(inv.Repos); len(repos) > MaxRunnerRepos || !all(repos, kernel.ValidRepo) {
 			return nil, errInvalidRepo
 		}
 	}
@@ -205,25 +205,7 @@ func AgentPresence(runners []string) string {
 	return PresenceOffline
 }
 
-var (
-	harnessPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
-	// repoPattern is a normalised remote: a lowercase host with a dot (and maybe a port), then path segments.
-	repoPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)+$`)
-)
-
-// ValidRepo reports whether repo is a normalised git remote (github.com/acme/web-app): a host and a path, no
-// scheme, user info, local path, dot segments or .git suffix (ADR-0013).
-func ValidRepo(repo string) bool {
-	if len(repo) > 200 || !repoPattern.MatchString(repo) || strings.HasSuffix(repo, ".git") {
-		return false
-	}
-	for _, seg := range strings.Split(repo, "/")[1:] {
-		if seg == "." || seg == ".." {
-			return false
-		}
-	}
-	return true
-}
+var harnessPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
 
 // normalizeList trims, sorts and deduplicates.
 func normalizeList(in []string) []string {

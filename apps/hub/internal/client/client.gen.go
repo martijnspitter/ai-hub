@@ -1508,6 +1508,11 @@ type StartThreadSessionRequest struct {
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
 
+	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
+	// otherwise.
+	Repo *string `json:"repo,omitempty"`
+
 	// ResumeId The harness's session id you start it with.
 	ResumeId string `json:"resume_id"`
 
@@ -1605,8 +1610,15 @@ type ThreadSession struct {
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
 
+	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`); null when it was started without one.
+	Repo *string `json:"repo"`
+
 	// ResumeId The harness's own session id, to resume it (`pi --session-id`, `claude --resume`).
 	ResumeId string `json:"resume_id"`
+
+	// RunnerId The runner that started it (`run_…`), whose machine holds the harness session; null when it was started
+	// with another agent token. While that runner is connected, the thread's items go to it (next_inbox_item).
+	RunnerId *string `json:"runner_id"`
 
 	// State `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
@@ -1675,6 +1687,10 @@ type Via struct {
 
 	// Label Free-form session label, e.g. the task at hand.
 	Label *string `json:"label,omitempty"`
+
+	// Repo The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
+	// checked against the runner's reported repos when the request came with a runner's token.
+	Repo *string `json:"repo,omitempty"`
 
 	// RunnerId The runner whose token the request came with (create_runner_token), if any.
 	RunnerId *string `json:"runner_id,omitempty"`
@@ -1752,6 +1768,9 @@ type Limit = int
 // MessageId defines model for MessageId.
 type MessageId = string
 
+// Repo defines model for Repo.
+type Repo = string
+
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
 
@@ -1777,6 +1796,11 @@ type RebuildProjectionsParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // DeactivateUserParams defines parameters for DeactivateUser.
@@ -1789,6 +1813,11 @@ type DeactivateUserParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ReactivateUserParams defines parameters for ReactivateUser.
@@ -1801,6 +1830,11 @@ type ReactivateUserParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetUserRoleParams defines parameters for SetUserRole.
@@ -1813,6 +1847,11 @@ type SetUserRoleParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListUserTokensParams defines parameters for ListUserTokens.
@@ -1846,6 +1885,11 @@ type CreateAskParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // GetAskParams defines parameters for GetAsk.
@@ -1858,6 +1902,11 @@ type GetAskParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // AnswerAskParams defines parameters for AnswerAsk.
@@ -1870,6 +1919,11 @@ type AnswerAskParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
@@ -1909,6 +1963,11 @@ type GetBootstrapParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListChannelsParams defines parameters for ListChannels.
@@ -1930,6 +1989,11 @@ type CreateChannelParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // JoinChannelParams defines parameters for JoinChannel.
@@ -1942,6 +2006,11 @@ type JoinChannelParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // LeaveChannelParams defines parameters for LeaveChannel.
@@ -1954,6 +2023,11 @@ type LeaveChannelParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // PostMessageParams defines parameters for PostMessage.
@@ -1966,6 +2040,11 @@ type PostMessageParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 
 	// HubTrigger Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
@@ -2001,6 +2080,11 @@ type CreateDirectConversationParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // PostDirectMessageParams defines parameters for PostDirectMessage.
@@ -2013,6 +2097,11 @@ type PostDirectMessageParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 
 	// HubTrigger Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
@@ -2076,6 +2165,11 @@ type NextInboxItemParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // AckInboxItemParams defines parameters for AckInboxItem.
@@ -2088,6 +2182,11 @@ type AckInboxItemParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // DismissInboxItemParams defines parameters for DismissInboxItem.
@@ -2100,6 +2199,11 @@ type DismissInboxItemParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // CompleteInboxItemParams defines parameters for CompleteInboxItem.
@@ -2112,6 +2216,11 @@ type CompleteInboxItemParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // GetMeParams defines parameters for GetMe.
@@ -2121,6 +2230,11 @@ type GetMeParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // GetAgentPolicyParams defines parameters for GetAgentPolicy.
@@ -2130,6 +2244,11 @@ type GetAgentPolicyParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetAgentPolicyParams defines parameters for SetAgentPolicy.
@@ -2142,6 +2261,11 @@ type SetAgentPolicyParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // DeleteMessageParams defines parameters for DeleteMessage.
@@ -2157,6 +2281,11 @@ type DeleteMessageParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // EditMessageParams defines parameters for EditMessage.
@@ -2173,6 +2302,11 @@ type EditMessageParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListRunnersParams defines parameters for ListRunners.
@@ -2215,6 +2349,11 @@ type ListThreadSessionsParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // StartThreadSessionParams defines parameters for StartThreadSession.
@@ -2227,6 +2366,11 @@ type StartThreadSessionParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // HoldThreadSessionParams defines parameters for HoldThreadSession.
@@ -2239,6 +2383,11 @@ type HoldThreadSessionParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ReleaseThreadSessionParams defines parameters for ReleaseThreadSession.
@@ -2251,6 +2400,11 @@ type ReleaseThreadSessionParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // GetThreadParams defines parameters for GetThread.
@@ -2272,6 +2426,11 @@ type ReplyToThreadParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 
 	// HubTrigger Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
@@ -2298,6 +2457,11 @@ type RequestWakeParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
@@ -3335,6 +3499,12 @@ type ClientInterface interface {
 	// response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
 	// lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
 	// work by the item id).
+	//
+	// **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+	// by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+	// its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+	// whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+	// Requests with other tokens aren't routed.
 	//
 	// Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
 	NextInboxItem(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -4862,6 +5032,12 @@ func (c *Client) ListInbox(ctx context.Context, params *ListInboxParams, reqEdit
 // lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
 // work by the item id).
 //
+// **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+// by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+// its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+// whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+// Requests with other tokens aren't routed.
+//
 // Corresponds with GET /inbox/next (the `NextInboxItem` operationId).
 func (c *Client) NextInboxItem(ctx context.Context, params *NextInboxItemParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewNextInboxItemRequest(c.Server, params)
@@ -5690,6 +5866,17 @@ func NewRebuildProjectionsRequestWithBody(server string, params *RebuildProjecti
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -5759,6 +5946,17 @@ func NewDeactivateUserRequest(server string, user UserRef, params *DeactivateUse
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -5826,6 +6024,17 @@ func NewReactivateUserRequest(server string, user UserRef, params *ReactivateUse
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -5908,6 +6117,17 @@ func NewSetUserRoleRequestWithBody(server string, user UserRef, params *SetUserR
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -6279,6 +6499,17 @@ func NewCreateAskRequestWithBody(server string, params *CreateAskParams, content
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -6366,6 +6597,17 @@ func NewGetAskRequest(server string, askId AskId, params *GetAskParams) (*http.R
 			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -6446,6 +6688,17 @@ func NewAnswerAskRequestWithBody(server string, askId AskId, params *AnswerAskPa
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -7021,6 +7274,17 @@ func NewGetBootstrapRequest(server string, params *GetBootstrapParams) (*http.Re
 			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -7162,6 +7426,17 @@ func NewCreateChannelRequestWithBody(server string, params *CreateChannelParams,
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -7265,6 +7540,17 @@ func NewJoinChannelRequest(server string, channel ChannelRef, params *JoinChanne
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -7332,6 +7618,17 @@ func NewLeaveChannelRequest(server string, channel ChannelRef, params *LeaveChan
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -7416,15 +7713,26 @@ func NewPostMessageRequestWithBody(server string, channel ChannelRef, params *Po
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
-		if params.HubTrigger != nil {
+		if params.HubRepo != nil {
 			var headerParam3 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Trigger", headerParam3)
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+		if params.HubTrigger != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Trigger", headerParam4)
 		}
 
 	}
@@ -7641,6 +7949,17 @@ func NewCreateDirectConversationRequestWithBody(server string, params *CreateDir
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -7757,15 +8076,26 @@ func NewPostDirectMessageRequestWithBody(server string, conversationId Conversat
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
-		if params.HubTrigger != nil {
+		if params.HubRepo != nil {
 			var headerParam3 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Trigger", headerParam3)
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+		if params.HubTrigger != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Trigger", headerParam4)
 		}
 
 	}
@@ -8116,6 +8446,17 @@ func NewNextInboxItemRequest(server string, params *NextInboxItemParams) (*http.
 			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -8183,6 +8524,17 @@ func NewAckInboxItemRequest(server string, itemId InboxItemId, params *AckInboxI
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -8254,6 +8606,17 @@ func NewDismissInboxItemRequest(server string, itemId InboxItemId, params *Dismi
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -8321,6 +8684,17 @@ func NewCompleteInboxItemRequest(server string, itemId InboxItemId, params *Comp
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -8403,6 +8777,17 @@ func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) 
 			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -8454,6 +8839,17 @@ func NewGetAgentPolicyRequest(server string, params *GetAgentPolicyParams) (*htt
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
 		}
 
 	}
@@ -8529,6 +8925,17 @@ func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParam
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -8609,6 +9016,17 @@ func NewDeleteMessageRequest(server string, messageId MessageId, params *DeleteM
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
 		}
 
 	}
@@ -8734,6 +9152,17 @@ func NewEditMessageRequestWithBody(server string, messageId MessageId, params *E
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
 		}
 
 	}
@@ -9125,6 +9554,17 @@ func NewListThreadSessionsRequest(server string, params *ListThreadSessionsParam
 			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
 	}
 
 	return req, nil
@@ -9198,6 +9638,17 @@ func NewStartThreadSessionRequestWithBody(server string, params *StartThreadSess
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -9282,6 +9733,17 @@ func NewHoldThreadSessionRequestWithBody(server string, sessionId ThreadSessionI
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -9362,6 +9824,17 @@ func NewReleaseThreadSessionRequestWithBody(server string, sessionId ThreadSessi
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -9519,15 +9992,26 @@ func NewReplyToThreadRequestWithBody(server string, threadId ThreadId, params *R
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
-		if params.HubTrigger != nil {
+		if params.HubRepo != nil {
 			var headerParam3 string
 
-			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Trigger", headerParam3)
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+		if params.HubTrigger != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Trigger", *params.HubTrigger, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Trigger", headerParam4)
 		}
 
 	}
@@ -9669,6 +10153,17 @@ func NewRequestWakeRequestWithBody(server string, params *RequestWakeParams, con
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -10360,6 +10855,12 @@ type ClientWithResponsesInterface interface {
 	// response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
 	// lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
 	// work by the item id).
+	//
+	// **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+	// by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+	// its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+	// whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+	// Requests with other tokens aren't routed.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -14985,6 +15486,12 @@ func (c *ClientWithResponses) ListInboxWithResponse(ctx context.Context, params 
 // response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
 // lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
 // work by the item id).
+//
+// **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+// by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+// its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+// whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+// Requests with other tokens aren't routed.
 //
 // Returns a wrapper object for the known response body format(s).
 //

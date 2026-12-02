@@ -1,6 +1,7 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { isTranslationKey, translate } from "@/core/i18n/translate";
 import type { Message } from "@/features/channels";
+import { shortRepo } from "@/shared/lib/repos";
 import type { CardContext } from "../types/card.types";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
@@ -37,13 +38,15 @@ function authorName(author: Message["author"]): string {
 		: author.display_name;
 }
 
+/** "pi · acme/web-app · #94 agent tokens": the harness, the repo the session works in, and its label (#139). */
 function provenance({ via }: Message): string {
-	const harness = via?.harness ?? "";
-	const label = via?.label ?? "";
-	if (harness && label) {
-		return translate("message.provenance", { harness, label });
-	}
-	return harness || label;
+	const [first = "", ...rest] = [via?.harness, via?.repo && shortRepo(via.repo), via?.label].filter(
+		(part): part is string => Boolean(part),
+	);
+	return rest.reduce(
+		(soFar, part) => translate("message.provenance", { provenance: soFar, part }),
+		first,
+	);
 }
 
 export function toPendingMessageViewModel(message: PendingMessage): PendingMessageViewModel {

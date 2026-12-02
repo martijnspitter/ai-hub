@@ -14,6 +14,7 @@ type Credentials struct {
 	Token   string // API token (hubt_…)
 	Harness string // e.g. "claude-code"
 	Label   string // short session label
+	Repo    string // the repo the session works in, a normalised remote (github.com/acme/web-app)
 
 	// TokenSource, when set, gives the token for each request instead of Token: a runner's short-lived agent
 	// tokens change while it runs (#11). Its error fails the request.
@@ -38,6 +39,9 @@ func WithCredentials(c Credentials) ClientOption {
 		}
 		if c.Label != "" {
 			req.Header.Set("Hub-Session-Label", c.Label)
+		}
+		if c.Repo != "" {
+			req.Header.Set("Hub-Repo", c.Repo)
 		}
 		return nil
 	})

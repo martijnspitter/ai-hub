@@ -29,6 +29,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return q.InsertSession(ctx, InsertSessionParams{
 			ID: ev.SessionID, AgentID: ev.AgentID, ThreadID: ev.ThreadID, Harness: ev.Harness, ResumeID: ev.ResumeID,
 			Mode: ev.Mode, Holder: &ev.Holder, HeldUntil: &ev.HeldUntil, CreatedAt: e.OccurredAt, Seq: e.Seq,
+			Repo: optional(ev.Repo), RunnerID: optional(ev.RunnerID),
 		})
 	case domain.TypeSessionHeld:
 		var ev domain.SessionHeld
@@ -54,3 +55,11 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+
+// optional is nil for "": a column that is null when the event didn't say.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

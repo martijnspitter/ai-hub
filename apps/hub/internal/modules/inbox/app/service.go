@@ -32,17 +32,27 @@ type Service struct {
 	wake      *eventstore.Listener
 	clock     kernel.Clock
 	held      ThreadsHeldBy
+	routed    ThreadsOfOtherRunners
 }
 
 // ThreadsHeldBy lists the threads whose open session of the agent holder holds now. The sessions module
 // implements it (next_inbox_item?holder=, #83).
 type ThreadsHeldBy func(ctx context.Context, agentID, holder string) ([]string, error)
 
+// ThreadsOfOtherRunners lists the agent's threads that belong to another connected runner than runnerID: their
+// open session runs on its machine. The sessions module implements it (routing between runners, #139).
+type ThreadsOfOtherRunners func(ctx context.Context, agentID, runnerID string) ([]string, error)
+
 // Option configures the service.
 type Option func(*Service)
 
 // WithThreadsHeldBy lets Next filter by holder; without it, a holder holds no thread.
 func WithThreadsHeldBy(held ThreadsHeldBy) Option { return func(s *Service) { s.held = held } }
+
+// WithThreadsOfOtherRunners lets Next route threads between an agent's runners; without it, any runner gets any item.
+func WithThreadsOfOtherRunners(routed ThreadsOfOtherRunners) Option {
+	return func(s *Service) { s.routed = routed }
+}
 
 // New creates the service. directory resolves recipients and units (identity); wake wakes waiting Next calls
 // when events are committed; clock says when delivery leases expire (nil: the system clock).
@@ -181,7 +191,11 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 		if err != nil {
 			return ItemView{}, false, err
 		}
-		id, err := s.deliverNext(ctx, a, f, threads)
+		skip, err := s.otherRunnersThreads(ctx, a) // and runners may have connected or gone offline
+		if err != nil {
+			return ItemView{}, false, err
+		}
+		id, err := s.deliverNext(ctx, a, f, threads, skip)
 		if err != nil {
 			return ItemView{}, false, err
 		}
@@ -192,7 +206,7 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 		if wait <= 0 {
 			return ItemView{}, false, nil
 		}
-		mature, err := s.untilMature(ctx, a, f, threads)
+		mature, err := s.untilMature(ctx, a, f, threads, skip)
 		if err != nil {
 			return ItemView{}, false, err
 		}
@@ -226,14 +240,27 @@ func (s *Service) threads(ctx context.Context, a auth.Actor, f Filter) ([]string
 	return held, err
 }
 
+// otherRunnersThreads are the threads a runner's Next skips: those of the agent's other connected runners (#139).
+// Requests with other tokens skip none.
+func (s *Service) otherRunnersThreads(ctx context.Context, a auth.Actor) ([]string, error) {
+	if a.RunnerID == "" || s.routed == nil {
+		return []string{}, nil
+	}
+	threads, err := s.routed(ctx, a.ID, a.RunnerID)
+	if threads == nil {
+		threads = []string{}
+	}
+	return threads, err
+}
+
 // untilMature fires when the oldest pending item that f.MinAge holds back becomes old enough; nil (never) without one.
-func (s *Service) untilMature(ctx context.Context, a auth.Actor, f Filter, threads []string) (<-chan time.Time, error) {
+func (s *Service) untilMature(ctx context.Context, a auth.Actor, f Filter, threads, skip []string) (<-chan time.Time, error) {
 	if f.MinAge <= 0 || (threads != nil && len(threads) == 0) {
 		return nil, nil
 	}
 	now := s.clock.Now()
 	created, err := s.q.OldestTooYoungPending(ctx, store.OldestTooYoungPendingParams{
-		RecipientID: a.ID, Kind: f.kind(), ThreadID: f.threadID(), ThreadIds: threads, CreatedBefore: now.Add(-f.MinAge),
+		RecipientID: a.ID, Kind: f.kind(), ThreadID: f.threadID(), ThreadIds: threads, SkipThreadIds: skip, CreatedBefore: now.Add(-f.MinAge),
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -244,15 +271,16 @@ func (s *Service) untilMature(ctx context.Context, a auth.Actor, f Filter, threa
 	return time.After(max(created.Add(f.MinAge).Sub(now), 0)), nil
 }
 
-// deliverNext marks the oldest matching deliverable item in threads (nil: any) delivered and returns its id, or ""
-// when there is none.
-func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, threads []string) (string, error) {
+// deliverNext marks the oldest matching deliverable item in threads (nil: any) and not in skip delivered and
+// returns its id, or "" when there is none.
+func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, threads, skip []string) (string, error) {
 	if threads != nil && len(threads) == 0 {
 		return "", nil
 	}
 	now := s.clock.Now()
 	params := store.LockNextDeliverableParams{
-		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), ThreadIds: threads, CreatedBefore: now.Add(-max(f.MinAge, 0)),
+		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), ThreadIds: threads, SkipThreadIds: skip,
+		CreatedBefore: now.Add(-max(f.MinAge, 0)),
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("next_inbox_item", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {

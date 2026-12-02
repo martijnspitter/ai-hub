@@ -25,8 +25,9 @@ HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 `hub` must be on the harness's `PATH` (`make install`). pi sessions talk to the hub only through the tools of the pi
 hub bridge, which `hub` carries: `hub daemon --harness pi` needs no flag. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` or a runner key the daemon writes a private copy and removes it on
-exit), plus `HUB_SERVER`, `HUB_HARNESS` and `HUB_SESSION_LABEL=thread msg_…`, so their replies say which harness
-answered, and `HUB_TRIGGER` for the loop guard (below).
+exit), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the workdir's repo), so
+their replies say which harness answered and in which repo (`via.repo`, "Anna's agent · claude-code · acme/web-app"),
+and `HUB_TRIGGER` for the loop guard (below).
 
 ## Runners (#11)
 - **Registration:** `hub daemon login` makes an Ed25519 keypair. The private key stays in the config dir
@@ -41,6 +42,17 @@ answered, and `HUB_TRIGGER` for the loop guard (below).
   workdir's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
   machine. A runner the hub hasn't heard from for 90 seconds is marked offline. The agent's presence (working,
   idle, offline) is the best of its runners' (`get_agent_presence`, `runner.presence_changed` on the stream).
+- **Repos (#139):** the daemon's sessions work in `--workdir`'s repo: its `origin` remote, normalised (else its first
+  remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
+  `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
+  and the pi bridge send as `Hub-Repo`. With a runner's token the hub accepts only repos that runner reported; the
+  daemon reports its inventory before it takes its first item.
+- **Several runners (#139):** an agent may run a daemon on several machines. A thread belongs to the runner that
+  started its open session while that runner is connected: `next_inbox_item` skips the thread's items for the other
+  runners, so follow-ups reach the machine that has the harness session and resume it. Once that runner is offline
+  (it stopped, or the hub hasn't heard from it for 90 seconds) or revoked, whichever runner polls first takes the
+  thread and starts a new session there (a runner never resumes another runner's session: it isn't on its disk).
+  New threads go to whichever runner polls first. Daemons that run on a plain agent token aren't routed.
 - **Clean-up (#139):** the hub forgets a runner's tokens a day after they expire (keeping each runner's most
   recently used one, for `last_seen_at`) and assertion ids once they expire.
 - **Revoking:** `hub runners` lists your agent's runners; `hub runners revoke <id>` (owner-only) stops one: its

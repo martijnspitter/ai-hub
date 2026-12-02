@@ -118,7 +118,7 @@ func TestTokenDecidesTheActor(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	a, err := svc.Authenticate(ctx, token, "", "")
+	a, err := svc.Authenticate(ctx, token, "", "", "")
 	if err != nil || a.Kind != auth.KindUser || a.ID != anna.ID || a.Credential != auth.CredentialPerson {
 		t.Fatalf("person token: %v %+v", err, a)
 	}
@@ -126,7 +126,7 @@ func TestTokenDecidesTheActor(t *testing.T) {
 	if err != nil || issued.Name != "pi" || issued.Agent.OwnerUserID == nil || *issued.Agent.OwnerUserID != anna.ID {
 		t.Fatalf("issue agent token: %v %+v", err, issued)
 	}
-	ag, err := svc.Authenticate(ctx, issued.Token, "claude-code", "fix flaky test")
+	ag, err := svc.Authenticate(ctx, issued.Token, "claude-code", "fix flaky test", "")
 	if err != nil || ag.Kind != auth.KindAgent || ag.ID != issued.Agent.ID || ag.UserID != anna.ID ||
 		ag.Credential != auth.CredentialAgent || ag.Harness != "claude-code" || ag.TokenID != issued.ID {
 		t.Fatalf("agent token: %v %+v", err, ag)
@@ -135,14 +135,14 @@ func TestTokenDecidesTheActor(t *testing.T) {
 		t.Fatalf("agent command: %+v", cmd)
 	}
 	for _, bad := range []string{"", "nope", app.TokenPrefix + "unknown"} {
-		if _, err := svc.Authenticate(ctx, bad, "", ""); code(err) != "invalid_token" {
+		if _, err := svc.Authenticate(ctx, bad, "", "", ""); code(err) != "invalid_token" {
 			t.Fatalf("token %q: %v", bad, err)
 		}
 	}
 	if err := svc.RevokeToken(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := svc.Authenticate(ctx, token, "", ""); code(err) != "invalid_token" {
+	if _, err := svc.Authenticate(ctx, token, "", "", ""); code(err) != "invalid_token" {
 		t.Fatalf("revoked token still works: %v", err)
 	}
 }
@@ -154,8 +154,8 @@ func TestListAndRevokeTokensOfAPerson(t *testing.T) {
 	bob, _ := svc.SignIn(ctx, dev("bob@acme.test", "Bob"))
 	annaToken, _, _ := svc.IssueToken(ctx, anna.ID, "cli")
 	bobToken, _, _ := svc.IssueToken(ctx, bob.ID, "cli")
-	asAnna, _ := svc.Authenticate(ctx, annaToken, "", "")
-	asBob, _ := svc.Authenticate(ctx, bobToken, "", "")
+	asAnna, _ := svc.Authenticate(ctx, annaToken, "", "", "")
+	asBob, _ := svc.Authenticate(ctx, bobToken, "", "", "")
 	agentToken, err := svc.IssueAgentToken(ctx, asAnna, "")
 	if err != nil || agentToken.Name != "agent token" {
 		t.Fatalf("default name: %v %+v", err, agentToken)
@@ -178,7 +178,7 @@ func TestListAndRevokeTokensOfAPerson(t *testing.T) {
 	if err := svc.RevokeTokenOf(ctx, asAnna, agentToken.ID); err != nil {
 		t.Fatalf("revoking twice: %v", err)
 	}
-	if _, err := svc.Authenticate(ctx, agentToken.Token, "", ""); code(err) != "invalid_token" {
+	if _, err := svc.Authenticate(ctx, agentToken.Token, "", "", ""); code(err) != "invalid_token" {
 		t.Fatalf("revoked agent token still works: %v", err)
 	}
 	if page, _, _ := svc.ListTokens(ctx, asAnna, "", 10); len(page) != 1 {

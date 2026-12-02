@@ -51,7 +51,11 @@ function fakeHub(routes: Record<string, (r: Recorded) => Response>) {
 
 const me = (identity: Me = annaAgentMe) => ({ "GET /me": () => json(identity) });
 
-function tools(fetchFn: typeof fetch, trigger?: string): Map<string, PiToolDefinition> {
+function tools(
+	fetchFn: typeof fetch,
+	trigger?: string,
+	repo?: string,
+): Map<string, PiToolDefinition> {
 	const defs = hubTools({
 		connect: () =>
 			new HubClient({
@@ -59,6 +63,7 @@ function tools(fetchFn: typeof fetch, trigger?: string): Map<string, PiToolDefin
 				token: "agent-test-token",
 				sessionLabel: () => `thread ${threadId}`,
 				trigger,
+				repo,
 				fetch: fetchFn,
 			}),
 	});
@@ -99,7 +104,7 @@ describe("hub tools", () => {
 			"POST /threads/msg_01jd7k6n9fexbr5q2w8y3zt4hq/replies": () =>
 				json(posted("msg_reply", "It adds a column."), 201),
 		});
-		const text = await call(tools(fetchFn, "msg_trigger"), "hub_reply", {
+		const text = await call(tools(fetchFn, "msg_trigger", "github.com/acme/web-app"), "hub_reply", {
 			thread: threadId,
 			text: "It adds a column.",
 		});
@@ -118,6 +123,7 @@ describe("hub tools", () => {
 			"Hub-Session-Label": `thread ${threadId}`,
 			"Hub-Client-Version": apiVersion,
 			"Hub-Trigger": "msg_trigger",
+			"Hub-Repo": "github.com/acme/web-app",
 			"Content-Type": "application/json",
 		});
 		expect(reply?.headers["Idempotency-Key"]).toBeTruthy();

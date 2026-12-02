@@ -25,6 +25,11 @@ export interface HubClientOptions {
 	 * the hub's loop guard counts from it (#95).
 	 */
 	trigger?: string | undefined;
+	/**
+	 * The repo the session works in as a normalised remote ($HUB_REPO, set by hub daemon), sent as `Hub-Repo` with
+	 * every request so what it posts says where it came from (#139).
+	 */
+	repo?: string | undefined;
 	fetch?: typeof fetch;
 }
 
@@ -81,6 +86,7 @@ export class HubClient {
 	private readonly token: string;
 	private readonly sessionLabel: () => string;
 	private readonly trigger: string | undefined;
+	private readonly repo: string | undefined;
 	private readonly fetchFn: typeof fetch;
 
 	constructor(options: HubClientOptions) {
@@ -88,6 +94,7 @@ export class HubClient {
 		this.token = options.token;
 		this.sessionLabel = options.sessionLabel;
 		this.trigger = options.trigger;
+		this.repo = options.repo;
 		this.fetchFn = options.fetch ?? fetch;
 	}
 
@@ -327,6 +334,9 @@ export class HubClient {
 		const label = this.sessionLabel().slice(0, maxSessionLabelLength);
 		if (label) {
 			headers["Hub-Session-Label"] = label;
+		}
+		if (this.repo) {
+			headers["Hub-Repo"] = this.repo;
 		}
 		if (method === "POST") {
 			headers["Idempotency-Key"] = randomUUID();

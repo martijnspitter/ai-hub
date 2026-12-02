@@ -30,7 +30,10 @@ export function toMessage(message: ApiMessage): Message {
 		...(message.cards?.length
 			? { cards: message.cards.map(({ type, version, data }) => ({ type, version, data })) }
 			: {}),
-		via: message.via && (message.via.harness || message.via.label) ? message.via : null,
+		via:
+			message.via && (message.via.harness || message.via.label || message.via.repo)
+				? message.via
+				: null,
 		createdAt: message.created_at,
 		version: message.version,
 		...(message.edited_at ? { editedAt: message.edited_at } : {}),
