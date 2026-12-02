@@ -216,9 +216,16 @@ func (m Model) maxScrollBack() int {
 }
 
 // chatLines renders the timeline: each top-level message with its replies indented below it (or how many there
-// are, until the thread is selected). The selected thread is marked; start is its first line, or -1.
+// are, until the thread is selected). The selected thread is marked; start is its first line, or -1. When the hub
+// has older threads, the first line says how to load them.
 func (m Model) chatLines(width int) (lines []string, start int) {
 	start = -1
+	switch {
+	case m.loadingOlderThreads():
+		lines = append(lines, styleDim.Render(textLoadingOlder), "")
+	case m.olderThreads:
+		lines = append(lines, styleDim.Render(ansi.Truncate(textOlderThreads, width, "…")), "")
+	}
 	for i, t := range m.timeline() {
 		if i > 0 {
 			lines = append(lines, "")
