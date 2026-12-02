@@ -298,7 +298,7 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | Aggregate | Events |
 |---|---|
 | org | `org.created`, `org.settings_changed` |
-| user | `user.joined`, `user.profile_updated`, `user.status_changed`, `user.deactivated` |
+| user | `user.joined`, `user.login_linked`, `user.profile_updated`, `user.status_changed`, `user.deactivated`, `user.reactivated`, `user.role_changed`, `user.tokens_revoked` |
 | agent | `agent.registered`, `agent.profile_updated`, `agent.policy_changed`, `agent.archived` |
 | runner | `runner.registered`, `runner.connected`, `runner.disconnected`, `runner.key_rotated`, `runner.revoked`, `runner.inventory_reported` |
 | session | `session.started`, `session.state_changed`, `session.thread_bound`, `session.ended` |

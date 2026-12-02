@@ -419,7 +419,7 @@ paths:
         ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
         in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
         cookie as create_dev_session and redirects into the web app. On failure it redirects to
-        `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+        `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
         app can explain it.
       security: []
       parameters:
@@ -507,8 +507,8 @@ paths:
         Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
         `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
         finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-        declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-        `email_not_verified` when the account may not sign in.
+        declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+        `email_not_verified` or `user_deactivated` when the account may not sign in.
         Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
       security: []
       requestBody:
@@ -1818,6 +1818,192 @@ paths:
                 seq: 1842
         default:
           $ref: "#/components/responses/Problem"
+  /admin/users/{user}/deactivate:
+    post:
+      operationId: deactivate_user
+      tags: [admin]
+      x-person-only: true
+      summary: Deactivate a person
+      description: |
+        Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+        tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+        Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+        messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+        deactivated, not even by themselves: 409 `last_admin`.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                handle: bob
+                display_name: Bob
+                email: bob@acme.test
+                role: member
+                created_at: "2026-12-01T10:00:00Z"
+                deactivated_at: "2026-12-02T09:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/reactivate:
+    post:
+      operationId: reactivate_user
+      tags: [admin]
+      x-person-only: true
+      summary: Reactivate a person
+      description: |
+        Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+        stay revoked. Reactivating an active person changes nothing.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                handle: bob
+                display_name: Bob
+                email: bob@acme.test
+                role: member
+                created_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/role:
+    post:
+      operationId: set_user_role
+      tags: [admin]
+      x-person-only: true
+      summary: Make a person an admin or a member
+      description: |
+        Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+        admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetUserRoleRequest"
+            example:
+              role: member
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                handle: bob
+                display_name: Bob
+                email: bob@acme.test
+                role: member
+                created_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/tokens:
+    get:
+      operationId: list_user_tokens
+      tags: [admin]
+      x-person-only: true
+      summary: List a person's tokens
+      description: |
+        A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+        tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiToken"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: tok_01jd7k6n9fexbr5q2w8y3zt4hz
+                    kind: person
+                    name: web session
+                    created_at: "2026-12-01T10:00:00Z"
+                    expires_at: "2027-03-01T10:00:00Z"
+                    last_used_at: "2026-12-01T10:30:00Z"
+                    current: false
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: revoke_user_tokens
+      tags: [admin]
+      x-person-only: true
+      summary: Revoke all of a person's tokens
+      description: |
+        Revokes every token the person has (person and agent tokens); they stop working at once and open event
+        streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/tokens/{token_id}:
+    delete:
+      operationId: revoke_user_token
+      tags: [admin]
+      x-person-only: true
+      summary: Revoke one of a person's tokens
+      description: |
+        Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+        token the person doesn't have is 404 `token_not_found`.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - name: token_id
+          in: path
+          required: true
+          description: Token id (`tok_…`) from list_user_tokens.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
 
 components:
   securitySchemes:
@@ -2006,6 +2192,10 @@ components:
         created_at:
           type: string
           format: date-time
+        deactivated_at:
+          type: string
+          format: date-time
+          description: When an admin deactivated this person (deactivate_user); absent while they are active.
     Agent:
       type: object
       additionalProperties: false
@@ -2029,6 +2219,10 @@ components:
         created_at:
           type: string
           format: date-time
+        deactivated_at:
+          type: string
+          format: date-time
+          description: When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
     Via:
       type: object
       description: How a request was made (provenance).
@@ -2430,6 +2624,16 @@ components:
           type: string
           minLength: 1
           description: "A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names."
+    SetUserRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [admin, member]
+          x-enum-varnames: [SetRoleAdmin, SetRoleMember]
+          description: "`admin` runs the hub; `member` doesn't."
     RebuiltProjections:
       type: object
       additionalProperties: false
@@ -2686,6 +2890,13 @@ components:
       in: path
       required: true
       description: Inbox item id (`inb_…`).
+      schema:
+        type: string
+    UserRef:
+      name: user
+      in: path
+      required: true
+      description: A person's id (`usr_…`) or handle (`bob`).
       schema:
         type: string
     ChannelRef:

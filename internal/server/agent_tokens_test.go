@@ -22,7 +22,9 @@ import (
 // TestEverySpecPersonOnlyOperationRefusesAgentTokens covers whatever the spec marks, this list makes sure none of
 // these loses its mark.
 var ownerOnlyOperations = []string{
-	"create_agent_token", "list_tokens", "revoke_token", "rebuild_projections", "answer_ask", "get_agent_policy", "set_agent_policy",
+	"create_agent_token", "list_tokens", "revoke_token", "rebuild_projections",
+	"deactivate_user", "reactivate_user", "set_user_role", "list_user_tokens", "revoke_user_token", "revoke_user_tokens",
+	"answer_ask", "get_agent_policy", "set_agent_policy",
 }
 
 func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
@@ -77,6 +79,32 @@ func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 			// Even the admin's own agent (Anna is the first person, so an admin).
 			r, _ := agent.RebuildProjectionsWithResponse(ctx, &client.RebuildProjectionsParams{IdempotencyKey: key()},
 				client.RebuildProjectionsRequest{Projection: "all"})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		// People management: even the admin's own agent, even about its owner.
+		"deactivate_user": func() (int, *client.Problem) {
+			r, _ := agent.DeactivateUserWithResponse(ctx, "anna", &client.DeactivateUserParams{IdempotencyKey: key()})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"reactivate_user": func() (int, *client.Problem) {
+			r, _ := agent.ReactivateUserWithResponse(ctx, "anna", &client.ReactivateUserParams{IdempotencyKey: key()})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"set_user_role": func() (int, *client.Problem) {
+			r, _ := agent.SetUserRoleWithResponse(ctx, "anna", &client.SetUserRoleParams{IdempotencyKey: key()},
+				client.SetUserRoleRequest{Role: client.SetRoleMember})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"list_user_tokens": func() (int, *client.Problem) {
+			r, _ := agent.ListUserTokensWithResponse(ctx, "anna", &client.ListUserTokensParams{})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"revoke_user_token": func() (int, *client.Problem) {
+			r, _ := agent.RevokeUserTokenWithResponse(ctx, "anna", personTokenID)
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"revoke_user_tokens": func() (int, *client.Problem) {
+			r, _ := agent.RevokeUserTokensWithResponse(ctx, "anna")
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		},
 	}

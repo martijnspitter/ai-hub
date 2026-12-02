@@ -17,6 +17,10 @@ const (
 	TypeUserJoined      = "user.joined"
 	TypeAgentRegistered = "agent.registered"
 	TypeLoginLinked     = "user.login_linked"
+	TypeUserDeactivated = "user.deactivated"
+	TypeUserReactivated = "user.reactivated"
+	TypeUserRoleChanged = "user.role_changed"
+	TypeTokensRevoked   = "user.tokens_revoked"
 )
 
 // Login providers.
@@ -84,6 +88,7 @@ type ProviderIdentity struct {
 // JoinState is what the decision needs to know about the world.
 type JoinState struct {
 	AlreadyJoined bool            // this login identity has signed in before
+	Deactivated   bool            // the person this login leads to (by login or by email) is deactivated
 	EmailOwner    string          // the person who already has this email, if any
 	FirstUser     bool            // nobody has joined yet: this person becomes admin (ADR-0011)
 	TakenHandles  map[string]bool // handles equal to or starting with the preferred handle
@@ -103,6 +108,9 @@ var ErrEmailNotVerified = kernel.Forbidden("email_not_verified", "the login prov
 // identity whose verified email belongs to someone who already joined is linked to them, so a person keeps one
 // identity (and one agent) whichever way they sign in. Later sign-ins change nothing.
 func Join(s JoinState, id ProviderIdentity, ids NewIDs) ([]kernel.Event, error) {
+	if s.Deactivated {
+		return nil, ErrUserDeactivated
+	}
 	if s.AlreadyJoined {
 		return nil, nil
 	}

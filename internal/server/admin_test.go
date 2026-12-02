@@ -75,7 +75,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna Adams", true)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
 	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
-	signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
+	_, annaBerg := signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
 
 	// Something of everything the read models hold: channels and members, threads, replies, mentions, a direct
 	// conversation, inbox items in every state.
@@ -115,6 +115,19 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r, _ := bob.DismissInboxItemWithResponse(ctx, items[2].Id, &client.DismissInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil {
 		t.Fatalf("dismiss: %s", r.Body)
 	}
+	// People management (#97): a role change, a deactivation (with its revoked tokens) and a reactivation.
+	if r, _ := anna.SetUserRoleWithResponse(ctx, annaBerg.User.Id, &client.SetUserRoleParams{IdempotencyKey: key()},
+		client.SetUserRoleRequest{Role: client.SetRoleAdmin}); r.JSON200 == nil {
+		t.Fatalf("set_user_role: %s", r.Body)
+	}
+	if r, _ := anna.DeactivateUserWithResponse(ctx, annaBerg.User.Id, &client.DeactivateUserParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("deactivate_user: %s", r.Body)
+	}
+	if r, _ := anna.ReactivateUserWithResponse(ctx, annaBerg.User.Id, &client.ReactivateUserParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("reactivate_user: %s", r.Body)
+	}
+	// She signs in again after the deactivation: replaying it must not revoke this token.
+	annaBergAgain, _ := signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
 	// Asks, answered and open, a wake request with its wake ask, and a changed policy.
 	answered := createAsk(t, annasAgent, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}})
 	if r := answerAsk(anna, answered.Id, "approve"); r.JSON200 == nil {
@@ -168,4 +181,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 		t.Fatalf("get_me after the rebuild: %d %s", me.StatusCode(), me.Body)
 	}
 	post(t, anna, "dev", "still here")
+	if me, _ := annaBergAgain.GetMeWithResponse(ctx, &client.GetMeParams{}); me.JSON200 == nil || me.JSON200.User.DeactivatedAt != nil {
+		t.Fatalf("a token issued after a deactivation, after the rebuild: %d %s", me.StatusCode(), me.Body)
+	}
 }

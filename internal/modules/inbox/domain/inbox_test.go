@@ -117,6 +117,14 @@ func TestRecipients(t *testing.T) {
 			name: "a channel message nobody is addressed in pings nobody",
 			p:    Posted{AuthorID: anna, ThreadAuthors: []string{anna}},
 		},
+		{
+			name: "deactivated people and agents get nothing, however they are addressed",
+			p: Posted{
+				AuthorID: anna, Mentions: []string{bobAgent, carol}, Direct: true, Participants: []string{anna, bob, carol},
+				ThreadAuthors: []string{bobAgent, anna}, Deactivated: map[string]bool{bob: true, bobAgent: true},
+			},
+			want: []Recipient{{carol, KindMention}},
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -18,6 +18,8 @@ const (
 	textOneReply           = "1 reply"
 	textReplies            = "%d replies"
 	textSelectToShow       = " · select to show"
+	textOlderThreads       = "↑ older threads: pgup at the top, or k on the oldest thread, loads them"
+	textLoadingOlder       = "Loading older threads…"
 	textMessageTo          = "Message %s"
 	textReplyTo            = "Reply in thread: "
 	textNewConversation    = "New conversation"
@@ -79,9 +81,9 @@ var helpLines = [][2]string{
 	{"i", "inbox: what needs you (enter jumps there, d marks done)"},
 	{"a / t / x, 1–8", "in the inbox, answer the selected ask: approve, approve as talk-only, deny, or a choice; y confirms"},
 	{"Chat", ""},
-	{"k / ↑, j / ↓", "select the thread to reply in (past the newest: a new message)"},
+	{"k / ↑, j / ↓", "select the thread to reply in (past the newest: a new message; past the oldest: load older)"},
 	{"enter / r", "write (a reply when a thread is selected)"},
-	{"pgup / pgdown", "scroll"},
+	{"pgup / pgdown", "scroll (pgup at the top loads older threads)"},
 	{"esc", "unselect the thread, then back to the conversations"},
 	{"Writing", ""},
 	{"enter", "send"},

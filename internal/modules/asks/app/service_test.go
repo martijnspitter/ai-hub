@@ -65,7 +65,7 @@ func setup(t *testing.T) hub {
 		projectors = append(projectors, p...)
 	}
 	events := eventstore.New(pool, eventstore.Options{
-		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, app.TxAsks{})}, Clock: c,
+		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, app.TxAsks{})}, Clock: c,
 	})
 	identity := identityapp.New(events, pool, c)
 	messaging := messagingapp.New(events, pool, identity)

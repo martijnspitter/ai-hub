@@ -239,7 +239,7 @@ export interface paths {
          *     ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
          *     in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
          *     cookie as create_dev_session and redirects into the web app. On failure it redirects to
-         *     `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `login_state_mismatch`) so the web
+         *     `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
          *     app can explain it.
          */
         get: operations["finish_google_login"];
@@ -289,8 +289,8 @@ export interface paths {
          * @description Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
          *     `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
          *     finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
-         *     declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed` or
-         *     `email_not_verified` when the account may not sign in.
+         *     declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+         *     `email_not_verified` or `user_deactivated` when the account may not sign in.
          *     Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
          */
         post: operations["poll_device_login"];
@@ -930,6 +930,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/users/{user}/deactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Deactivate a person
+         * @description Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+         *     tokens), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+         *     Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+         *     messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+         *     deactivated, not even by themselves: 409 `last_admin`.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        post: operations["deactivate_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/reactivate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reactivate a person
+         * @description Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+         *     stay revoked. Reactivating an active person changes nothing.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        post: operations["reactivate_user"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Make a person an admin or a member
+         * @description Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+         *     admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        post: operations["set_user_role"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List a person's tokens
+         * @description A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+         *     tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        get: operations["list_user_tokens"];
+        put?: never;
+        post?: never;
+        /**
+         * Revoke all of a person's tokens
+         * @description Revokes every token the person has (person and agent tokens); they stop working at once and open event
+         *     streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        delete: operations["revoke_user_tokens"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/users/{user}/tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke one of a person's tokens
+         * @description Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+         *     token the person doesn't have is 404 `token_not_found`.
+         *     Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+         */
+        delete: operations["revoke_user_token"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1029,6 +1148,11 @@ export interface components {
             role: "admin" | "member";
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When an admin deactivated this person (deactivate_user); absent while they are active.
+             */
+            deactivated_at?: string;
         };
         Agent: {
             /** @description `agt_…` */
@@ -1043,6 +1167,11 @@ export interface components {
             owner_user_id?: string;
             /** Format: date-time */
             created_at: string;
+            /**
+             * Format: date-time
+             * @description When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
+             */
+            deactivated_at?: string;
         };
         /** @description How a request was made (provenance). */
         Via: {
@@ -1302,6 +1431,13 @@ export interface components {
             /** @description A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names. */
             projection: string;
         };
+        SetUserRoleRequest: {
+            /**
+             * @description `admin` runs the hub; `member` doesn't.
+             * @enum {string}
+             */
+            role: "admin" | "member";
+        };
         RebuiltProjections: {
             /** @description The projections that were rebuilt. */
             projections: string[];
@@ -1474,6 +1610,8 @@ export interface components {
         AskId: string;
         /** @description Inbox item id (`inb_…`). */
         InboxItemId: string;
+        /** @description A person's id (`usr_…`) or handle (`bob`). */
+        UserRef: string;
         /** @description Channel id (`spc_…`) or name (`dev`). */
         ChannelRef: string;
         /** @description Direct conversation id (`spc_…`). */
@@ -3534,6 +3672,233 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["RebuiltProjections"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    deactivate_user: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description A person's id (`usr_…`) or handle (`bob`). */
+                user: components["parameters"]["UserRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "handle": "bob",
+                     *       "display_name": "Bob",
+                     *       "email": "bob@acme.test",
+                     *       "role": "member",
+                     *       "created_at": "2026-12-01T10:00:00Z",
+                     *       "deactivated_at": "2026-12-02T09:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reactivate_user: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description A person's id (`usr_…`) or handle (`bob`). */
+                user: components["parameters"]["UserRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The person. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "handle": "bob",
+                     *       "display_name": "Bob",
+                     *       "email": "bob@acme.test",
+                     *       "role": "member",
+                     *       "created_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_user_role: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description A person's id (`usr_…`) or handle (`bob`). */
+                user: components["parameters"]["UserRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "role": "member"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetUserRoleRequest"];
+            };
+        };
+        responses: {
+            /** @description The person. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "handle": "bob",
+                     *       "display_name": "Bob",
+                     *       "email": "bob@acme.test",
+                     *       "role": "member",
+                     *       "created_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_user_tokens: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /** @description A person's id (`usr_…`) or handle (`bob`). */
+                user: components["parameters"]["UserRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tokens. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "tok_01jd7k6n9fexbr5q2w8y3zt4hz",
+                     *           "kind": "person",
+                     *           "name": "web session",
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "expires_at": "2027-03-01T10:00:00Z",
+                     *           "last_used_at": "2026-12-01T10:30:00Z",
+                     *           "current": false
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["ApiToken"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_user_tokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A person's id (`usr_…`) or handle (`bob`). */
+                user: components["parameters"]["UserRef"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_user_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description A person's id (`usr_…`) or handle (`bob`). */
+                user: components["parameters"]["UserRef"];
+                /** @description Token id (`tok_…`) from list_user_tokens. */
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

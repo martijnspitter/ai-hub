@@ -223,7 +223,10 @@ func credentials(r *http.Request) (token string, fromCookie bool, err error) {
 }
 
 func toUser(u store.User) api.User {
-	out := api.User{Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, Email: openapi_types.Email(u.Email), Role: api.UserRole(u.Role), CreatedAt: u.CreatedAt}
+	out := api.User{
+		Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName, Email: openapi_types.Email(u.Email), Role: api.UserRole(u.Role),
+		CreatedAt: u.CreatedAt, DeactivatedAt: u.DeactivatedAt,
+	}
 	if u.AvatarUrl != "" {
 		out.AvatarUrl = &u.AvatarUrl
 	}
@@ -231,7 +234,10 @@ func toUser(u store.User) api.User {
 }
 
 func toAgent(a store.Agent) api.Agent {
-	return api.Agent{Id: a.ID, Kind: api.AgentKind(a.Kind), Handle: a.Handle, DisplayName: a.DisplayName, OwnerUserId: a.OwnerUserID, CreatedAt: a.CreatedAt}
+	return api.Agent{
+		Id: a.ID, Kind: api.AgentKind(a.Kind), Handle: a.Handle, DisplayName: a.DisplayName, OwnerUserId: a.OwnerUserID,
+		CreatedAt: a.CreatedAt, DeactivatedAt: a.DeactivatedAt,
+	}
 }
 
 // ToMe maps the identity behind an actor to the API's Me; get_bootstrap embeds it too.

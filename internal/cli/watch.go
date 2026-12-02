@@ -17,10 +17,10 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
 )
 
-// Reconnect backoff for `hub watch`.
+// Reconnect backoff for `hub watch` and `hub wait`.
 const (
-	watchRetryMin = time.Second
-	watchRetryMax = 30 * time.Second
+	reconnectRetryMin = time.Second
+	reconnectRetryMax = 30 * time.Second
 )
 
 // watchTarget is the channel or thread `hub watch` follows.
@@ -157,11 +157,11 @@ func resolveWatchTarget(ctx context.Context, s *session, ref string) (watchTarge
 // followTarget streams events after seq and calls show for the target's new messages, and onInbox (if set) for
 // every inbox event. It reconnects with backoff from the last seq it saw, and returns nil when ctx ends (Ctrl-C).
 func followTarget(ctx context.Context, s *session, target watchTarget, seq int64, show func(client.Event) error, onInbox func(client.Event), stderr io.Writer) error {
-	retry := watchRetryMin
+	retry := reconnectRetryMin
 	for {
 		var showErr error
 		err := client.FollowEvents(ctx, s.api.ClientInterface, seq, func(e client.Event) error {
-			seq, retry = e.Seq, watchRetryMin
+			seq, retry = e.Seq, reconnectRetryMin
 			if onInbox != nil && strings.HasPrefix(e.Type, "inbox.") {
 				onInbox(e)
 			}
@@ -182,7 +182,7 @@ func followTarget(ctx context.Context, s *session, target watchTarget, seq int64
 		case errors.As(err, &problem) && problem.Status < 500:
 			return problemError(problem.Problem, problem.Status)
 		case errors.Is(err, client.ErrStreamEnded):
-			retry = watchRetryMin // we were connected; the hub went away
+			retry = reconnectRetryMin // we were connected; the hub went away
 		}
 		_, _ = fmt.Fprintf(stderr, "lost the connection to %s (%v); reconnecting in %s\n", s.server, err, retry)
 		select {
@@ -190,6 +190,6 @@ func followTarget(ctx context.Context, s *session, target watchTarget, seq int64
 			return nil
 		case <-time.After(retry):
 		}
-		retry = min(retry*2, watchRetryMax)
+		retry = min(retry*2, reconnectRetryMax)
 	}
 }

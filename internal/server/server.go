@@ -77,7 +77,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Projectors: append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
 			asksstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
-		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, asksapp.TxAsks{})},
+		Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{})},
 		Logger:   logger,
 	})
 	identity := identityapp.New(events, pool, nil,

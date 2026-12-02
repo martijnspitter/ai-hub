@@ -18,7 +18,7 @@ import (
 
 const (
 	pageSize     = 200 // the API's maximum page size
-	threadsShown = 50  // latest-activity-first threads loaded per conversation or channel
+	threadsPage  = 50  // latest-activity-first threads loaded per conversation or channel, and per "load older"
 	expandRecent = 10  // the most recently active threads with replies show their replies inline
 )
 
@@ -62,7 +62,9 @@ type (
 	usersLoadedMsg         struct{ users []client.User }
 	spaceLoadedMsg         struct {
 		spaceID string
+		wanted  int // how many of the latest threads were asked for
 		threads []client.Thread
+		older   bool                    // the hub has threads older than these
 		loaded  map[string]loadedThread // the threads whose messages were (re)fetched
 	}
 	conversationStartedMsg struct{ conversation client.DirectConversation }
@@ -166,12 +168,12 @@ type loadedThread struct {
 	messages []client.Message
 }
 
-// loadSpace loads the latest threads of a channel or direct conversation, and the messages of the most recently
-// active threads with replies plus those in extra. Threads whose activity is unchanged since have was loaded are
-// not fetched again. A thread in extra that isn't among the latest is added to the threads.
-func loadSpace(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool, have map[string]time.Time, extra []string) tea.Cmd {
+// loadSpace loads the latest wanted threads of a channel or direct conversation, and the messages of the most
+// recently active threads with replies plus those in extra. Threads whose activity is unchanged since have was
+// loaded are not fetched again. A thread in extra that isn't among the latest is added to the threads.
+func loadSpace(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool, wanted int, have map[string]time.Time, extra []string) tea.Cmd {
 	return func() tea.Msg {
-		threads, err := listThreads(ctx, api, spaceID, direct)
+		threads, older, err := listThreads(ctx, api, spaceID, direct, wanted)
 		if err != nil {
 			return failedMsg{err}
 		}
@@ -190,7 +192,7 @@ func loadSpace(ctx context.Context, api client.ClientWithResponsesInterface, spa
 				want = append(want, id)
 			}
 		}
-		out := spaceLoadedMsg{spaceID: spaceID, threads: threads, loaded: map[string]loadedThread{}}
+		out := spaceLoadedMsg{spaceID: spaceID, wanted: wanted, threads: threads, older: older, loaded: map[string]loadedThread{}}
 		for _, id := range want {
 			lt, err := fetchThread(ctx, api, id)
 			if err != nil {
@@ -205,26 +207,43 @@ func loadSpace(ctx context.Context, api client.ClientWithResponsesInterface, spa
 	}
 }
 
-func listThreads(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool) ([]client.Thread, error) {
-	limit := threadsShown
-	if direct {
-		resp, err := api.ListDirectConversationThreadsWithResponse(ctx, spaceID, &client.ListDirectConversationThreadsParams{Limit: &limit})
+// listThreads returns the latest wanted threads (latest activity first), following the cursor, and whether the hub
+// has older ones.
+func listThreads(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool, wanted int) ([]client.Thread, bool, error) {
+	var all []client.Thread
+	var after *string
+	for {
+		limit := min(wanted-len(all), pageSize)
+		data, next, err := listThreadsPage(ctx, api, spaceID, direct, after, limit)
 		if err != nil {
-			return nil, unreachable(err)
+			return nil, false, err
+		}
+		all = append(all, data...)
+		if after = next; after == nil || len(all) >= wanted {
+			return all, after != nil, nil
+		}
+	}
+}
+
+func listThreadsPage(ctx context.Context, api client.ClientWithResponsesInterface, spaceID string, direct bool, after *string, limit int) ([]client.Thread, *string, error) {
+	if direct {
+		resp, err := api.ListDirectConversationThreadsWithResponse(ctx, spaceID, &client.ListDirectConversationThreadsParams{After: after, Limit: &limit})
+		if err != nil {
+			return nil, nil, unreachable(err)
 		}
 		if resp.JSON200 == nil {
-			return nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			return nil, nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 		}
-		return resp.JSON200.Data, nil
+		return resp.JSON200.Data, resp.JSON200.NextCursor, nil
 	}
-	resp, err := api.ListThreadsWithResponse(ctx, spaceID, &client.ListThreadsParams{Limit: &limit})
+	resp, err := api.ListThreadsWithResponse(ctx, spaceID, &client.ListThreadsParams{After: after, Limit: &limit})
 	if err != nil {
-		return nil, unreachable(err)
+		return nil, nil, unreachable(err)
 	}
 	if resp.JSON200 == nil {
-		return nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+		return nil, nil, apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 	}
-	return resp.JSON200.Data, nil
+	return resp.JSON200.Data, resp.JSON200.NextCursor, nil
 }
 
 // fetchThread loads a whole thread, oldest message first.
