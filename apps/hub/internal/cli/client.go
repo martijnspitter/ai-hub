@@ -59,7 +59,9 @@ func openSession(opts *options, versioned bool) (*session, error) {
 	if err != nil {
 		return nil, err
 	}
-	return openSessionOf(opts, server, client.Credentials{Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL")}, versioned)
+	return openSessionOf(opts, server, client.Credentials{
+		Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"), Repo: os.Getenv("HUB_REPO"),
+	}, versioned)
 }
 
 // openSessionOf builds a client for server with creds; versioned as for openSession.

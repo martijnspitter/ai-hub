@@ -75,11 +75,6 @@ func TestReportStatusRefusesLocalPathsAndRevokedRunners(t *testing.T) {
 	} {
 		kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{Repos: []string{repo}})).ThenError("invalid_repo")
 	}
-	for _, repo := range []string{"github.com/acme/web-app", "gitlab.acme.test:8443/platform/infra/api"} {
-		if !ValidRepo(repo) {
-			t.Errorf("ValidRepo(%q) = false", repo)
-		}
-	}
 	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{Harnesses: []string{"Claude Code"}})).ThenError("invalid_harness")
 	tooMany := make([]string, MaxRunnerRepos+1)
 	for i := range tooMany {

@@ -60,6 +60,7 @@ type Turn struct {
 	TokenInEnv   bool      `json:"token_in_env"`
 	Trigger      string    `json:"trigger"`
 	Bridge       string    `json:"bridge"`
+	Repo         string    `json:"repo"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }

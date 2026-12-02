@@ -355,7 +355,7 @@ func toMessage(v app.MessageView) api.Message {
 		attached := toCards(v.Cards)
 		m.Cards = &attached
 	}
-	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" {
+	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" || v.Via.Repo != "" {
 		m.Via = &api.Via{}
 		if v.Via.Credential != "" {
 			credential := api.ViaCredential(v.Via.Credential)
@@ -366,6 +366,9 @@ func toMessage(v app.MessageView) api.Message {
 		}
 		if v.Via.Label != "" {
 			m.Via.Label = &v.Via.Label
+		}
+		if v.Via.Repo != "" {
+			m.Via.Repo = &v.Via.Repo
 		}
 	}
 	if v.DeletedBy != nil {

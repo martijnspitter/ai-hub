@@ -36,6 +36,7 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 	t.Setenv("HUB_TOKEN", mintAgentToken(t))
 	t.Setenv("HUB_HARNESS", "claude-code")
 	t.Setenv("HUB_SESSION_LABEL", "#13 agent CLI")
+	t.Setenv("HUB_REPO", "github.com/acme/web-app") // the repo the session works in (#139)
 	code, out, errOut := runIn(t, "Starting on #13.\nPlan: CLI commands + skill.", "post", "dev", "-")
 	if code != ExitOK || !strings.Contains(out, "as Anna's agent") {
 		t.Fatalf("post: %d %q %q", code, out, errOut)
@@ -46,13 +47,14 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 	t.Setenv("HUB_TOKEN", "")
 	t.Setenv("HUB_HARNESS", "")
 	t.Setenv("HUB_SESSION_LABEL", "")
+	t.Setenv("HUB_REPO", "")
 	if code, out, _ := run(t, "reply", thread, "Sounds", "good"); code != ExitOK || !strings.Contains(out, "as Anna") {
 		t.Fatalf("reply: %d %q", code, out)
 	}
 
 	code, out, _ = run(t, "read", "#dev")
 	if code != ExitOK || !strings.Contains(out, "#dev — Building the hub with the hub") || !strings.Contains(out, thread) ||
-		!strings.Contains(out, "Anna's agent (@anna/agent) · claude-code · #13 agent CLI") || !strings.Contains(out, "1 reply") {
+		!strings.Contains(out, "Anna's agent (@anna/agent) · claude-code · acme/web-app · #13 agent CLI") || !strings.Contains(out, "1 reply") {
 		t.Fatalf("read channel: %d\n%s", code, out)
 	}
 	code, out, _ = run(t, "read", thread)

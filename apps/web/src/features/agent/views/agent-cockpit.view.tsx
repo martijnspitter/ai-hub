@@ -91,6 +91,7 @@ export function AgentCockpitView() {
 							</div>
 							<div className="flex flex-wrap items-center gap-2 text-ink-muted text-sm">
 								<span>{session.harness}</span>
+								{session.repo && <span>{session.repo}</span>}
 								{session.heldBy && <span>{session.heldBy}</span>}
 								<span>{session.updated}</span>
 							</div>

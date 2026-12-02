@@ -15,6 +15,7 @@ const session: AgentSession = {
 	state: "idle",
 	holder: null,
 	heldUntil: null,
+	repo: null,
 	createdAt: "2026-12-01T10:00:00Z",
 	updatedAt: "2026-12-01T10:01:00Z",
 };

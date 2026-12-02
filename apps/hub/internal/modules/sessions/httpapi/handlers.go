@@ -64,6 +64,7 @@ func (h *Sessions) StartThreadSession(ctx context.Context, req api.StartThreadSe
 	b := req.Body
 	v, err := h.svc.Start(ctx, a, req.Params.IdempotencyKey, app.Start{
 		ThreadRef: b.ThreadId, Harness: b.Harness, ResumeID: b.ResumeId, Mode: string(b.Mode), Holder: b.Holder, Hold: seconds(b.HoldSeconds),
+		Repo: deref(b.Repo),
 	})
 	if err != nil {
 		return nil, err
@@ -119,7 +120,15 @@ func toSession(v app.SessionView) api.ThreadSession {
 	if holder := v.HeldBy(); holder != "" {
 		out.Holder, out.HeldUntil = &holder, s.HeldUntil
 	}
+	out.Repo, out.RunnerId = s.Repo, s.RunnerID
 	return out
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func toActor(p auth.Profile) api.Actor {

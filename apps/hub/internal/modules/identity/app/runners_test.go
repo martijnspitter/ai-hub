@@ -51,7 +51,7 @@ func TestARunnerThatStopsReportingIsMarkedOffline(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	runner, err := svc.Authenticate(ctx, issued.Token, "", "")
+	runner, err := svc.Authenticate(ctx, issued.Token, "", "", "")
 	if err != nil || runner.RunnerID != r.Runner.ID || runner.ID != issued.Agent.ID {
 		t.Fatalf("authenticate the runner token: %+v %v", runner, err)
 	}

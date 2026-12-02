@@ -304,7 +304,7 @@ func TestDeviceLoginPendingSlowDownApproved(t *testing.T) {
 	if p.Token == "" || p.User.Email != "anna@acme.test" || p.User.Role != domain.RoleAdmin {
 		t.Fatalf("approved: %+v", p)
 	}
-	if a, err := f.svc.Authenticate(ctx, p.Token, "", ""); err != nil || a.ID != p.User.ID || a.Credential != auth.CredentialPerson {
+	if a, err := f.svc.Authenticate(ctx, p.Token, "", "", ""); err != nil || a.ID != p.User.ID || a.Credential != auth.CredentialPerson {
 		t.Fatalf("issued token: %v %+v", err, a)
 	}
 	// The sign-in is used up.

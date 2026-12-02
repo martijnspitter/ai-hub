@@ -38,13 +38,14 @@ type Actor struct {
 	RunnerID   string     // the runner the agent token was issued to, if any (#11)
 	Harness    string     // provenance, e.g. "claude-code"
 	Label      string     // provenance, a short session label
+	Repo       string     // provenance, the repo the session works in (Hub-Repo): a normalised remote
 }
 
 // Command builds the eventstore command for this actor.
 func (a Actor) Command(operation, idempotencyKey, requestHash string) eventstore.Command {
 	return eventstore.Command{
 		ActorID:        a.ID,
-		Via:            eventstore.Via{Credential: string(a.Credential), RunnerID: a.RunnerID, Harness: a.Harness, Label: a.Label},
+		Via:            eventstore.Via{Credential: string(a.Credential), RunnerID: a.RunnerID, Harness: a.Harness, Label: a.Label, Repo: a.Repo},
 		Operation:      operation,
 		IdempotencyKey: idempotencyKey,
 		RequestHash:    requestHash,

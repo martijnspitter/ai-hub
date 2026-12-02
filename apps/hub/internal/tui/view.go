@@ -432,12 +432,15 @@ func sanitize(s string) string {
 	return strings.ReplaceAll(termsafe.Sanitize(s), "\t", " ")
 }
 
-// byline is "Anna's agent (@anna/agent) · claude-code · #13 agent CLI", like `hub read`.
+// byline is "Anna's agent (@anna/agent) · claude-code · acme/web-app · #13 agent CLI", like `hub read`.
 func byline(m client.Message) string {
 	parts := []string{fmt.Sprintf("%s (@%s)", sanitize(m.Author.DisplayName), m.Author.Handle)}
 	if m.Via != nil {
 		if m.Via.Harness != nil && *m.Via.Harness != "" {
 			parts = append(parts, sanitize(*m.Via.Harness))
+		}
+		if m.Via.Repo != nil && *m.Via.Repo != "" {
+			parts = append(parts, sanitize(client.ShortRepo(*m.Via.Repo)))
 		}
 		if m.Via.Label != nil && *m.Via.Label != "" {
 			parts = append(parts, sanitize(*m.Via.Label))

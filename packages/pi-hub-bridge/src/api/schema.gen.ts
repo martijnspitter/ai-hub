@@ -800,6 +800,12 @@ export interface paths {
          *     response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
          *     lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
          *     work by the item id).
+         *
+         *     **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+         *     by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+         *     its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+         *     whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+         *     Requests with other tokens aren't routed.
          */
         get: operations["next_inbox_item"];
         put?: never;
@@ -1792,6 +1798,11 @@ export interface components {
             label?: string;
             /** @description The runner whose token the request came with (create_runner_token), if any. */
             runner_id?: string;
+            /**
+             * @description The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
+             *     checked against the runner's reported repos when the request came with a runner's token.
+             */
+            repo?: string;
         };
         Me: {
             user: components["schemas"]["User"];
@@ -2254,6 +2265,13 @@ export interface components {
              * @description When the hold expires unless renewed; after that anyone may take it.
              */
             held_until: string | null;
+            /** @description The repo the session works in, as a normalised remote (`github.com/acme/web-app`); null when it was started without one. */
+            repo: string | null;
+            /**
+             * @description The runner that started it (`run_…`), whose machine holds the harness session; null when it was started
+             *     with another agent token. While that runner is connected, the thread's items go to it (next_inbox_item).
+             */
+            runner_id: string | null;
             /** Format: date-time */
             created_at: string;
             /**
@@ -2272,6 +2290,12 @@ export interface components {
             mode: components["schemas"]["WakeMode"];
             holder: components["schemas"]["ThreadSessionHolder"];
             hold_seconds?: components["schemas"]["ThreadSessionHoldSeconds"];
+            /**
+             * @description The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+             *     ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
+             *     otherwise.
+             */
+            repo?: string;
         };
         HoldThreadSessionRequest: {
             holder: components["schemas"]["ThreadSessionHolder"];
@@ -2399,6 +2423,12 @@ export interface components {
         Trigger: string;
         /** @description A short label for the agent session, for provenance. */
         SessionLabel: string;
+        /**
+         * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+         *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+         *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+         */
+        Repo: string;
         /** @description Message id (`msg_…`). */
         MessageId: string;
         /**
@@ -3008,6 +3038,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -3232,6 +3268,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -3294,6 +3336,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Channel id (`spc_…`) or name (`dev`). */
@@ -3325,6 +3373,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Channel id (`spc_…`) or name (`dev`). */
@@ -3417,6 +3471,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
                 /**
                  * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
                  *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
@@ -3540,6 +3600,12 @@ export interface operations {
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
                 /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+                /**
                  * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
                  *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
                  *     lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
@@ -3606,6 +3672,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Message id (`msg_…`). */
@@ -3665,6 +3737,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Message id (`msg_…`). */
@@ -3790,6 +3868,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -3938,6 +4022,12 @@ export interface operations {
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
                 /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+                /**
                  * @description Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
                  *     (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
                  *     lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
@@ -4005,6 +4095,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4207,6 +4303,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4242,6 +4344,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Inbox item id (`inb_…`). */
@@ -4273,6 +4381,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Inbox item id (`inb_…`). */
@@ -4304,6 +4418,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Inbox item id (`inb_…`). */
@@ -4401,6 +4521,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4444,6 +4570,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Ask id (`ask_…`). */
@@ -4475,6 +4607,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Ask id (`ask_…`). */
@@ -4515,6 +4653,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4568,6 +4712,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4596,6 +4746,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4633,6 +4789,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4681,6 +4843,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description A person's id (`usr_…`) or handle (`bob`). */
@@ -4723,6 +4891,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description A person's id (`usr_…`) or handle (`bob`). */
@@ -4764,6 +4938,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description A person's id (`usr_…`) or handle (`bob`). */
@@ -4915,6 +5095,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4945,6 +5131,8 @@ export interface operations {
                      *           "state": "idle",
                      *           "holder": null,
                      *           "held_until": null,
+                     *           "repo": "github.com/acme/web-app",
+                     *           "runner_id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
                      *           "created_at": "2026-12-01T10:31:00Z",
                      *           "updated_at": "2026-12-01T10:33:40Z"
                      *         }
@@ -4971,6 +5159,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path?: never;
             cookie?: never;
@@ -4984,7 +5178,8 @@ export interface operations {
                  *       "resume_id": "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93",
                  *       "mode": "talk",
                  *       "holder": "hub-daemon@annas-laptop/4711",
-                 *       "hold_seconds": 120
+                 *       "hold_seconds": 120,
+                 *       "repo": "github.com/acme/web-app"
                  *     }
                  */
                 "application/json": components["schemas"]["StartThreadSessionRequest"];
@@ -5013,6 +5208,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Thread session id (`ses_…`). */
@@ -5055,6 +5256,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
             };
             path: {
                 /** @description Thread session id (`ses_…`). */

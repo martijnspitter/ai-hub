@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -123,5 +124,98 @@ func TestARunnerDaemonGoesOfflineWhenItStops(t *testing.T) {
 	stop()
 	if p := presence(); p != client.RunnerPresenceOffline {
 		t.Fatalf("presence after the daemon stopped: %s", p)
+	}
+}
+
+// runnerDaemon is a daemon for one of Anna's agent's runners, registered as name, working in github.com/acme/web-app
+// and recording its turns in its own log.
+func runnerDaemon(t *testing.T, r rig, name string) (cfg daemon.Config, runnerID string) {
+	t.Helper()
+	ctx := context.Background()
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	registered, err := r.anna.RegisterRunnerWithResponse(ctx, &client.RegisterRunnerParams{IdempotencyKey: "runner-" + name},
+		client.RegisterRunnerRequest{Name: ptr(name), PublicKey: base64.RawURLEncoding.EncodeToString(pub)})
+	if err != nil || registered.JSON201 == nil {
+		t.Fatalf("register_runner: %v %s", err, registered.Body)
+	}
+	runnerID = registered.JSON201.Id
+	info, _ := api(t, r.base, "").GetServerInfoWithResponse(ctx)
+	tokenFile := filepath.Join(t.TempDir(), "agent-token")
+	tokens := daemon.NewRunnerTokens(daemon.RunnerKey{RunnerID: runnerID, InstanceID: info.JSON200.InstanceId.String(), PrivateKey: priv},
+		api(t, r.base, ""), tokenFile)
+	runnerAPI, err := client.NewClientWithResponses(r.base+"/v1", client.WithCredentials(client.Credentials{TokenSource: tokens.Token}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg = r.config(daemon.ClaudeCode, "FAKE_HARNESS_LOG="+filepath.Join(t.TempDir(), name+".jsonl"))
+	cfg.API, cfg.TokenFile, cfg.RunnerID, cfg.Repo = runnerAPI, tokenFile, runnerID, "github.com/acme/web-app"
+	cfg.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
+	return cfg, runnerID
+}
+
+// turnsOf are the turns a runner daemon's fake harness recorded.
+func turnsOf(t *testing.T, r rig, cfg daemon.Config) []Turn {
+	t.Helper()
+	for _, kv := range slices.Backward(cfg.Env) {
+		if log, ok := strings.CutPrefix(kv, "FAKE_HARNESS_LOG="); ok {
+			r.log = log
+			return r.turns(t)
+		}
+	}
+	t.Fatal("no FAKE_HARNESS_LOG")
+	return nil
+}
+
+// An agent with two runners (#139): the runner that started a thread's session gets its follow-ups and resumes the
+// session; once that runner is offline, the other one takes the thread and starts a fresh session. Sessions and
+// replies say which repo they worked in.
+func TestAThreadStaysWithTheRunnerHoldingItsSession(t *testing.T) {
+	r := newRig(t)
+	laptop, laptopID := runnerDaemon(t, r, "laptop")
+	desktop, desktopID := runnerDaemon(t, r, "desktop")
+	stopLaptop := run(t, laptop)
+
+	question := dm(t, r.anna, "anna/agent", "Which migration runs next?")
+	eventually(t, "the laptop answered", func() bool { return len(agentReplies(t, r.anna, question.ThreadId)) == 1 })
+	bound := sessions(t, r.anna, question.ThreadId)
+	if len(bound) != 1 || bound[0].RunnerId == nil || *bound[0].RunnerId != laptopID || bound[0].Repo == nil || *bound[0].Repo != "github.com/acme/web-app" {
+		t.Fatalf("the thread's session: %+v", bound)
+	}
+	first := turnsOf(t, r, laptop)[0]
+	if first.Repo != "github.com/acme/web-app" {
+		t.Fatalf("the turn's HUB_REPO: %+v", first)
+	}
+	msgs := threadMessages(t, r.anna, question.ThreadId)
+	if last := msgs[len(msgs)-1]; last.Via == nil || last.Via.Repo == nil || *last.Via.Repo != "github.com/acme/web-app" {
+		t.Fatalf("the reply's provenance: %+v", last.Via)
+	}
+
+	// With both runners connected, the follow-up goes to the laptop, which resumes its session.
+	run(t, desktop)
+	eventually(t, "the desktop is connected", func() bool {
+		list, _ := r.anna.ListRunnersWithResponse(context.Background(), &client.ListRunnersParams{})
+		return list.JSON200 != nil && slices.ContainsFunc(list.JSON200.Data, func(x client.Runner) bool {
+			return x.Id == desktopID && x.Presence == client.RunnerPresenceIdle
+		})
+	})
+	reply(t, r.anna, question.ThreadId, "And after that one?")
+	eventually(t, "the laptop answered the follow-up", func() bool { return len(agentReplies(t, r.anna, question.ThreadId)) == 2 })
+	if got := turnsOf(t, r, laptop); len(got) != 2 || !got[1].Resumed || got[1].Session != first.Session {
+		t.Fatalf("the laptop's turns: %+v", got)
+	}
+	if got := turnsOf(t, r, desktop); len(got) != 0 {
+		t.Fatalf("the desktop took the laptop's thread: %+v", got)
+	}
+
+	// The laptop stops (offline): the desktop takes the thread with a new session of its own.
+	stopLaptop()
+	reply(t, r.anna, question.ThreadId, "Thanks, I'm on the desktop now.")
+	eventually(t, "the desktop answered", func() bool { return len(agentReplies(t, r.anna, question.ThreadId)) == 3 })
+	got := turnsOf(t, r, desktop)
+	if len(got) != 1 || got[0].Resumed || got[0].Session == first.Session {
+		t.Fatalf("the desktop's turn: %+v", got)
+	}
+	if now := sessions(t, r.anna, question.ThreadId); len(now) != 1 || now[0].RunnerId == nil || *now[0].RunnerId != desktopID {
+		t.Fatalf("the thread's session after the switch: %+v", now)
 	}
 }

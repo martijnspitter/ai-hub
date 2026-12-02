@@ -25,6 +25,8 @@ function session(id: string, threadId: string, patch: Partial<ThreadSession> = {
 		state: "idle",
 		holder,
 		held_until: "2026-12-01T10:05:00Z",
+		repo: null,
+		runner_id: null,
 		created_at: "2026-12-01T10:00:00Z",
 		updated_at: "2026-12-01T10:00:00Z",
 		...patch,

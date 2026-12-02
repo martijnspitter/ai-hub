@@ -21,4 +21,6 @@ type ThreadSession struct {
 	CreatedAt time.Time
 	UpdatedAt time.Time
 	Seq       int64
+	Repo      *string
+	RunnerID  *string
 }

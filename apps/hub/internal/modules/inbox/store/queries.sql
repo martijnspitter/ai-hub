@@ -24,6 +24,7 @@ WHERE recipient_id = sqlc.arg(recipient_id)::text
   AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
   AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
   AND (sqlc.narg(thread_ids)::text[] IS NULL OR thread_id = ANY(sqlc.narg(thread_ids)::text[]))
+  AND NOT (thread_id = ANY(COALESCE(sqlc.arg(skip_thread_ids)::text[], '{}')))
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
@@ -36,6 +37,7 @@ WHERE recipient_id = sqlc.arg(recipient_id)::text AND state = 'pending'
   AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
   AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
   AND (sqlc.narg(thread_ids)::text[] IS NULL OR thread_id = ANY(sqlc.narg(thread_ids)::text[]))
+  AND NOT (thread_id = ANY(COALESCE(sqlc.arg(skip_thread_ids)::text[], '{}')))
   AND created_at > sqlc.arg(created_before)::timestamptz
 ORDER BY created_at
 LIMIT 1;

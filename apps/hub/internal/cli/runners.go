@@ -280,8 +280,8 @@ func orDash(s string) string {
 
 // runnerInventory is what this machine reports: the harnesses on PATH and the workdir's repos, as normalised
 // remotes only (never local paths, ADR-0013).
-func runnerInventory(ctx context.Context, running daemon.Recipe, workdir string) *daemon.RunnerInventory {
-	inv := &daemon.RunnerInventory{Harnesses: []string{running.Harness}, Repos: []string{}}
+func runnerInventory(running daemon.Recipe, repos []string) *daemon.RunnerInventory {
+	inv := &daemon.RunnerInventory{Harnesses: []string{running.Harness}, Repos: repos}
 	for _, name := range daemon.HarnessNames() {
 		if r := daemon.Recipes[name]; name != running.Harness {
 			if _, err := exec.LookPath(r.Bin); err == nil {
@@ -289,18 +289,29 @@ func runnerInventory(ctx context.Context, running daemon.Recipe, workdir string)
 			}
 		}
 	}
+	return inv
+}
+
+// workdirRepos are the workdir's git remotes as normalised remotes (never local paths, ADR-0013), origin first:
+// that's the repo its sessions work in (#139).
+func workdirRepos(ctx context.Context, workdir string) []string {
+	repos := []string{}
 	out, err := exec.CommandContext(ctx, "git", "-C", workdir, "remote").Output()
 	if err != nil {
-		return inv
+		return repos
 	}
-	for _, remote := range strings.Fields(string(out)) {
+	remotes := strings.Fields(string(out))
+	if i := slices.Index(remotes, "origin"); i > 0 {
+		remotes[0], remotes[i] = remotes[i], remotes[0]
+	}
+	for _, remote := range remotes {
 		url, err := exec.CommandContext(ctx, "git", "-C", workdir, "remote", "get-url", remote).Output()
 		if err != nil {
 			continue
 		}
-		if repo, ok := daemon.NormalizeRemote(string(url)); ok && !slices.Contains(inv.Repos, repo) {
-			inv.Repos = append(inv.Repos, repo)
+		if repo, ok := daemon.NormalizeRemote(string(url)); ok && !slices.Contains(repos, repo) {
+			repos = append(repos, repo)
 		}
 	}
-	return inv
+	return repos
 }

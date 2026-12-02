@@ -314,6 +314,22 @@ func (s *Service) AgentPresence(ctx context.Context, agentID string) (string, *t
 	return domain.AgentPresence(presences), &rows[0].PresenceChangedAt, nil
 }
 
+// RunnerRepos are the repos a runner reported (sessions: a runner's sessions work in its repos, #139); none for
+// a runner that doesn't exist.
+func (s *Service) RunnerRepos(ctx context.Context, runnerID string) ([]string, error) {
+	r, err := s.q.RunnerByID(ctx, runnerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return r.Repos, err
+}
+
+// ConnectedRunners are the agent's runners that aren't revoked or offline (sessions: routing a thread to the runner
+// that holds its session, #139).
+func (s *Service) ConnectedRunners(ctx context.Context, agentID string) ([]string, error) {
+	return s.q.ConnectedRunnersOfAgent(ctx, agentID)
+}
+
 // MarkStaleRunnersOffline marks connected runners offline that haven't used any of their tokens for
 // RunnerStaleAfter: they stopped without saying so. It also forgets expired assertion ids.
 func (s *Service) MarkStaleRunnersOffline(ctx context.Context) (int, error) {

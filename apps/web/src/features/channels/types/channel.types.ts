@@ -3,7 +3,7 @@ import type { components } from "@/shared/api/schema.gen";
 /** Who wrote a message (`{type, id, handle, display_name}`, embedded so it never needs a lookup). */
 export type Actor = components["schemas"]["Actor"];
 
-/** How a message was made (provenance): the agent harness and session label. */
+/** How a message was made (provenance): the agent harness, the repo its session works in, and its label. */
 export type Via = components["schemas"]["Via"];
 
 export interface Channel {

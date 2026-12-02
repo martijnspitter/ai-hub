@@ -44,7 +44,7 @@ func TestDeactivatedPeopleCantSignInAnyWayNorUseATokenIssuedMeanwhile(t *testing
 		}
 	}
 	for _, token := range []string{late, later} {
-		if _, err := svc.Authenticate(ctx, token, "", ""); code(err) != "invalid_token" {
+		if _, err := svc.Authenticate(ctx, token, "", "", ""); code(err) != "invalid_token" {
 			t.Fatalf("a token of a deactivated person: %v", err)
 		}
 	}

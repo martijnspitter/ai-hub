@@ -1,6 +1,6 @@
 import type { CardViewModel } from "./card.types";
 
-/** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · label · time. */
+/** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · repo · label · time. */
 export interface MessageViewModel {
 	readonly id: string;
 	/** Who wrote it; an agent with the person it acts for, e.g. "Anna's agent · on behalf of Anna" (ADR-0027). */

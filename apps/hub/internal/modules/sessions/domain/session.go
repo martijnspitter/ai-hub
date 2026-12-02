@@ -59,6 +59,8 @@ type SessionStarted struct {
 	Mode      string    `json:"mode"`
 	Holder    string    `json:"holder"`
 	HeldUntil time.Time `json:"held_until"`
+	Repo      string    `json:"repo,omitempty"`      // the repo it works in, a normalised remote (#139)
+	RunnerID  string    `json:"runner_id,omitempty"` // the runner that started it, whose machine holds the harness session
 }
 
 // EventType implements kernel.Event.
@@ -125,7 +127,9 @@ var (
 		"Pass the harness's own session id, e.g. the UUID you start claude --session-id with.")
 	errInvalidHolder = kernel.Invalid("invalid_holder", "the holder must be 1–200 printable characters",
 		"Name the holding process, e.g. hub-daemon@<host>/<pid>.")
-	errInvalidMode  = kernel.Invalid("invalid_mode", "unknown session mode", "Use talk or work.")
+	errInvalidMode = kernel.Invalid("invalid_mode", "unknown session mode", "Use talk or work.")
+	errInvalidRepo = kernel.Invalid("invalid_repo", "a session's repo must be a normalised git remote (host/owner/name)",
+		"Send e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
 	errInvalidState = kernel.Invalid("invalid_thread_session_state", "this state can't be reported here",
 		"Holding reports starting, working, waiting or idle; releasing leaves idle or ended.")
 	errInvalidHold = kernel.Invalid("invalid_hold_seconds", fmt.Sprintf("a hold lasts %s to %s", MinHold, MaxHold),
@@ -166,6 +170,8 @@ type Start struct {
 	Mode      string
 	Holder    string
 	Hold      time.Duration // 0: DefaultHold
+	Repo      string        // optional: the repo it works in
+	RunnerID  string        // the runner that starts it, if any
 }
 
 // StartSession binds a new session to the thread, held by in.Holder, and ends the thread's current session
@@ -180,6 +186,8 @@ func StartSession(current Session, in Start, now time.Time) ([]kernel.Event, err
 		return nil, errInvalidHolder
 	case in.Mode != ModeTalk && in.Mode != ModeWork:
 		return nil, errInvalidMode
+	case in.Repo != "" && !kernel.ValidRepo(in.Repo):
+		return nil, errInvalidRepo
 	}
 	hold, err := checkHold(in.Hold)
 	if err != nil {
@@ -194,7 +202,7 @@ func StartSession(current Session, in Start, now time.Time) ([]kernel.Event, err
 	}
 	return append(out, SessionStarted{
 		SessionID: in.SessionID, AgentID: in.AgentID, ThreadID: in.ThreadID, Harness: in.Harness, ResumeID: in.ResumeID,
-		Mode: in.Mode, Holder: in.Holder, HeldUntil: now.Add(hold),
+		Mode: in.Mode, Holder: in.Holder, HeldUntil: now.Add(hold), Repo: in.Repo, RunnerID: in.RunnerID,
 	}), nil
 }
 
