@@ -20,11 +20,11 @@ import (
 	"github.com/google/uuid"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/daemon"
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
-	"github.com/martijnspitter/ai-hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
 )
 
 // fakeHarness is testdata/fakeharness, built once: it stands in for pi and Claude Code, so no test calls a model.

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // A message body with an escape sequence and a bidi override shows them visibly in hub read, hub inbox and

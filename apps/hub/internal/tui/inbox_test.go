@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/desktopnotify"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/desktopnotify"
 )
 
 func inboxBodies(items []client.InboxItem) []string {

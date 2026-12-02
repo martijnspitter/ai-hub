@@ -13,7 +13,7 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // browser is a web app's view of the hub: the generated client with a cookie jar and, optionally, the CSRF header.

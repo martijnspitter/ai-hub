@@ -7,7 +7,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // dmArgs splits `hub dm` arguments into handles and text: the first argument is always a handle, and so is

@@ -17,7 +17,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // Turn is one recorded run.

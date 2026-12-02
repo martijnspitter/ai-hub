@@ -10,15 +10,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/google"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/google/googletest"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google/googletest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 )
 
 // clock is a test clock that only moves when told to.

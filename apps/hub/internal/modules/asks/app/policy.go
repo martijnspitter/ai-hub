@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/internal/modules/asks/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/asks/store"
-	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
 )
 
 // typeMessageDeleted is the messaging module's event; the message_id of its payload is the contract read here.

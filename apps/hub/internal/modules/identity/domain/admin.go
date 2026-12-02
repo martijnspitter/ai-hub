@@ -1,6 +1,6 @@
 package domain
 
-import "github.com/martijnspitter/ai-hub/internal/platform/kernel"
+import "github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 
 // People management (#97): admins deactivate and reactivate people, make or remove admins, and revoke people's
 // tokens. A hub always keeps at least one active admin.

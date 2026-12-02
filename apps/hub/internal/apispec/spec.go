@@ -1,4 +1,6 @@
-// Package apispec embeds the OpenAPI description so the hub can serve it (GET /v1/openapi.json).
+// Package apispec embeds the OpenAPI description so the hub can serve it (GET /v1/openapi.json). openapi.yaml here is
+// a copy of packages/api/openapi.yaml that `make gen` writes (a Go module can't embed files outside it); edit the
+// source, never the copy. `make gen-check` fails when the copy is stale.
 package apispec
 
 import (
@@ -9,7 +11,7 @@ import (
 	"go.yaml.in/yaml/v3"
 )
 
-// YAML is api/openapi.yaml, the single source of truth for the API (ADR-0016).
+// YAML is packages/api/openapi.yaml, the single source of truth for the API (ADR-0016).
 //
 //go:embed openapi.yaml
 var YAML []byte

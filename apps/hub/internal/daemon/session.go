@@ -13,7 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // claimed is the thread's session this process holds for a turn.

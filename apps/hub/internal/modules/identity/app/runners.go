@@ -11,12 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/internal/runnerauth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runnerauth"
 )
 
 // Runners (#11, ADR-0006, ADR-0011): an owner registers a runner's public key; the runner trades signed assertions

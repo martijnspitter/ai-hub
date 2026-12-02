@@ -14,11 +14,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // recheck is how often a waiting Next looks again without a commit notification, in case one was lost.

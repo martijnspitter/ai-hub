@@ -6,9 +6,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 )
 
 // replyAs replies with trigger as Hub-Trigger ("" for none) and returns the response.

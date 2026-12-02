@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel/kerneltest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel/kerneltest"
 )
 
 func statusCard(data string) []cards.Card {

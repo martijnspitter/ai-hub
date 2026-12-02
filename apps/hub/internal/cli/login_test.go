@@ -11,9 +11,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
-	"github.com/martijnspitter/ai-hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
 )
 
 func startHub(t *testing.T) string {

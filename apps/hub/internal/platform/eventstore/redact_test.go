@@ -8,7 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
 )
 
 type said struct {

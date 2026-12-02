@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // startPoller runs a Poller until the test ends and returns the changes it sends.

@@ -5,10 +5,10 @@ import (
 	"context"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	"github.com/martijnspitter/ai-hub/internal/modules/asks/app"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
 )
 
 // Asks serves the asks, wake request and agent policy operations.

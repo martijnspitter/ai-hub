@@ -16,8 +16,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/daemon"
 )
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
@@ -46,7 +46,7 @@ Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS and H
 
 pi has no way to allow bash for hub commands only, so pi sessions get no bash: they reach the hub through the
 hub_* tools of the pi hub bridge, loaded from --pi-bridge (where install.sh --pi-bridge puts it; from a checkout,
---pi-bridge ./integrations/pi-hub-bridge). Without a bridge that has them, hub daemon --harness pi doesn't start.
+--pi-bridge ./packages/pi-hub-bridge). Without a bridge that has them, hub daemon --harness pi doesn't start.
 
 Live sessions win: the daemon only takes items at least --min-age old, so a live session long-polling the inbox
 (the pi hub bridge) gets new ones first. Pass --min-age 0 when you run no live session. One turn per thread at a
@@ -67,7 +67,7 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 				if err != nil {
 					return &exitError{
 						code: ExitConfig, msg: err.Error(),
-						hint: "install the bridge of this hub's release (sh install.sh --pi-bridge --version <hub's version>), or pass --pi-bridge ./integrations/pi-hub-bridge from a checkout",
+						hint: "install the bridge of this hub's release (sh install.sh --pi-bridge --version <hub's version>), or pass --pi-bridge ./packages/pi-hub-bridge from a checkout",
 					}
 				}
 				recipe.Extension = dir

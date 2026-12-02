@@ -16,9 +16,9 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
 )
 
 func newInitCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {

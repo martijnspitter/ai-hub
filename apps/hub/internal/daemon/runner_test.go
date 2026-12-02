@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/daemon"
 )
 
 func TestNormalizeRemoteKeepsOnlyHostAndPath(t *testing.T) {

@@ -12,8 +12,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/termsafe"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/termsafe"
 )
 
 // Notification is what a desktop notification shows.

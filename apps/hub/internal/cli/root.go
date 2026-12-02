@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/buildinfo"
-	"github.com/martijnspitter/ai-hub/internal/termsafe"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/termsafe"
 )
 
 type options struct {

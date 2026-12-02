@@ -5,11 +5,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/internal/modules/asks/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/asks/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
 )
 
 // openCard is the approval card (#90) of a new ask, as the hub attaches it to its question; none for asks without

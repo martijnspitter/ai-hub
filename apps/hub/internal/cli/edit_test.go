@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // An agent posts a status card when it starts and moves it to done with hub edit; hub read shows one message that

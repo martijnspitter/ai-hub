@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	apispec "github.com/martijnspitter/ai-hub/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/apispec"
 )
 
 // The auth middleware's operation lists are read from the spec, never kept by hand.

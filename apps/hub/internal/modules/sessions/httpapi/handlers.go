@@ -5,9 +5,9 @@ import (
 	"context"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	"github.com/martijnspitter/ai-hub/internal/modules/sessions/app"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 )
 
 // Sessions serves the thread session operations.

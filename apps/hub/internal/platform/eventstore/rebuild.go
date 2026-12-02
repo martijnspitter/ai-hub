@@ -7,7 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // AllProjections names every projector in a Rebuild.

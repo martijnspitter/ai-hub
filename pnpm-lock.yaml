@@ -176,22 +176,7 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
-  integrations/pi-hub-bridge:
-    devDependencies:
-      '@biomejs/biome':
-        specifier: ^2.6.9
-        version: 2.6.9
-      '@types/node':
-        specifier: ^26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
-
-  web:
+  apps/web:
     dependencies:
       '@radix-ui/react-slot':
         specifier: ^1.5.0
@@ -269,6 +254,21 @@ importers:
       vite:
         specifier: ^8.4.0
         version: 8.4.0(@types/node@26.6.11)(jiti@2.7.0)
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))
+
+  packages/pi-hub-bridge:
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.6.9
+        version: 2.6.9
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)(jiti@2.7.0))

@@ -11,7 +11,7 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // Scenario holds the state built from the given history.

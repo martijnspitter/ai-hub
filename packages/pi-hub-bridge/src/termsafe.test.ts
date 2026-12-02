@@ -11,7 +11,7 @@ interface Vector {
 // Shared with the Go sanitiser's tests, so the bridge and the hub CLI apply the same rules.
 const vectors: Vector[] = JSON.parse(
 	readFileSync(
-		new URL("../../../internal/termsafe/testdata/vectors.json", import.meta.url),
+		new URL("../../../apps/hub/internal/termsafe/testdata/vectors.json", import.meta.url),
 		"utf8",
 	),
 );

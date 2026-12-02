@@ -4,8 +4,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel/kerneltest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel/kerneltest"
 )
 
 var ids = NewIDs{UserID: "usr_1", AgentID: "agt_1"}

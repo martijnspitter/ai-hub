@@ -10,16 +10,16 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
-	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
-	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
-	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/httpapi"
+	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
+	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/httpapi"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 const (

@@ -3,10 +3,10 @@ package server
 import (
 	"context"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
 )
 
 // adminHandlers serve running the hub. Every operation is for admins acting as themselves.

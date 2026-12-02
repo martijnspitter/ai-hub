@@ -3,10 +3,10 @@ package httpapi
 import (
 	"context"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 )
 
 // Runners (#11): registering and revoking are owner-only (`x-person-only` in the spec); create_runner_token is

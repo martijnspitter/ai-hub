@@ -1,4 +1,5 @@
-# Keep the build context small; never exclude files the binary embeds (api/, skills/**/*.md, migrations/, web/).
+# Keep the build context small; never exclude files the binary embeds (in apps/hub: the spec and skill copies,
+# migrations/) or the web app it builds (apps/web/).
 .git
 .github
 .claude
@@ -6,8 +7,9 @@
 bin
 dist
 docs
-tools
+apps/hub/tools
 **/node_modules
-web/dist
-web/playwright-report
-web/test-results
+apps/web/dist
+apps/web/playwright-report
+apps/web/test-results
+apps/hub/internal/webembed/dist

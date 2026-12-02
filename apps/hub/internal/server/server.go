@@ -10,31 +10,31 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	apispec "github.com/martijnspitter/ai-hub/api"
-	asksapp "github.com/martijnspitter/ai-hub/internal/modules/asks/app"
-	askshttp "github.com/martijnspitter/ai-hub/internal/modules/asks/httpapi"
-	asksstore "github.com/martijnspitter/ai-hub/internal/modules/asks/store"
-	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	identitydomain "github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/google"
-	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
-	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
-	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
-	inboxhttp "github.com/martijnspitter/ai-hub/internal/modules/inbox/httpapi"
-	inboxstore "github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
-	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
-	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
-	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
-	sessionsapp "github.com/martijnspitter/ai-hub/internal/modules/sessions/app"
-	sessionshttp "github.com/martijnspitter/ai-hub/internal/modules/sessions/httpapi"
-	sessionsstore "github.com/martijnspitter/ai-hub/internal/modules/sessions/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/internal/platform/secretguard"
-	"github.com/martijnspitter/ai-hub/web"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/apispec"
+	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/app"
+	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/httpapi"
+	asksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
+	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google"
+	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/httpapi"
+	identitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
+	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
+	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/httpapi"
+	inboxstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
+	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/httpapi"
+	messagingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/store"
+	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/app"
+	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/httpapi"
+	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/secretguard"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/webembed"
 )
 
 // askExpiryInterval is how often the hub expires asks whose deadline passed.
@@ -131,7 +131,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Sessions: sessionshttp.New(sessions),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
-	h.Handle("/", webApp(web.Assets()))
+	h.Handle("/", webApp(webembed.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 

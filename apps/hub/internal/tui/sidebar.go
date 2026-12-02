@@ -4,7 +4,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // entry is a conversation or channel in the sidebar.

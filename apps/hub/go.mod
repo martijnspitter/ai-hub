@@ -1,4 +1,4 @@
-module github.com/martijnspitter/ai-hub
+module github.com/martijnspitter/ai-hub/apps/hub
 
 go 1.27.4
 

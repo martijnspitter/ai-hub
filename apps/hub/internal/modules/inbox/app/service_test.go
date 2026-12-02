@@ -10,18 +10,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	identitydomain "github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
-	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
-	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
-	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	identitydomain "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
+	identitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
+	messagingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 )
 
 // clock is a clock the test moves.

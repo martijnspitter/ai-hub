@@ -1,9 +1,14 @@
 # The single entry point for all tooling. Agents and CI use these targets only (AGENTS.md).
-GO_TOOL := go tool -modfile=tools/go.mod
+# Layout (ADR-0028): the Go module in apps/hub, the web app in apps/web, the API contract in packages/api.
+HUB_DIR := apps/hub
+GO := go -C $(HUB_DIR)
+GO_TOOL := $(GO) tool -modfile=tools/go.mod
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -X github.com/martijnspitter/ai-hub/internal/platform/buildinfo.version=$(VERSION)
-PNPM := pnpm --dir web
-PI_BRIDGE := pnpm --dir integrations/pi-hub-bridge
+LDFLAGS := -X github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo.version=$(VERSION)
+PNPM := pnpm --dir apps/web
+PI_BRIDGE := pnpm --dir packages/pi-hub-bridge
+API_SPEC := packages/api/openapi.yaml
+REDOCLY_CONFIG := packages/api/redocly.yaml
 GO_TAGS ?=
 COMPOSE := docker compose -f deploy/docker-compose.yml
 DEV_DATABASE_URL := postgres://hub:hub@127.0.0.1:55432/hub?sslmode=disable
@@ -21,8 +26,8 @@ setup: ## Install dependencies (pnpm, Playwright browser, Go modules) and git ho
 	git config core.hooksPath .githooks
 	pnpm install --frozen-lockfile
 	$(PNPM) exec playwright install chromium
-	go mod download
-	cd tools && go mod download
+	$(GO) mod download
+	go -C $(HUB_DIR)/tools mod download
 
 web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDependencies); justify them in the PR
 	@test -n "$(PKG)" || (echo 'usage: make web-add PKG="name …" [DEV=1]' && exit 2)
@@ -40,20 +45,21 @@ lint-web:
 	$(PI_BRIDGE) lint
 
 lint-api:
-	pnpm exec redocly lint hub
+	pnpm exec redocly lint hub --config $(REDOCLY_CONFIG)
 
 # Migrations are forward-only (ADR-0015): one that is on main may have been applied, so it is never edited, renamed or
 # deleted. Compares the working tree with where this branch left $(MIGRATIONS_BASE) (CI needs the history: fetch-depth 0).
 MIGRATIONS_BASE ?= origin/main
+MIGRATIONS := $(HUB_DIR)/migrations
 lint-migrations: ## Fail if a migration on main was changed, or a new one isn't numbered above main's newest
-	@changed="$$(git diff --name-only --diff-filter=MDRT --merge-base $(MIGRATIONS_BASE) -- 'migrations/*.sql')" || exit 1; \
+	@changed="$$(git diff --name-only --diff-filter=MDRT --merge-base $(MIGRATIONS_BASE) -- '$(MIGRATIONS)/*.sql')" || exit 1; \
 	if [ -n "$$changed" ]; then \
 		echo "error: migrations already on $(MIGRATIONS_BASE) were changed:"; echo "$$changed" | sed 's/^/  /'; \
-		echo "hint: never edit an applied migration; undo the change and add a new migration instead (migrations/README.md)"; \
+		echo "hint: never edit an applied migration; undo the change and add a new migration instead ($(MIGRATIONS)/README.md)"; \
 		exit 1; \
 	fi; \
-	top="$$(git ls-tree --name-only $(MIGRATIONS_BASE) migrations/ | sed -n 's|^migrations/\([0-9]*\)_.*\.sql$$|\1|p' | sort | tail -1)"; \
-	for f in $$(git diff --name-only --diff-filter=A --merge-base $(MIGRATIONS_BASE) -- 'migrations/*.sql'); do \
+	top="$$(git ls-tree --name-only $(MIGRATIONS_BASE) $(MIGRATIONS)/ | sed -n 's|^$(MIGRATIONS)/\([0-9]*\)_.*\.sql$$|\1|p' | sort | tail -1)"; \
+	for f in $$(git diff --name-only --diff-filter=A --merge-base $(MIGRATIONS_BASE) -- '$(MIGRATIONS)/*.sql'); do \
 		n="$$(basename "$$f" | sed 's/_.*//')"; \
 		if [ "$$(expr "$$n" \> "$$top")" != 1 ]; then \
 			echo "error: $$f is numbered at or below the newest migration on $(MIGRATIONS_BASE) ($$top)"; \
@@ -62,7 +68,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 		fi; \
 	done
 
-# Pinned like the tools in tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
+# Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
 SHELL_SCRIPTS := deploy/install.sh
@@ -80,7 +86,7 @@ fmt: ## Format Go and web code
 test: test-go test-web ## Unit and integration tests (Go integration tests need Docker)
 
 test-go:
-	go test -race ./...
+	$(GO) test -race ./...
 
 test-web:
 	$(PNPM) test
@@ -89,13 +95,19 @@ test-web:
 e2e: ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := internal/api internal/client web/src/shared/api internal/modules integrations/pi-hub-bridge/src/api
+GEN_PATHS := $(HUB_DIR)/internal/api $(HUB_DIR)/internal/client $(HUB_DIR)/internal/modules $(HUB_DIR)/internal/apispec \
+	$(HUB_DIR)/internal/skills apps/web/src/shared/api packages/pi-hub-bridge/src/api
 
-gen: ## Regenerate Go server, Go client and TS types (web, pi bridge) from api/openapi.yaml, and sqlc stores
+# The Go module can't embed files outside apps/hub, so gen copies the spec and the hub skill into the packages that
+# embed them (internal/apispec, internal/skills); gen-check fails when a copy is stale.
+gen: ## Regenerate Go server, Go client, TS types (web, pi bridge), sqlc stores and the embedded copies of the spec and skill
+	cp $(API_SPEC) $(HUB_DIR)/internal/apispec/openapi.yaml
+	mkdir -p $(HUB_DIR)/internal/skills/hub
+	cp skills/hub/SKILL.md $(HUB_DIR)/internal/skills/hub/SKILL.md
 	$(GO_TOOL) sqlc generate
-	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.server.yaml api/openapi.yaml
-	$(GO_TOOL) oapi-codegen -config api/oapi-codegen.client.yaml api/openapi.yaml
-	pnpm exec openapi-typescript
+	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/apispec/openapi.yaml
+	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/apispec/openapi.yaml
+	pnpm exec openapi-typescript --redocly $(REDOCLY_CONFIG)
 
 gen-check: gen ## Fail if generated code is out of date (CI)
 	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }
@@ -103,16 +115,21 @@ gen-check: gen ## Fail if generated code is out of date (CI)
 build: build-web ## Build web assets and the hub binary, with the web app embedded, into bin/
 	$(MAKE) build-go GO_TAGS=webembed
 
+# Also copies apps/web/dist into the hub's webembed package (gitignored), which embeds it with the webembed build tag.
+WEBEMBED_DIST := $(HUB_DIR)/internal/webembed/dist
 build-web:
 	$(PNPM) build
+	rm -rf $(WEBEMBED_DIST)
+	cp -R apps/web/dist $(WEBEMBED_DIST)
 
 install: ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
-	go install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
+	$(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
 	@command -v hub >/dev/null 2>&1 || echo "note: add $$(go env GOBIN || echo $$(go env GOPATH)/bin) to your PATH to run hub"
 
-# GO_TAGS=webembed embeds web/dist (package web); without it the hub serves a "web app not built" page at /.
+# GO_TAGS=webembed embeds the web app that build-web copied into package webembed; without it the hub serves a "web app
+# not built" page at /.
 build-go:
-	go build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o bin/hub ./cmd/hub
+	$(GO) build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub ./cmd/hub
 
 # Release files (.github/workflows/release.yml): hub for each platform (web embedded) as hub_<os>_<arch>.tar.gz, the pi
 # bridge stamped with this version, the install script, and checksums.txt (SHA-256) over all of them.
@@ -125,12 +142,12 @@ dist: build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: 
 		os=$${p%/*}; arch=$${p#*/}; out=$(DIST)/hub_$${os}_$${arch}; \
 		echo "hub $(VERSION) for $$os/$$arch"; \
 		mkdir -p $$out; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -tags webembed -ldflags "-s -w $(LDFLAGS)" -o $$out/hub ./cmd/hub; \
+		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -tags webembed -ldflags "-s -w $(LDFLAGS)" -o $(CURDIR)/$$out/hub ./cmd/hub; \
 		cp LICENSE $$out/; \
 		tar -C $$out -czf $$out.tar.gz hub LICENSE; \
 		rm -r $$out; \
 	done
-	cp -R integrations/pi-hub-bridge/package.json integrations/pi-hub-bridge/README.md integrations/pi-hub-bridge/src $(DIST)/pi-hub-bridge/
+	cp -R packages/pi-hub-bridge/package.json packages/pi-hub-bridge/README.md packages/pi-hub-bridge/src $(DIST)/pi-hub-bridge/
 	find $(DIST)/pi-hub-bridge/src \( -name '*.test.ts' -o -name 'test-fixtures.ts' \) -delete
 	node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(p,null,"\t")+"\n")' \
 		"$(CURDIR)/$(DIST)/pi-hub-bridge/package.json" "$(patsubst v%,%,$(VERSION))"
@@ -141,7 +158,7 @@ dist: build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: 
 
 dev: db build-web ## Run hub serve --dev from source with the web app at http://127.0.0.1:8080 (loads $(HUB_ENV_FILE) if it exists)
 	@if [ -f "$(HUB_ENV_FILE)" ]; then echo "loading $(HUB_ENV_FILE)"; set -a; . "$(HUB_ENV_FILE)"; set +a; fi; \
-	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" go run -tags webembed ./cmd/hub serve --dev
+	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" $(GO) run -tags webembed ./cmd/hub serve --dev
 
 dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; use dev login there, Google redirects back to :8080)
 	$(PNPM) dev

@@ -1,6 +1,6 @@
 package tui
 
-import "github.com/martijnspitter/ai-hub/internal/client"
+import "github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 
 // User-facing strings of the TUI, kept in one place so they can be translated later (ADR-0019).
 const (

@@ -26,8 +26,8 @@ linters:
             - "**/internal/modules/*/domain/**"
           allow:
             - $gostd
-            - github.com/martijnspitter/ai-hub/internal/platform/kernel
-            - github.com/martijnspitter/ai-hub/internal/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
           deny:
             - pkg: net/http
               desc: "domain is pure (ADR-0015): HTTP belongs in <module>/http"
@@ -39,11 +39,11 @@ linters:
               desc: "domain is pure (ADR-0015)"
             - pkg: log
               desc: "domain is pure (ADR-0015): return errors/events, don't log"
-            - pkg: github.com/martijnspitter/ai-hub/internal/platform/db
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db
               desc: "domain is pure (ADR-0015)"
-            - pkg: github.com/martijnspitter/ai-hub/internal/platform/eventstore
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore
               desc: "domain is pure (ADR-0015)"
-            - pkg: github.com/martijnspitter/ai-hub/internal/platform/httpserver
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver
               desc: "domain is pure (ADR-0015)"
         # ADR-0016: never hand-write HTTP clients; use the generated client.
         clients-use-generated-client:
@@ -69,4 +69,4 @@ formatters:
   settings:
     goimports:
       local-prefixes:
-        - github.com/martijnspitter/ai-hub
+        - github.com/martijnspitter/ai-hub/apps/hub

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // A toy domain: a counter that can't exceed a limit.

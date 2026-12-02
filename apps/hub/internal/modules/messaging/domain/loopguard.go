@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // The loop guard (#95, ADR-0008 limits): agents that wake each other must not answer each other forever. Every

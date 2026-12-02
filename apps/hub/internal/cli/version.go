@@ -5,9 +5,9 @@ import (
 	"io"
 	"sync"
 
-	apispec "github.com/martijnspitter/ai-hub/api"
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/platform/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/apispec"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo"
 )
 
 // cliVersions is what this CLI was built as: its release version and the API version it speaks (info.version of

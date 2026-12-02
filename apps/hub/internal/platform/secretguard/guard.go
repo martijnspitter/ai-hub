@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // Guard implements eventstore.Guard: it scans every string field of every event payload.

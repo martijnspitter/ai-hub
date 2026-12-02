@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // cardInput is a card to post with raw JSON data, so tests can send data the schema doesn't allow.

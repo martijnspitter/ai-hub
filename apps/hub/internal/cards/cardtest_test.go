@@ -5,7 +5,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // fieldError validates one card and returns the first field error of its invalid_card error.

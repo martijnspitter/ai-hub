@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // hub daemon runs with the agent's token only, never with the owner's sign-in (ADR-0027).
@@ -26,7 +26,7 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 		t.Skip("no true(1) on this system")
 	}
 	agentToken := mintAgentToken(t)
-	bridge := filepath.Join("..", "..", "integrations", "pi-hub-bridge")
+	bridge := filepath.Join("..", "..", "..", "..", "packages", "pi-hub-bridge")
 
 	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--pi-bridge", bridge); code != ExitUnauthenticated || !strings.Contains(errOut, "hub agent token") {
 		t.Fatalf("daemon on the owner's sign-in: %d %q", code, errOut)

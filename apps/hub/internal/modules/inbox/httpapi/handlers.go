@@ -6,11 +6,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
-	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
 )
 
 // MessagesByID returns messages by id as the API shows them; the messaging module implements it.

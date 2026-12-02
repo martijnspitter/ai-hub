@@ -12,9 +12,9 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // LoginProvider signs people in to the web app through an external identity provider with the OpenID Connect

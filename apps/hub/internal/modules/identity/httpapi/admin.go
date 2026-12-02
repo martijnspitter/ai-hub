@@ -3,8 +3,8 @@ package httpapi
 import (
 	"context"
 
-	"github.com/martijnspitter/ai-hub/internal/api"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 )
 
 // People management (#97) is for admins acting as themselves: the spec marks these operations `x-person-only`, and

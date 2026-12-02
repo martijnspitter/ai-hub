@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 const cardFlagUsage = "attach a card from the catalog: <type>[@<version>]=@<file.json>, or <type>=- to read its JSON " +

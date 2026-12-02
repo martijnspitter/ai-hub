@@ -8,9 +8,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 )
 
 func openPool(t *testing.T, databaseURL string) *pgxpool.Pool {

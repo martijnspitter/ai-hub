@@ -11,10 +11,10 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/internal/platform/logging"
-	"github.com/martijnspitter/ai-hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/logging"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
 )
 
 func newServeCmd(stderr io.Writer) *cobra.Command {

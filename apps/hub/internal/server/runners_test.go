@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/runnerauth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runnerauth"
 )
 
 // registerRunner registers a runner with a new keypair for the owner behind c (a person token).

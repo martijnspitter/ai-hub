@@ -9,7 +9,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // Event types.

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 )
 
 // TestAnOpenAsksQuestionCantBeEdited covers #128: while an ask is open its question can't be edited (409

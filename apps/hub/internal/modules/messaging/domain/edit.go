@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"slices"
 
-	"github.com/martijnspitter/ai-hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // Editing messages (#87, ADR-0026): the author changes a message's body and/or cards in place, e.g. a status card

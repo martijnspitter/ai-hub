@@ -5,7 +5,10 @@ import { apiVersion } from "../src/shared/api/api-version";
 
 describe("apiVersion", () => {
 	it("is info.version of api/openapi.yaml", () => {
-		const spec = readFileSync(new URL("../../api/openapi.yaml", import.meta.url), "utf8");
+		const spec = readFileSync(
+			new URL("../../../packages/api/openapi.yaml", import.meta.url),
+			"utf8",
+		);
 		expect(spec.match(/^info:\n(?:[ \t].*\n)*? {2}version: (\S+)$/m)?.[1]).toBe(apiVersion);
 	});
 });

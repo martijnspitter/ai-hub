@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel/kerneltest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel/kerneltest"
 )
 
 // applyRunner folds runner events into a runner's state.

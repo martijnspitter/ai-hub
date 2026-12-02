@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 func startSession(t *testing.T, c *client.ClientWithResponses, threadID, harness, resumeID, holder string) client.ThreadSession {

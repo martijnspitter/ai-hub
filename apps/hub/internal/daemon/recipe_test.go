@@ -83,7 +83,7 @@ func TestThePromptPointsAtTheThread(t *testing.T) {
 // hub daemon runs pi only with a bridge that provides the hub tools: the repository's bridge does; a missing
 // bridge, or one from before #127, doesn't.
 func TestPiNeedsABridgeWithTheHubTools(t *testing.T) {
-	repoBridge := filepath.Join("..", "..", "integrations", "pi-hub-bridge")
+	repoBridge := filepath.Join("..", "..", "..", "..", "packages", "pi-hub-bridge")
 	dir, err := Pi.CheckBridge(repoBridge)
 	if err != nil || !filepath.IsAbs(dir) {
 		t.Fatalf("the repository's bridge: %q %v", dir, err)

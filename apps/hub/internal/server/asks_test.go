@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 func createAsk(t *testing.T, c *client.ClientWithResponses, req client.CreateAskRequest) client.Ask {

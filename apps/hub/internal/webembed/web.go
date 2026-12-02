@@ -1,6 +1,6 @@
 //go:build !webembed
 
-package web
+package webembed
 
 import "io/fs"
 

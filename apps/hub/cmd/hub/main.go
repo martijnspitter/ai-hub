@@ -4,7 +4,7 @@ package main
 import (
 	"os"
 
-	"github.com/martijnspitter/ai-hub/internal/cli"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/cli"
 )
 
 func main() {

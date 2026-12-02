@@ -7,7 +7,7 @@ import (
 	"errors"
 	"net/http"
 
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
 // ContentType is the media type of problem responses.

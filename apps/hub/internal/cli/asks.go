@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // Asks (#12): questions that wait for a person's answer, and agents' wake approvals (ADR-0008). Anyone can ask;

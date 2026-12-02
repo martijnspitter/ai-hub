@@ -9,19 +9,19 @@ import (
 
 	"github.com/google/uuid"
 
-	apispec "github.com/martijnspitter/ai-hub/api"
-	"github.com/martijnspitter/ai-hub/internal/api"
-	askshttp "github.com/martijnspitter/ai-hub/internal/modules/asks/httpapi"
-	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
-	identityhttp "github.com/martijnspitter/ai-hub/internal/modules/identity/httpapi"
-	inboxhttp "github.com/martijnspitter/ai-hub/internal/modules/inbox/httpapi"
-	messaginghttp "github.com/martijnspitter/ai-hub/internal/modules/messaging/httpapi"
-	sessionshttp "github.com/martijnspitter/ai-hub/internal/modules/sessions/httpapi"
-	"github.com/martijnspitter/ai-hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/internal/platform/buildinfo"
-	"github.com/martijnspitter/ai-hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/internal/platform/problem"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/apispec"
+	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/httpapi"
+	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
+	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/httpapi"
+	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/httpapi"
+	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/httpapi"
+	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/httpapi"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/problem"
 )
 
 // apiHandlers implements the generated StrictServerInterface by embedding one handler set per module.

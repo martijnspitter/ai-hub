@@ -12,8 +12,8 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/martijnspitter/ai-hub/internal/modules/identity/google/googletest"
-	"github.com/martijnspitter/ai-hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google/googletest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
 )
 
 // Fake values only: none of them may look like a real credential (AGENTS.md rule 8), and none may show up in what

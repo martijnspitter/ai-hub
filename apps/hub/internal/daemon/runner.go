@@ -12,8 +12,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/internal/client"
-	"github.com/martijnspitter/ai-hub/internal/runnerauth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runnerauth"
 )
 
 // A runner (#11, ADR-0006, ADR-0011): `hub daemon login` registers this machine's Ed25519 public key for the
