@@ -263,7 +263,11 @@ func (m Model) threadLines(t client.Thread, width int) []string {
 
 // messageLines renders a message: a byline, then the body (Markdown) indented.
 func messageLines(msg client.Message, width int) []string {
-	lines := []string{styleByline.Render(byline(msg)) + styleDim.Render(" · "+when(msg.CreatedAt))}
+	posted := " · " + when(msg.CreatedAt)
+	if msg.EditedAt != nil && msg.DeletedAt == nil {
+		posted += " · " + fmt.Sprintf(textEdited, when(*msg.EditedAt))
+	}
+	lines := []string{styleByline.Render(byline(msg)) + styleDim.Render(posted)}
 	if msg.DeletedAt != nil {
 		return append(lines, "  "+styleDim.Render(shownBody(msg)))
 	}

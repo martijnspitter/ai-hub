@@ -84,7 +84,7 @@ func TestPostAndReadCards(t *testing.T) {
 		{"missing file", "", []string{"post", "dev", "hi", "--card", "facts=@" + file + ".nope"}, ExitUsage, "no such file"},
 		{"not JSON", "{", []string{"post", "dev", "hi", "--card", "facts=-"}, ExitUsage, "not valid JSON"},
 		{"invalid data", `{"rows": []}`, []string{"post", "dev", "hi", "--card", "facts=-"}, ExitError, "invalid_card"},
-		{"unknown type", `{}`, []string{"post", "dev", "hi", "--card", "status=-"}, ExitError, "unknown_card_type"},
+		{"unknown type", `{}`, []string{"post", "dev", "hi", "--card", "progress=-"}, ExitError, "unknown_card_type"},
 	} {
 		code, _, errOut := runWithStdin(t, tc.stdin, tc.args...)
 		if code != tc.code || !strings.Contains(errOut, tc.errOut) || !strings.Contains(errOut, "hint:") {

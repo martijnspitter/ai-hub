@@ -40,7 +40,8 @@ type entry struct {
 }
 
 var catalog = map[string]entry{
-	"facts@1": {schema: "FactsCardV1", check: checkFactsV1, text: factsV1Text},
+	"facts@1":  {schema: "FactsCardV1", check: checkFactsV1, text: factsV1Text},
+	"status@1": {schema: "StatusCardV1", check: checkStatusV1, text: statusV1Text},
 }
 
 // Keys lists the catalog's entries, sorted ("facts@1", …).

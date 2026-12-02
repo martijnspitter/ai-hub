@@ -22,6 +22,7 @@ export function MessageView({ message }: { message: MessageViewModel }) {
 					</span>
 				)}
 				<time className="text-ink-muted text-xs">{message.time}</time>
+				{message.edited && <span className="text-ink-muted text-xs">{message.edited}</span>}
 			</header>
 			{message.deleted ? (
 				<p className="text-ink-muted text-sm italic">{message.deleted}</p>

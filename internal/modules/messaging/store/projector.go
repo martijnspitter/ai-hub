@@ -94,6 +94,26 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt, LastSeq: e.Seq})
+	case domain.TypeMessageEdited:
+		var ev domain.MessageEdited
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		mentions := ev.Mentions
+		if mentions == nil {
+			mentions = []string{}
+		}
+		cards := []byte("[]")
+		if len(ev.Cards) > 0 {
+			var err error
+			if cards, err = json.Marshal(ev.Cards); err != nil {
+				return err
+			}
+		}
+		// An edit changes the message in place: the thread keeps its place and activity.
+		return q.EditMessage(ctx, EditMessageParams{
+			ID: ev.MessageID, Body: ev.Body, Mentions: mentions, Cards: cards, Version: int32(ev.Version), EditedAt: e.OccurredAt,
+		})
 	case domain.TypeMessageDeleted:
 		var ev domain.MessageDeleted
 		if err := e.Decode(&ev); err != nil {

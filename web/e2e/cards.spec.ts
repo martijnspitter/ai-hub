@@ -33,10 +33,10 @@ const prFacts: Card = {
 };
 
 const futureCard = {
-	type: "status",
+	type: "progress",
 	version: 1,
 	data: { state: "running" },
-	text: "Status: running",
+	text: "Progress: running",
 } as unknown as Card;
 
 const chat = (page: Page) => page.getByRole("list", { name: "Messages" }).first();

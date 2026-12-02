@@ -232,6 +232,57 @@ func (e SetUserRoleRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for StatusCardV1State.
+const (
+	StatusCardV1StateBlocked StatusCardV1State = "blocked"
+	StatusCardV1StateDone    StatusCardV1State = "done"
+	StatusCardV1StateFailed  StatusCardV1State = "failed"
+	StatusCardV1StateWorking StatusCardV1State = "working"
+)
+
+// Valid indicates whether the value is a known member of the StatusCardV1State enum.
+func (e StatusCardV1State) Valid() bool {
+	switch e {
+	case StatusCardV1StateBlocked:
+		return true
+	case StatusCardV1StateDone:
+		return true
+	case StatusCardV1StateFailed:
+		return true
+	case StatusCardV1StateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusCardV1StepState.
+const (
+	StatusCardV1StepStateBlocked StatusCardV1StepState = "blocked"
+	StatusCardV1StepStateDone    StatusCardV1StepState = "done"
+	StatusCardV1StepStateFailed  StatusCardV1StepState = "failed"
+	StatusCardV1StepStatePending StatusCardV1StepState = "pending"
+	StatusCardV1StepStateWorking StatusCardV1StepState = "working"
+)
+
+// Valid indicates whether the value is a known member of the StatusCardV1StepState enum.
+func (e StatusCardV1StepState) Valid() bool {
+	switch e {
+	case StatusCardV1StepStateBlocked:
+		return true
+	case StatusCardV1StepStateDone:
+		return true
+	case StatusCardV1StepStateFailed:
+		return true
+	case StatusCardV1StepStatePending:
+		return true
+	case StatusCardV1StepStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -734,6 +785,15 @@ type DirectConversation struct {
 	Participants []Actor `json:"participants"`
 }
 
+// EditMessageRequest What changes; what you leave out stays. At least one of the two.
+type EditMessageRequest struct {
+	// Body The new Markdown body (still required to be non-empty).
+	Body *string `json:"body,omitempty"`
+
+	// Cards The new cards, replacing all of them; `[]` removes them.
+	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
 // Event One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
 type Event struct {
 	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -875,6 +935,9 @@ type Message struct {
 	// DeletedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	DeletedBy *Actor `json:"deleted_by,omitempty"`
 
+	// EditedAt When the message was last edited; absent until it is.
+	EditedAt *time.Time `json:"edited_at,omitempty"`
+
 	// Id `msg_…`
 	Id string `json:"id"`
 
@@ -884,6 +947,10 @@ type Message struct {
 
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
+
+	// Version 1 when posted, one more with every edit (edit_message). Send it as `If-Match` (`"3"`) to edit or delete
+	// only the version you read.
+	Version int `json:"version"`
 
 	// Via How a request was made (provenance).
 	Via *Via `json:"via,omitempty"`
@@ -996,6 +1063,41 @@ type SetUserRoleRequest struct {
 
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
+
+// StatusCardV1 The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+// message's `edited_at`.
+//
+// Examples: {"link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+type StatusCardV1 struct {
+	// Link Where the work is, such as a pull request or an issue.
+	Link *StatusCardV1Link `json:"link,omitempty"`
+
+	// State Where the work stands.
+	State StatusCardV1State   `json:"state"`
+	Steps *[]StatusCardV1Step `json:"steps,omitempty"`
+	Title string              `json:"title"`
+}
+
+// StatusCardV1Link Where the work is, such as a pull request or an issue.
+type StatusCardV1Link struct {
+	Label string `json:"label"`
+
+	// Url An `http` or `https` URL.
+	Url string `json:"url"`
+}
+
+// StatusCardV1State Where the work stands.
+type StatusCardV1State string
+
+// StatusCardV1Step defines model for StatusCardV1Step.
+type StatusCardV1Step struct {
+	State StatusCardV1StepState `json:"state"`
+	Title string                `json:"title"`
+}
+
+// StatusCardV1StepState defines model for StatusCardV1Step.State.
+type StatusCardV1StepState string
 
 // Thread defines model for Thread.
 type Thread struct {
@@ -1125,11 +1227,17 @@ type Harness = string
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// IfMatch defines model for IfMatch.
+type IfMatch = string
+
 // InboxItemId defines model for InboxItemId.
 type InboxItemId = string
 
 // Limit defines model for Limit.
 type Limit = int
+
+// MessageId defines model for MessageId.
+type MessageId = string
 
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
@@ -1499,6 +1607,25 @@ type SetAgentPolicyParams struct {
 
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
+	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
+	IfMatch *string `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// EditMessageParams defines parameters for EditMessage.
+type EditMessageParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -1593,6 +1720,9 @@ type PostDirectMessageJSONRequestBody = PostMessageRequest
 // SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
 type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
+// EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
+type EditMessageJSONRequestBody = EditMessageRequest
+
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
 
@@ -1615,6 +1745,32 @@ func (t *Card_Data) FromFactsCardV1(v FactsCardV1) error {
 
 // MergeFactsCardV1 performs a merge with any union data inside the Card_Data, using the provided FactsCardV1
 func (t *Card_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStatusCardV1 returns the union data inside the Card_Data as a StatusCardV1
+func (t Card_Data) AsStatusCardV1() (StatusCardV1, error) {
+	var body StatusCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStatusCardV1 overwrites any union data inside the Card_Data as the provided StatusCardV1
+func (t *Card_Data) FromStatusCardV1(v StatusCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStatusCardV1 performs a merge with any union data inside the Card_Data, using the provided StatusCardV1
+func (t *Card_Data) MergeStatusCardV1(v StatusCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -1651,6 +1807,32 @@ func (t *CardInput_Data) FromFactsCardV1(v FactsCardV1) error {
 
 // MergeFactsCardV1 performs a merge with any union data inside the CardInput_Data, using the provided FactsCardV1
 func (t *CardInput_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStatusCardV1 returns the union data inside the CardInput_Data as a StatusCardV1
+func (t CardInput_Data) AsStatusCardV1() (StatusCardV1, error) {
+	var body StatusCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStatusCardV1 overwrites any union data inside the CardInput_Data as the provided StatusCardV1
+func (t *CardInput_Data) FromStatusCardV1(v StatusCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStatusCardV1 performs a merge with any union data inside the CardInput_Data, using the provided StatusCardV1
+func (t *CardInput_Data) MergeStatusCardV1(v StatusCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -1816,7 +1998,13 @@ type ServerInterface interface {
 	SetAgentPolicy(w http.ResponseWriter, r *http.Request, params SetAgentPolicyParams)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
-	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId string, params DeleteMessageParams)
+	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params DeleteMessageParams)
+	// GetMessage Get a message
+	// (GET /messages/{message_id})
+	GetMessage(w http.ResponseWriter, r *http.Request, messageId MessageId)
+	// EditMessage Edit a message
+	// (PATCH /messages/{message_id})
+	EditMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params EditMessageParams)
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(w http.ResponseWriter, r *http.Request)
@@ -4513,7 +4701,7 @@ func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.
 	_ = err
 
 	// ------------- Path parameter "message_id" -------------
-	var messageId string
+	var messageId MessageId
 
 	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
 	if err != nil {
@@ -4525,6 +4713,25 @@ func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.
 	var params DeleteMessageParams
 
 	headers := r.Header
+
+	// ------------- Optional header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch string
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = &IfMatch
+
+	}
 
 	// ------------- Required header parameter "Idempotency-Key" -------------
 	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
@@ -4589,6 +4796,147 @@ func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.DeleteMessage(w, r, messageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetMessage operation middleware
+func (siw *ServerInterfaceWrapper) GetMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "message_id" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetMessage(w, r, messageId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// EditMessage operation middleware
+func (siw *ServerInterfaceWrapper) EditMessage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "message_id" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params EditMessageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.EditMessage(w, r, messageId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -5035,6 +5383,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/messages/{message_id}", wrapper.GetMessage)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/messages/{message_id}", wrapper.EditMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations", wrapper.ListDirectConversations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations", wrapper.CreateDirectConversation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}", wrapper.GetDirectConversation)
@@ -7065,7 +7415,7 @@ func (response SetAgentPolicydefaultApplicationProblemPlusJSONResponse) VisitSet
 }
 
 type DeleteMessageRequestObject struct {
-	MessageId string `json:"message_id"`
+	MessageId MessageId `json:"message_id"`
 	Params    DeleteMessageParams
 }
 
@@ -7093,6 +7443,86 @@ type DeleteMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response DeleteMessagedefaultApplicationProblemPlusJSONResponse) VisitDeleteMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMessageRequestObject struct {
+	MessageId MessageId `json:"message_id"`
+}
+
+type GetMessageResponseObject interface {
+	VisitGetMessageResponse(w http.ResponseWriter) error
+}
+
+type GetMessage200JSONResponse Message
+
+func (response GetMessage200JSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetMessagedefaultApplicationProblemPlusJSONResponse) VisitGetMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessageRequestObject struct {
+	MessageId MessageId `json:"message_id"`
+	Params    EditMessageParams
+	Body      *EditMessageJSONRequestBody
+}
+
+type EditMessageResponseObject interface {
+	VisitEditMessageResponse(w http.ResponseWriter) error
+}
+
+type EditMessage200JSONResponse Message
+
+func (response EditMessage200JSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type EditMessagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response EditMessagedefaultApplicationProblemPlusJSONResponse) VisitEditMessageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -7459,6 +7889,12 @@ type StrictServerInterface interface {
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
+	// GetMessage Get a message
+	// (GET /messages/{message_id})
+	GetMessage(ctx context.Context, request GetMessageRequestObject) (GetMessageResponseObject, error)
+	// EditMessage Edit a message
+	// (PATCH /messages/{message_id})
+	EditMessage(ctx context.Context, request EditMessageRequestObject) (EditMessageResponseObject, error)
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(ctx context.Context, request GetOpenapiSpecRequestObject) (GetOpenapiSpecResponseObject, error)
@@ -8837,7 +9273,7 @@ func (sh *strictHandler) SetAgentPolicy(w http.ResponseWriter, r *http.Request, 
 }
 
 // DeleteMessage operation middleware
-func (sh *strictHandler) DeleteMessage(w http.ResponseWriter, r *http.Request, messageId string, params DeleteMessageParams) {
+func (sh *strictHandler) DeleteMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params DeleteMessageParams) {
 	var request DeleteMessageRequestObject
 
 	request.MessageId = messageId
@@ -8856,6 +9292,66 @@ func (sh *strictHandler) DeleteMessage(w http.ResponseWriter, r *http.Request, m
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(DeleteMessageResponseObject); ok {
 		if err := validResponse.VisitDeleteMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetMessage operation middleware
+func (sh *strictHandler) GetMessage(w http.ResponseWriter, r *http.Request, messageId MessageId) {
+	var request GetMessageRequestObject
+
+	request.MessageId = messageId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetMessage(ctx, request.(GetMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetMessageResponseObject); ok {
+		if err := validResponse.VisitGetMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// EditMessage operation middleware
+func (sh *strictHandler) EditMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params EditMessageParams) {
+	var request EditMessageRequestObject
+
+	request.MessageId = messageId
+	request.Params = params
+
+	var body EditMessageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.EditMessage(ctx, request.(EditMessageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "EditMessage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(EditMessageResponseObject); ok {
+		if err := validResponse.VisitEditMessageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

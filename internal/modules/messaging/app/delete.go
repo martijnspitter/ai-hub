@@ -2,10 +2,12 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/martijnspitter/ai-hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/auth"
@@ -14,8 +16,9 @@ import (
 )
 
 // DeleteMessage deletes a message (#99) and returns its tombstone. What it said is blanked in the read models and,
-// through redactions, in the events that hold it (domain.ContentFields). See domain.DeleteMessage for who may.
-func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, messageID string) (MessageView, error) {
+// through redactions, in the events that hold it (domain.ContentFields). With ifMatch, only that version (#87).
+// See domain.DeleteMessage for who may.
+func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, messageID string, ifMatch *int) (MessageView, error) {
 	// Who wrote it and whose agent that is never change: look them up before the command's transaction.
 	m, err := s.q.MessageByID(ctx, messageID)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -37,29 +40,18 @@ func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, mess
 		return MessageView{}, err
 	}
 	by := domain.Deleter{ActorID: a.ID, Person: a.Credential == auth.CredentialPerson, Admin: admin}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("delete_message", idemKey, eventstore.HashRequest(messageID)),
+	hash := eventstore.HashRequest(messageID)
+	if ifMatch != nil {
+		hash = eventstore.HashRequest(messageID, *ifMatch)
+	}
+	out, err := eventstore.Execute(ctx, s.events, a.Command("delete_message", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			q := store.New(tx)
-			locked, err := q.LockMessage(ctx, messageID)
+			locked, sp, state, err := lockMessage(ctx, store.New(tx), messageID, unit)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			sp, err := q.SpaceByID(ctx, locked.SpaceID)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			state := domain.Message{
-				Exists: true, ID: locked.ID, ThreadID: locked.ThreadID, SpaceID: locked.SpaceID, AuthorID: locked.AuthorID,
-				AuthorOwnerID: owner, Deleted: locked.DeletedAt != nil,
-			}
-			if sp.Kind == kindDirect {
-				d, err := directState(ctx, q, sp)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				state.Exists = d.VisibleTo(unit)
-			}
-			events, err := domain.DeleteMessage(state, by)
+			state.AuthorOwnerID = owner
+			events, err := domain.DeleteMessage(state, by, ifMatch)
 			if err != nil || len(events) == 0 {
 				return eventstore.Decision[string]{Result: locked.ID}, err
 			}
@@ -71,6 +63,38 @@ func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, mess
 		return MessageView{}, err
 	}
 	return s.Message(ctx, out.Result)
+}
+
+// lockMessage locks a message for a change and returns it, its space and what deciding about it needs. In a direct
+// conversation the actor's unit can't see, the message doesn't exist for them.
+func lockMessage(ctx context.Context, q *store.Queries, messageID string, unit []string) (store.Message, store.Space, domain.Message, error) {
+	locked, err := q.LockMessage(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return store.Message{}, store.Space{}, domain.Message{}, domain.ErrThreadNotFound
+	}
+	if err != nil {
+		return store.Message{}, store.Space{}, domain.Message{}, err
+	}
+	sp, err := q.SpaceByID(ctx, locked.SpaceID)
+	if err != nil {
+		return store.Message{}, store.Space{}, domain.Message{}, err
+	}
+	var attached []cards.Card
+	if err := json.Unmarshal(locked.Cards, &attached); err != nil {
+		return store.Message{}, store.Space{}, domain.Message{}, err
+	}
+	state := domain.Message{
+		Exists: true, ID: locked.ID, ThreadID: locked.ThreadID, SpaceID: locked.SpaceID, AuthorID: locked.AuthorID,
+		Deleted: locked.DeletedAt != nil, Version: int(locked.Version), Body: locked.Body, Mentions: locked.Mentions, Cards: attached,
+	}
+	if sp.Kind == kindDirect {
+		d, err := directState(ctx, q, sp)
+		if err != nil {
+			return store.Message{}, store.Space{}, domain.Message{}, err
+		}
+		state.Exists = d.VisibleTo(unit)
+	}
+	return locked, sp, state, nil
 }
 
 // contentRedactions blank what a message said in every event about it that holds it (domain.ContentFields).

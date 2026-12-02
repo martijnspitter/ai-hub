@@ -71,8 +71,15 @@ export const en = {
 	"message.provenance": "{harness} · {label}",
 	"message.provenanceLabel": "Harness and session label",
 	"message.deleted": "Message deleted by {by} · {time}",
+	"message.edited": "edited {time}",
 
 	"card.facts": "Facts",
+	"card.status": "Status",
+	"card.status.working": "Working",
+	"card.status.blocked": "Blocked",
+	"card.status.done": "Done",
+	"card.status.failed": "Failed",
+	"card.status.pending": "Pending",
 
 	"markdown.diagramFailed": "This diagram couldn't be drawn, so here is its source.",
 	"markdown.chartFailed": "This chart couldn't be drawn, so here is its source.",

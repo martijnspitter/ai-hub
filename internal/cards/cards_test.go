@@ -86,7 +86,7 @@ func TestInvalidFactsCardsNameTheField(t *testing.T) {
 
 func TestUnknownCardTypesAndTooManyCards(t *testing.T) {
 	var ke *kernel.Error
-	for _, c := range []Card{{Type: "status", Version: 1, Data: json.RawMessage(`{}`)}, {Type: "facts", Version: 2, Data: json.RawMessage(prCard)}} {
+	for _, c := range []Card{{Type: "progress", Version: 1, Data: json.RawMessage(`{}`)}, {Type: "facts", Version: 2, Data: json.RawMessage(prCard)}} {
 		_, err := Validate([]Card{c})
 		if !errors.As(err, &ke) || ke.Code != "unknown_card_type" || !strings.Contains(ke.Hint, "facts@1") {
 			t.Fatalf("%s: %v", c.Key(), err)
@@ -177,6 +177,11 @@ func TestCatalogMatchesTheSpec(t *testing.T) {
 		{"FactsCardV1Row", "label", "maxLength", factsMaxLabel},
 		{"FactsCardV1Row", "value", "maxLength", factsMaxValue},
 		{"FactsCardV1Row", "link", "maxLength", factsMaxLink},
+		{"StatusCardV1", "title", "maxLength", statusMaxTitle},
+		{"StatusCardV1", "steps", "maxItems", statusMaxSteps},
+		{"StatusCardV1Step", "title", "maxLength", statusMaxStepTitle},
+		{"StatusCardV1Link", "label", "maxLength", statusMaxLinkLabel},
+		{"StatusCardV1Link", "url", "maxLength", statusMaxLinkURL},
 	} {
 		if got := prop(c.schema, c.field)[c.limit]; got != float64(c.want) {
 			t.Errorf("%s.%s %s: spec %v, Go %d", c.schema, c.field, c.limit, got, c.want)

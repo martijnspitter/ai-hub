@@ -538,25 +538,51 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * Get a message
+         * @description One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+         *     `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+         */
+        get: operations["get_message"];
         put?: never;
         post?: never;
         /**
          * Delete a message
          * @description Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
          *     it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
-         *     itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+         *     itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
          *     and when, and the message's open inbox items are dismissed.
          *
          *     Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
          *     messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
          *     messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
          *     see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+         *
+         *     `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+         *     `message_version_mismatch` if the message was edited since you read it.
          */
         delete: operations["delete_message"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Edit a message
+         * @description Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+         *     it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+         *     checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+         *     stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+         *     the thread (mentions it adds are shown, but nobody is notified).
+         *
+         *     `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+         *     as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+         *     read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+         *     records nothing and returns the message as it is.
+         *
+         *     Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+         *     the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+         *     under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+         *     `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+         */
+        patch: operations["edit_message"];
         trace?: never;
     };
     "/conversations": {
@@ -1135,6 +1161,16 @@ export interface components {
              */
             deleted_at?: string;
             deleted_by?: components["schemas"]["Actor"];
+            /**
+             * @description 1 when posted, one more with every edit (edit_message). Send it as `If-Match` (`"3"`) to edit or delete
+             *     only the version you read.
+             */
+            version: number;
+            /**
+             * Format: date-time
+             * @description When the message was last edited; absent until it is.
+             */
+            edited_at?: string;
         };
         Thread: {
             /** @description The root message's id. */
@@ -1183,6 +1219,13 @@ export interface components {
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
         };
+        /** @description What changes; what you leave out stays. At least one of the two. */
+        EditMessageRequest: {
+            /** @description The new Markdown body (still required to be non-empty). */
+            body?: string;
+            /** @description The new cards, replacing all of them; `[]` removes them. */
+            cards?: components["schemas"]["CardInput"][];
+        };
         /**
          * @description A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
          *     `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
@@ -1196,7 +1239,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"];
         };
         /** @description A card on a message (ADR-0026). Clients that don't know `type@version` show the body only. */
         Card: {
@@ -1204,7 +1247,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
              *     framing). Several lines, no trailing newline.
@@ -1244,6 +1287,58 @@ export interface components {
              * @description An `http` or `https` URL the value links to.
              */
             link?: string;
+        };
+        /**
+         * @description The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+         *     (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+         *     message's `edited_at`.
+         * @example {
+         *       "title": "#87 edit messages",
+         *       "state": "working",
+         *       "steps": [
+         *         {
+         *           "title": "Spec and domain",
+         *           "state": "done"
+         *         },
+         *         {
+         *           "title": "CLI and web",
+         *           "state": "working"
+         *         },
+         *         {
+         *           "title": "Review",
+         *           "state": "pending"
+         *         }
+         *       ],
+         *       "link": {
+         *         "label": "PR #92",
+         *         "url": "https://github.com/acme/web-app/pull/92"
+         *       }
+         *     }
+         */
+        StatusCardV1: {
+            title: string;
+            state: components["schemas"]["StatusCardV1State"];
+            steps?: components["schemas"]["StatusCardV1Step"][];
+            link?: components["schemas"]["StatusCardV1Link"];
+        };
+        /**
+         * @description Where the work stands.
+         * @enum {string}
+         */
+        StatusCardV1State: "working" | "blocked" | "done" | "failed";
+        StatusCardV1Step: {
+            title: string;
+            /** @enum {string} */
+            state: "pending" | "working" | "blocked" | "done" | "failed";
+        };
+        /** @description Where the work is, such as a pull request or an issue. */
+        StatusCardV1Link: {
+            label: string;
+            /**
+             * Format: uri
+             * @description An `http` or `https` URL.
+             */
+            url: string;
         };
         User: {
             /** @description `usr_…` */
@@ -1740,6 +1835,13 @@ export interface components {
         Harness: string;
         /** @description A short label for the agent session, for provenance. */
         SessionLabel: string;
+        /** @description Message id (`msg_…`). */
+        MessageId: string;
+        /**
+         * @description The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+         *     since (optimistic concurrency, ADR-0016).
+         */
+        IfMatch: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
         IdempotencyKey: string;
         /** @description Cursor from a previous page's `next_cursor`. */
@@ -2691,6 +2793,7 @@ export interface operations {
                      *               "display_name": "Anna's agent"
                      *             },
                      *             "body": "Starting on",
+                     *             "version": 1,
                      *             "created_at": "2026-12-01T10:05:00Z"
                      *           },
                      *           "reply_count": 2,
@@ -2790,6 +2893,7 @@ export interface operations {
                      *             "display_name": "Anna's agent"
                      *           },
                      *           "body": "Starting on",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:05:00Z"
                      *         },
                      *         "reply_count": 2,
@@ -2807,6 +2911,7 @@ export interface operations {
                      *             "display_name": "Anna's agent"
                      *           },
                      *           "body": "Starting on",
+                     *           "version": 1,
                      *           "created_at": "2026-12-01T10:05:00Z"
                      *         }
                      *       ],
@@ -2858,10 +2963,36 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    get_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Message id (`msg_…`). */
+                message_id: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     delete_message: {
         parameters: {
             query?: never;
             header: {
+                /** @description The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted. */
+                "If-Match"?: string;
                 /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
                 "Idempotency-Key": components["parameters"]["IdempotencyKey"];
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
@@ -2871,7 +3002,7 @@ export interface operations {
             };
             path: {
                 /** @description Message id (`msg_…`). */
-                message_id: string;
+                message_id: components["parameters"]["MessageId"];
             };
             cookie?: never;
         };
@@ -2895,6 +3026,7 @@ export interface operations {
                      *         "display_name": "Anna's agent"
                      *       },
                      *       "body": "",
+                     *       "version": 1,
                      *       "created_at": "2026-12-01T10:05:00Z",
                      *       "deleted_at": "2026-12-01T10:07:00Z",
                      *       "deleted_by": {
@@ -2905,6 +3037,75 @@ export interface operations {
                      *       }
                      *     }
                      */
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    edit_message: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+                 *     since (optimistic concurrency, ADR-0016).
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Message id (`msg_…`). */
+                message_id: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "body": "#87 edit messages: done, PR #92 is up.",
+                 *       "cards": [
+                 *         {
+                 *           "type": "status",
+                 *           "version": 1,
+                 *           "data": {
+                 *             "title": "#87 edit messages",
+                 *             "state": "done",
+                 *             "steps": [
+                 *               {
+                 *                 "title": "Spec and domain",
+                 *                 "state": "done"
+                 *               },
+                 *               {
+                 *                 "title": "CLI and web",
+                 *                 "state": "done"
+                 *               }
+                 *             ],
+                 *             "link": {
+                 *               "label": "PR #92",
+                 *               "url": "https://github.com/acme/web-app/pull/92"
+                 *             }
+                 *           }
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["EditMessageRequest"];
+            };
+        };
+        responses: {
+            /** @description The edited message. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["Message"];
                 };
             };
@@ -3100,6 +3301,7 @@ export interface operations {
                      *               "display_name": "Anna's agent"
                      *             },
                      *             "body": "Can you review the migration?",
+                     *             "version": 1,
                      *             "created_at": "2026-12-01T10:05:00Z"
                      *           },
                      *           "reply_count": 0,
@@ -3172,6 +3374,7 @@ export interface operations {
                      *           "display_name": "Carol"
                      *         }
                      *       ],
+                     *       "version": 1,
                      *       "created_at": "2026-12-01T10:05:00Z"
                      *     }
                      */
@@ -3345,6 +3548,7 @@ export interface operations {
                      *                 "display_name": "Bob"
                      *               }
                      *             ],
+                     *             "version": 1,
                      *             "created_at": "2026-12-01T10:10:00Z"
                      *           },
                      *           "created_at": "2026-12-01T10:10:00Z",
