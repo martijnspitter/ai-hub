@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import type { Message } from "@/features/channels";
+import { toMessageViewModel } from "./message.view-model";
+
+const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+
+function message(author: Message["author"]): Message {
+	return {
+		id: "msg_1",
+		threadId: "msg_1",
+		channelId: "spc_dev",
+		author,
+		body: "PR is up.",
+		via: { harness: "pi", label: "#94 agent tokens" },
+		createdAt: "2026-12-01T10:05:00Z",
+	};
+}
+
+describe("toMessageViewModel", () => {
+	it("shows an agent's message as written on behalf of its owner (ADR-0027)", () => {
+		const view = toMessageViewModel(
+			message({
+				type: "agent",
+				id: "agt_anna",
+				handle: "anna/agent",
+				display_name: "Anna's agent",
+				on_behalf_of: anna,
+			}),
+		);
+		expect(view.author).toBe("Anna's agent · on behalf of Anna");
+		expect(view.handle).toBe("@anna/agent");
+		expect(view.isAgent).toBe(true);
+		expect(view.provenance).toBe("pi · #94 agent tokens");
+	});
+
+	it("shows a person's message under their name", () => {
+		const view = toMessageViewModel(message(anna));
+		expect(view.author).toBe("Anna");
+		expect(view.isAgent).toBe(false);
+	});
+});

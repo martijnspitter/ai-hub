@@ -98,6 +98,10 @@ test("DM your agent: a multi-line message starts the conversation, and the agent
 	await expect(page).toHaveURL(/\/me\/threads\/msg_q$/);
 	await expect(panel(page).getByRole("article").last()).toContainText("On it: make e2e is green.");
 	await expect(panel(page).getByRole("article").last()).toContainText("pi · #27 web chat");
+	// The agent writes as itself, on Anna's behalf, never as Anna (ADR-0027).
+	await expect(
+		panel(page).getByRole("article", { name: "Anna's agent · on behalf of Anna" }),
+	).toContainText("Anna's agent · on behalf of Anna");
 });
 
 test("a refused message shows its problem and hint; retry reuses its key, discard drops it", async ({

@@ -31,6 +31,8 @@ export interface FrameOptions {
 	thread: ThreadWithMessages | undefined;
 	/** Provenance for the reply command (HUB_SESSION_LABEL). */
 	sessionLabel: string;
+	/** The agent token's file (HUB_TOKEN_FILE), if the token came from one: the reply names it, so it acts as the agent. */
+	tokenFile?: string | undefined;
 }
 
 const maxEarlierMessages = 5;
@@ -41,7 +43,13 @@ export function isFromOwner(message: Message, me: Me): boolean {
 	return message.author.type === "user" && message.author.id === me.user.id;
 }
 
-export function frameInboxItem({ item, me, thread, sessionLabel }: FrameOptions): HubDelivery {
+export function frameInboxItem({
+	item,
+	me,
+	thread,
+	sessionLabel,
+	tokenFile,
+}: FrameOptions): HubDelivery {
 	const message = item.message;
 	const fromOwner = isFromOwner(message, me);
 	const sender = describeActor(message.author);
@@ -81,7 +89,7 @@ export function frameInboxItem({ item, me, thread, sessionLabel }: FrameOptions)
 		"Reply in the thread with:",
 		"",
 		"```sh",
-		`${replyCommandPrefix(sessionLabel)} hub reply ${item.thread_id} - <<'EOF'`,
+		`${replyCommandPrefix(sessionLabel, tokenFile)} hub reply ${item.thread_id} - <<'EOF'`,
 		"your answer",
 		"EOF",
 		"```",
@@ -103,9 +111,15 @@ export function frameInboxItem({ item, me, thread, sessionLabel }: FrameOptions)
 	};
 }
 
-/** The environment the reply needs so it is posted as the agent, with this session as provenance. */
-export function replyCommandPrefix(sessionLabel: string): string {
-	const prefix = "HUB_AS=agent HUB_HARNESS=pi";
+/**
+ * The environment the reply needs: this session as provenance, and the agent token's file when there is one. The
+ * token itself never goes into the conversation: with HUB_TOKEN, the shell inherits it from pi.
+ */
+export function replyCommandPrefix(sessionLabel: string, tokenFile?: string): string {
+	let prefix = "HUB_HARNESS=pi";
+	if (tokenFile) {
+		prefix += ` HUB_TOKEN_FILE=${shellQuote(tokenFile)}`;
+	}
 	return sessionLabel ? `${prefix} HUB_SESSION_LABEL=${shellQuote(sessionLabel)}` : prefix;
 }
 

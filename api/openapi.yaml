@@ -15,6 +15,10 @@ info:
     - Every `POST` requires an `Idempotency-Key` header; retries with the same key are safe.
     - Errors are RFC 9457 `application/problem+json` with a stable `code` and an actionable `hint`.
     - Realtime updates come from one Server-Sent Events stream: `GET /v1/bootstrap`, then `GET /v1/events?after=<seq>`.
+    - The token decides who a request acts as (ADR-0027): a person token (from signing in) acts as the person, an
+      agent token (create_agent_token) as their personal agent, never as the person. The old `Hub-Act-As` header is
+      rejected with 422 `act_as_removed`.
+    - Operations marked `x-person-only: true` are owner-only: they refuse agent tokens with 403 `person_only`.
   license:
     name: Apache-2.0
     identifier: Apache-2.0
@@ -172,6 +176,117 @@ paths:
       tags: [auth]
       summary: Sign out by revoking the token used for this request
       description: The token stops working immediately. Used by `hub logout`.
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/tokens:
+    get:
+      operationId: list_tokens
+      tags: [auth]
+      summary: List my tokens
+      description: |
+        Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+        issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+        `person_only`.
+      x-person-only: true
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiToken"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: tok_01jd7k6n9fexbr5q2w8y3zt4hx
+                    kind: person
+                    name: hub CLI on anna-mbp
+                    created_at: "2026-12-01T10:00:00Z"
+                    expires_at: "2027-03-01T10:00:00Z"
+                    last_used_at: "2026-12-01T10:30:00Z"
+                    current: true
+                  - id: tok_01jd7k6n9fexbr5q2w8y3zt4hy
+                    kind: agent
+                    name: pi
+                    created_at: "2026-12-01T10:05:00Z"
+                    expires_at: "2027-03-01T10:05:00Z"
+                    current: false
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_agent_token
+      tags: [auth]
+      summary: Issue a token for my agent
+      description: |
+        Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+        harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+        tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+      x-person-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentTokenRequest"
+            example:
+              name: pi on anna-mbp
+      responses:
+        "201":
+          description: Issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTokenResponse"
+              example:
+                token: hubt_<redacted>
+                token_type: bearer
+                id: tok_01jd7k6n9fexbr5q2w8y3zt4hy
+                name: pi on anna-mbp
+                expires_at: "2027-03-01T10:05:00Z"
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                  on_behalf_of:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/tokens/{token_id}:
+    delete:
+      operationId: revoke_token
+      tags: [auth]
+      summary: Revoke one of my tokens
+      description: |
+        Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+        Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+      x-person-only: true
+      parameters:
+        - name: token_id
+          in: path
+          required: true
+          description: Token id (`tok_…`) from list_tokens.
+          schema:
+            type: string
       responses:
         "204":
           description: Revoked.
@@ -448,11 +563,10 @@ paths:
       tags: [identity]
       summary: Who am I
       description: |
-        The signed-in person, their personal agent, and who this request acts as.
-        Send `Hub-Act-As: agent` to act as your own agent (ADR-0005); `Hub-Harness` and
+        The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+        a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
         `Hub-Session-Label` record provenance.
       parameters:
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -482,7 +596,13 @@ paths:
                   id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
                   handle: anna/agent
                   display_name: Anna's agent
+                  on_behalf_of:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
                 via:
+                  credential: agent
                   harness: claude-code
                   label: fix flaky test
         default:
@@ -603,7 +723,6 @@ paths:
         unique in the org.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       requestBody:
@@ -656,7 +775,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -680,7 +798,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -754,7 +871,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       requestBody:
@@ -847,7 +963,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ThreadId"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       requestBody:
@@ -930,7 +1045,6 @@ paths:
         participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       requestBody:
@@ -1055,7 +1169,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/ConversationId"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       requestBody:
@@ -1102,7 +1215,6 @@ paths:
         Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
         misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
       parameters:
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -1205,7 +1317,7 @@ paths:
       summary: List my inbox
       description: |
         Your inbox items, newest first: messages that mention you, messages in your direct conversations and replies
-        in threads you have posted in. "You" is whoever you act as: yourself, or your agent with `Hub-Act-As: agent`
+        in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
         (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
         Without `state`, only open items (pending, delivered, acked) are listed.
       parameters:
@@ -1221,7 +1333,6 @@ paths:
           explode: true
         - $ref: "#/components/parameters/After"
         - $ref: "#/components/parameters/Limit"
-        - $ref: "#/components/parameters/ActAs"
       responses:
         "200":
           description: A page of inbox items.
@@ -1304,7 +1415,6 @@ paths:
           description: Only items in this thread (the root message's id, see `Thread.id`).
           schema:
             type: string
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -1330,7 +1440,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/InboxItemId"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -1354,7 +1463,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/InboxItemId"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -1378,7 +1486,6 @@ paths:
       parameters:
         - $ref: "#/components/parameters/InboxItemId"
         - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/ActAs"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
       responses:
@@ -1399,7 +1506,10 @@ components:
     bearerAuth:
       type: http
       scheme: bearer
-      description: An API token from `hub login` (`hubt_…`). The web app uses `cookieAuth` instead.
+      description: |
+        An API token (`hubt_…`): a person token from signing in (`hub login`), or an agent token the person issued for
+        their agent (create_agent_token, `hub agent token`). The token alone decides who the request acts as. The web
+        app uses `cookieAuth` instead.
     cookieAuth:
       type: apiKey
       in: cookie
@@ -1606,6 +1716,10 @@ components:
       description: How a request was made (provenance).
       additionalProperties: false
       properties:
+        credential:
+          type: string
+          enum: [person, agent]
+          description: The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
         harness:
           type: string
           description: e.g. `claude-code`, `pi`, `codex`.
@@ -1680,13 +1794,74 @@ components:
           type: string
           description: "Shown once. Send as `Authorization: Bearer <token>`."
         token_type:
-          type: string
-          enum: [bearer]
+          $ref: "#/components/schemas/TokenType"
         expires_at:
           type: string
           format: date-time
         me:
           $ref: "#/components/schemas/Me"
+    ApiToken:
+      type: object
+      description: A token, without its secret value.
+      additionalProperties: false
+      required: [id, kind, name, created_at, expires_at, current]
+      properties:
+        id:
+          type: string
+          description: "`tok_…`"
+        kind:
+          type: string
+          enum: [person, agent]
+          description: "`person`: acts as you (from signing in). `agent`: acts as your personal agent."
+        name:
+          type: string
+          description: Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi".
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When the token was last used, if ever.
+        current:
+          type: boolean
+          description: Whether this request came with this token.
+    CreateAgentTokenRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
+    TokenType:
+      type: string
+      enum: [bearer]
+      x-enum-varnames: [Bearer]
+      description: "How to send the token: `Authorization: Bearer <token>`."
+    AgentTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, token_type, id, name, expires_at, agent]
+      properties:
+        token:
+          type: string
+          description: "Shown once. Send as `Authorization: Bearer <token>`, or give it to the harness as `HUB_TOKEN`."
+        token_type:
+          $ref: "#/components/schemas/TokenType"
+        id:
+          type: string
+          description: "`tok_…`, to revoke it later."
+        name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        agent:
+          $ref: "#/components/schemas/Actor"
     DeviceLoginRequest:
       type: object
       additionalProperties: false
@@ -1822,6 +1997,9 @@ components:
           description: Mention handle, e.g. `anna` or `anna/agent`.
         display_name:
           type: string
+        on_behalf_of:
+          $ref: "#/components/schemas/Actor"
+          description: Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna".
 
     NextCursor:
       type: [string, "null"]
@@ -1951,14 +2129,6 @@ components:
       description: Id of any message in the thread (usually the root).
       schema:
         type: string
-    ActAs:
-      name: Hub-Act-As
-      in: header
-      required: false
-      description: Act as yourself (`user`, default) or as your own personal agent (`agent`).
-      schema:
-        type: string
-        enum: [user, agent]
     Harness:
       name: Hub-Harness
       in: header

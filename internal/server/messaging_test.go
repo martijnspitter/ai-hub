@@ -12,7 +12,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/client"
 )
 
-// signIn creates a dev user and returns a client acting as them (or as their agent).
+// signIn creates a dev user and returns a client acting as them, or with an agent token they issued, as their agent.
 func signIn(t *testing.T, base, email, name string, asAgent bool) (*client.ClientWithResponses, client.Me) {
 	t.Helper()
 	resp, err := api(t, base, client.Credentials{}).CreateDevTokenWithResponse(context.Background(),
@@ -22,9 +22,20 @@ func signIn(t *testing.T, base, email, name string, asAgent bool) (*client.Clien
 	}
 	creds := client.Credentials{Token: resp.JSON201.Token}
 	if asAgent {
-		creds.ActAs, creds.Harness, creds.Label = "agent", "claude-code", "#13 agent CLI"
+		creds = client.Credentials{Token: agentToken(t, base, resp.JSON201.Token), Harness: "claude-code", Label: "#13 agent CLI"}
 	}
 	return api(t, base, creds), resp.JSON201.Me
+}
+
+// agentToken issues an agent token with the person token (create_agent_token).
+func agentToken(t *testing.T, base, personToken string) string {
+	t.Helper()
+	resp, err := api(t, base, client.Credentials{Token: personToken}).CreateAgentTokenWithResponse(context.Background(),
+		client.CreateAgentTokenRequest{Name: ptr("test agent")})
+	if err != nil || resp.JSON201 == nil {
+		t.Fatalf("create_agent_token: %v %s", err, resp.Body)
+	}
+	return resp.JSON201.Token
 }
 
 var keys int

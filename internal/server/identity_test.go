@@ -52,9 +52,11 @@ func TestIdentityAPI(t *testing.T) {
 	if me.JSON200 == nil || me.JSON200.ActingAs.Type != client.ActorTypeUser || me.JSON200.ActingAs.Id != anna.Me.User.Id {
 		t.Fatalf("get_me: %s", me.Body)
 	}
-	asAgent := api(t, base, client.Credentials{Token: anna.Token, ActAs: "agent", Harness: "claude-code", Label: "fix flaky test"})
+	asAgent := api(t, base, client.Credentials{Token: agentToken(t, base, anna.Token), Harness: "claude-code", Label: "fix flaky test"})
 	me, _ = asAgent.GetMeWithResponse(ctx, &client.GetMeParams{})
-	if me.JSON200 == nil || me.JSON200.ActingAs.Id != anna.Me.Agent.Id || me.JSON200.Via == nil || *me.JSON200.Via.Harness != "claude-code" {
+	if me.JSON200 == nil || me.JSON200.ActingAs.Id != anna.Me.Agent.Id || me.JSON200.Via == nil || *me.JSON200.Via.Harness != "claude-code" ||
+		*me.JSON200.Via.Credential != client.ViaCredentialAgent || me.JSON200.ActingAs.OnBehalfOf == nil ||
+		me.JSON200.ActingAs.OnBehalfOf.Id != anna.Me.User.Id || me.JSON200.User.Id != anna.Me.User.Id {
 		t.Fatalf("get_me as agent: %s", me.Body)
 	}
 

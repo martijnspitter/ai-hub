@@ -101,7 +101,7 @@ func TestConversationsFirstThenChannels(t *testing.T) {
 func TestChatWithOwnAgent(t *testing.T) {
 	hub := startHub(t)
 	anna := signIn(t, hub, "Anna", client.Credentials{})
-	agent := signIn(t, hub, "Anna", client.Credentials{ActAs: "agent", Harness: "pi", Label: "#66 TUI chat"})
+	agent := signInAgent(t, hub, "Anna", client.Credentials{Harness: "pi", Label: "#66 TUI chat"})
 
 	d := newDriver(t, New(t.Context(), anna, hub, me(t, anna)))
 	d.press("enter")

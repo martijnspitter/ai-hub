@@ -17,7 +17,19 @@ import (
 type options struct {
 	json   bool
 	server string
-	as     string
+	sys    system
+}
+
+// system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
+// they never touch the real keychain.
+type system struct {
+	keychain    tokenStore           // where `hub login` stores the person token; nil without an OS keychain
+	run         commandRunner        // runs the keychain tools for tokens stored in one
+	interactive func(io.Reader) bool // whether stdin is a terminal a person types into
+}
+
+func osSystem() system {
+	return system{keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal}
 }
 
 // Run executes the CLI and returns the process exit code.
@@ -27,7 +39,11 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 // RunContext is Run with a context; cancelling it stops long-running commands such as `hub watch`.
 func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	root := newRootCmd(stdin, stdout, stderr)
+	return runWith(ctx, osSystem(), args, stdin, stdout, stderr)
+}
+
+func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	root := newRootCmd(sys, stdin, stdout, stderr)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -48,8 +64,8 @@ func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 	return code
 }
 
-func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
-	opts := &options{}
+func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	opts := &options{sys: sys}
 	root := &cobra.Command{
 		Use:           "hub",
 		Short:         "AI Hub: a collaboration hub for people and their coding agents",
@@ -58,7 +74,6 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	}
 	root.PersistentFlags().BoolVar(&opts.json, "json", false, "machine-readable JSON output")
 	root.PersistentFlags().StringVar(&opts.server, "server", "", "hub base URL (default $HUB_SERVER or "+defaultServer+")")
-	root.PersistentFlags().StringVar(&opts.as, "as", "", "act as user (default) or agent, your own agent (default $HUB_AS)")
 	root.AddCommand(
 		newVersionCmd(opts, stdout),
 		newInfoCmd(opts, stdout),
@@ -79,6 +94,8 @@ func newRootCmd(stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 		newTUICmd(opts),
 		newInboxCmd(opts, stdout),
 		newWaitCmd(opts, stdout),
+		newAgentCmd(opts, stdin, stdout, stderr),
+		newTokensCmd(opts, stdin, stdout, stderr),
 	)
 	return root
 }

@@ -265,7 +265,12 @@ func (h *Messaging) MessagesByID(ctx context.Context, ids []string) (map[string]
 }
 
 func toActor(p auth.Profile) api.Actor {
-	return api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+	a := api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+	if p.OnBehalfOf != nil {
+		owner := toActor(*p.OnBehalfOf)
+		a.OnBehalfOf = &owner
+	}
+	return a
 }
 
 func toActors(ps []auth.Profile) []api.Actor {
@@ -302,8 +307,12 @@ func toMessage(v app.MessageView) api.Message {
 		mentions := toActors(v.Mentions)
 		m.Mentions = &mentions
 	}
-	if v.Via.Harness != "" || v.Via.Label != "" {
+	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" {
 		m.Via = &api.Via{}
+		if v.Via.Credential != "" {
+			credential := api.ViaCredential(v.Via.Credential)
+			m.Via.Credential = &credential
+		}
 		if v.Via.Harness != "" {
 			m.Via.Harness = &v.Via.Harness
 		}

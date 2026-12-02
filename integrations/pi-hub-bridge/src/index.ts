@@ -16,7 +16,7 @@ const subcommands = [
 	{ value: "status", label: "status", description: "Show the bridge's state" },
 ];
 const problemStates: ReadonlySet<BridgeState> = new Set([
-	"not_signed_in",
+	"no_agent_token",
 	"unreachable",
 	"failing",
 ]);
@@ -71,14 +71,24 @@ export default function piHubBridge(pi: PiExtensionApi): void {
 		}
 	};
 
+	// The agent token's file, if it came from one, so the agent's `hub reply` names it too.
+	let tokenFile: string | undefined;
+
 	const createBridge = (): HubBridge =>
 		new HubBridge({
 			connect: () => {
 				const connection = resolveHubConnection();
+				tokenFile = connection.tokenFile;
 				return new HubClient({ server: connection.server, token: connection.token, sessionLabel });
 			},
 			deliver: ({ item, me, thread }) => {
-				const delivery = frameInboxItem({ item, me, thread, sessionLabel: sessionLabel() });
+				const delivery = frameInboxItem({
+					item,
+					me,
+					thread,
+					sessionLabel: sessionLabel(),
+					tokenFile,
+				});
 				pi.sendMessage(
 					{
 						customType: hubMessageType,

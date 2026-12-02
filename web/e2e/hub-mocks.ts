@@ -96,11 +96,13 @@ function sseBody(events: readonly HubEvent[], retryMs: number) {
 }
 
 export const anna: Actor = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" };
+/** Anna's personal agent: the hub embeds the person it acts for (ADR-0027). */
 export const annasAgent: Actor = {
 	type: "agent",
 	id: "agt_anna",
 	handle: "anna/agent",
 	display_name: "Anna's agent",
+	on_behalf_of: anna,
 };
 export const bob: Actor = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" };
 

@@ -32,8 +32,8 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 		t.Fatalf("create: %d %q %q", code, out, errOut)
 	}
 
-	// Anna's agent posts a multi-line update from stdin, as agents do with heredocs.
-	t.Setenv("HUB_AS", "agent")
+	// Anna's agent posts a multi-line update from stdin, as agents do with heredocs, with the token she gave it.
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
 	t.Setenv("HUB_HARNESS", "claude-code")
 	t.Setenv("HUB_SESSION_LABEL", "#13 agent CLI")
 	code, out, errOut := runIn(t, "Starting on #13.\nPlan: CLI commands + skill.", "post", "dev", "-")
@@ -43,7 +43,7 @@ func TestAgentsCoordinateThroughTheCLI(t *testing.T) {
 	thread := threadID.FindString(out)
 
 	// Anna (as herself) replies from args.
-	t.Setenv("HUB_AS", "")
+	t.Setenv("HUB_TOKEN", "")
 	t.Setenv("HUB_HARNESS", "")
 	t.Setenv("HUB_SESSION_LABEL", "")
 	if code, out, _ := run(t, "reply", thread, "Sounds", "good"); code != ExitOK || !strings.Contains(out, "as Anna") {
@@ -127,7 +127,7 @@ func (ttyInfo) Sys() any           { return nil }
 
 func TestSkillIsPrinted(t *testing.T) {
 	code, out, _ := run(t, "skill")
-	if code != ExitOK || !strings.HasPrefix(out, "---\nname: hub") || !strings.Contains(out, "HUB_AS=agent") {
+	if code != ExitOK || !strings.HasPrefix(out, "---\nname: hub") || !strings.Contains(out, "HUB_TOKEN") || strings.Contains(out, "HUB_AS") {
 		t.Fatalf("skill: %d %q", code, out[:min(len(out), 80)])
 	}
 }

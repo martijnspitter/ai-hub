@@ -155,10 +155,19 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 		}
 		out[i] = api.InboxItem{
 			Id: v.Item.ID, Kind: api.InboxItemKind(v.Item.Kind), State: api.InboxItemState(v.Item.State),
-			Recipient: api.Actor{Type: api.ActorType(v.Recipient.Kind), Id: v.Recipient.ID, Handle: v.Recipient.Handle, DisplayName: v.Recipient.DisplayName},
+			Recipient: toActor(v.Recipient),
 			MessageId: v.Item.MessageID, ThreadId: v.Item.ThreadID, ChannelId: v.Item.SpaceID, Message: m,
 			CreatedAt: v.Item.CreatedAt, UpdatedAt: v.Item.UpdatedAt,
 		}
 	}
 	return out, nil
+}
+
+func toActor(p auth.Profile) api.Actor {
+	a := api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+	if p.OnBehalfOf != nil {
+		owner := toActor(*p.OnBehalfOf)
+		a.OnBehalfOf = &owner
+	}
+	return a
 }

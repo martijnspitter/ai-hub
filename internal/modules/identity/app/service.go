@@ -72,7 +72,9 @@ func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store
 	} else if !errors.Is(err, pgx.ErrNoRows) {
 		return store.User{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: actor, Operation: "sign_in"},
+	// Signing in is the person themselves, vouched for by the login provider: it never comes with an agent token.
+	via := eventstore.Via{Credential: string(auth.CredentialPerson)}
+	out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: actor, Via: via, Operation: "sign_in"},
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
 			existing, err := q.UserByLogin(ctx, store.UserByLoginParams{Provider: id.Provider, Subject: id.Subject})
@@ -133,22 +135,71 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 	return out
 }
 
-// IssueToken creates an API token for the user. The plaintext is returned once; only its hash is stored.
+// Token kinds (api_tokens.kind): the token alone decides the actor (ADR-0027).
+const (
+	tokenKindPerson = string(auth.CredentialPerson)
+	tokenKindAgent  = string(auth.CredentialAgent)
+)
+
+// IssueToken creates a person token for the user, after they signed in. The plaintext is returned once; only its
+// hash is stored.
 func (s *Service) IssueToken(ctx context.Context, userID, name string) (string, time.Time, error) {
+	issued, err := s.issue(ctx, userID, nil, name, "API token")
+	return issued.Token, issued.ExpiresAt, err
+}
+
+// IssuedToken is a token just issued: the plaintext is in Token, shown once.
+type IssuedToken struct {
+	Token     string
+	ID        string
+	Name      string
+	ExpiresAt time.Time
+}
+
+// AgentToken is an agent token just issued, and the agent it acts as.
+type AgentToken struct {
+	IssuedToken
+	Agent store.Agent
+}
+
+// IssueAgentToken creates a token that acts only as the actor's personal agent, never as the person (ADR-0027).
+// Owner-only: the caller must have checked that a came with a person token (auth.RequirePerson).
+func (s *Service) IssueAgentToken(ctx context.Context, a auth.Actor, name string) (AgentToken, error) {
+	agent, err := s.q.PersonalAgentOf(ctx, &a.UserID)
+	if err != nil {
+		return AgentToken{}, fmt.Errorf("personal agent of %s: %w", a.UserID, err)
+	}
+	issued, err := s.issue(ctx, a.UserID, &agent.ID, name, "agent token")
+	if err != nil {
+		return AgentToken{}, err
+	}
+	return AgentToken{IssuedToken: issued, Agent: agent}, nil
+}
+
+// issue stores a new token for the user: a person token, or with agentID an agent token.
+func (s *Service) issue(ctx context.Context, userID string, agentID *string, name, defaultName string) (IssuedToken, error) {
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
-		return "", time.Time{}, err
+		return IssuedToken{}, err
 	}
-	token := TokenPrefix + base64.RawURLEncoding.EncodeToString(raw)
-	expires := s.clock.Now().Add(TokenTTL)
-	if strings.TrimSpace(name) == "" {
-		name = "API token"
+	kind := tokenKindPerson
+	if agentID != nil {
+		kind = tokenKindAgent
 	}
-	err := s.q.InsertToken(ctx, store.InsertTokenParams{ID: kernel.NewID("tok"), UserID: userID, TokenHash: hashToken(token), Name: name, ExpiresAt: expires})
+	out := IssuedToken{
+		Token: TokenPrefix + base64.RawURLEncoding.EncodeToString(raw), ID: kernel.NewID("tok"),
+		Name: strings.TrimSpace(name), ExpiresAt: s.clock.Now().Add(TokenTTL),
+	}
+	if out.Name == "" {
+		out.Name = defaultName
+	}
+	err := s.q.InsertToken(ctx, store.InsertTokenParams{
+		ID: out.ID, UserID: userID, Kind: kind, AgentID: agentID, TokenHash: hashToken(out.Token), Name: out.Name, ExpiresAt: out.ExpiresAt,
+	})
 	if err != nil {
-		return "", time.Time{}, fmt.Errorf("store token: %w", err)
+		return IssuedToken{}, fmt.Errorf("store token: %w", err)
 	}
-	return token, expires, nil
+	return out, nil
 }
 
 func hashToken(token string) string {
@@ -161,8 +212,9 @@ var ErrInvalidToken = kernel.Unauthenticated("invalid_token",
 	"the API token is invalid, expired or revoked",
 	"Sign in again with `hub login`.")
 
-// Authenticate resolves a bearer token to an actor: the person, or (actAs "agent") their personal agent.
-func (s *Service) Authenticate(ctx context.Context, token, actAs, harness, label string) (auth.Actor, error) {
+// Authenticate resolves a token to its actor: a person token to the person, an agent token to their personal agent.
+// Nothing else in the request can change that (ADR-0027).
+func (s *Service) Authenticate(ctx context.Context, token, harness, label string) (auth.Actor, error) {
 	if !strings.HasPrefix(token, TokenPrefix) {
 		return auth.Actor{}, ErrInvalidToken
 	}
@@ -176,25 +228,59 @@ func (s *Service) Authenticate(ctx context.Context, token, actAs, harness, label
 	if err := s.q.TouchToken(ctx, t.ID); err != nil {
 		return auth.Actor{}, err
 	}
-	a := auth.Actor{Kind: auth.KindUser, ID: t.UserID, UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label}
-	switch actAs {
-	case "", "user":
-	case "agent":
-		agent, err := s.q.PersonalAgentOf(ctx, &t.UserID)
-		if err != nil {
-			return auth.Actor{}, fmt.Errorf("personal agent of %s: %w", t.UserID, err)
-		}
-		a.Kind, a.ID = auth.KindAgent, agent.ID
+	a := auth.Actor{UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label}
+	switch {
+	case t.Kind == tokenKindPerson && t.AgentID == nil:
+		a.Kind, a.ID, a.Credential = auth.KindUser, t.UserID, auth.CredentialPerson
+	case t.Kind == tokenKindAgent && t.AgentID != nil:
+		a.Kind, a.ID, a.Credential = auth.KindAgent, *t.AgentID, auth.CredentialAgent
 	default:
-		return auth.Actor{}, kernel.Invalid("invalid_act_as", fmt.Sprintf("Hub-Act-As %q is not supported", actAs),
-			"Use Hub-Act-As: user (default) or agent.")
+		return auth.Actor{}, fmt.Errorf("token %s has unknown kind %q", t.ID, t.Kind)
 	}
 	return a, nil
 }
 
+// ErrActAsRemoved is returned for requests that still ask to act as someone (ADR-0027).
+var ErrActAsRemoved = kernel.Invalid("act_as_removed",
+	"the Hub-Act-As header was removed: the token alone decides who a request acts as",
+	"To act as your agent, use an agent token: your owner runs `hub agent token` and gives it to you as HUB_TOKEN. "+
+		"Drop Hub-Act-As (and HUB_AS / --as in the CLI).")
+
 // RevokeToken revokes the token behind the actor.
 func (s *Service) RevokeToken(ctx context.Context, a auth.Actor) error {
 	return s.q.RevokeToken(ctx, a.TokenID)
+}
+
+// ErrTokenNotFound is returned for tokens that don't exist or aren't the caller's.
+var ErrTokenNotFound = kernel.NotFound("token_not_found", "you have no token with this id",
+	"List your tokens with `hub tokens` (GET /v1/auth/tokens).")
+
+// RevokeTokenOf revokes one of the actor's person's tokens by id. Owner-only (auth.RequirePerson). Revoking a
+// revoked token is a no-op.
+func (s *Service) RevokeTokenOf(ctx context.Context, a auth.Actor, tokenID string) error {
+	t, err := s.q.TokenOfUser(ctx, store.TokenOfUserParams{ID: tokenID, UserID: a.UserID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrTokenNotFound
+	}
+	if err != nil {
+		return err
+	}
+	return s.q.RevokeToken(ctx, t.ID)
+}
+
+// ListTokens returns a page of the actor's person's active tokens after the cursor (a token id), oldest first.
+// Owner-only (auth.RequirePerson).
+func (s *Service) ListTokens(ctx context.Context, a auth.Actor, after string, limit int) ([]store.ApiToken, string, error) {
+	rows, err := s.q.ActiveTokensOfUser(ctx, store.ActiveTokensOfUserParams{UserID: a.UserID, After: after, MaxRows: int32(limit + 1)})
+	if err != nil {
+		return nil, "", err
+	}
+	next := ""
+	if len(rows) > limit {
+		rows = rows[:limit]
+		next = rows[len(rows)-1].ID
+	}
+	return rows, next, nil
 }
 
 // RevokeTokenValue revokes a token by its plaintext (e.g. a web session cookie). Unknown tokens are a no-op.
@@ -279,10 +365,19 @@ func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.P
 			return nil, err
 		}
 		for _, a := range rows {
-			out[a.ID] = auth.Profile{Kind: string(auth.KindAgent), ID: a.ID, Handle: a.Handle, DisplayName: a.DisplayName}
+			out[a.ID] = agentProfile(a.ID, a.Handle, a.DisplayName, a.OwnerUserID, a.OwnerHandle, a.OwnerDisplayName)
 		}
 	}
 	return out, nil
+}
+
+// agentProfile is how an agent is shown: a personal agent with the person it acts for (ADR-0027).
+func agentProfile(id, handle, displayName string, ownerID *string, ownerHandle, ownerDisplayName string) auth.Profile {
+	p := auth.Profile{Kind: string(auth.KindAgent), ID: id, Handle: handle, DisplayName: displayName}
+	if ownerID != nil {
+		p.OnBehalfOf = &auth.Profile{Kind: string(auth.KindUser), ID: *ownerID, Handle: ownerHandle, DisplayName: ownerDisplayName}
+	}
+	return p
 }
 
 // ProfilesByHandle resolves handles (anna, anna/agent) to profiles, keyed by handle. Unknown handles are left out.
@@ -311,7 +406,7 @@ func (s *Service) ProfilesByHandle(ctx context.Context, handles []string) (map[s
 			return nil, err
 		}
 		for _, a := range rows {
-			out[a.Handle] = auth.Profile{Kind: string(auth.KindAgent), ID: a.ID, Handle: a.Handle, DisplayName: a.DisplayName}
+			out[a.Handle] = agentProfile(a.ID, a.Handle, a.DisplayName, a.OwnerUserID, a.OwnerHandle, a.OwnerDisplayName)
 		}
 	}
 	return out, nil

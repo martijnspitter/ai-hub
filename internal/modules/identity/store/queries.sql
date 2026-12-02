@@ -36,7 +36,7 @@ SELECT * FROM agents WHERE id = $1;
 SELECT * FROM agents WHERE owner_user_id = $1 AND kind = 'personal';
 
 -- name: InsertToken :exec
-INSERT INTO api_tokens (id, user_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5);
+INSERT INTO api_tokens (id, user_id, kind, agent_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7);
 
 -- name: ActiveTokenByHash :one
 SELECT * FROM api_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now();
@@ -46,6 +46,15 @@ UPDATE api_tokens SET last_used_at = now() WHERE id = $1;
 
 -- name: RevokeToken :exec
 UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+
+-- name: ActiveTokensOfUser :many
+-- A person's active tokens (person and agent), oldest first.
+SELECT * FROM api_tokens
+WHERE user_id = sqlc.arg(user_id) AND revoked_at IS NULL AND expires_at > now() AND id > sqlc.arg(after)::text
+ORDER BY id LIMIT sqlc.arg(max_rows);
+
+-- name: TokenOfUser :one
+SELECT * FROM api_tokens WHERE id = $1 AND user_id = $2;
 
 -- name: RevokeTokenByHash :exec
 UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;
