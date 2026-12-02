@@ -7,21 +7,35 @@ package store
 
 import (
 	"context"
+	"time"
 )
 
 const agentsByHandles = `-- name: AgentsByHandles :many
-SELECT id, kind, handle, display_name, owner_user_id, created_at FROM agents WHERE handle = ANY($1::text[])
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
+WHERE agents.handle = ANY($1::text[])
 `
 
-func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agent, error) {
+type AgentsByHandlesRow struct {
+	ID               string
+	Kind             string
+	Handle           string
+	DisplayName      string
+	OwnerUserID      *string
+	CreatedAt        time.Time
+	OwnerHandle      string
+	OwnerDisplayName string
+}
+
+func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]AgentsByHandlesRow, error) {
 	rows, err := q.db.Query(ctx, agentsByHandles, handles)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Agent
+	var items []AgentsByHandlesRow
 	for rows.Next() {
-		var i Agent
+		var i AgentsByHandlesRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
@@ -29,6 +43,8 @@ func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agen
 			&i.DisplayName,
 			&i.OwnerUserID,
 			&i.CreatedAt,
+			&i.OwnerHandle,
+			&i.OwnerDisplayName,
 		); err != nil {
 			return nil, err
 		}
@@ -41,18 +57,32 @@ func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agen
 }
 
 const agentsByIDs = `-- name: AgentsByIDs :many
-SELECT id, kind, handle, display_name, owner_user_id, created_at FROM agents WHERE id = ANY($1::text[])
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
+WHERE agents.id = ANY($1::text[])
 `
 
-func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]Agent, error) {
+type AgentsByIDsRow struct {
+	ID               string
+	Kind             string
+	Handle           string
+	DisplayName      string
+	OwnerUserID      *string
+	CreatedAt        time.Time
+	OwnerHandle      string
+	OwnerDisplayName string
+}
+
+// Agents with the person a personal agent acts for (ADR-0027).
+func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]AgentsByIDsRow, error) {
 	rows, err := q.db.Query(ctx, agentsByIDs, ids)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Agent
+	var items []AgentsByIDsRow
 	for rows.Next() {
-		var i Agent
+		var i AgentsByIDsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Kind,
@@ -60,6 +90,8 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]Agent, error
 			&i.DisplayName,
 			&i.OwnerUserID,
 			&i.CreatedAt,
+			&i.OwnerHandle,
+			&i.OwnerDisplayName,
 		); err != nil {
 			return nil, err
 		}

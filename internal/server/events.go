@@ -234,7 +234,7 @@ func envelope(e eventstore.Recorded, profiles map[string]auth.Profile) (api.Even
 	}
 	out := api.Event{
 		Seq: e.Seq, Id: e.ID, Type: e.Type, OccurredAt: e.OccurredAt.UTC(), Subject: e.Subject,
-		Actor: api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName},
+		Actor: toActor(p),
 	}
 	// UseNumber keeps payload numbers exactly as stored.
 	dec := json.NewDecoder(bytes.NewReader(e.Payload))
@@ -242,8 +242,12 @@ func envelope(e eventstore.Recorded, profiles map[string]auth.Profile) (api.Even
 	if err := dec.Decode(&out.Payload); err != nil {
 		return api.Event{}, fmt.Errorf("decode %s payload (seq %d): %w", e.Type, e.Seq, err)
 	}
-	if e.Via.Harness != "" || e.Via.Label != "" {
+	if e.Via.Credential != "" || e.Via.Harness != "" || e.Via.Label != "" {
 		out.Via = &api.Via{}
+		if e.Via.Credential != "" {
+			credential := api.ViaCredential(e.Via.Credential)
+			out.Via.Credential = &credential
+		}
 		if e.Via.Harness != "" {
 			out.Via.Harness = &e.Via.Harness
 		}
@@ -252,6 +256,15 @@ func envelope(e eventstore.Recorded, profiles map[string]auth.Profile) (api.Even
 		}
 	}
 	return out, nil
+}
+
+func toActor(p auth.Profile) api.Actor {
+	a := api.Actor{Type: api.ActorType(p.Kind), Id: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+	if p.OnBehalfOf != nil {
+		owner := toActor(*p.OnBehalfOf)
+		a.OnBehalfOf = &owner
+	}
+	return a
 }
 
 // scopeVisibility adapts a function to auth.Visibility.

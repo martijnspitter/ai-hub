@@ -6,6 +6,7 @@ import type { PendingMessage } from "../types/chat.types";
 /** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · label · time. */
 export interface MessageViewModel {
 	readonly id: string;
+	/** Who wrote it; an agent with the person it acts for, e.g. "Anna's agent · on behalf of Anna" (ADR-0027). */
 	readonly author: string;
 	readonly handle: string;
 	readonly isAgent: boolean;
@@ -18,13 +19,20 @@ export interface MessageViewModel {
 export function toMessageViewModel(message: Message): MessageViewModel {
 	return {
 		id: message.id,
-		author: message.author.display_name,
+		author: authorName(message.author),
 		handle: translate("actor.handle", { handle: message.author.handle }),
 		isAgent: message.author.type === "agent",
 		provenance: provenance(message),
 		time: formatDateTime(message.createdAt),
 		body: message.body,
 	};
+}
+
+function authorName(author: Message["author"]): string {
+	const owner = author.on_behalf_of;
+	return owner
+		? translate("message.onBehalfOf", { agent: author.display_name, owner: owner.display_name })
+		: author.display_name;
 }
 
 function provenance({ via }: Message): string {

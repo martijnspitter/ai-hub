@@ -1,4 +1,5 @@
 import type { InboxItem, Me } from "./api/types.ts";
+import { agentTokenHint } from "./credentials.ts";
 import { HubProblemError, HubUnreachableError, type ThreadWithMessages } from "./hub-client.ts";
 
 // The poll loop, independent of pi: take one inbox item at a time with next_inbox_item (a long-poll, so two
@@ -19,7 +20,7 @@ export type BridgeState =
 	| "off"
 	| "connecting"
 	| "listening"
-	| "not_signed_in"
+	| "no_agent_token"
 	| "unreachable"
 	| "failing";
 
@@ -35,7 +36,7 @@ export interface BridgeStatus {
 }
 
 export interface BridgeDeps {
-	/** Builds a client from fresh credentials; called on every (re)connect, so `hub login` takes effect. */
+	/** Builds a client from fresh credentials; called on every (re)connect, so a new token file takes effect. */
 	connect: () => InboxSource;
 	/** Injects the item into the conversation. Throwing leaves the item acked but not done. */
 	deliver: (delivery: { item: InboxItem; me: Me; thread: ThreadWithMessages | undefined }) => void;
@@ -114,7 +115,7 @@ export class HubBridge {
 					source = this.deps.connect();
 					// While retrying, the state stays the problem's until the hub answers.
 					this.update({ server: source.server });
-					me = await source.getMe(signal);
+					me = requireAgent(await source.getMe(signal));
 					this.update({ state: "listening", me, problem: undefined, retryInMs: undefined });
 				}
 				const item = await source.nextInboxItem(
@@ -169,14 +170,27 @@ export class HubBridge {
 	}
 }
 
+/** The bridge acts only as the agent (ADR-0027): it refuses a token that acts as the owner. */
+function requireAgent(me: Me): Me {
+	if (me.acting_as.type !== "agent") {
+		throw new HubProblemError(
+			403,
+			"person_token",
+			`the token is ${me.user.display_name}'s own (a person token): the bridge acts only as their agent, never as them`,
+			agentTokenHint,
+		);
+	}
+	return me;
+}
+
 function describeFailure(err: unknown): Pick<BridgeStatus, "state" | "problem"> {
 	if (err instanceof HubUnreachableError) {
 		return { state: "unreachable", problem: err.message };
 	}
 	if (err instanceof HubProblemError) {
 		const problem = err.hint ? `${err.message}. ${err.hint}` : err.message;
-		if (err.status === 401) {
-			return { state: "not_signed_in", problem };
+		if (err.status === 401 || err.code === "person_token") {
+			return { state: "no_agent_token", problem };
 		}
 		if (err.status >= 500) {
 			return { state: "unreachable", problem };

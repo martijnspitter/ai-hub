@@ -96,7 +96,7 @@ func (h *Identity) devSignIn(ctx context.Context, email, displayName, tokenName 
 
 // meOf is the API's Me for a person who just signed in.
 func (h *Identity) meOf(ctx context.Context, user store.User) (api.Me, error) {
-	actor := auth.Actor{Kind: auth.KindUser, ID: user.ID, UserID: user.ID}
+	actor := auth.Actor{Kind: auth.KindUser, ID: user.ID, UserID: user.ID, Credential: auth.CredentialPerson}
 	me, err := h.svc.Me(ctx, actor)
 	if err != nil {
 		return api.Me{}, err
@@ -164,13 +164,22 @@ func (h *Identity) GetAgent(ctx context.Context, req api.GetAgentRequestObject) 
 	return api.GetAgent200JSONResponse(toAgent(a)), nil
 }
 
+// actAsHeader was how agents used to act as themselves with their owner's token. The token alone decides the actor
+// now (ADR-0027), so a request that still sends it fails instead of silently acting as the token's actor.
+const actAsHeader = "Hub-Act-As"
+
 // Authenticate is HTTP middleware that resolves the request's actor from "Authorization: Bearer" or, for the web
 // app, the session cookie (cookieAuth). Requests without credentials pass through unauthenticated; a bad bearer token
 // fails with 401. An invalid or expired session cookie counts as signed out, so a browser can still sign in again.
-// Unsafe requests that carry the cookie need the CSRF header (csrfHeader); bearer requests ignore the cookie.
+// Unsafe requests that carry the cookie need the CSRF header (csrfHeader); bearer requests ignore the cookie. The web
+// session is always the person: a cookie holding an agent token counts as signed out too.
 func Authenticate(svc *app.Service, fail func(http.ResponseWriter, *http.Request, error)) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if _, sent := r.Header[actAsHeader]; sent {
+				fail(w, r, app.ErrActAsRemoved)
+				return
+			}
 			token, fromCookie, err := credentials(r)
 			if err != nil {
 				fail(w, r, err)
@@ -180,10 +189,9 @@ func Authenticate(svc *app.Service, fail func(http.ResponseWriter, *http.Request
 				next.ServeHTTP(w, r)
 				return
 			}
-			a, err := svc.Authenticate(r.Context(), token,
-				r.Header.Get("Hub-Act-As"), r.Header.Get("Hub-Harness"), r.Header.Get("Hub-Session-Label"))
+			a, err := svc.Authenticate(r.Context(), token, r.Header.Get("Hub-Harness"), r.Header.Get("Hub-Session-Label"))
 			switch {
-			case fromCookie && errors.Is(err, app.ErrInvalidToken):
+			case fromCookie && (errors.Is(err, app.ErrInvalidToken) || err == nil && a.Credential != auth.CredentialPerson):
 				next.ServeHTTP(w, r)
 				return
 			case err != nil:
@@ -232,12 +240,16 @@ func ToMe(me app.Me, a auth.Actor) api.Me { return toMe(me, a) }
 func toMe(me app.Me, a auth.Actor) api.Me {
 	out := api.Me{User: toUser(me.User), Agent: toAgent(me.Agent)}
 	if a.Kind == auth.KindAgent {
-		out.ActingAs = api.Actor{Type: api.ActorTypeAgent, Id: me.Agent.ID, Handle: me.Agent.Handle, DisplayName: me.Agent.DisplayName}
+		out.ActingAs = agentActor(me.Agent, me.User)
 	} else {
-		out.ActingAs = api.Actor{Type: api.ActorTypeUser, Id: me.User.ID, Handle: me.User.Handle, DisplayName: me.User.DisplayName}
+		out.ActingAs = userActor(me.User)
 	}
-	if a.Harness != "" || a.Label != "" {
+	if a.Credential != "" || a.Harness != "" || a.Label != "" {
 		out.Via = &api.Via{}
+		if a.Credential != "" {
+			credential := api.ViaCredential(a.Credential)
+			out.Via.Credential = &credential
+		}
 		if a.Harness != "" {
 			out.Via.Harness = &a.Harness
 		}
@@ -246,6 +258,16 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 		}
 	}
 	return out
+}
+
+func userActor(u store.User) api.Actor {
+	return api.Actor{Type: api.ActorTypeUser, Id: u.ID, Handle: u.Handle, DisplayName: u.DisplayName}
+}
+
+// agentActor is a personal agent with the person it acts for (ADR-0027).
+func agentActor(agent store.Agent, owner store.User) api.Actor {
+	onBehalfOf := userActor(owner)
+	return api.Actor{Type: api.ActorTypeAgent, Id: agent.ID, Handle: agent.Handle, DisplayName: agent.DisplayName, OnBehalfOf: &onBehalfOf}
 }
 
 func deref[T ~string](p *T) string {

@@ -11,7 +11,7 @@ import (
 )
 
 const activeTokenByHash = `-- name: ActiveTokenByHash :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at FROM api_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id FROM api_tokens WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
 `
 
 func (q *Queries) ActiveTokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
@@ -26,8 +26,54 @@ func (q *Queries) ActiveTokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.ExpiresAt,
 		&i.LastUsedAt,
 		&i.RevokedAt,
+		&i.Kind,
+		&i.AgentID,
 	)
 	return i, err
+}
+
+const activeTokensOfUser = `-- name: ActiveTokensOfUser :many
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id FROM api_tokens
+WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() AND id > $2::text
+ORDER BY id LIMIT $3
+`
+
+type ActiveTokensOfUserParams struct {
+	UserID  string
+	After   string
+	MaxRows int32
+}
+
+// A person's active tokens (person and agent), oldest first.
+func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUserParams) ([]ApiToken, error) {
+	rows, err := q.db.Query(ctx, activeTokensOfUser, arg.UserID, arg.After, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApiToken
+	for rows.Next() {
+		var i ApiToken
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.TokenHash,
+			&i.Name,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+			&i.Kind,
+			&i.AgentID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const agentByID = `-- name: AgentByID :one
@@ -199,12 +245,14 @@ func (q *Queries) InsertLoginIdentity(ctx context.Context, arg InsertLoginIdenti
 }
 
 const insertToken = `-- name: InsertToken :exec
-INSERT INTO api_tokens (id, user_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5)
+INSERT INTO api_tokens (id, user_id, kind, agent_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7)
 `
 
 type InsertTokenParams struct {
 	ID        string
 	UserID    string
+	Kind      string
+	AgentID   *string
 	TokenHash string
 	Name      string
 	ExpiresAt time.Time
@@ -214,6 +262,8 @@ func (q *Queries) InsertToken(ctx context.Context, arg InsertTokenParams) error 
 	_, err := q.db.Exec(ctx, insertToken,
 		arg.ID,
 		arg.UserID,
+		arg.Kind,
+		arg.AgentID,
 		arg.TokenHash,
 		arg.Name,
 		arg.ExpiresAt,
@@ -382,6 +432,33 @@ func (q *Queries) TakeWebLogin(ctx context.Context, state string) (WebLogin, err
 		&i.CodeVerifier,
 		&i.RedirectUri,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const tokenOfUser = `-- name: TokenOfUser :one
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id FROM api_tokens WHERE id = $1 AND user_id = $2
+`
+
+type TokenOfUserParams struct {
+	ID     string
+	UserID string
+}
+
+func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (ApiToken, error) {
+	row := q.db.QueryRow(ctx, tokenOfUser, arg.ID, arg.UserID)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.Kind,
+		&i.AgentID,
 	)
 	return i, err
 }

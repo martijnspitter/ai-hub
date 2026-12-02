@@ -18,7 +18,15 @@ make setup   # dependencies
 make dev     # Postgres in Docker + `hub serve --dev` on http://127.0.0.1:8080
 make install # the `hub` CLI
 hub login    # dev mode: signs you in with your git email
+hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for your agent (you confirm it)
 ```
+
+Your agents act as your agent, never as you ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): start them
+with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (or `HUB_TOKEN`). `hub login` keeps your own token in the OS keychain
+(macOS Keychain, or the Secret Service on Linux with `secret-tool`), and owner-only commands ask you to confirm on your
+terminal. That makes misuse hard and visible (every event records whether a person or an agent token wrote it), not
+impossible: an agent running under your OS account could still read your keychain entry (`security
+find-generic-password`) and act as you.
 
 ### Sign in with Google
 Dev mode has dev login (no password, localhost only). For real sign-in, on a shared hub or on your own machine, the hub

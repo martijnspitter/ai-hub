@@ -19,6 +19,8 @@ class FakeHub {
 	private waiting: Array<() => void> = [];
 	/** Errors thrown by the next getMe calls, in order. */
 	meFailures: Error[] = [];
+	/** Answers of the next getMe calls that don't fail, in order; then Anna's agent. */
+	meAnswers: Me[] = [];
 	threadFailure: Error | undefined;
 	connects = 0;
 
@@ -39,7 +41,7 @@ class FakeHub {
 				if (failure) {
 					throw failure;
 				}
-				return annaAgentMe;
+				return this.meAnswers.shift() ?? annaAgentMe;
 			},
 			nextInboxItem: async (_wait, signal) => {
 				while (this.pending.length === 0) {
@@ -180,22 +182,42 @@ describe("HubBridge", () => {
 		expect(bridge.status.problem).toBeUndefined();
 	});
 
-	it("shows 'not signed in' with the hint, and keeps retrying", async () => {
+	it("shows 'needs an agent token' with the hint, and keeps retrying", async () => {
 		const { hub, bridge, statuses } = startBridge();
 		hub.meFailures = [
 			new HubProblemError(
 				401,
 				"unauthenticated",
 				"Unauthorized (unauthenticated)",
-				"run `hub login`",
+				"run `hub agent token`",
 			),
 		];
 		bridge.start();
 
 		await eventually(() => expect(bridge.status.state).toBe("listening"));
-		const signedOut = statuses.find((s) => s.state === "not_signed_in");
-		expect(signedOut?.problem).toBe("Unauthorized (unauthenticated). run `hub login`");
+		const signedOut = statuses.find((s) => s.state === "no_agent_token");
+		expect(signedOut?.problem).toBe("Unauthorized (unauthenticated). run `hub agent token`");
 		expect(signedOut?.retryInMs).toBe(1000);
+	});
+
+	it("refuses its owner's person token: it acts only as the agent (ADR-0027)", async () => {
+		const { hub, bridge, statuses, delivered } = startBridge();
+		hub.meAnswers = [{ ...annaAgentMe, acting_as: anna }];
+		hub.push(inboxItem("inb_1", message("msg_1", anna, "hi")));
+		bridge.start();
+
+		await eventually(() => expect(bridge.status.state).toBe("listening"));
+		const refused = statuses.find((s) => s.state === "no_agent_token");
+		expect(refused?.problem).toContain("a person token");
+		expect(refused?.problem).toContain("hub agent token --name pi --out");
+		expect(
+			statuses
+				.filter((s) => s.state === "listening")
+				.every((s) => s.me?.acting_as.type === "agent"),
+		).toBe(true);
+		await eventually(() => expect(delivered).toHaveLength(1));
+		// Nothing was taken from the inbox with the person token.
+		expect(hub.calls.slice(0, 3)).toEqual(["get_me", "get_me", "next inb_1"]);
 	});
 
 	it("leaves an item it could not inject acked but not done, and carries on", async () => {

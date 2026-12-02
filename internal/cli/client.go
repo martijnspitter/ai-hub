@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"strings"
@@ -28,23 +29,30 @@ type session struct {
 	token  string
 }
 
-// newSession builds a client. The token comes from $HUB_TOKEN or `hub login`; actAs is user or agent.
+// newSession builds a client. The token decides who it acts as (ADR-0027). It comes from $HUB_TOKEN, else the file
+// $HUB_TOKEN_FILE (agents get an agent token in one of these), else the person token `hub login` stored.
 func newSession(opts *options) (*session, error) {
+	if os.Getenv("HUB_AS") != "" {
+		// Without HUB_TOKEN, an agent following old instructions would act as its owner.
+		return nil, &exitError{
+			code: ExitUsage, msg: "HUB_AS was removed: the token decides who you act as (ADR-0027)",
+			hint: "unset HUB_AS. Agents use the agent token their owner gave them (HUB_TOKEN or HUB_TOKEN_FILE; the owner runs hub agent token)",
+		}
+	}
+	ctx := context.Background()
 	server := serverURL(opts.server)
 	token := os.Getenv("HUB_TOKEN")
-	if token == "" {
-		creds, err := loadCredentials()
-		if err != nil {
-			return nil, err
-		}
-		token = creds.Servers[server].Token
+	var err error
+	if token == "" && os.Getenv("HUB_TOKEN_FILE") != "" {
+		token, err = tokenFromFile(os.Getenv("HUB_TOKEN_FILE"))
+	} else if token == "" {
+		token, err = loginToken(ctx, opts.sys, server)
 	}
-	actAs := opts.as
-	if actAs == "" {
-		actAs = os.Getenv("HUB_AS")
+	if err != nil {
+		return nil, err
 	}
 	api, err := client.NewClientWithResponses(server+"/v1", client.WithCredentials(client.Credentials{
-		Token: token, ActAs: actAs, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
+		Token: token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
 	}))
 	if err != nil {
 		return nil, &exitError{code: ExitUsage, msg: err.Error()}

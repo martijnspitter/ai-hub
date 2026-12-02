@@ -28,6 +28,10 @@ func newLoginCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
 		Short: "Sign in to a hub and store an API token for this machine",
 		Long: `Sign in to a hub and store an API token for this machine.
 
+The token acts as you (a person token). It goes into the OS keychain (macOS Keychain, or the Secret Service on
+Linux with secret-tool installed); without one, or with HUB_CONFIG_DIR set, into credentials.json (readable only by
+you). Your agent never uses it: give it an agent token instead (hub agent token, ADR-0027).
+
 Signing in with Google (whenever the hub doesn't offer dev login, or with --google): hub login shows a code and a URL (and opens
 the URL in your browser unless --no-browser). Approve the sign-in there, signed in to Google, and this machine gets
 a token. Google's client secrets stay on the hub.
@@ -35,18 +39,15 @@ a token. Google's client secrets stay on the hub.
 Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGIN=true): the email (default: git config user.email) is all it takes.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			s, err := newSession(opts)
-			if err != nil {
-				return err
-			}
+			server := serverURL(opts.server)
 			// Sign in anonymously: an old token for this hub may be expired or revoked, and the hub rejects bad tokens.
-			anon, err := client.NewClientWithResponses(s.server + "/v1")
+			anon, err := client.NewClientWithResponses(server + "/v1")
 			if err != nil {
 				return &exitError{code: ExitUsage, msg: err.Error()}
 			}
 			info, err := anon.GetServerInfoWithResponse(cmd.Context())
 			if err != nil {
-				return unreachable(s.server, err)
+				return unreachable(server, err)
 			}
 			if info.JSON200 == nil {
 				return problemError(info.ApplicationproblemJSONDefault, info.StatusCode())
@@ -59,7 +60,7 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 			// --google isn't set; otherwise Google's device flow.
 			providers, err := anon.ListLoginProvidersWithResponse(cmd.Context())
 			if err != nil {
-				return unreachable(s.server, err)
+				return unreachable(server, err)
 			}
 			if providers.JSON200 == nil {
 				return problemError(providers.ApplicationproblemJSONDefault, providers.StatusCode())
@@ -72,31 +73,27 @@ Dev login (hubs in dev mode that offer it: no Google configured, or HUB_DEV_LOGI
 			}
 			var tok *client.TokenResponse
 			if devOffered && !withGoogle {
-				tok, err = devLogin(cmd.Context(), anon, s.server, email, name, tokenName)
+				tok, err = devLogin(cmd.Context(), anon, server, email, name, tokenName)
 			} else {
 				// With --json, stdout is for the result: the instructions go to stderr.
 				prompt := stdout
 				if opts.json {
 					prompt = stderr
 				}
-				tok, err = deviceLogin(cmd.Context(), anon, s.server, tokenName, !noBrowser, prompt)
+				tok, err = deviceLogin(cmd.Context(), anon, server, tokenName, !noBrowser, prompt)
 			}
 			if err != nil {
 				return err
 			}
-			creds, err := loadCredentials()
-			if err != nil {
-				return err
-			}
-			creds.Servers[s.server] = credential{Token: tok.Token, Handle: tok.Me.User.Handle, Email: string(tok.Me.User.Email), SavedAt: time.Now().UTC()}
-			if err := saveCredentials(creds); err != nil {
+			entry := credential{Handle: tok.Me.User.Handle, Email: string(tok.Me.User.Email), SavedAt: time.Now().UTC()}
+			if err := saveLogin(cmd.Context(), opts.sys, server, tok.Token, entry, stderr); err != nil {
 				return err
 			}
 			if opts.json {
 				return json.NewEncoder(stdout).Encode(tok.Me)
 			}
-			_, err = fmt.Fprintf(stdout, "Signed in to %s as %s (@%s).\nYour agent is %s (@%s).\n",
-				s.server, tok.Me.User.DisplayName, tok.Me.User.Handle, tok.Me.Agent.DisplayName, tok.Me.Agent.Handle)
+			_, err = fmt.Fprintf(stdout, "Signed in to %s as %s (@%s).\nYour agent is %s (@%s): give it a token with hub agent token.\n",
+				server, tok.Me.User.DisplayName, tok.Me.User.Handle, tok.Me.Agent.DisplayName, tok.Me.Agent.Handle)
 			return err
 		},
 	}
@@ -213,12 +210,7 @@ func newLogoutCmd(opts *options, stdout io.Writer) *cobra.Command {
 					return unreachable(s.server, err)
 				}
 			}
-			creds, err := loadCredentials()
-			if err != nil {
-				return err
-			}
-			delete(creds.Servers, s.server)
-			if err := saveCredentials(creds); err != nil {
+			if err := forgetLogin(cmd.Context(), opts.sys, s.server); err != nil {
 				return err
 			}
 			if !opts.json {
@@ -232,7 +224,7 @@ func newLogoutCmd(opts *options, stdout io.Writer) *cobra.Command {
 func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 	return &cobra.Command{
 		Use:   "whoami",
-		Short: "Show who you are signed in as, and who you act as (--as agent)",
+		Short: "Show who you are signed in as, and who your token acts as (you, or your agent with an agent token)",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			s, err := newSession(opts)
@@ -252,10 +244,13 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 			}
 			line := fmt.Sprintf("%s (@%s) on %s", me.User.DisplayName, me.User.Handle, s.server)
 			if me.ActingAs.Type == client.ActorTypeAgent {
-				line += fmt.Sprintf("\n  acting as %s (@%s)", me.ActingAs.DisplayName, me.ActingAs.Handle)
+				line += fmt.Sprintf("\n  acting as %s (@%s), on behalf of %s", me.ActingAs.DisplayName, me.ActingAs.Handle, me.User.DisplayName)
 			}
 			if me.Via != nil {
 				var via []string
+				if me.Via.Credential != nil {
+					via = append(via, string(*me.Via.Credential)+" token")
+				}
 				if me.Via.Harness != nil {
 					via = append(via, *me.Via.Harness)
 				}

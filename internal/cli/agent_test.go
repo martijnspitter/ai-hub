@@ -1,0 +1,151 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// TestMain points the whole package at a scratch config dir, so no test can reach the real keychain or the owner's
+// credentials: with HUB_CONFIG_DIR set, `hub login` uses the file store. Tests that sign in set their own.
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "hub-cli-test-")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("HUB_CONFIG_DIR", dir)
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
+
+// testSystem never touches the OS keychain; interactive says whether stdin counts as a person's terminal.
+func testSystem(interactive bool) system {
+	return system{
+		run: func(context.Context, string, string, ...string) ([]byte, error) {
+			panic("tests must not run keychain tools")
+		},
+		interactive: func(io.Reader) bool { return interactive },
+	}
+}
+
+// runAtTerminal runs a command as if the person typed answer at a terminal.
+func runAtTerminal(t *testing.T, answer string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errOut bytes.Buffer
+	code := runWith(context.Background(), testSystem(true), args, strings.NewReader(answer), &out, &errOut)
+	return code, out.String(), errOut.String()
+}
+
+// mintAgentToken issues an agent token as the signed-in person, confirming at the "terminal".
+func mintAgentToken(t *testing.T) string {
+	t.Helper()
+	code, out, errOut := runAtTerminal(t, "yes\n", "agent", "token", "--name", "test agent")
+	token := strings.TrimSpace(out)
+	if code != ExitOK || !strings.HasPrefix(token, "hubt_") || strings.Contains(token, "\n") {
+		t.Fatalf("hub agent token: %d %q %q", code, out, errOut)
+	}
+	return token
+}
+
+func TestAgentTokensAreOwnerOnlyAndConfirmedAtATerminal(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HUB_CONFIG_DIR", dir)
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+
+	// An agent's tool shell is no terminal: refused before anything reaches the hub.
+	if code, out, errOut := run(t, "agent", "token"); code != ExitForbidden || out != "" || !strings.Contains(errOut, "owner-only") ||
+		!strings.Contains(errOut, "hint:") {
+		t.Fatalf("agent token without a terminal: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "no\n", "agent", "token"); code != ExitError || out != "" || !strings.Contains(errOut, "cancelled") {
+		t.Fatalf("agent token, declined: %d %q %q", code, out, errOut)
+	}
+	// Confirmed: only the token goes to stdout, so HUB_TOKEN=$(hub agent token) works.
+	code, out, errOut := runAtTerminal(t, "yes\n", "agent", "token", "--name", "pi")
+	token := strings.TrimSpace(out)
+	if code != ExitOK || !strings.HasPrefix(token, "hubt_") || strings.Count(out, "\n") != 1 ||
+		!strings.Contains(errOut, "Type yes to confirm") || !strings.Contains(errOut, "hub tokens revoke tok_") {
+		t.Fatalf("agent token: %d %q %q", code, out, errOut)
+	}
+
+	t.Setenv("HUB_TOKEN", token)
+	t.Setenv("HUB_HARNESS", "pi")
+	if code, out, _ := run(t, "whoami"); code != ExitOK || !strings.Contains(out, "acting as Anna's agent (@anna/agent), on behalf of Anna") ||
+		!strings.Contains(out, "via agent token · pi") {
+		t.Fatalf("whoami with the agent token: %d %q", code, out)
+	}
+	// The agent token can't mint more, even with someone at the terminal: the hub refuses.
+	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "token"); code != ExitForbidden || out != "" || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("agent token with an agent token: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "tokens"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("tokens with an agent token: %d %q", code, errOut)
+	}
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_HARNESS", "")
+
+	// Minted once into a file only the person can read, for HUB_TOKEN_FILE.
+	file := filepath.Join(dir, "agent-token")
+	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "token", "--name", "pi file", "--out", file); code != ExitOK ||
+		strings.Contains(out, "hubt_") || !strings.Contains(out, "HUB_TOKEN_FILE="+file) {
+		t.Fatalf("agent token --out: %d %q %q", code, out, errOut)
+	}
+	info, err := os.Stat(file)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("token file: %v %v", err, info)
+	}
+	t.Setenv("HUB_TOKEN_FILE", file)
+	if code, out, _ := run(t, "whoami", "--json"); code != ExitOK || !strings.Contains(out, `"handle":"anna/agent"`) {
+		t.Fatalf("whoami with HUB_TOKEN_FILE: %d %q", code, out)
+	}
+	t.Setenv("HUB_TOKEN_FILE", "")
+
+	code, out, _ = run(t, "tokens", "--json")
+	var tokens []struct {
+		ID      string `json:"id"`
+		Kind    string `json:"kind"`
+		Name    string `json:"name"`
+		Current bool   `json:"current"`
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &tokens) != nil || len(tokens) != 3 || tokens[0].Kind != "person" || !tokens[0].Current ||
+		tokens[2].Name != "pi file" || tokens[2].Kind != "agent" {
+		t.Fatalf("tokens --json: %d %q", code, out)
+	}
+	if code, out, _ := run(t, "tokens"); code != ExitOK || !strings.Contains(out, "* "+tokens[0].ID) || !strings.Contains(out, "pi file") {
+		t.Fatalf("tokens: %d %q", code, out)
+	}
+
+	if code, _, errOut := run(t, "tokens", "revoke", tokens[2].ID); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {
+		t.Fatalf("revoke without a terminal: %d %q", code, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "tokens", "revoke", tokens[2].ID); code != ExitOK || !strings.Contains(out, "Revoked") {
+		t.Fatalf("revoke: %d %q %q", code, out, errOut)
+	}
+	t.Setenv("HUB_TOKEN_FILE", file)
+	if code, _, _ := run(t, "whoami"); code != ExitUnauthenticated {
+		t.Fatalf("whoami with a revoked agent token: %d", code)
+	}
+}
+
+func TestActingAsSomeoneElseWasRemoved(t *testing.T) {
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "whoami", "--as", "agent"); code != ExitUsage || !strings.Contains(errOut, "unknown flag") {
+		t.Fatalf("--as: %d %q", code, errOut)
+	}
+	// An agent following old instructions would act as its owner: refuse instead.
+	t.Setenv("HUB_AS", "agent")
+	if code, _, errOut := run(t, "whoami"); code != ExitUsage || !strings.Contains(errOut, "HUB_AS") || !strings.Contains(errOut, "HUB_TOKEN") {
+		t.Fatalf("HUB_AS: %d %q", code, errOut)
+	}
+}

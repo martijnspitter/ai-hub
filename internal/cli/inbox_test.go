@@ -48,7 +48,7 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
 		t.Fatalf("create: %s", errOut)
 	}
-	t.Setenv("HUB_AS", "agent")
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
 
 	code, out, errOut := run(t, "post", "dev", "@bob is the migration safe to run today?")
 	if code != ExitOK {

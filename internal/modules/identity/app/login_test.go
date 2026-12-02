@@ -15,6 +15,7 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/modules/identity/google"
 	"github.com/martijnspitter/ai-hub/internal/modules/identity/google/googletest"
 	"github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/internal/platform/db"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
@@ -303,7 +304,7 @@ func TestDeviceLoginPendingSlowDownApproved(t *testing.T) {
 	if p.Token == "" || p.User.Email != "anna@acme.test" || p.User.Role != domain.RoleAdmin {
 		t.Fatalf("approved: %+v", p)
 	}
-	if a, err := f.svc.Authenticate(ctx, p.Token, "agent", "", ""); err != nil || a.UserID != p.User.ID {
+	if a, err := f.svc.Authenticate(ctx, p.Token, "", ""); err != nil || a.ID != p.User.ID || a.Credential != auth.CredentialPerson {
 		t.Fatalf("issued token: %v %+v", err, a)
 	}
 	// The sign-in is used up.

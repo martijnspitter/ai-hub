@@ -1,24 +1,27 @@
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 
-// Resolves the hub server and token exactly like the `hub` CLI (internal/cli/client.go, credentials.go):
-// server from $HUB_SERVER, else the local default; token from $HUB_TOKEN, else what `hub login` stored for that
-// server in <config dir>/credentials.json, where the config dir is $HUB_CONFIG_DIR or <user config dir>/ai-hub.
+// Resolves the hub server and the agent token the bridge uses (ADR-0027: harness integrations get agent tokens only,
+// never the owner's sign-in). Server from $HUB_SERVER, else the local default; token from $HUB_TOKEN, else the file
+// in $HUB_TOKEN_FILE (minted once with `hub agent token --out <file>`). The `hub` CLI reads both the same way, so the
+// agent's `hub reply` in pi's shell acts as the agent too.
 
 export const defaultHubServer = "http://127.0.0.1:8080";
 
+/** How the owner gives the bridge an agent token, shown whenever it has none or the wrong kind. */
+export const agentTokenHint =
+	"Mint one with `hub agent token --name pi --out ~/.config/ai-hub/agent-token`, then start pi with HUB_TOKEN_FILE=~/.config/ai-hub/agent-token";
+
 export interface HubConnectionConfig {
 	server: string;
-	/** Empty when neither $HUB_TOKEN nor `hub login` provides one. */
+	/** Empty when neither $HUB_TOKEN nor $HUB_TOKEN_FILE provides one. */
 	token: string;
-	tokenSource: "env" | "credentials" | "none";
+	tokenSource: "env" | "file" | "none";
+	/** The token file, when the token came from $HUB_TOKEN_FILE. */
+	tokenFile?: string;
 }
 
 export interface CredentialSources {
 	env: Record<string, string | undefined>;
-	platform: NodeJS.Platform;
-	homeDir: string;
 	/** Returns the file's contents, or undefined when it does not exist. */
 	readFile: (path: string) => string | undefined;
 }
@@ -31,70 +34,23 @@ export function resolveHubConnection(
 	if (envToken) {
 		return { server, token: envToken, tokenSource: "env" };
 	}
-	const raw = sources.readFile(credentialsPath(sources));
-	if (raw === undefined) {
+	const tokenFile = sources.env.HUB_TOKEN_FILE;
+	if (!tokenFile) {
 		return { server, token: "", tokenSource: "none" };
 	}
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(raw);
-	} catch {
-		throw new Error(`cannot read ${credentialsPath(sources)}: not valid JSON`);
+	const raw = sources.readFile(tokenFile);
+	if (raw === undefined) {
+		throw new Error(`HUB_TOKEN_FILE ${tokenFile} does not exist. ${agentTokenHint}`);
 	}
-	const token = storedToken(parsed, server);
+	const token = raw.trim();
 	return token
-		? { server, token, tokenSource: "credentials" }
-		: { server, token: "", tokenSource: "none" };
-}
-
-/** The CLI's config dir: $HUB_CONFIG_DIR, or Go's os.UserConfigDir() + "/ai-hub". */
-export function hubConfigDir(sources: CredentialSources): string {
-	const fromEnv = sources.env.HUB_CONFIG_DIR;
-	if (fromEnv) {
-		return fromEnv;
-	}
-	return join(userConfigDir(sources), "ai-hub");
-}
-
-export function credentialsPath(sources: CredentialSources): string {
-	return join(hubConfigDir(sources), "credentials.json");
-}
-
-// Mirrors Go's os.UserConfigDir.
-function userConfigDir({ env, platform, homeDir }: CredentialSources): string {
-	if (platform === "win32") {
-		return env.AppData || env.APPDATA || join(homeDir, "AppData", "Roaming");
-	}
-	if (platform === "darwin") {
-		return join(homeDir, "Library", "Application Support");
-	}
-	const xdg = env.XDG_CONFIG_HOME;
-	if (xdg?.startsWith("/")) {
-		return xdg;
-	}
-	return join(homeDir, ".config");
-}
-
-function storedToken(file: unknown, server: string): string {
-	if (typeof file !== "object" || file === null || !("servers" in file)) {
-		return "";
-	}
-	const servers = file.servers;
-	if (typeof servers !== "object" || servers === null) {
-		return "";
-	}
-	const entry: unknown = (servers as Record<string, unknown>)[server];
-	if (typeof entry !== "object" || entry === null || !("token" in entry)) {
-		return "";
-	}
-	return typeof entry.token === "string" ? entry.token : "";
+		? { server, token, tokenSource: "file", tokenFile }
+		: { server, token: "", tokenSource: "none", tokenFile };
 }
 
 function systemSources(): CredentialSources {
 	return {
 		env: process.env,
-		platform: process.platform,
-		homeDir: homedir(),
 		readFile: (path) => {
 			try {
 				return readFileSync(path, "utf8");

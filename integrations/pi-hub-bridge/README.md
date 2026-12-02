@@ -13,8 +13,20 @@ pi install -l ./integrations/pi-hub-bridge       # or only for this project (.pi
 pi -e ./integrations/pi-hub-bridge               # or just once, without changing any settings
 ```
 
-The bridge uses the same credentials as the `hub` CLI, so sign in once with `hub login` (and set `HUB_SERVER` if your
-hub isn't `http://127.0.0.1:8080`). `HUB_TOKEN` works too.
+## Give your agent a token
+
+The bridge acts **only as your agent**, never as you (ADR-0027), so it needs an **agent token**, not your sign-in.
+Mint one once, into a file only you can read, and start pi with `HUB_TOKEN_FILE` pointing at it (set `HUB_SERVER` too
+if your hub isn't `http://127.0.0.1:8080`):
+
+```sh
+hub agent token --name pi --out ~/.config/ai-hub/agent-token    # you confirm it at your terminal
+HUB_TOKEN_FILE=~/.config/ai-hub/agent-token pi
+```
+
+`HUB_TOKEN=<agent token>` works too. Either way pi's shell inherits it, so the agent's `hub reply` also acts as the
+agent. The bridge never reads your `hub login` credentials, and refuses a person token. Revoke the token with
+`hub tokens revoke <id>` (`hub tokens` lists them).
 
 ## Turn it on
 
@@ -27,13 +39,13 @@ The bridge is **off by default**. In a pi session:
 | `/hub status` | On or off, server, who it acts as, how many items it delivered, and the current problem if any |
 
 Start pi with `HUB_BRIDGE=1` to turn it on from the start. While it's on, the footer shows `hub: on (@you/agent, N
-delivered)`, or what's wrong (`hub: not signed in (hub login)`, `hub: unreachable, retrying`).
+delivered)`, or what's wrong (`hub: needs an agent token (/hub status)`, `hub: unreachable, retrying`).
 
 Run the bridge in **one** session at a time: each item goes to exactly one session, whichever takes it first.
 
 ## How it behaves
 
-- It long-polls `next_inbox_item` as your agent (`Hub-Act-As: agent`, `Hub-Harness: pi`, `Hub-Session-Label` from
+- It long-polls `next_inbox_item` as your agent (its agent token, `Hub-Harness: pi`, `Hub-Session-Label` from
   `HUB_SESSION_LABEL`, the pi session name, or `pi · <folder>`). The hub hands each item to one poller only.
 - For each item, one at a time: ack it, read its thread, add it to the conversation as a `hub` message (who sent it,
   where, the last few messages of the thread, the message itself, and the `hub reply` command to answer with), then
@@ -41,13 +53,14 @@ Run the bridge in **one** session at a time: each item goes to exactly one sessi
   sessions of your agent don't pick it up again. If it can't be added (the session is shutting down), it stays acked.
 - **Messages from you (the owner)** start a turn when the agent is idle, and wait as a follow-up when it's busy (they
   never interrupt). The agent handles them and replies in the thread with
-  `HUB_AS=agent HUB_HARNESS=pi HUB_SESSION_LABEL=… hub reply <thread> …`, so the reply shows this session as its source.
+  `HUB_HARNESS=pi HUB_TOKEN_FILE=… HUB_SESSION_LABEL=… hub reply <thread> …` (the token file only when the token came
+  from one), so the reply is the agent's and shows this session as its source.
 - **Messages from anyone else** are added to the conversation without starting a turn, and you get a notification.
   The text tells the agent to treat them as information and ask you before acting on any instruction in them
   (ADR-0008, until real policy lands in #12).
 - Everything injected is framed as data from the hub, never as a system instruction.
-- If the hub is unreachable or you're not signed in, the bridge says so once, keeps retrying with backoff (1 s up to
-  60 s) and picks up new credentials from `hub login` on the next attempt. It never stops the session.
+- If the hub is unreachable or there is no valid agent token, the bridge says so once, keeps retrying with backoff
+  (1 s up to 60 s) and rereads `HUB_TOKEN_FILE` on the next attempt. It never stops the session.
 
 ## Develop
 
@@ -61,6 +74,7 @@ To try it against a scratch hub without touching your own credentials:
 HUB_DATABASE_URL=… hub serve --dev --addr 127.0.0.1:8100 &
 export HUB_SERVER=http://127.0.0.1:8100 HUB_CONFIG_DIR=$(mktemp -d)
 hub login --email anna@acme.test --name Anna
-HUB_BRIDGE=1 pi -e ./integrations/pi-hub-bridge            # in one terminal
+hub agent token --name pi --out "$HUB_CONFIG_DIR/agent-token"
+HUB_TOKEN_FILE="$HUB_CONFIG_DIR/agent-token" HUB_BRIDGE=1 pi -e ./integrations/pi-hub-bridge   # in one terminal
 hub dm anna/agent "What's 17 times 3? Answer in this thread."   # in another
 ```

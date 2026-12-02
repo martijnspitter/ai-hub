@@ -90,7 +90,7 @@ func TestWatchPrintsNewMessagesLive(t *testing.T) {
 	channel, _, stopChannel := startWatch(t, "#dev")
 	waitFor(t, channel, "Watching #dev (Ctrl-C to stop)")
 
-	t.Setenv("HUB_AS", "agent")
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
 	t.Setenv("HUB_HARNESS", "claude-code")
 	t.Setenv("HUB_SESSION_LABEL", "#9 watch")
 	_, out, _ := run(t, "post", "dev", "Starting on #9.")
@@ -103,7 +103,7 @@ func TestWatchPrintsNewMessagesLive(t *testing.T) {
 	waitFor(t, thread1, "Watching thread "+thread+" in #dev")
 	waitFor(t, jsonBanner, "Watching thread "+thread) // with --json the banner goes to stderr
 
-	t.Setenv("HUB_AS", "")
+	t.Setenv("HUB_TOKEN", "")
 	t.Setenv("HUB_HARNESS", "")
 	t.Setenv("HUB_SESSION_LABEL", "")
 	run(t, "post", "random", "Elsewhere.")

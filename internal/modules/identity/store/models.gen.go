@@ -26,6 +26,8 @@ type ApiToken struct {
 	ExpiresAt  time.Time
 	LastUsedAt *time.Time
 	RevokedAt  *time.Time
+	Kind       string
+	AgentID    *string
 }
 
 type DeviceLogin struct {
