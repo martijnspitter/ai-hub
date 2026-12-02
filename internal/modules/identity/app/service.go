@@ -308,6 +308,25 @@ func (s *Service) Me(ctx context.Context, a auth.Actor) (Me, error) {
 	return Me{User: u, Agent: agent, ActorID: a.ID}, nil
 }
 
+// ErrAdminRequired is returned when someone other than an admin tries to run the hub.
+var ErrAdminRequired = kernel.Forbidden("admin_required", "only an admin of this hub, acting as themselves, can do this",
+	"Ask an admin of this hub to do it. Agents never administer the hub, not even for their owner (ADR-0027).")
+
+// RequireAdmin returns nil if the actor is a person with the admin role, acting as themselves.
+func (s *Service) RequireAdmin(ctx context.Context, a auth.Actor) error {
+	if a.Kind != auth.KindUser {
+		return ErrAdminRequired
+	}
+	u, err := s.q.UserByID(ctx, a.UserID)
+	if err != nil {
+		return err
+	}
+	if u.Role != domain.RoleAdmin {
+		return ErrAdminRequired
+	}
+	return nil
+}
+
 // ListUsers returns a page of people after the cursor (a user id), oldest first.
 func (s *Service) ListUsers(ctx context.Context, after string, limit int) ([]store.User, string, error) {
 	rows, err := s.q.ListUsers(ctx, store.ListUsersParams{After: after, MaxRows: int32(limit + 1)})

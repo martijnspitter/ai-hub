@@ -1,0 +1,157 @@
+package server_test
+
+import (
+	"context"
+	"reflect"
+	"testing"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+)
+
+func openPool(t *testing.T, databaseURL string) *pgxpool.Pool {
+	t.Helper()
+	pool, err := db.Open(context.Background(), databaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	return pool
+}
+
+// readModels returns every row of every table as JSON, in a stable order: the read models and everything else
+// a rebuild must leave alone. API tokens are left out because each request records when its token was last used.
+func readModels(t *testing.T, pool *pgxpool.Pool) map[string]string {
+	t.Helper()
+	ctx := context.Background()
+	rows, err := pool.Query(ctx, `SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'api_tokens'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tables, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		t.Fatal(err)
+	}
+	out := map[string]string{}
+	for _, table := range tables {
+		var data string
+		if err := pool.QueryRow(ctx, "SELECT coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text), '[]')::text FROM "+
+			pgx.Identifier{table}.Sanitize()+" t").Scan(&data); err != nil {
+			t.Fatal(err)
+		}
+		out[table] = data
+	}
+	return out
+}
+
+func rebuild(t *testing.T, c *client.ClientWithResponses, projection string) *client.RebuildProjectionsResponse {
+	t.Helper()
+	resp, err := c.RebuildProjectionsWithResponse(context.Background(), &client.RebuildProjectionsParams{IdempotencyKey: key()},
+		client.RebuildProjectionsRequest{Projection: projection})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp
+}
+
+func problemCode(r *client.RebuildProjectionsResponse) string {
+	if r.ApplicationproblemJSONDefault == nil {
+		return ""
+	}
+	return r.ApplicationproblemJSONDefault.Code
+}
+
+func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
+	ctx := context.Background()
+	databaseURL := testpg.Database(t)
+	base, _ := startServerOn(t, true, databaseURL)
+	pool := openPool(t, databaseURL)
+
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna Adams", false) // the first person: admin
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna Adams", true)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
+	signIn(t, base, "anna.berg@acme.test", "Anna Berg", false)
+
+	// Something of everything the read models hold: channels and members, threads, replies, mentions, a direct
+	// conversation, inbox items in every state.
+	createChannel(t, anna, "dev")
+	createChannel(t, bob, "ops")
+	if r, _ := bob.JoinChannelWithResponse(ctx, "dev", &client.JoinChannelParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("join_channel: %s", r.Body)
+	}
+	if r, _ := bob.LeaveChannelWithResponse(ctx, "ops", &client.LeaveChannelParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("leave_channel: %s", r.Body)
+	}
+	question := post(t, annasAgent, "dev", "@bob can you review the migration?")
+	reply(t, bob, question.Id, "@bob/agent please take this one.")
+	reply(t, bobsAgent, question.Id, "Reviewed, looks good.")
+	dm, _ := anna.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: key()},
+		client.CreateDirectConversationRequest{Participants: []string{"bob"}})
+	if dm.JSON201 == nil {
+		t.Fatalf("create_direct_conversation: %s", dm.Body)
+	}
+	if r, _ := anna.PostDirectMessageWithResponse(ctx, dm.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: key()},
+		client.PostMessageRequest{Body: "lunch?"}); r.JSON201 == nil {
+		t.Fatalf("post_direct_message: %s", r.Body)
+	}
+	items := inbox(t, bob)
+	if len(items) < 3 {
+		t.Fatalf("bob's inbox: %+v", items)
+	}
+	if it := nextItem(t, bobsAgent, client.NextInboxItemParams{}); it == nil {
+		t.Fatal("bob's agent has no item to deliver")
+	}
+	if r, _ := bob.AckInboxItemWithResponse(ctx, items[0].Id, &client.AckInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("ack: %s", r.Body)
+	}
+	if r, _ := bob.CompleteInboxItemWithResponse(ctx, items[1].Id, &client.CompleteInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("done: %s", r.Body)
+	}
+	if r, _ := bob.DismissInboxItemWithResponse(ctx, items[2].Id, &client.DismissInboxItemParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("dismiss: %s", r.Body)
+	}
+	before := readModels(t, pool)
+	var events, head int64
+	if err := pool.QueryRow(ctx, "SELECT count(*), max(seq) FROM events").Scan(&events, &head); err != nil {
+		t.Fatal(err)
+	}
+
+	// Only an admin with a person token: not a member, and not the admin's own agent (ADR-0027).
+	for name, c := range map[string]struct {
+		c    *client.ClientWithResponses
+		code string
+	}{"member": {bob, "admin_required"}, "admin's agent": {annasAgent, "person_only"}} {
+		if r := rebuild(t, c.c, "all"); r.StatusCode() != 403 || problemCode(r) != c.code {
+			t.Fatalf("%s rebuilding: %d %s", name, r.StatusCode(), r.Body)
+		}
+	}
+	if r := rebuild(t, anna, "users"); r.StatusCode() != 404 || problemCode(r) != "projection_not_found" {
+		t.Fatalf("unknown projection: %d %s", r.StatusCode(), r.Body)
+	}
+
+	r := rebuild(t, anna, "all")
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox"}, Events: events, Seq: head}
+	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
+		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
+	}
+	if after := readModels(t, pool); !reflect.DeepEqual(after, before) {
+		t.Fatalf("a rebuild changed the read models:\nbefore %v\nafter  %v", before, after)
+	}
+	if r := rebuild(t, anna, "identity"); r.JSON200 == nil {
+		t.Fatalf("rebuild identity: %d %s", r.StatusCode(), r.Body)
+	}
+	if after := readModels(t, pool); !reflect.DeepEqual(after, before) {
+		t.Fatalf("rebuilding identity changed the read models:\nbefore %v\nafter  %v", before, after)
+	}
+
+	// Tokens survive rebuilding the people they belong to, and the hub carries on.
+	if me, _ := bob.GetMeWithResponse(ctx, &client.GetMeParams{}); me.JSON200 == nil || me.JSON200.User.Handle != "bob" {
+		t.Fatalf("get_me after the rebuild: %d %s", me.StatusCode(), me.Body)
+	}
+	post(t, anna, "dev", "still here")
+}

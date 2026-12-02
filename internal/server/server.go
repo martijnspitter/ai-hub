@@ -95,7 +95,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	messagingHandlers := messaginghttp.New(messaging)
 	handlers := apiHandlers{
 		systemHandlers: system, Identity: identityhttp.New(identity, loginConfig(cfg, logger)), Messaging: messagingHandlers, eventHandlers: stream,
-		Inbox: inboxhttp.New(inbox, messagingHandlers.MessagesByID),
+		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID),
+		adminHandlers: &adminHandlers{events: events, identity: identity},
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc))
 	h.Handle("/", webApp(web.Assets()))

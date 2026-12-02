@@ -28,6 +28,7 @@ type apiHandlers struct {
 	*messaginghttp.Messaging
 	*eventHandlers
 	*inboxhttp.Inbox
+	*adminHandlers
 }
 
 var _ api.StrictServerInterface = apiHandlers{}

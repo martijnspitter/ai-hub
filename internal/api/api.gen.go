@@ -572,6 +572,24 @@ type Problem struct {
 	Type  string `json:"type"`
 }
 
+// RebuildProjectionsRequest defines model for RebuildProjectionsRequest.
+type RebuildProjectionsRequest struct {
+	// Projection A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names.
+	Projection string `json:"projection"`
+}
+
+// RebuiltProjections defines model for RebuiltProjections.
+type RebuiltProjections struct {
+	// Events How many events were replayed.
+	Events int64 `json:"events"`
+
+	// Projections The projections that were rebuilt.
+	Projections []string `json:"projections"`
+
+	// Seq Seq of the last event replayed. The read models now reflect the log up to here.
+	Seq int64 `json:"seq"`
+}
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
 	// ApiVersion Version of this API description (`info.version`).
@@ -692,6 +710,18 @@ type SessionLabel = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
+
+// RebuildProjectionsParams defines parameters for RebuildProjections.
+type RebuildProjectionsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
 
 // FinishGoogleLoginParams defines parameters for FinishGoogleLogin.
 type FinishGoogleLoginParams struct {
@@ -954,6 +984,9 @@ type ListUsersParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
+type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
+
 // CreateDevSessionJSONRequestBody defines body for CreateDevSession for application/json ContentType.
 type CreateDevSessionJSONRequestBody = DevSessionRequest
 
@@ -986,6 +1019,9 @@ type ReplyToThreadJSONRequestBody = PostMessageRequest
 
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
+	// RebuildProjections Rebuild read models from the event log
+	// (POST /admin/rebuild)
+	RebuildProjections(w http.ResponseWriter, r *http.Request, params RebuildProjectionsParams)
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
@@ -1110,6 +1146,89 @@ type ServerInterfaceWrapper struct {
 }
 
 type MiddlewareFunc func(http.Handler) http.Handler
+
+// RebuildProjections operation middleware
+func (siw *ServerInterfaceWrapper) RebuildProjections(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RebuildProjectionsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RebuildProjections(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
 
 // GetAgent operation middleware
 func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Request) {
@@ -3205,11 +3324,52 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/inbox/{item_id}/ack", wrapper.AckInboxItem)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/inbox/{item_id}/done", wrapper.CompleteInboxItem)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/inbox/{item_id}/dismiss", wrapper.DismissInboxItem)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
 
 	return m
 }
 
 type ProblemApplicationProblemPlusJSONResponse Problem
+
+type RebuildProjectionsRequestObject struct {
+	Params RebuildProjectionsParams
+	Body   *RebuildProjectionsJSONRequestBody
+}
+
+type RebuildProjectionsResponseObject interface {
+	VisitRebuildProjectionsResponse(w http.ResponseWriter) error
+}
+
+type RebuildProjections200JSONResponse RebuiltProjections
+
+func (response RebuildProjections200JSONResponse) VisitRebuildProjectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RebuildProjectionsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RebuildProjectionsdefaultApplicationProblemPlusJSONResponse) VisitRebuildProjectionsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
 
 type GetAgentRequestObject struct {
 	AgentId string `json:"agent_id"`
@@ -4862,6 +5022,9 @@ func (response ListUsersdefaultApplicationProblemPlusJSONResponse) VisitListUser
 
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
+	// RebuildProjections Rebuild read models from the event log
+	// (POST /admin/rebuild)
+	RebuildProjections(ctx context.Context, request RebuildProjectionsRequestObject) (RebuildProjectionsResponseObject, error)
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
@@ -5018,6 +5181,39 @@ type strictHandler struct {
 	ssi         StrictServerInterface
 	middlewares []StrictMiddlewareFunc
 	options     StrictHTTPServerOptions
+}
+
+// RebuildProjections operation middleware
+func (sh *strictHandler) RebuildProjections(w http.ResponseWriter, r *http.Request, params RebuildProjectionsParams) {
+	var request RebuildProjectionsRequestObject
+
+	request.Params = params
+
+	var body RebuildProjectionsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RebuildProjections(ctx, request.(RebuildProjectionsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RebuildProjections")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RebuildProjectionsResponseObject); ok {
+		if err := validResponse.VisitRebuildProjectionsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
 }
 
 // GetAgent operation middleware
