@@ -21,7 +21,9 @@ import (
 // ownerOnlyOperations are the operations that must refuse agent tokens. The spec marks them `x-person-only: true`;
 // TestEverySpecPersonOnlyOperationRefusesAgentTokens covers whatever the spec marks, this list makes sure none of
 // these loses its mark.
-var ownerOnlyOperations = []string{"create_agent_token", "list_tokens", "revoke_token", "rebuild_projections"}
+var ownerOnlyOperations = []string{
+	"create_agent_token", "list_tokens", "revoke_token", "rebuild_projections", "answer_ask", "get_agent_policy", "set_agent_policy",
+}
 
 func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 	ctx := context.Background()
@@ -34,6 +36,12 @@ func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 		t.Fatalf("list_tokens: %s", listed.Body)
 	}
 	personTokenID := listed.JSON200.Data[0].Id
+	// The agent asks its owner; even so, it can't answer the ask itself.
+	asked, _ := agent.CreateAskWithResponse(ctx, &client.CreateAskParams{IdempotencyKey: key()},
+		client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge?", For: []string{"anna"}})
+	if asked.JSON201 == nil {
+		t.Fatalf("create_ask: %s", asked.Body)
+	}
 
 	calls := map[string]func() (int, *client.Problem){
 		"create_agent_token": func() (int, *client.Problem) {
@@ -47,6 +55,22 @@ func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 		"revoke_token": func() (int, *client.Problem) {
 			// Even its owner's own token: an agent can't sign its owner out.
 			r, _ := agent.RevokeTokenWithResponse(ctx, personTokenID)
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"answer_ask": func() (int, *client.Problem) {
+			r, _ := agent.AnswerAskWithResponse(ctx, asked.JSON201.Id, &client.AnswerAskParams{IdempotencyKey: key()},
+				client.AnswerAskRequest{Answer: "approve"})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"get_agent_policy": func() (int, *client.Problem) {
+			r, _ := agent.GetAgentPolicyWithResponse(ctx, &client.GetAgentPolicyParams{})
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"set_agent_policy": func() (int, *client.Problem) {
+			// An agent can never loosen its own policy.
+			auto := client.WakeRuleAuto
+			r, _ := agent.SetAgentPolicyWithResponse(ctx, &client.SetAgentPolicyParams{IdempotencyKey: key()},
+				client.SetAgentPolicyRequest{WakeWork: &auto})
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		},
 		"rebuild_projections": func() (int, *client.Problem) {

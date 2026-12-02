@@ -25,9 +25,9 @@ func newInboxCmd(opts *options, stdout io.Writer) *cobra.Command {
 	)
 	cmd := &cobra.Command{
 		Use:   "inbox",
-		Short: "List your inbox: mentions, direct messages and replies that need you (newest first)",
-		Long: `List your inbox, newest first: messages that mention you, messages in your direct conversations and replies
-in threads you have posted in. Without --all only open items (pending, delivered, acked) are shown.
+		Short: "List your inbox: asks, mentions, direct messages and replies that need you (newest first)",
+		Long: `List your inbox, newest first: asks that wait for your answer, messages that mention you, messages in your
+direct conversations and replies in threads you have posted in. Without --all only open items (pending, delivered, acked) are shown.
 "You" is whoever your token acts as: with an agent token (HUB_TOKEN, hub agent token) it is your agent's inbox.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -131,6 +131,13 @@ func renderInbox(w io.Writer, items []client.InboxItem, next *string, all bool) 
 		}
 		_, _ = fmt.Fprintf(w, "%s · %s · %s · %s\n  %s in thread %s: %s\n", it.Id, it.Kind, it.State, when(&it.CreatedAt),
 			it.Message.Author.DisplayName+" (@"+it.Message.Author.Handle+")", it.ThreadId, preview(it.Message.Body, 100))
+		if a := it.Ask; a != nil {
+			answers := "<answer>"
+			if len(a.Options) > 0 {
+				answers = strings.Join(answerWords(a.Options), "|")
+			}
+			_, _ = fmt.Fprintf(w, "  %s ask %s, %s: hub ask answer %s %s\n", a.Kind, a.Id, askStatus(*a), a.Id, answers)
+		}
 	}
 	return footer(w, next, "hub inbox --after %s", "hub read <thread-id> to see a thread · hub inbox done <item-id> once handled")
 }
@@ -237,6 +244,7 @@ var waitedKind = map[client.InboxItemKind]string{
 	client.InboxItemKindMention: "Mention",
 	client.InboxItemKindDM:      "Direct message",
 	client.InboxItemKindReply:   "Reply",
+	client.InboxItemKindAsk:     "Ask",
 }
 
 func renderWaitedItem(w io.Writer, it client.InboxItem) error {

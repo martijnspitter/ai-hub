@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/martijnspitter/ai-hub/internal/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
 )
@@ -19,8 +20,24 @@ type Threads interface {
 	ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) ([]string, error)
 }
 
-// typeMessagePosted is messaging's event; its payload is the contract the policy reads.
-const typeMessagePosted = "message.posted"
+// Asks tells the policy which messages are asks' questions, through the command's transaction. The asks module
+// implements it.
+type Asks interface {
+	// AskedFor returns the people the ask whose question is messageID asks, or nil when the message isn't one.
+	AskedFor(ctx context.Context, tx pgx.Tx, messageID string) ([]string, error)
+}
+
+// Other modules' events; their payloads are the contract the policy reads.
+const (
+	typeMessagePosted = "message.posted"
+	typeAskAnswered   = "ask.answered"
+	typeAskExpired    = "ask.expired"
+)
+
+// askClosed is the part of the ask.answered and ask.expired payloads the inbox needs.
+type askClosed struct {
+	MessageID string `json:"message_id"`
+}
 
 // messagePosted is the part of the message.posted payload the inbox needs.
 type messagePosted struct {
@@ -32,24 +49,32 @@ type messagePosted struct {
 }
 
 // Policy creates inbox items for the people and agents a posted message needs, in the same transaction
-// (domain.Recipients decides who).
+// (domain.Recipients decides who), and closes the items of an ask once it is answered or expires.
 type Policy struct {
 	threads Threads
+	asks    Asks
 }
 
 var _ eventstore.Policy = Policy{}
 
 // NewPolicy creates the policy.
-func NewPolicy(threads Threads) Policy { return Policy{threads: threads} }
+func NewPolicy(threads Threads, asks Asks) Policy { return Policy{threads: threads, asks: asks} }
 
 // Name implements eventstore.Policy.
 func (Policy) Name() string { return "inbox" }
 
 // React implements eventstore.Policy.
 func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	if e.Type != typeMessagePosted {
-		return nil, nil
+	switch e.Type {
+	case typeMessagePosted:
+		return p.posted(ctx, tx, e)
+	case typeAskAnswered, typeAskExpired:
+		return closeAskItems(ctx, tx, e)
 	}
+	return nil, nil
+}
+
+func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	var m messagePosted
 	if err := e.Decode(&m); err != nil {
 		return nil, err
@@ -62,8 +87,13 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	if err != nil {
 		return nil, err
 	}
+	asked, err := p.asks.AskedFor(ctx, tx, m.MessageID)
+	if err != nil {
+		return nil, err
+	}
 	posted := domain.Posted{
-		AuthorID: m.AuthorID, Mentions: m.Mentions, Direct: participants != nil, Participants: participants, ThreadAuthors: authors,
+		AuthorID: m.AuthorID, Notice: m.AuthorID == eventstore.SystemActor, Asked: asked, Mentions: m.Mentions,
+		Direct: participants != nil, Participants: participants, ThreadAuthors: authors,
 	}
 	var out []eventstore.NewEvent
 	for _, r := range domain.Recipients(posted) {
@@ -72,6 +102,23 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 			MessageID: m.MessageID, ThreadID: m.ThreadID, SpaceID: m.SpaceID,
 		}
 		out = append(out, itemEvent(item.ItemID, item.RecipientID, item))
+	}
+	return out, nil
+}
+
+// closeAskItems marks the open ask items of an answered or expired ask done: nobody needs to answer it any more.
+func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var a askClosed
+	if err := e.Decode(&a); err != nil {
+		return nil, err
+	}
+	items, err := store.New(tx).OpenItemsOfMessage(ctx, store.OpenItemsOfMessageParams{MessageID: a.MessageID, Kind: domain.KindAsk})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]eventstore.NewEvent, len(items))
+	for i, it := range items {
+		out[i] = itemEvent(it.ID, it.RecipientID, domain.ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})
 	}
 	return out, nil
 }

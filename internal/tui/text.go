@@ -43,6 +43,11 @@ const (
 	textInboxEmpty         = "Inbox zero: nothing needs you. Press i or esc to go back."
 	textMarkedDone         = "Marked done"
 	textNotifyFailed       = "desktop notification failed: %w"
+	textAskKeys            = "answer: %s · y confirms"
+	textAskTextOnly        = "answer it with: hub ask answer %s <text>"
+	textConfirmAnswer      = "Answer %q to %s's ask? y confirms, any other key cancels"
+	textAnswerCancelled    = "Not answered"
+	textAnswered           = "Answered %q"
 )
 
 // fenceLabels head fenced blocks the web app draws instead of showing as code.
@@ -56,7 +61,14 @@ var kindLabels = map[client.InboxItemKind]string{
 	client.InboxItemKindMention: "mention",
 	client.InboxItemKindDM:      "direct message",
 	client.InboxItemKindReply:   "reply",
+	client.InboxItemKindAsk:     "ask",
 }
+
+// answerKeys are the keys that answer an ask in the inbox (choices take 1–8, by position).
+var answerKeys = map[string]string{"a": "approve", "t": "approve_talk", "x": "deny"}
+
+// answerKeyLabels say what the answer keys do, in order.
+var answerKeyLabels = [][2]string{{"a", "approve"}, {"t", "approve as talk-only"}, {"x", "deny"}}
 
 // helpLines is the key help shown with `?`.
 var helpLines = [][2]string{
@@ -65,6 +77,7 @@ var helpLines = [][2]string{
 	{"enter / tab", "write in it"},
 	{"c", "new conversation: type handles, enter opens it"},
 	{"i", "inbox: what needs you (enter jumps there, d marks done)"},
+	{"a / t / x, 1–8", "in the inbox, answer the selected ask: approve, approve as talk-only, deny, or a choice; y confirms"},
 	{"Chat", ""},
 	{"k / ↑, j / ↓", "select the thread to reply in (past the newest: a new message)"},
 	{"enter / r", "write (a reply when a thread is selected)"},

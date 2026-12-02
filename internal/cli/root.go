@@ -97,6 +97,8 @@ func newRootCmd(sys system, stdin io.Reader, stdout, stderr io.Writer) *cobra.Co
 		newAdminCmd(opts, stdout),
 		newAgentCmd(opts, stdin, stdout, stderr),
 		newTokensCmd(opts, stdin, stdout, stderr),
+		newAsksCmd(opts, stdout),
+		newAskCmd(opts, stdin, stdout, stderr),
 	)
 	return root
 }

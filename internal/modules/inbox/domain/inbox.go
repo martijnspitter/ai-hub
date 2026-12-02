@@ -22,7 +22,11 @@ const (
 	KindMention = "mention" // they were @mentioned
 	KindDM      = "dm"      // a message in a direct conversation they take part in
 	KindReply   = "reply"   // a reply in a thread they have posted in
+	KindAsk     = "ask"     // the message is an ask (a question that waits for them to answer, #12)
 )
+
+// Kinds are all kinds of item.
+var Kinds = []string{KindMention, KindDM, KindReply, KindAsk}
 
 // States of an item. done and dismissed are final.
 const (
@@ -91,6 +95,8 @@ func (ItemDismissed) EventType() string { return TypeItemDismissed }
 // Posted is what the inbox needs to know about a posted message to decide whose attention it needs.
 type Posted struct {
 	AuthorID      string
+	Notice        bool     // written by the hub itself (e.g. "the wake-up was declined"): reaches only whom it mentions
+	Asked         []string // the people the message asks, when it is an ask's question
 	Mentions      []string // mentioned actor ids, in order
 	Direct        bool     // whether the message is in a direct conversation
 	Participants  []string // the direct conversation's participants
@@ -104,7 +110,8 @@ type Recipient struct {
 }
 
 // Recipients decides who gets an item for a posted message: one item per recipient, never the author, with
-// precedence mention > dm > reply:
+// precedence ask > mention > dm > reply:
+//   - ask: the people an ask's question asks: it waits for their answer, so it is the most specific reason;
 //   - mention: every mentioned actor;
 //   - dm: every participant of a direct conversation except the author, so a person and their own agent ping each
 //     other (talking to your agent is a direct conversation with it);
@@ -112,6 +119,7 @@ type Recipient struct {
 //
 // Only the actor addressed gets an item: a message to a person never pings their agent, nor the other way round
 // (silent participant, ADR-0008). That holds because every rule names exact actor ids and never expands to units.
+// A notice from the hub reaches only the actors it mentions: it never wakes an agent that merely takes part.
 func Recipients(p Posted) []Recipient {
 	var out []Recipient
 	add := func(id, kind string) {
@@ -120,8 +128,14 @@ func Recipients(p Posted) []Recipient {
 		}
 		out = append(out, Recipient{ActorID: id, Kind: kind})
 	}
+	for _, id := range p.Asked {
+		add(id, KindAsk)
+	}
 	for _, id := range p.Mentions {
 		add(id, KindMention)
+	}
+	if p.Notice {
+		return out
 	}
 	if p.Direct {
 		for _, id := range p.Participants {

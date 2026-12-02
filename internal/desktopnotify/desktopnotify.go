@@ -105,6 +105,8 @@ func ForInboxItem(it client.InboxItem) Notification {
 		format = "%s mentioned you"
 	case client.InboxItemKindDM:
 		format = "%s sent you a message"
+	case client.InboxItemKindAsk:
+		format = "%s asks you"
 	}
 	return Notification{Title: fmt.Sprintf(format, it.Message.Author.DisplayName), Body: it.Message.Body}
 }

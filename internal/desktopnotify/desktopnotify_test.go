@@ -80,6 +80,7 @@ func TestForInboxItemSaysWhoAndWhy(t *testing.T) {
 		client.InboxItemKindMention: "Bob's agent mentioned you",
 		client.InboxItemKindDM:      "Bob's agent sent you a message",
 		client.InboxItemKindReply:   "Bob's agent replied in your thread",
+		client.InboxItemKindAsk:     "Bob's agent asks you",
 	} {
 		if got := ForInboxItem(client.InboxItem{Kind: kind, Message: msg}); got != (Notification{Title: want, Body: "PR is up"}) {
 			t.Errorf("%s: got %+v", kind, got)

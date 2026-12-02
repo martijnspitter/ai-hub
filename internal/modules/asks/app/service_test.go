@@ -1,0 +1,155 @@
+package app_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"log/slog"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/martijnspitter/ai-hub/internal/modules/asks/app"
+	"github.com/martijnspitter/ai-hub/internal/modules/asks/domain"
+	asksstore "github.com/martijnspitter/ai-hub/internal/modules/asks/store"
+	identityapp "github.com/martijnspitter/ai-hub/internal/modules/identity/app"
+	identitydomain "github.com/martijnspitter/ai-hub/internal/modules/identity/domain"
+	identitystore "github.com/martijnspitter/ai-hub/internal/modules/identity/store"
+	inboxapp "github.com/martijnspitter/ai-hub/internal/modules/inbox/app"
+	inboxstore "github.com/martijnspitter/ai-hub/internal/modules/inbox/store"
+	messagingapp "github.com/martijnspitter/ai-hub/internal/modules/messaging/app"
+	messagingstore "github.com/martijnspitter/ai-hub/internal/modules/messaging/store"
+	"github.com/martijnspitter/ai-hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/internal/platform/db"
+	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/internal/platform/testpg"
+)
+
+// clock is a clock the test moves.
+type clock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func (c *clock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now }
+
+func (c *clock) advance(d time.Duration) { c.mu.Lock(); defer c.mu.Unlock(); c.now = c.now.Add(d) }
+
+type hub struct {
+	asks     *app.Service
+	inbox    *inboxapp.Service
+	identity *identityapp.Service
+	pool     *pgxpool.Pool
+	clock    *clock
+}
+
+// setup wires the modules an ask touches (identity, messaging, inbox, asks) like the server does, with a clock the
+// test moves.
+func setup(t *testing.T) hub {
+	t.Helper()
+	ctx := context.Background()
+	pool, err := db.Open(ctx, testpg.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, slog.New(slog.NewTextHandler(io.Discard, nil))); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{now: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)}
+	var projectors []eventstore.Projector
+	for _, p := range [][]eventstore.Projector{identitystore.Projectors(), messagingstore.Projectors(), inboxstore.Projectors(), asksstore.Projectors()} {
+		projectors = append(projectors, p...)
+	}
+	events := eventstore.New(pool, eventstore.Options{
+		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, app.TxAsks{})}, Clock: c,
+	})
+	identity := identityapp.New(events, pool, c)
+	messaging := messagingapp.New(events, pool, identity)
+	asks := app.New(events, pool, app.Deps{
+		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
+		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Clock: c,
+	})
+	return hub{asks: asks, inbox: inboxapp.New(events, pool, identity, nil), identity: identity, pool: pool, clock: c}
+}
+
+type visibility func(context.Context, auth.Actor, string) (bool, error)
+
+func (v visibility) Visible(ctx context.Context, a auth.Actor, scope string) (bool, error) {
+	return v(ctx, a, scope)
+}
+
+func (h hub) person(t *testing.T, email, name string) auth.Actor {
+	t.Helper()
+	u, err := h.identity.SignIn(context.Background(), identitydomain.ProviderIdentity{
+		Provider: "dev", Subject: email, Email: email, EmailVerified: true, DisplayName: name,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return auth.Actor{Kind: auth.KindUser, ID: u.ID, UserID: u.ID, Credential: auth.CredentialPerson}
+}
+
+func code(err error) string {
+	var ke *kernel.Error
+	if errors.As(err, &ke) {
+		return ke.Code
+	}
+	return ""
+}
+
+func TestAsksExpireAtTheirDeadline(t *testing.T) {
+	ctx := context.Background()
+	h := setup(t)
+	anna, bob := h.person(t, "anna@acme.test", "Anna"), h.person(t, "bob@acme.test", "Bob")
+
+	ask, err := h.asks.Create(ctx, bob, "k1", app.CreateAsk{Kind: domain.KindText, Question: "Lunch?", For: []string{"anna"}, ExpiresIn: time.Hour})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ask.Ask.ExpiresAt == nil || !ask.Ask.ExpiresAt.Equal(h.clock.Now().Add(time.Hour)) {
+		t.Fatalf("deadline: %v", ask.Ask.ExpiresAt)
+	}
+	openItems := func() int {
+		items, _, err := h.inbox.List(ctx, anna, nil, "", 50)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(items)
+	}
+	if openItems() != 1 {
+		t.Fatal("Anna has no ask item")
+	}
+
+	// Not before its deadline.
+	h.clock.advance(59 * time.Minute)
+	if n, err := h.asks.ExpireDue(ctx); err != nil || n != 0 {
+		t.Fatalf("ExpireDue before the deadline: %d %v", n, err)
+	}
+
+	// At its deadline, nobody can answer any more, and the hub records the expiry once.
+	h.clock.advance(time.Minute)
+	if _, err := h.asks.Answer(ctx, anna, "k2", ask.Ask.ID, "after lunch"); code(err) != "ask_closed" {
+		t.Fatalf("answering at the deadline: %v", err)
+	}
+	if n, err := h.asks.ExpireDue(ctx); err != nil || n != 1 {
+		t.Fatalf("ExpireDue: %d %v", n, err)
+	}
+	if n, err := h.asks.ExpireDue(ctx); err != nil || n != 0 {
+		t.Fatalf("ExpireDue again: %d %v", n, err)
+	}
+	got, err := h.asks.Ask(ctx, bob, ask.Ask.ID)
+	if err != nil || got.Ask.State != domain.StateExpired || got.Ask.Answer != nil {
+		t.Fatalf("the expired ask: %+v %v", got.Ask, err)
+	}
+	if openItems() != 0 {
+		t.Fatal("Anna's ask item stays open after the ask expired")
+	}
+	var actor string
+	if err := h.pool.QueryRow(ctx, `SELECT actor_id FROM events WHERE type = 'ask.expired'`).Scan(&actor); err != nil || actor != eventstore.SystemActor {
+		t.Fatalf("ask.expired is the hub's: %q %v", actor, err)
+	}
+}

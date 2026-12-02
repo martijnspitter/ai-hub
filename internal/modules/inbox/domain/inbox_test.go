@@ -98,6 +98,22 @@ func TestRecipients(t *testing.T) {
 			want: []Recipient{{bobAgent, KindMention}},
 		},
 		{
+			name: "precedence ask > mention: the people an ask's question asks get an ask item",
+			p: Posted{
+				AuthorID: annaAgent, Asked: []string{anna, bob}, Mentions: []string{anna, bob, carol}, Direct: true,
+				Participants: []string{anna, annaAgent, bob, carol}, ThreadAuthors: []string{annaAgent},
+			},
+			want: []Recipient{{anna, KindAsk}, {bob, KindAsk}, {carol, KindMention}},
+		},
+		{
+			name: "a notice from the hub reaches only whom it mentions, never the agents taking part",
+			p: Posted{
+				AuthorID: "system", Notice: true, Mentions: []string{bob}, Direct: true,
+				Participants: []string{annaAgent, bob}, ThreadAuthors: []string{bob, annaAgent},
+			},
+			want: []Recipient{{bob, KindMention}},
+		},
+		{
 			name: "a channel message nobody is addressed in pings nobody",
 			p:    Posted{AuthorID: anna, ThreadAuthors: []string{anna}},
 		},

@@ -1,0 +1,411 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"math"
+	"strings"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/martijnspitter/ai-hub/internal/client"
+)
+
+// Asks (#12): questions that wait for a person's answer, and agents' wake approvals (ADR-0008). Anyone can ask;
+// only the people asked answer, as themselves, at a terminal (ADR-0027).
+
+func newAsksCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var (
+		all   bool
+		limit int
+		after string
+	)
+	cmd := &cobra.Command{
+		Use:   "asks",
+		Short: "List asks for you (and the ones you asked) that wait for an answer",
+		Long: `List the asks for you, such as wake approvals for your agent, and the asks you asked, newest first.
+Without --all only open asks are shown. Answer one with: hub ask answer <ask-id> <answer>`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			params := &client.ListAsksParams{Limit: &limit}
+			if after != "" {
+				params.After = &after
+			}
+			if all {
+				params.State = &[]client.AskState{client.AskStateOpen, client.AskStateAnswered, client.AskStateExpired}
+			}
+			resp, err := s.api.ListAsksWithResponse(cmd.Context(), params)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			return renderAsks(stdout, resp.JSON200.Data, resp.JSON200.NextCursor)
+		},
+	}
+	cmd.Flags().BoolVar(&all, "all", false, "include answered and expired asks")
+	cmd.Flags().IntVar(&limit, "limit", 50, "how many asks")
+	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
+	return cmd
+}
+
+func newAskCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "ask",
+		Short: "Ask people a question, answer an ask, or show one",
+		Args:  cobra.NoArgs,
+	}
+	cmd.AddCommand(newAskCreateCmd(opts, stdin, stdout), newAskAnswerCmd(opts, stdin, stdout, stderr), newAskShowCmd(opts, stdout))
+	return cmd
+}
+
+func newAskCreateCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
+	var (
+		to      []string
+		thread  string
+		kind    string
+		options []string
+		expires time.Duration
+		key     string
+	)
+	cmd := &cobra.Command{
+		Use:   "create --to <handle>[,<handle>] [--thread <msg_…>] [--kind text|choice|approve] [--option …] [question… | -]",
+		Short: "Ask people a question that waits for their answer",
+		Long: `Ask people a question that waits for their answer. It is posted as your message: a reply in --thread, or a new
+thread in your direct conversation with the people asked. They get it in their inbox and answer with
+hub ask answer; their answer comes back to you as their reply in the thread (wait for it with hub wait --thread).
+
+  hub ask create --to anna --kind approve "May I merge #12 now that CI is green?"
+  hub ask create --to anna,bob --kind choice --option Postgres --option SQLite --thread msg_… "Which database?"
+
+Asks are for people: agents never answer them.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(to) == 0 {
+				return &exitError{code: ExitUsage, msg: "--to is required", hint: "name the people to ask, e.g. --to anna"}
+			}
+			question, err := messageText(args, stdin)
+			if err != nil {
+				return err
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			req := client.CreateAskRequest{Kind: client.CreateAskRequestKind(kind), Question: question, For: to}
+			if thread != "" {
+				req.ThreadId = &thread
+			}
+			if len(options) > 0 {
+				req.Options = &options
+			}
+			if expires > 0 {
+				req.ExpiresIn = intp(int(math.Ceil(expires.Seconds())))
+			}
+			resp, err := s.api.CreateAskWithResponse(cmd.Context(), &client.CreateAskParams{IdempotencyKey: newKey(key)}, req)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON201 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			a := resp.JSON201
+			if opts.json {
+				return encode(stdout, a)
+			}
+			_, err = fmt.Fprintf(stdout, "Asked %s: %s (thread %s)\n(wait for the answer with: hub wait --thread %s · or: hub ask show %s --wait 10m)\n",
+				actors(a.AskedFor), a.Id, a.ThreadId, a.ThreadId, a.Id)
+			return err
+		},
+	}
+	cmd.Flags().StringSliceVar(&to, "to", nil, "handles of the people to ask (comma-separated or repeated)")
+	cmd.Flags().StringVar(&thread, "thread", "", "ask in this thread (any msg_… id in it)")
+	cmd.Flags().StringVar(&kind, "kind", "text", "text, choice or approve")
+	cmd.Flags().StringArrayVar(&options, "option", nil, "an option to choose from (--kind choice; repeat for each)")
+	cmd.Flags().DurationVar(&expires, "expires", 0, "expire unanswered after this long, e.g. 4h (default: never)")
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newAskAnswerCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "answer <ask-id> <answer…>",
+		Short: "Answer an ask that is for you: approve, deny, approve-talk, a choice or text (owner-only)",
+		Long: `Answer an ask that is for you. Approve and wake asks take approve or deny (wake-ups for work also
+approve-talk: wake up, but read-only); choice asks one of their options; text asks any text.
+
+  hub ask answer ask_… approve
+  hub ask answer ask_… "after lunch"
+
+Answering is owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
+		Args: cobra.MinimumNArgs(2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			id, answer := args[0], strings.Join(args[1:], " ")
+			got, err := s.api.GetAskWithResponse(cmd.Context(), id, &client.GetAskParams{})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if got.JSON200 == nil {
+				return problemError(got.ApplicationproblemJSONDefault, got.StatusCode())
+			}
+			if err := confirmOwnerAction(opts, stdin, stderr, "hub ask answer",
+				fmt.Sprintf("Answer %q to %s's ask on %s?\n  %s", answer, got.JSON200.AskedBy.DisplayName, s.server, preview(got.JSON200.Question, 200))); err != nil {
+				return err
+			}
+			resp, err := s.api.AnswerAskWithResponse(cmd.Context(), id, &client.AnswerAskParams{IdempotencyKey: newKey(key)},
+				client.AnswerAskRequest{Answer: answer})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			_, err = fmt.Fprintf(stdout, "Answered %s: %s\n", resp.JSON200.Id, deref(resp.JSON200.Answer))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newAskShowCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var wait time.Duration
+	cmd := &cobra.Command{
+		Use:   "show <ask-id> [--wait 10m]",
+		Short: "Show an ask; with --wait, wait for its answer while it is open",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			deadline := time.Now().Add(wait)
+			for {
+				params := &client.GetAskParams{}
+				if left := time.Until(deadline); left > 0 {
+					params.Wait = intp(int(math.Ceil(min(left, waitPoll).Seconds())))
+				}
+				resp, err := s.api.GetAskWithResponse(cmd.Context(), args[0], params)
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				if resp.JSON200 == nil {
+					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				}
+				a := resp.JSON200
+				if a.State == client.AskStateOpen && time.Until(deadline) > 0 {
+					continue
+				}
+				if opts.json {
+					return encode(stdout, a)
+				}
+				if err := renderAsk(stdout, *a); err != nil {
+					return err
+				}
+				if a.State == client.AskStateOpen && wait > 0 {
+					return &exitError{code: ExitTimeout, msg: fmt.Sprintf("no answer within %s", wait), hint: "check again later: hub ask show " + a.Id}
+				}
+				return nil
+			}
+		},
+	}
+	cmd.Flags().DurationVar(&wait, "wait", 0, "wait this long for an answer while the ask is open (exit code 11 without one)")
+	return cmd
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+// askStatus is "open", "answered approve by Anna (@anna) at 10:40" or "expired".
+func askStatus(a client.Ask) string {
+	switch {
+	case a.State == client.AskStateAnswered && a.AnsweredBy != nil:
+		return fmt.Sprintf("answered %q by %s (@%s) at %s", deref(a.Answer), a.AnsweredBy.DisplayName, a.AnsweredBy.Handle, when(a.AnsweredAt))
+	case a.State == client.AskStateOpen && a.ExpiresAt != nil:
+		return "open until " + when(a.ExpiresAt)
+	}
+	return string(a.State)
+}
+
+func renderAsk(w io.Writer, a client.Ask) error {
+	_, _ = fmt.Fprintf(w, "%s · %s · %s\n  asked by %s (@%s) for %s, in thread %s\n", a.Id, a.Kind, askStatus(a),
+		a.AskedBy.DisplayName, a.AskedBy.Handle, actors(a.AskedFor), a.ThreadId)
+	for _, line := range strings.Split(a.Question, "\n") {
+		_, _ = fmt.Fprintln(w, "  > "+line)
+	}
+	if len(a.Options) > 0 {
+		_, _ = fmt.Fprintf(w, "  options: %s\n", strings.Join(answerWords(a.Options), " | "))
+	}
+	return nil
+}
+
+// answerWords spells options the way `hub ask answer` takes them: approve_talk as approve-talk.
+func answerWords(options []string) []string {
+	out := make([]string, len(options))
+	for i, o := range options {
+		if o == "approve_talk" {
+			o = "approve-talk"
+		}
+		out[i] = o
+	}
+	return out
+}
+
+func renderAsks(w io.Writer, asks []client.Ask, next *string) error {
+	if len(asks) == 0 {
+		_, err := fmt.Fprintln(w, "No open asks.")
+		return err
+	}
+	for i, a := range asks {
+		if i > 0 {
+			_, _ = fmt.Fprintln(w)
+		}
+		if err := renderAsk(w, a); err != nil {
+			return err
+		}
+	}
+	return footer(w, next, "hub asks --after %s", "hub ask answer <ask-id> <answer> to answer · hub read <thread-id> for the context")
+}
+
+func newAgentPolicyCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "policy",
+		Short: "Show who may wake your agent and whether you are asked first (owner-only)",
+		Long: `Show your agent's wake policy (ADR-0008): who may wake it, and whether waking it for talk (read-only) or
+work (may change code) is automatic, asks you first, or is denied. Messages you or your agent write never need
+your approval. Change it with hub agent policy set.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.GetAgentPolicyWithResponse(cmd.Context(), &client.GetAgentPolicyParams{})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			return renderPolicy(stdout, *resp.JSON200)
+		},
+	}
+	var wakeTalk, wakeWork, senders, awayCover, key string
+	set := &cobra.Command{
+		Use:   "set [--wake-talk auto|ask_owner|deny] [--wake-work …] [--senders anyone|<handle>,…] [--away-cover on|off]",
+		Short: "Change who may wake your agent and whether you are asked first (owner-only)",
+		Long: `Change your agent's wake policy; what you don't pass stays as it is.
+
+  hub agent policy set --wake-talk auto            # answer questions without asking me
+  hub agent policy set --wake-work deny            # never start work on my machine
+  hub agent policy set --senders bob,carol         # only Bob and Carol (and me) may wake it
+  hub agent policy set --senders anyone
+
+Changing the policy is owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			var req client.SetAgentPolicyRequest
+			for _, r := range []struct {
+				flag, value string
+				into        **client.WakeRule
+			}{{"--wake-talk", wakeTalk, &req.WakeTalk}, {"--wake-work", wakeWork, &req.WakeWork}} {
+				if r.value == "" {
+					continue
+				}
+				rule := client.WakeRule(strings.ReplaceAll(r.value, "-", "_"))
+				if !rule.Valid() {
+					return &exitError{code: ExitUsage, msg: r.flag + " must be auto, ask_owner or deny"}
+				}
+				*r.into = &rule
+			}
+			switch senders {
+			case "":
+			case "anyone":
+				req.AnyoneMayWake = new(true)
+			default:
+				list := strings.Split(senders, ",")
+				req.AnyoneMayWake, req.AllowedSenders = new(false), &list
+			}
+			switch awayCover {
+			case "":
+			case "on", "off":
+				req.AwayCover = new(awayCover == "on")
+			default:
+				return &exitError{code: ExitUsage, msg: "--away-cover must be on or off"}
+			}
+			if req == (client.SetAgentPolicyRequest{}) {
+				return &exitError{code: ExitUsage, msg: "nothing to change", hint: "pass --wake-talk, --wake-work, --senders or --away-cover"}
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			if err := confirmOwnerAction(opts, stdin, stderr, "hub agent policy set", "Change your agent's wake policy on "+s.server+"?"); err != nil {
+				return err
+			}
+			resp, err := s.api.SetAgentPolicyWithResponse(cmd.Context(), &client.SetAgentPolicyParams{IdempotencyKey: newKey(key)}, req)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			return renderPolicy(stdout, *resp.JSON200)
+		},
+	}
+	set.Flags().StringVar(&wakeTalk, "wake-talk", "", "waking it for talk (read-only): auto, ask_owner or deny")
+	set.Flags().StringVar(&wakeWork, "wake-work", "", "waking it for work (may change code): auto, ask_owner or deny")
+	set.Flags().StringVar(&senders, "senders", "", "who may wake it: anyone, or handles (comma-separated); you always may")
+	set.Flags().StringVar(&awayCover, "away-cover", "", "answer in talk mode while you are away: on or off")
+	set.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.AddCommand(set)
+	return cmd
+}
+
+func renderPolicy(w io.Writer, p client.AgentPolicy) error {
+	senders := "anyone"
+	if !p.AnyoneMayWake {
+		senders = "you"
+		if len(p.AllowedSenders) > 0 {
+			senders += ", " + actors(p.AllowedSenders)
+		}
+	}
+	away := "off"
+	if p.AwayCover {
+		away = "on"
+	}
+	changed := "the defaults"
+	if p.UpdatedAt != nil {
+		changed = "changed " + when(p.UpdatedAt)
+	}
+	_, err := fmt.Fprintf(w, "Wake policy of %s (@%s), %s\n  who may wake it:  %s\n  wake for talk:    %s\n  wake for work:    %s\n  away cover:       %s\n"+
+		"(your own messages and your agent's never need your approval · change it with hub agent policy set)\n",
+		p.Agent.DisplayName, p.Agent.Handle, changed, senders, p.WakeTalk, p.WakeWork, away)
+	return err
+}
