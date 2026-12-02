@@ -19,7 +19,7 @@ test("the shell opens on the chat with your own agent, conversations first", asy
 		"page",
 	);
 	const levels = page.getByRole("navigation", { name: "Levels" }).getByRole("link");
-	await expect(levels).toHaveText(["Teamslater", "Overviewlater"]);
+	await expect(levels).toHaveText(["My agent", "Teamslater", "Overviewlater"]);
 });
 
 test("navigating between levels", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
+import { type AgentRootState, agentReducer } from "@/features/agent";
 import {
 	type ChannelsRootState,
 	channelsReducer,
@@ -37,7 +38,8 @@ export type RootState = SyncRootState &
 	PeopleRootState &
 	PendingMessagesRootState &
 	InboxRootState &
-	NotificationsRootState;
+	NotificationsRootState &
+	AgentRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -54,6 +56,7 @@ export function createAppStore() {
 			pendingMessages: pendingMessagesReducer,
 			inbox: inboxReducer,
 			notifications: notificationsReducer,
+			agent: agentReducer,
 		},
 	});
 }

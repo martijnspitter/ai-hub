@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { AgentPresenceView } from "@/features/agent";
 import { Button } from "@/shared/ui/button";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
@@ -17,7 +18,12 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 		<div className="flex h-full min-h-0 gap-4">
 			<section aria-label={viewModel.title} className="flex min-w-0 flex-1 flex-col gap-3">
 				<header className="flex flex-col gap-0.5">
-					<h1 className="font-semibold text-2xl">{viewModel.title}</h1>
+					<div className="flex items-center gap-2">
+						<h1 className="font-semibold text-2xl">{viewModel.title}</h1>
+						{viewModel.agents.map((agent) => (
+							<AgentPresenceView key={agent.id} agentId={agent.id} name={agent.name} />
+						))}
+					</div>
 					{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
 				</header>
 				{viewModel.status === "failed" && (

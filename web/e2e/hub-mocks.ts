@@ -15,6 +15,9 @@ type DirectConversation = components["schemas"]["DirectConversation"];
 type InboxItem = components["schemas"]["InboxItem"];
 type User = components["schemas"]["User"];
 type LoginProvider = components["schemas"]["LoginProvider"];
+type RunnerPresence = components["schemas"]["RunnerPresence"];
+type Runner = components["schemas"]["Runner"];
+type ThreadSession = components["schemas"]["ThreadSession"];
 
 /** The `get_server_info` example from api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -144,8 +147,8 @@ export type BootstrapResponse = HubBootstrap | "signedOut";
 
 /**
  * Answers `GET /v1/bootstrap` with the given responses in order (the last one repeats); `signedOut` is the 401 a
- * browser without a session gets. Also answers `GET /v1/channels` with no channels and `GET /v1/auth/providers` with dev
- * login unless a test mocks them itself.
+ * browser without a session gets. Also answers `GET /v1/channels` with no channels, `GET /v1/auth/providers` with dev
+ * login, and every agent's presence with offline unless a test mocks them itself.
  */
 export async function mockSession(page: Page, ...responses: BootstrapResponse[]) {
 	const queue = responses.length > 0 ? [...responses] : [bootstrapExample];
@@ -165,6 +168,42 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 	await mockConversations(page, []);
 	await mockInbox(page, []);
 	await mockUsers(page, [bootstrapExample.me.user]);
+	await mockAgentPresence(page, () => "offline");
+}
+
+/**
+ * Answers `GET /v1/agents/{id}/presence` (get_agent_presence) with what `presenceOf` says for the agent now, so a
+ * test can change it between reads. Records the agents asked about. Later mocks win.
+ */
+export async function mockAgentPresence(
+	page: Page,
+	presenceOf: (agentId: string) => RunnerPresence,
+) {
+	const asked: string[] = [];
+	await page.route("**/v1/agents/*/presence", (route) => {
+		const agentId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
+		asked.push(agentId);
+		return route.fulfill({
+			json: { agent_id: agentId, presence: presenceOf(agentId), since: "2026-12-01T10:00:00Z" },
+		});
+	});
+	return asked;
+}
+
+/** Answers `GET /v1/runners` (list_runners). */
+export async function mockRunners(page: Page, runners: readonly Runner[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/runners",
+		(route) => route.fulfill({ json: { data: runners, next_cursor: null } }),
+	);
+}
+
+/** Answers `GET /v1/thread-sessions` (list_thread_sessions). */
+export async function mockThreadSessions(page: Page, sessions: readonly ThreadSession[]) {
+	await page.route(
+		(url) => url.pathname === "/v1/thread-sessions",
+		(route) => route.fulfill({ json: { data: sessions, next_cursor: null } }),
+	);
 }
 
 export const devLoginProvider: LoginProvider = { id: "dev", name: "Dev login" };

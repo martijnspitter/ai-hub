@@ -1,0 +1,175 @@
+import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
+import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { bootstrapReceived, signedOut } from "@/core/store/session";
+import { compareTimestamps } from "@/shared/lib/timestamps";
+import type { AgentPresence, AgentSession, Presence, Runner } from "../types/agent.types";
+import {
+	RUNNER_INVENTORY_REPORTED,
+	RUNNER_PRESENCE_CHANGED,
+	RUNNER_REGISTERED,
+	RUNNER_REVOKED,
+	type RunnerInventoryReportedPayload,
+	type RunnerPresenceChangedPayload,
+	type RunnerRegisteredPayload,
+	type RunnerRevokedPayload,
+	THREAD_SESSION_HELD,
+	THREAD_SESSION_RELEASED,
+	THREAD_SESSION_STARTED,
+	type ThreadSessionHeldPayload,
+	type ThreadSessionReleasedPayload,
+	type ThreadSessionStartedPayload,
+} from "./agent-events";
+
+/** An agent's presence as last read, and whether a runner's change since means it must be read again. */
+export interface PresenceEntry {
+	readonly presence: Presence;
+	readonly since: string | null;
+	readonly stale: boolean;
+}
+
+export interface AgentState {
+	readonly myAgentId: string | null;
+	/** By agent id. An agent's presence is the best of its runners', which only the hub knows for others' agents. */
+	readonly presence: Record<string, PresenceEntry>;
+	/** Your agent's runners by id; null until listed. */
+	readonly runners: Record<string, Runner> | null;
+	/** Your agent's thread sessions by id; null until listed. */
+	readonly sessions: Record<string, AgentSession> | null;
+}
+
+const initialState: AgentState = { myAgentId: null, presence: {}, runners: null, sessions: null };
+
+// Projects runner.* and thread_session.* events (ADR-0018). A runner's presence change marks its agent's presence
+// stale: the agent's presence is the best of all its runners', so it is read again rather than guessed.
+const agentSlice = createSlice({
+	name: "agent",
+	initialState,
+	reducers: {
+		agentPresenceReceived(state, action: PayloadAction<AgentPresence>) {
+			const { agentId, presence, since } = action.payload;
+			state.presence[agentId] = { presence, since, stale: false };
+		},
+		runnersLoaded(state, action: PayloadAction<readonly Runner[]>) {
+			const runners: Record<string, Runner> = {};
+			for (const r of action.payload) {
+				const known = state.runners?.[r.id];
+				runners[r.id] =
+					known && compareTimestamps(known.presenceChangedAt, r.presenceChangedAt) > 0 ? known : r;
+			}
+			state.runners = runners;
+		},
+		threadSessionsLoaded(state, action: PayloadAction<readonly AgentSession[]>) {
+			const sessions: Record<string, AgentSession> = { ...(state.sessions ?? {}) };
+			for (const s of action.payload) {
+				const known = sessions[s.id];
+				if (!known || compareTimestamps(known.updatedAt, s.updatedAt) <= 0) {
+					sessions[s.id] = s;
+				}
+			}
+			state.sessions = sessions;
+		},
+	},
+	extraReducers: (builder) => {
+		builder
+			.addCase(signedOut, () => initialState)
+			.addCase(bootstrapReceived, (state, action) => {
+				state.myAgentId = action.payload.me.agent.id;
+			})
+			.addCase(eventsReceived, (state, action) => {
+				for (const event of action.payload) {
+					const at = event.occurred_at;
+					if (isEventOfType<RunnerPresenceChangedPayload>(event, RUNNER_PRESENCE_CHANGED)) {
+						const { runner_id, agent_id, presence } = event.payload;
+						const known = state.presence[agent_id];
+						if (known) {
+							state.presence[agent_id] = { ...known, stale: true };
+						}
+						const runner = state.runners?.[runner_id];
+						if (state.runners && runner) {
+							state.runners[runner_id] = { ...runner, presence, presenceChangedAt: at };
+						}
+					} else if (isEventOfType<RunnerRegisteredPayload>(event, RUNNER_REGISTERED)) {
+						const { runner_id, agent_id, name } = event.payload;
+						if (state.runners && agent_id === state.myAgentId) {
+							state.runners[runner_id] = {
+								id: runner_id,
+								name,
+								presence: "offline",
+								presenceChangedAt: at,
+								harnesses: [],
+								repos: [],
+							};
+						}
+					} else if (
+						isEventOfType<RunnerInventoryReportedPayload>(event, RUNNER_INVENTORY_REPORTED)
+					) {
+						const { runner_id, harnesses, repos } = event.payload;
+						const runner = state.runners?.[runner_id];
+						if (state.runners && runner) {
+							state.runners[runner_id] = {
+								...runner,
+								harnesses: [...harnesses],
+								repos: [...repos],
+							};
+						}
+					} else if (isEventOfType<RunnerRevokedPayload>(event, RUNNER_REVOKED)) {
+						if (state.runners) {
+							delete state.runners[event.payload.runner_id];
+						}
+					} else if (isEventOfType<ThreadSessionStartedPayload>(event, THREAD_SESSION_STARTED)) {
+						const p = event.payload;
+						if (state.sessions && p.agent_id === state.myAgentId) {
+							state.sessions[p.session_id] = {
+								id: p.session_id,
+								threadId: p.thread_id,
+								harness: p.harness,
+								mode: p.mode,
+								state: "starting",
+								holder: p.holder,
+								heldUntil: p.held_until,
+								createdAt: at,
+								updatedAt: at,
+							};
+						}
+					} else if (isEventOfType<ThreadSessionHeldPayload>(event, THREAD_SESSION_HELD)) {
+						const p = event.payload;
+						const session = state.sessions?.[p.session_id];
+						if (state.sessions && session) {
+							state.sessions[p.session_id] = {
+								...session,
+								state: p.state,
+								holder: p.holder,
+								heldUntil: p.held_until,
+								updatedAt: at,
+							};
+						}
+					} else if (isEventOfType<ThreadSessionReleasedPayload>(event, THREAD_SESSION_RELEASED)) {
+						const p = event.payload;
+						const session = state.sessions?.[p.session_id];
+						if (state.sessions && session) {
+							state.sessions[p.session_id] = {
+								...session,
+								state: p.state,
+								holder: null,
+								heldUntil: null,
+								updatedAt: at,
+							};
+						}
+					}
+				}
+			});
+	},
+});
+
+export const { agentPresenceReceived, runnersLoaded, threadSessionsLoaded } = agentSlice.actions;
+export const agentReducer = agentSlice.reducer;
+
+export interface AgentRootState {
+	readonly agent: AgentState;
+}
+
+export const selectMyAgentId = (state: AgentRootState) => state.agent.myAgentId;
+export const selectPresence = (state: AgentRootState, agentId: string | null) =>
+	agentId ? state.agent.presence[agentId] : undefined;
+export const selectRunners = (state: AgentRootState) => state.agent.runners;
+export const selectSessions = (state: AgentRootState) => state.agent.sessions;

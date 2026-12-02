@@ -1,0 +1,118 @@
+import { formatDateTime } from "@/core/i18n/format";
+import { translate } from "@/core/i18n/translate";
+import { compareTimestamps } from "@/shared/lib/timestamps";
+import type { BadgeTone } from "@/shared/ui/badge";
+import type { AgentSession, Presence, Runner, SessionState } from "../types/agent.types";
+
+export interface PresenceViewModel {
+	readonly label: string;
+	readonly tone: BadgeTone;
+	/** What it means for a message you send now. */
+	readonly hint: string;
+}
+
+const presenceTones: Record<Presence, BadgeTone> = {
+	working: "accent",
+	idle: "success",
+	offline: "neutral",
+};
+
+/** How an agent's presence reads: offline means messages are queued until one of its runners connects. */
+export function presenceViewModel(presence: Presence): PresenceViewModel {
+	switch (presence) {
+		case "working":
+			return {
+				label: translate("agent.presence.working"),
+				tone: presenceTones.working,
+				hint: translate("agent.presence.workingHint"),
+			};
+		case "idle":
+			return {
+				label: translate("agent.presence.idle"),
+				tone: presenceTones.idle,
+				hint: translate("agent.presence.idleHint"),
+			};
+		default:
+			return {
+				label: translate("agent.presence.offlineQueued"),
+				tone: presenceTones.offline,
+				hint: translate("agent.presence.offlineHint"),
+			};
+	}
+}
+
+export interface RunnerViewModel {
+	readonly id: string;
+	readonly name: string;
+	readonly presence: string;
+	readonly tone: BadgeTone;
+	readonly since: string;
+	readonly harnesses: string;
+	readonly repos: readonly string[];
+}
+
+/** Your agent's runners, working ones first, then idle, then offline; by name within each. */
+export function runnersViewModel(runners: readonly Runner[]): RunnerViewModel[] {
+	const rank: Record<Presence, number> = { working: 0, idle: 1, offline: 2 };
+	return [...runners]
+		.sort((a, b) => rank[a.presence] - rank[b.presence] || a.name.localeCompare(b.name))
+		.map((r) => ({
+			id: r.id,
+			name: r.name,
+			presence: translate(`agent.presence.${r.presence}`),
+			tone: presenceTones[r.presence],
+			since: translate("agent.runner.since", { time: formatDateTime(r.presenceChangedAt) }),
+			harnesses:
+				r.harnesses.length > 0
+					? r.harnesses.join(translate("chat.separator"))
+					: translate("agent.none"),
+			repos: r.repos,
+		}));
+}
+
+const stateTones: Record<SessionState, BadgeTone> = {
+	starting: "accent",
+	working: "accent",
+	waiting: "warning",
+	idle: "neutral",
+	ended: "neutral",
+};
+
+export interface SessionViewModel {
+	readonly id: string;
+	readonly thread: string;
+	readonly harness: string;
+	readonly state: string;
+	readonly tone: BadgeTone;
+	/** Who runs it now, or null when nobody holds it (or the hold expired by `now`). */
+	readonly heldBy: string | null;
+	readonly updated: string;
+}
+
+/** Your agent's thread sessions, newest activity first; ended ones last. */
+export function sessionsViewModel(
+	sessions: readonly AgentSession[],
+	now: number,
+): SessionViewModel[] {
+	return [...sessions]
+		.sort(
+			(a, b) =>
+				Number(a.state === "ended") - Number(b.state === "ended") ||
+				compareTimestamps(b.updatedAt, a.updatedAt),
+		)
+		.map((s) => ({
+			id: s.id,
+			thread: translate("agent.session.thread", { thread: s.threadId }),
+			harness: translate("agent.session.harness", {
+				harness: s.harness,
+				mode: translate(`agent.mode.${s.mode}`),
+			}),
+			state: translate(`agent.state.${s.state}`),
+			tone: stateTones[s.state],
+			heldBy:
+				s.holder && s.heldUntil && Date.parse(s.heldUntil) > now
+					? translate("agent.session.heldBy", { holder: s.holder })
+					: null,
+			updated: formatDateTime(s.updatedAt),
+		}));
+}

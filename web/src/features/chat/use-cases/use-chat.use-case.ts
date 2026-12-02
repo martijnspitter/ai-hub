@@ -24,7 +24,7 @@ import {
 	type OlderThreadsSpace,
 	type SendTarget,
 } from "../services/chat.service";
-import type { ChatSpace, SpaceLink } from "../types/chat.types";
+import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
 import type { CardContext } from "./card.view-model";
 import { conversationLabel, participantHandles } from "./conversation-label";
 import {
@@ -98,6 +98,20 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			: space.kind === "direct"
 				? { kind: "direct", conversationId: space.conversationId }
 				: { kind: "self" };
+
+	// The agents you talk to here, whose presence the header shows: yours with yourself, the others' agents in a
+	// direct conversation (#16).
+	const agents =
+		space.kind === "self"
+			? me
+				? [{ id: me.agent.id, name: me.agent.display_name }]
+				: []
+			: space.kind === "direct" && conversation
+				? conversation.participantIds
+						.map((id) => actors[id])
+						.filter((actor): actor is Actor => actor?.type === "agent" && actor.id !== me?.agent.id)
+						.map((actor) => ({ id: actor.id, name: actor.display_name }))
+				: [];
 
 	let title = "";
 	let subtitle = "";
@@ -188,6 +202,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		viewModel: {
 			title,
 			subtitle,
+			agents,
 			link,
 			target,
 			spaceId,
