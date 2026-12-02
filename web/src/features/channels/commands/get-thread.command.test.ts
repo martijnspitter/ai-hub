@@ -20,7 +20,12 @@ const root: Message = {
 
 function run(getThread: IChannelsAdapter["getThread"]) {
 	const dispatched: UnknownAction[] = [];
-	const adapter: IChannelsAdapter = { listChannels: unused, listThreads: unused, getThread };
+	const adapter: IChannelsAdapter = {
+		listChannels: unused,
+		listThreads: unused,
+		listOlderThreads: unused,
+		getThread,
+	};
 	const result = createGetThreadHandler(adapter)(GetThreadCommand({ threadId: "msg_1" }), {
 		dispatch: (action) => dispatched.push(action),
 	});

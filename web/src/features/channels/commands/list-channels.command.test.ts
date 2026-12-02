@@ -9,7 +9,12 @@ const unused = () => Promise.reject(new Error("not used"));
 
 function run(listChannels: IChannelsAdapter["listChannels"]) {
 	const dispatched: UnknownAction[] = [];
-	const adapter: IChannelsAdapter = { listChannels, listThreads: unused, getThread: unused };
+	const adapter: IChannelsAdapter = {
+		listChannels,
+		listThreads: unused,
+		listOlderThreads: unused,
+		getThread: unused,
+	};
 	const result = createListChannelsHandler(adapter)(ListChannelsCommand(), {
 		dispatch: (action) => dispatched.push(action),
 	});

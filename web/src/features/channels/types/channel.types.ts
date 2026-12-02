@@ -40,10 +40,19 @@ export interface ThreadWithMessages {
 	readonly messages: readonly Message[];
 }
 
-/** A channel and a page of its threads, latest activity first. */
+/** A page of a space's (channel's or direct conversation's) threads, latest activity first. */
+export interface ThreadsPage {
+	readonly spaceId: string;
+	readonly threads: readonly ThreadSummary[];
+	/** The cursor for the next, older page; null when there are no older threads. */
+	readonly nextCursor: string | null;
+}
+
+/** A channel and the first page of its threads, latest activity first. */
 export interface ChannelWithThreads {
 	readonly channel: Channel;
 	readonly threads: readonly ThreadSummary[];
+	readonly nextCursor: string | null;
 }
 
 /** Payload of the `channel.created` event (internal/modules/messaging/domain.ChannelCreated). */

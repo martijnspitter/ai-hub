@@ -26,6 +26,11 @@ export type SendTarget =
 			readonly partnerHandle: string;
 	  };
 
+/** A space to page back through: a channel or a direct conversation (the one with your agent included), by id. */
+export type OlderThreadsSpace =
+	| { readonly kind: "channel"; readonly channelId: string }
+	| { readonly kind: "direct"; readonly conversationId: string };
+
 export interface SendRequest {
 	readonly target: SendTarget;
 	/** Reply in this thread; null starts a new one. */
@@ -43,6 +48,8 @@ export interface IChatService {
 	/** A channel (by name) and its threads. */
 	loadChannel(channel: string): Promise<CommandResult<void>>;
 	loadConversation(conversationId: string): Promise<CommandResult<void>>;
+	/** The next page of a space's older threads, after `cursor` (from the page before). */
+	loadOlderThreads(space: OlderThreadsSpace, cursor: string): Promise<CommandResult<void>>;
 	loadThread(threadId: string): Promise<CommandResult<void>>;
 	/** Starts (or continues) the conversation with exactly these handles; resolves to its id. */
 	startConversation(handles: readonly string[]): Promise<CommandResult<string>>;
@@ -80,6 +87,17 @@ export class ChatService implements IChatService {
 
 	loadConversation(conversationId: string): Promise<CommandResult<void>> {
 		return this.#bus.execute(ListDirectConversationThreadsCommand({ conversationId }));
+	}
+
+	loadOlderThreads(space: OlderThreadsSpace, cursor: string): Promise<CommandResult<void>> {
+		return this.#bus.execute(
+			space.kind === "channel"
+				? ListThreadsCommand({ channel: space.channelId, after: cursor })
+				: ListDirectConversationThreadsCommand({
+						conversationId: space.conversationId,
+						after: cursor,
+					}),
+		);
 	}
 
 	loadThread(threadId: string): Promise<CommandResult<void>> {

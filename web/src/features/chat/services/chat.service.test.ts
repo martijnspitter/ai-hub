@@ -84,3 +84,21 @@ describe("ChatService.send", () => {
 		expect(executed[0]).toMatchObject({ type: "post_message", meta: { idempotencyKey: "key-1" } });
 	});
 });
+
+describe("ChatService.loadOlderThreads", () => {
+	it("pages back through a channel with list_threads and a conversation with list_direct_conversation_threads", async () => {
+		const { fake, executed } = bus({});
+		const service = new ChatService(fake);
+
+		await service.loadOlderThreads({ kind: "channel", channelId: "spc_dev" }, "c1");
+		await service.loadOlderThreads({ kind: "direct", conversationId: "spc_dm" }, "d1");
+
+		expect(executed.map(({ type, payload }) => ({ type, payload }))).toEqual([
+			{ type: "list_threads", payload: { channel: "spc_dev", after: "c1" } },
+			{
+				type: "list_direct_conversation_threads",
+				payload: { conversationId: "spc_dm", after: "d1" },
+			},
+		]);
+	});
+});

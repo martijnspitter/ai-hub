@@ -5,6 +5,7 @@ import type {
 	ChannelWithThreads,
 	Message,
 	ThreadSummary,
+	ThreadsPage,
 	ThreadWithMessages,
 } from "../types/channel.types";
 import { toChannel, toMessage, toThread } from "./messages-mapping.adapter";
@@ -14,6 +15,8 @@ export interface IChannelsAdapter {
 	listChannels(): Promise<Channel[]>;
 	/** A channel (by id or name) and its most recently active threads (`get_channel` + `list_threads`). */
 	listThreads(channel: string): Promise<ChannelWithThreads>;
+	/** The page of a channel's (by id) threads after a cursor (`list_threads`). */
+	listOlderThreads(channelId: string, after: string): Promise<ThreadsPage>;
 	/** A thread and all its messages, oldest first (`get_thread`, all pages). */
 	getThread(threadId: string): Promise<ThreadWithMessages>;
 }
@@ -22,7 +25,7 @@ export const ChannelsAdapterToken = createToken<IChannelsAdapter>("ChannelsAdapt
 
 /** The API's page size limit. */
 const PAGE = 200;
-/** How many threads a channel view shows; older ones need pagination (a later slice). */
+/** How many threads a channel view loads at a time; older ones load on request. */
 const THREADS_PAGE = 100;
 
 export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
@@ -51,7 +54,23 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 					}),
 				),
 			]);
-			return { channel: toChannel(found), threads: page.data.map(toThread) };
+			return {
+				channel: toChannel(found),
+				threads: page.data.map(toThread),
+				nextCursor: page.next_cursor ?? null,
+			};
+		},
+		async listOlderThreads(channelId, after) {
+			const page = await unwrap(
+				client.GET("/channels/{channel}/threads", {
+					params: { path: { channel: channelId }, query: { limit: THREADS_PAGE, after } },
+				}),
+			);
+			return {
+				spaceId: channelId,
+				threads: page.data.map(toThread),
+				nextCursor: page.next_cursor ?? null,
+			};
 		},
 		async getThread(threadId) {
 			const messages: Message[] = [];

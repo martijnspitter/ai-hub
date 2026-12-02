@@ -1,6 +1,8 @@
 import { createSlice } from "@reduxjs/toolkit";
+import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import type { Person } from "../types/chat.types";
+import { USER_JOINED, type UserJoinedPayload } from "./chat-events";
 import { peopleLoaded } from "./snapshots";
 
 interface PeopleState {
@@ -9,7 +11,9 @@ interface PeopleState {
 
 const initialState: PeopleState = { items: [] };
 
-// Everyone in the org, for @ autocomplete: a `list_users` snapshot (people aren't event-sourced on the client yet).
+// Everyone in the org, for @ autocomplete: seeded by `list_users`, kept live by `user.joined`, so people who join
+// while the app is open can be mentioned without a reload. A snapshot can be older than a `user.joined` that overtook
+// it, so it adds to the people already known instead of replacing them.
 const peopleSlice = createSlice({
 	name: "people",
 	initialState,
@@ -17,7 +21,22 @@ const peopleSlice = createSlice({
 	extraReducers: (builder) => {
 		builder
 			.addCase(peopleLoaded, (state, action) => {
-				state.items = [...action.payload];
+				const loaded = new Set(action.payload.map((person) => person.id));
+				state.items = [
+					...action.payload,
+					...state.items.filter((person) => !loaded.has(person.id)),
+				];
+			})
+			.addCase(eventsReceived, (state, action) => {
+				for (const event of action.payload) {
+					if (!isEventOfType<UserJoinedPayload>(event, USER_JOINED)) {
+						continue;
+					}
+					const { user_id, handle, display_name } = event.payload;
+					if (!state.items.some((person) => person.id === user_id)) {
+						state.items = [...state.items, { id: user_id, handle, displayName: display_name }];
+					}
+				}
 			})
 			.addCase(signedOut, () => initialState);
 	},

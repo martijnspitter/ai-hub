@@ -37,6 +37,18 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 							viewModel.pending.length === 0 && (
 								<p className="text-ink-muted">{translate("chat.empty")}</p>
 							)}
+						{viewModel.older !== "none" && (
+							<Button
+								variant="ghost"
+								className="self-center text-sm"
+								disabled={viewModel.older === "loading"}
+								onClick={handlers.onLoadOlder}
+							>
+								{viewModel.older === "loading"
+									? translate("chat.loadingOlder")
+									: translate("chat.loadOlder")}
+							</Button>
+						)}
 						<ol aria-label={translate("chat.messages")} className="flex flex-col gap-3">
 							{viewModel.timeline.map((item) => (
 								<li

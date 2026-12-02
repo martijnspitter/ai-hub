@@ -95,6 +95,8 @@ export const en = {
 	"chat.loading": "Loading…",
 	"chat.failed": "Couldn't load this conversation.",
 	"chat.empty": "No messages yet. Say hello below.",
+	"chat.loadOlder": "Load older threads",
+	"chat.loadingOlder": "Loading older threads…",
 	"chat.messages": "Messages",
 	"chat.reply": "Reply",
 	"chat.composer.label": "Message {name}",
