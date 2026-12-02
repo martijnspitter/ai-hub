@@ -32,6 +32,8 @@ export function toMessage(message: ApiMessage): Message {
 			: {}),
 		via: message.via && (message.via.harness || message.via.label) ? message.via : null,
 		createdAt: message.created_at,
+		version: message.version,
+		...(message.edited_at ? { editedAt: message.edited_at } : {}),
 		...(message.deleted_at && message.deleted_by
 			? { deleted: { at: message.deleted_at, by: message.deleted_by } }
 			: {}),

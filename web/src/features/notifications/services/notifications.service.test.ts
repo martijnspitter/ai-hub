@@ -14,6 +14,7 @@ const message: Message = {
 	body: "PR is up:\n\nhttps://example.test/pull/1",
 	via: null,
 	createdAt: "2026-12-01T10:00:00Z",
+	version: 1,
 };
 
 const record = (overrides: Partial<InboxArrivalRecord> = {}): InboxArrivalRecord => ({

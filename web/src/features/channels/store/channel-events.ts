@@ -3,15 +3,22 @@ import type {
 	Message,
 	MessageDeletedPayload,
 	MessageDeletion,
+	MessageEditedPayload,
 	MessagePostedPayload,
 } from "../types/channel.types";
 
 export const CHANNEL_CREATED = "channel.created";
 export const MESSAGE_POSTED = "message.posted";
 export const MESSAGE_DELETED = "message.deleted";
+export const MESSAGE_EDITED = "message.edited";
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */
-export const channelEventTypes = [CHANNEL_CREATED, MESSAGE_POSTED, MESSAGE_DELETED] as const;
+export const channelEventTypes = [
+	CHANNEL_CREATED,
+	MESSAGE_POSTED,
+	MESSAGE_EDITED,
+	MESSAGE_DELETED,
+] as const;
 
 /** The message a `message.posted` event describes: its actor is the author, its `via` the provenance. */
 export function messageFromEvent(
@@ -28,6 +35,29 @@ export function messageFromEvent(
 		...(cards?.length ? { cards } : {}),
 		via,
 		createdAt: event.occurred_at,
+		version: 1,
+	};
+}
+
+/**
+ * The message after a `message.edited` event: its body and cards as they are now (#87). An edit older than what is
+ * known (a snapshot can be newer) or of a tombstone changes nothing.
+ */
+export function edited(
+	message: Message,
+	event: HubEvent & { readonly payload: MessageEditedPayload },
+): Message {
+	const { body, cards, version } = event.payload;
+	if (message.deleted || version <= message.version) {
+		return message;
+	}
+	const { cards: _cards, ...rest } = message;
+	return {
+		...rest,
+		body,
+		...(cards?.length ? { cards } : {}),
+		version,
+		editedAt: event.occurred_at,
 	};
 }
 
@@ -41,7 +71,13 @@ export function tombstone(
 	return { ...rest, body: "", deleted };
 }
 
-/** A snapshot of a message never brings back what a deletion removed: an older snapshot can land after the event. */
-export function keepTombstone(known: Message | undefined, snapshot: Message): Message {
-	return known?.deleted && !snapshot.deleted ? known : snapshot;
+/**
+ * A snapshot of a message never brings back an older version of it: an older snapshot can land after the event that
+ * edited the message (a higher version) or deleted it (a tombstone).
+ */
+export function keepNewer(known: Message | undefined, snapshot: Message): Message {
+	if (!known || snapshot.deleted) {
+		return snapshot;
+	}
+	return known.deleted || known.version > snapshot.version ? known : snapshot;
 }

@@ -293,6 +293,57 @@ func (e SetUserRoleRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for StatusCardV1State.
+const (
+	StatusCardV1StateBlocked StatusCardV1State = "blocked"
+	StatusCardV1StateDone    StatusCardV1State = "done"
+	StatusCardV1StateFailed  StatusCardV1State = "failed"
+	StatusCardV1StateWorking StatusCardV1State = "working"
+)
+
+// Valid indicates whether the value is a known member of the StatusCardV1State enum.
+func (e StatusCardV1State) Valid() bool {
+	switch e {
+	case StatusCardV1StateBlocked:
+		return true
+	case StatusCardV1StateDone:
+		return true
+	case StatusCardV1StateFailed:
+		return true
+	case StatusCardV1StateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for StatusCardV1StepState.
+const (
+	StatusCardV1StepStateBlocked StatusCardV1StepState = "blocked"
+	StatusCardV1StepStateDone    StatusCardV1StepState = "done"
+	StatusCardV1StepStateFailed  StatusCardV1StepState = "failed"
+	StatusCardV1StepStatePending StatusCardV1StepState = "pending"
+	StatusCardV1StepStateWorking StatusCardV1StepState = "working"
+)
+
+// Valid indicates whether the value is a known member of the StatusCardV1StepState enum.
+func (e StatusCardV1StepState) Valid() bool {
+	switch e {
+	case StatusCardV1StepStateBlocked:
+		return true
+	case StatusCardV1StepStateDone:
+		return true
+	case StatusCardV1StepStateFailed:
+		return true
+	case StatusCardV1StepStatePending:
+		return true
+	case StatusCardV1StepStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -813,6 +864,15 @@ type DirectConversation struct {
 	Participants []Actor `json:"participants"`
 }
 
+// EditMessageRequest What changes; what you leave out stays. At least one of the two.
+type EditMessageRequest struct {
+	// Body The new Markdown body (still required to be non-empty).
+	Body *string `json:"body,omitempty"`
+
+	// Cards The new cards, replacing all of them; `[]` removes them.
+	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
 // Event One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
 type Event struct {
 	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -981,6 +1041,9 @@ type Message struct {
 	// DeletedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	DeletedBy *Actor `json:"deleted_by,omitempty"`
 
+	// EditedAt When the message was last edited; absent until it is.
+	EditedAt *time.Time `json:"edited_at,omitempty"`
+
 	// Id `msg_…`
 	Id string `json:"id"`
 
@@ -990,6 +1053,10 @@ type Message struct {
 
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
+
+	// Version 1 when posted, one more with every edit (edit_message). Send it as `If-Match` (`"3"`) to edit or delete
+	// only the version you read.
+	Version int `json:"version"`
 
 	// Via How a request was made (provenance).
 	Via *Via `json:"via,omitempty"`
@@ -1105,6 +1172,41 @@ type SetUserRoleRequest struct {
 
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
+
+// StatusCardV1 The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+// (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+// message's `edited_at`.
+//
+// Examples: {"link":{"label":"PR #92","url":"https://github.com/acme/web-app/pull/92"},"state":"working","steps":[{"state":"done","title":"Spec and domain"},{"state":"working","title":"CLI and web"},{"state":"pending","title":"Review"}],"title":"#87 edit messages"}
+type StatusCardV1 struct {
+	// Link Where the work is, such as a pull request or an issue.
+	Link *StatusCardV1Link `json:"link,omitempty"`
+
+	// State Where the work stands.
+	State StatusCardV1State   `json:"state"`
+	Steps *[]StatusCardV1Step `json:"steps,omitempty"`
+	Title string              `json:"title"`
+}
+
+// StatusCardV1Link Where the work is, such as a pull request or an issue.
+type StatusCardV1Link struct {
+	Label string `json:"label"`
+
+	// Url An `http` or `https` URL.
+	Url string `json:"url"`
+}
+
+// StatusCardV1State Where the work stands.
+type StatusCardV1State string
+
+// StatusCardV1Step defines model for StatusCardV1Step.
+type StatusCardV1Step struct {
+	State StatusCardV1StepState `json:"state"`
+	Title string                `json:"title"`
+}
+
+// StatusCardV1StepState defines model for StatusCardV1Step.State.
+type StatusCardV1StepState string
 
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
 // Terminals print it as an aligned table; the TUI cuts columns that don't fit.
@@ -1244,11 +1346,17 @@ type Harness = string
 // IdempotencyKey defines model for IdempotencyKey.
 type IdempotencyKey = string
 
+// IfMatch defines model for IfMatch.
+type IfMatch = string
+
 // InboxItemId defines model for InboxItemId.
 type InboxItemId = string
 
 // Limit defines model for Limit.
 type Limit = int
+
+// MessageId defines model for MessageId.
+type MessageId = string
 
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
@@ -1618,6 +1726,25 @@ type SetAgentPolicyParams struct {
 
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
+	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
+	IfMatch *string `json:"If-Match,omitempty"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// EditMessageParams defines parameters for EditMessage.
+type EditMessageParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -1712,6 +1839,9 @@ type PostDirectMessageJSONRequestBody = PostMessageRequest
 // SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
 type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
+// EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
+type EditMessageJSONRequestBody = EditMessageRequest
+
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
 
@@ -1734,6 +1864,32 @@ func (t *Card_Data) FromFactsCardV1(v FactsCardV1) error {
 
 // MergeFactsCardV1 performs a merge with any union data inside the Card_Data, using the provided FactsCardV1
 func (t *Card_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStatusCardV1 returns the union data inside the Card_Data as a StatusCardV1
+func (t Card_Data) AsStatusCardV1() (StatusCardV1, error) {
+	var body StatusCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStatusCardV1 overwrites any union data inside the Card_Data as the provided StatusCardV1
+func (t *Card_Data) FromStatusCardV1(v StatusCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStatusCardV1 performs a merge with any union data inside the Card_Data, using the provided StatusCardV1
+func (t *Card_Data) MergeStatusCardV1(v StatusCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -1848,6 +2004,32 @@ func (t *CardInput_Data) FromFactsCardV1(v FactsCardV1) error {
 
 // MergeFactsCardV1 performs a merge with any union data inside the CardInput_Data, using the provided FactsCardV1
 func (t *CardInput_Data) MergeFactsCardV1(v FactsCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsStatusCardV1 returns the union data inside the CardInput_Data as a StatusCardV1
+func (t CardInput_Data) AsStatusCardV1() (StatusCardV1, error) {
+	var body StatusCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromStatusCardV1 overwrites any union data inside the CardInput_Data as the provided StatusCardV1
+func (t *CardInput_Data) FromStatusCardV1(v StatusCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeStatusCardV1 performs a merge with any union data inside the CardInput_Data, using the provided StatusCardV1
+func (t *CardInput_Data) MergeStatusCardV1(v StatusCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err
@@ -2659,7 +2841,7 @@ type ClientInterface interface {
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 	// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
-	// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+	// itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
 	// and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
 	// loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
 	// cancelled (`ask.cancelled`, #117).
@@ -2669,8 +2851,65 @@ type ClientInterface interface {
 	// messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
 	// see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
 	//
+	// `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+	// `message_version_mismatch` if the message was edited since you read it.
+	//
 	// Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
-	DeleteMessage(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+	DeleteMessage(ctx context.Context, messageId MessageId, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetMessage Get a message
+	//
+	// One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+	// `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+	//
+	// Corresponds with GET /messages/{message_id} (the `GetMessage` operationId).
+	GetMessage(ctx context.Context, messageId MessageId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMessageWithBody Edit a message
+	//
+	// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+	// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+	// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+	// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+	// the thread (mentions it adds are shown, but nobody is notified).
+	//
+	// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+	// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+	// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+	// records nothing and returns the message as it is.
+	//
+	// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+	// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+	// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+	// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+	EditMessageWithBody(ctx context.Context, messageId MessageId, params *EditMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMessage Edit a message
+	//
+	// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+	// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+	// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+	// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+	// the thread (mentions it adds are shown, but nobody is notified).
+	//
+	// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+	// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+	// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+	// records nothing and returns the message as it is.
+	//
+	// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+	// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+	// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+	// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+	EditMessage(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOpenapiSpec Get this API description
 	//
@@ -3991,7 +4230,7 @@ func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParam
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 // it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
-// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+// itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
 // and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
 // loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
 // cancelled (`ask.cancelled`, #117).
@@ -4001,9 +4240,96 @@ func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParam
 // messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
 // see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
 //
+// `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+// `message_version_mismatch` if the message was edited since you read it.
+//
 // Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
-func (c *Client) DeleteMessage(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+func (c *Client) DeleteMessage(ctx context.Context, messageId MessageId, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewDeleteMessageRequest(c.Server, messageId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetMessage Get a message
+//
+// One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+// `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+//
+// Corresponds with GET /messages/{message_id} (the `GetMessage` operationId).
+func (c *Client) GetMessage(ctx context.Context, messageId MessageId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetMessageRequest(c.Server, messageId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMessageWithBody Edit a message
+//
+// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+// the thread (mentions it adds are shown, but nobody is notified).
+//
+// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+// records nothing and returns the message as it is.
+//
+// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+func (c *Client) EditMessageWithBody(ctx context.Context, messageId MessageId, params *EditMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMessageRequestWithBody(c.Server, messageId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMessage Edit a message
+//
+// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+// the thread (mentions it adds are shown, but nobody is notified).
+//
+// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+// records nothing and returns the message as it is.
+//
+// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMessageRequest(c.Server, messageId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6990,7 +7316,7 @@ func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParam
 }
 
 // NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
-func NewDeleteMessageRequest(server string, messageId string, params *DeleteMessageParams) (*http.Request, error) {
+func NewDeleteMessageRequest(server string, messageId MessageId, params *DeleteMessageParams) (*http.Request, error) {
 	var err error
 
 	var pathParam0 string
@@ -7022,35 +7348,171 @@ func NewDeleteMessageRequest(server string, messageId string, params *DeleteMess
 
 	if params != nil {
 
-		var headerParam0 string
+		if params.IfMatch != nil {
+			var headerParam0 string
 
-		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", *params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("If-Match", headerParam0)
+		}
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 		if err != nil {
 			return nil, err
 		}
 
-		req.Header.Set("Idempotency-Key", headerParam0)
+		req.Header.Set("Idempotency-Key", headerParam1)
 
 		if params.HubHarness != nil {
-			var headerParam1 string
+			var headerParam2 string
 
-			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Harness", headerParam1)
+			req.Header.Set("Hub-Harness", headerParam2)
 		}
 
 		if params.HubSessionLabel != nil {
-			var headerParam2 string
+			var headerParam3 string
 
-			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
 			if err != nil {
 				return nil, err
 			}
 
-			req.Header.Set("Hub-Session-Label", headerParam2)
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetMessageRequest constructs an http.Request for the GetMessage method
+func NewGetMessageRequest(server string, messageId MessageId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewEditMessageRequest calls the generic EditMessage builder with application/json body
+func NewEditMessageRequest(server string, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEditMessageRequestWithBody(server, messageId, params, "application/json", bodyReader)
+}
+
+// NewEditMessageRequestWithBody constructs an http.Request for the EditMessage method, with any body, and a specified content type
+func NewEditMessageRequestWithBody(server string, messageId MessageId, params *EditMessageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
 		}
 
 	}
@@ -8130,7 +8592,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 	// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
-	// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+	// itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
 	// and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
 	// loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
 	// cancelled (`ask.cancelled`, #117).
@@ -8140,10 +8602,69 @@ type ClientWithResponsesInterface interface {
 	// messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
 	// see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
 	//
+	// `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+	// `message_version_mismatch` if the message was edited since you read it.
+	//
 	// Returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
-	DeleteMessageWithResponse(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error)
+	DeleteMessageWithResponse(ctx context.Context, messageId MessageId, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error)
+
+	// GetMessageWithResponse Get a message
+	//
+	// One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+	// `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /messages/{message_id} (the `GetMessage` operationId).
+	GetMessageWithResponse(ctx context.Context, messageId MessageId, reqEditors ...RequestEditorFn) (*GetMessageResponse, error)
+
+	// EditMessageWithBodyWithResponse Edit a message
+	//
+	// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+	// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+	// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+	// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+	// the thread (mentions it adds are shown, but nobody is notified).
+	//
+	// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+	// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+	// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+	// records nothing and returns the message as it is.
+	//
+	// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+	// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+	// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+	// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+	EditMessageWithBodyWithResponse(ctx context.Context, messageId MessageId, params *EditMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMessageResponse, error)
+
+	// EditMessageWithResponse Edit a message
+	//
+	// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+	// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+	// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+	// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+	// the thread (mentions it adds are shown, but nobody is notified).
+	//
+	// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+	// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+	// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+	// records nothing and returns the message as it is.
+	//
+	// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+	// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+	// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+	// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+	EditMessageWithResponse(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMessageResponse, error)
 
 	// GetOpenapiSpecWithResponse Get this API description
 	//
@@ -10597,6 +11118,102 @@ func (r DeleteMessageResponse) ContentType() string {
 	return ""
 }
 
+type GetMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetMessageResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EditMessageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EditMessageResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EditMessageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EditMessageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EditMessageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EditMessageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EditMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetOpenapiSpecResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11930,7 +12547,7 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 // it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
-// itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
+// itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
 // and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
 // loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
 // cancelled (`ask.cancelled`, #117).
@@ -11940,15 +12557,92 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 // messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
 // see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
 //
+// `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+// `message_version_mismatch` if the message was edited since you read it.
+//
 // Returns a wrapper object for the known response body format(s).
 //
 // Corresponds with DELETE /messages/{message_id} (the `DeleteMessage` operationId).
-func (c *ClientWithResponses) DeleteMessageWithResponse(ctx context.Context, messageId string, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error) {
+func (c *ClientWithResponses) DeleteMessageWithResponse(ctx context.Context, messageId MessageId, params *DeleteMessageParams, reqEditors ...RequestEditorFn) (*DeleteMessageResponse, error) {
 	rsp, err := c.DeleteMessage(ctx, messageId, params, reqEditors...)
 	if err != nil {
 		return nil, err
 	}
 	return ParseDeleteMessageResponse(rsp)
+}
+
+// GetMessageWithResponse Get a message
+//
+// One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+// `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /messages/{message_id} (the `GetMessage` operationId).
+func (c *ClientWithResponses) GetMessageWithResponse(ctx context.Context, messageId MessageId, reqEditors ...RequestEditorFn) (*GetMessageResponse, error) {
+	rsp, err := c.GetMessage(ctx, messageId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetMessageResponse(rsp)
+}
+
+// EditMessageWithBodyWithResponse Edit a message
+//
+// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+// the thread (mentions it adds are shown, but nobody is notified).
+//
+// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+// records nothing and returns the message as it is.
+//
+// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+func (c *ClientWithResponses) EditMessageWithBodyWithResponse(ctx context.Context, messageId MessageId, params *EditMessageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMessageResponse, error) {
+	rsp, err := c.EditMessageWithBody(ctx, messageId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMessageResponse(rsp)
+}
+
+// EditMessageWithResponse Edit a message
+//
+// Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+// it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+// checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+// stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+// the thread (mentions it adds are shown, but nobody is notified).
+//
+// `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+// as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+// read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+// records nothing and returns the message as it is.
+//
+// Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+// the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+// under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+// `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
+func (c *ClientWithResponses) EditMessageWithResponse(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMessageResponse, error) {
+	rsp, err := c.EditMessage(ctx, messageId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMessageResponse(rsp)
 }
 
 // GetOpenapiSpecWithResponse Get this API description
@@ -13718,6 +14412,72 @@ func ParseDeleteMessageResponse(rsp *http.Response) (*DeleteMessageResponse, err
 	}
 
 	response := &DeleteMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetMessageResponse parses an HTTP response from a GetMessageWithResponse call
+func ParseGetMessageResponse(rsp *http.Response) (*GetMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEditMessageResponse parses an HTTP response from a EditMessageWithResponse call
+func ParseEditMessageResponse(rsp *http.Response) (*EditMessageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EditMessageResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

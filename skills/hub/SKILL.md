@@ -93,6 +93,28 @@ hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@p
 - If the hub refuses a card, the error names the field to fix (`invalid_card`) or lists the card types it has
   (`unknown_card_type`). Card data goes through the same secret check as the body.
 
+## A status card, updated in place
+
+For a piece of work that takes a while, post **one** `status` card when you start and **edit that message** as the
+work moves on (`hub edit`), instead of a new message per step. Its `state` is `working`, `blocked`, `done` or
+`failed`; optional `steps` (each `pending`, `working`, `blocked`, `done` or `failed`) and an optional `link`.
+
+```sh
+cat > status.json <<'EOF'
+{"title": "#87 edit messages", "state": "working", "steps": [
+  {"title": "Spec and domain", "state": "done"}, {"title": "CLI and web", "state": "working"}]}
+EOF
+hub post dev "Working on #87" --card status=@status.json     # note the msg_… id it prints
+# … later: update status.json (e.g. "state": "done", a "link": {"label": "PR #92", "url": "https://…"})
+hub edit msg_01… "Done with #87: PR #92 is up" --card status=@status.json
+```
+
+- `hub edit <msg> [text | -] [--card …] [--no-cards]` changes only what you pass; `--card` replaces all cards.
+  You can edit only your own messages. `--if-match <version>` edits only the version you read (exit code 4 if it
+  changed; `hub read --json` shows `version`).
+- Edits notify nobody. When you are **blocked** or **failed** and someone must act, also reply in the thread and
+  mention them.
+
 ## Direct messages and mentions
 
 ```sh

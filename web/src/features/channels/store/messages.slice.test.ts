@@ -16,6 +16,7 @@ function message(id: string, at: string, body = "Hi"): Message {
 		body,
 		via: null,
 		createdAt: at,
+		version: 1,
 	};
 }
 
@@ -110,6 +111,54 @@ describe("messages slice", () => {
 			at: "2026-12-01T10:07:00Z",
 			by: bob,
 		});
+	});
+
+	it("edits a message in place on message.edited; an older edit or snapshot doesn't bring back the old version", () => {
+		const edit = (version: number, body: string, cards?: unknown[]): HubEvent => ({
+			seq: ++seq,
+			id: `evt_${seq}`,
+			type: "message.edited",
+			occurred_at: `2026-12-01T10:1${version}:00Z`,
+			actor: bob,
+			subject: "thread:msg_root",
+			payload: {
+				message_id: "msg_1",
+				thread_id: "msg_root",
+				space_id: "spc_dev",
+				author_id: bob.id,
+				body,
+				...(cards ? { cards } : {}),
+				version,
+			},
+		});
+		const status = [{ type: "status", version: 1, data: { title: "#87", state: "working" } }];
+		const reply: Message = {
+			...message("msg_1", "2026-12-01T10:05:00Z", "Working"),
+			cards: status,
+		};
+		let state = messagesReducer(undefined, loaded(root, reply));
+		const done = [{ type: "status", version: 1, data: { title: "#87", state: "done" } }];
+		state = messagesReducer(state, eventsReceived([edit(2, "Done", done)]));
+		state = messagesReducer(state, eventsReceived([edit(2, "Done", done)])); // delivered twice
+		state = messagesReducer(state, loaded(root, reply)); // an older snapshot
+
+		const edited = selectThreadMessages({ messages: state }, "msg_root")[1];
+		expect(edited).toMatchObject({
+			body: "Done",
+			cards: done,
+			version: 2,
+			editedAt: "2026-12-01T10:12:00Z",
+		});
+
+		state = messagesReducer(state, eventsReceived([edit(3, "Done, no card")]));
+		expect(selectThreadMessages({ messages: state }, "msg_root")[1]).toMatchObject({
+			body: "Done, no card",
+			version: 3,
+		});
+		expect(selectThreadMessages({ messages: state }, "msg_root")[1]?.cards).toBeUndefined();
+
+		// An edit of a message no snapshot or event brought is left to the snapshot that will.
+		expect(inThread(messagesReducer(undefined, eventsReceived([edit(2, "Done")])))).toEqual([]);
 	});
 
 	it("forgets everything on sign-out", () => {

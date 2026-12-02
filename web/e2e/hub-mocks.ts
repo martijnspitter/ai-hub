@@ -256,6 +256,7 @@ export function message(
 		channel_id: "spc_dev",
 		author,
 		body,
+		version: 1,
 		created_at: createdAt,
 		...(via ? { via } : {}),
 	};
@@ -321,6 +322,30 @@ export function messagePosted(seq: number, posted: Message): HubEvent {
 			...(posted.cards
 				? { cards: posted.cards.map(({ type, version, data }) => ({ type, version, data })) }
 				: {}),
+		},
+	};
+}
+
+/** The `message.edited` event: the message's author changed it to `edit` (its new body, cards and version, #87). */
+export function messageEdited(seq: number, edit: Message, at: string): HubEvent {
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type: "message.edited",
+		occurred_at: at,
+		actor: edit.author,
+		subject: `thread:${edit.thread_id}`,
+		payload: {
+			message_id: edit.id,
+			thread_id: edit.thread_id,
+			space_id: edit.channel_id,
+			author_id: edit.author.id,
+			body: edit.body,
+			// The event holds the cards as stored: their data, without the hub's text version.
+			...(edit.cards
+				? { cards: edit.cards.map(({ type, version, data }) => ({ type, version, data })) }
+				: {}),
+			version: edit.version,
 		},
 	};
 }

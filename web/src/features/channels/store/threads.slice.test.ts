@@ -58,6 +58,7 @@ function message(id: string, at: string): Message {
 		body: "Root",
 		via: null,
 		createdAt: at,
+		version: 1,
 	};
 }
 
@@ -160,6 +161,7 @@ describe("threads slice", () => {
 			body: "New thread",
 			via: { harness: "pi", label: "#26 web" },
 			createdAt: "2026-12-01T10:30:00.000001Z",
+			version: 1,
 		});
 	});
 
@@ -232,5 +234,39 @@ describe("threads slice", () => {
 		expect(thread?.root.body).toBe("");
 		expect(thread?.root.deleted?.by).toEqual(agent);
 		expect(thread?.replyCount).toBe(1);
+	});
+
+	it("edits a root in place: the thread keeps its place and activity, and an older snapshot doesn't undo it", () => {
+		let state = threadsReducer(undefined, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+		state = threadsReducer(
+			state,
+			eventsReceived([
+				{
+					seq: ++seq,
+					id: `evt_${seq}`,
+					type: "message.edited",
+					occurred_at: "2026-12-01T10:40:00Z",
+					actor: agent,
+					subject: "thread:msg_1",
+					payload: {
+						message_id: "msg_1",
+						thread_id: "msg_1",
+						space_id: "spc_dev",
+						author_id: agent.id,
+						body: "Root, edited",
+						version: 2,
+					},
+				},
+			]),
+		);
+		state = threadsReducer(state, loaded(summary("msg_1", 1, "2026-12-01T10:05:00Z")));
+
+		const thread = selectThread({ threads: state }, "msg_1");
+		expect(thread?.root).toMatchObject({
+			body: "Root, edited",
+			version: 2,
+			editedAt: "2026-12-01T10:40:00Z",
+		});
+		expect(thread?.lastActivityAt).toBe("2026-12-01T10:05:00Z");
 	});
 });

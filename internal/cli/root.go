@@ -114,6 +114,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),
 		newDeleteCmd(opts, stdout),
+		newEditCmd(opts, stdin, stdout),
 		newReadCmd(opts, stdout),
 		newDMCmd(opts, stdin, stdout),
 		newConversationsCmd(opts, stdout),

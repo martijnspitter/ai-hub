@@ -35,6 +35,10 @@ export interface Message {
 	readonly cards?: readonly Card[];
 	readonly via: Via | null;
 	readonly createdAt: string;
+	/** 1 when posted, one more with every edit: the newer of two copies of a message has the higher version (#87). */
+	readonly version: number;
+	/** When the message was last edited; omitted until it is. */
+	readonly editedAt?: string;
 	/** Set when the message was deleted: it is a tombstone, and `body` is empty (#99). */
 	readonly deleted?: MessageDeletion;
 }
@@ -92,6 +96,18 @@ export interface MessagePostedPayload {
 	readonly body: string;
 	readonly mentions?: readonly string[];
 	readonly cards?: readonly Card[];
+}
+
+/** Payload of the `message.edited` event (internal/modules/messaging/domain.MessageEdited): the message as it is now. */
+export interface MessageEditedPayload {
+	readonly message_id: string;
+	readonly thread_id: string;
+	readonly space_id: string;
+	readonly author_id: string;
+	readonly body: string;
+	readonly mentions?: readonly string[];
+	readonly cards?: readonly Card[];
+	readonly version: number;
 }
 
 /** Payload of the `message.deleted` event (internal/modules/messaging/domain.MessageDeleted); its actor deleted it. */

@@ -12,6 +12,9 @@ func applyMessage(m Message, e kernel.Event) Message {
 	switch ev := e.(type) {
 	case MessagePosted:
 		m.Exists, m.ID, m.ThreadID, m.SpaceID, m.AuthorID = true, ev.MessageID, ev.ThreadID, ev.SpaceID, ev.AuthorID
+		m.Body, m.Mentions, m.Cards, m.Version = ev.Body, ev.Mentions, ev.Cards, 1
+	case MessageEdited:
+		m.Body, m.Mentions, m.Cards, m.Version = ev.Body, ev.Mentions, ev.Cards, ev.Version
 	case MessageDeleted:
 		m.Deleted = true
 	}
@@ -25,7 +28,7 @@ var (
 )
 
 func deleteBy(by Deleter) func(Message) ([]kernel.Event, error) {
-	return func(m Message) ([]kernel.Event, error) { return DeleteMessage(m, by) }
+	return func(m Message) ([]kernel.Event, error) { return DeleteMessage(m, by, nil) }
 }
 
 func TestWhoMayDeleteAMessage(t *testing.T) {
@@ -53,4 +56,15 @@ func TestWhoMayNotDeleteAMessage(t *testing.T) {
 
 func TestDeletingADeletedMessageChangesNothing(t *testing.T) {
 	kerneltest.Given(t, ownedByBob, applyMessage, bobsAgentPosted, deletedByAgent).When(deleteBy(Deleter{ActorID: bobAgent})).ThenNothing()
+}
+
+// With If-Match, only the version the deleter read is deleted (#87).
+func TestDeletingWithIfMatch(t *testing.T) {
+	deleteAt := func(version int) func(Message) ([]kernel.Event, error) {
+		return func(m Message) ([]kernel.Event, error) { return DeleteMessage(m, Deleter{ActorID: bobAgent}, &version) }
+	}
+	edited := MessageEdited{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: dev, AuthorID: bobAgent, Body: "fixed", Version: 2}
+	kerneltest.Given(t, ownedByBob, applyMessage, bobsAgentPosted).When(deleteAt(1)).Then(deletedByAgent)
+	kerneltest.Given(t, ownedByBob, applyMessage, bobsAgentPosted, edited).When(deleteAt(1)).ThenError("message_version_mismatch")
+	kerneltest.Given(t, ownedByBob, applyMessage, bobsAgentPosted, edited).When(deleteAt(2)).Then(deletedByAgent)
 }

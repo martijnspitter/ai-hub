@@ -46,7 +46,25 @@ export type CardViewModel =
 			readonly summary: string;
 			/** The Vega-Lite spec as JSON, checked again (inline data only) when it is drawn. */
 			readonly spec: string;
+	  }
+	| {
+			readonly kind: "status@1";
+			readonly key: string;
+			readonly title: string;
+			/** The state in words, e.g. "Working", and its tone. */
+			readonly state: string;
+			readonly tone: BadgeTone;
+			readonly steps: readonly StatusStepViewModel[];
+			readonly link: { readonly label: string; readonly url: string } | null;
 	  };
+
+/** One step of a status card, its state in words and its tone. */
+export interface StatusStepViewModel {
+	readonly key: string;
+	readonly title: string;
+	readonly state: string;
+	readonly tone: BadgeTone;
+}
 
 export function toCardViewModels(cards: readonly Card[] | undefined): readonly CardViewModel[] {
 	const out: CardViewModel[] = [];
@@ -87,6 +105,7 @@ function toFactsV1(data: unknown, key: string): CardViewModel | null {
 
 const drawers: Readonly<Record<string, (data: unknown, key: string) => CardViewModel | null>> = {
 	"facts@1": (data, key) => toFactsV1(data, key),
+	"status@1": (data, key) => toStatusV1(data, key),
 	"link@1": (data, key) => toLinkV1(data, key),
 	"table@1": (data, key) => toTableV1(data, key),
 	"chart@1": (data, key) => toChartV1(data, key),
@@ -176,6 +195,66 @@ function toChartV1(data: unknown, key: string): CardViewModel | null {
 
 function isStringArray(value: unknown): value is string[] {
 	return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+// The states of status@1 (StatusCardV1 in the spec) in words, and their tones; steps also have "pending".
+const statusStates = {
+	working: { label: "card.status.working", tone: "accent" },
+	blocked: { label: "card.status.blocked", tone: "warning" },
+	done: { label: "card.status.done", tone: "success" },
+	failed: { label: "card.status.failed", tone: "danger" },
+	pending: { label: "card.status.pending", tone: "neutral" },
+} as const;
+
+type StatusState = keyof typeof statusStates;
+
+function isStatusState(value: unknown, allowPending: boolean): value is StatusState {
+	return (
+		typeof value === "string" &&
+		Object.hasOwn(statusStates, value) &&
+		(allowPending || value !== "pending")
+	);
+}
+
+function toStatusV1(data: unknown, key: string): CardViewModel | null {
+	if (!isRecord(data) || typeof data.title !== "string" || !isStatusState(data.state, false)) {
+		return null;
+	}
+	const steps: StatusStepViewModel[] = [];
+	if (data.steps !== undefined) {
+		if (!Array.isArray(data.steps)) {
+			return null;
+		}
+		for (const [index, step] of data.steps.entries()) {
+			if (!isRecord(step) || typeof step.title !== "string" || !isStatusState(step.state, true)) {
+				return null;
+			}
+			const state = statusStates[step.state];
+			steps.push({
+				key: `${index}`,
+				title: step.title,
+				state: translate(state.label),
+				tone: state.tone,
+			});
+		}
+	}
+	const link =
+		isRecord(data.link) &&
+		typeof data.link.label === "string" &&
+		typeof data.link.url === "string" &&
+		isWebLink(data.link.url)
+			? { label: data.link.label, url: data.link.url }
+			: null;
+	const state = statusStates[data.state];
+	return {
+		kind: "status@1",
+		key,
+		title: data.title,
+		state: translate(state.label),
+		tone: state.tone,
+		steps,
+		link,
+	};
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

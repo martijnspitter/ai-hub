@@ -94,7 +94,7 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 	}
 	_, _ = fmt.Fprintf(w, "%s · thread %s · %s\n", where, t.Id, replies(t.ReplyCount))
 	for _, m := range msgs {
-		_, _ = fmt.Fprintf(w, "\n%s · %s\n", byline(m), when(&m.CreatedAt))
+		_, _ = fmt.Fprintf(w, "\n%s · %s\n", byline(m), postedAt(m))
 		for _, line := range strings.Split(shownBody(m), "\n") {
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}
@@ -139,6 +139,14 @@ func byline(m client.Message) string {
 		parts = append(parts, "mentions "+actors(*m.Mentions))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// postedAt is when a message was posted, and when it was last edited: "10:05 · edited 10:40".
+func postedAt(m client.Message) string {
+	if m.EditedAt == nil || m.DeletedAt != nil {
+		return when(&m.CreatedAt)
+	}
+	return when(&m.CreatedAt) + " · edited " + when(m.EditedAt)
 }
 
 func when(t *time.Time) string {

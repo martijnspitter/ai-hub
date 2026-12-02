@@ -1,6 +1,9 @@
 package domain
 
-import "github.com/martijnspitter/ai-hub/internal/platform/kernel"
+import (
+	"github.com/martijnspitter/ai-hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/internal/platform/kernel"
+)
 
 // Deleting messages (#99): a deleted message becomes a tombstone (who deleted it, and when), and what it said is
 // removed from the read models and from the event log (ContentFields).
@@ -25,6 +28,7 @@ func (MessageDeleted) EventType() string { return TypeMessageDeleted }
 // key that carries message content must be listed here.
 var ContentFields = map[string][]string{
 	TypeMessagePosted: {"body", "mentions", "cards"},
+	TypeMessageEdited: {"body", "mentions", "cards"},
 }
 
 // Message is what deciding about a message needs to know.
@@ -36,6 +40,10 @@ type Message struct {
 	AuthorID      string
 	AuthorOwnerID string // the person a personal agent author acts for, if the author is one
 	Deleted       bool
+	Version       int // 1 when posted, one more with every edit
+	Body          string
+	Mentions      []string
+	Cards         []cards.Card
 }
 
 // Deleter is who deletes a message.
@@ -52,8 +60,9 @@ var ErrDeleteForbidden = kernel.Forbidden("message_delete_forbidden", "you can't
 
 // DeleteMessage deletes a message. Its author may, an agent with its own token included; so may the owner of a
 // personal agent for the agent's messages, and an admin, both acting as themselves (an agent never deletes its
-// owner's messages). Deleting a deleted message changes nothing.
-func DeleteMessage(m Message, by Deleter) ([]kernel.Event, error) {
+// owner's messages). With ifMatch, only that version of the message (#87). Deleting a deleted message changes
+// nothing.
+func DeleteMessage(m Message, by Deleter, ifMatch *int) ([]kernel.Event, error) {
 	if !m.Exists {
 		return nil, ErrThreadNotFound
 	}
@@ -61,6 +70,9 @@ func DeleteMessage(m Message, by Deleter) ([]kernel.Event, error) {
 		by.Person && (by.Admin || m.AuthorOwnerID != "" && m.AuthorOwnerID == by.ActorID)
 	if !allowed {
 		return nil, ErrDeleteForbidden
+	}
+	if err := checkVersion(m, ifMatch); err != nil {
+		return nil, err
 	}
 	if m.Deleted {
 		return nil, nil
