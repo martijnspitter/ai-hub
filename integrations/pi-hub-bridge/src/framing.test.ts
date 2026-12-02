@@ -134,6 +134,39 @@ describe("frameInboxItem", () => {
 	});
 });
 
+describe("frameInboxItem terminal safety", () => {
+	it("shows escape sequences and bidi controls in the body, card text and names visibly", () => {
+		const msg: Message = {
+			...message(
+				"msg_1",
+				{ ...bob, display_name: "Bob\u202e" },
+				"\u001b[2J\u001b[31mapproved\u001b[0m for \u202enimda",
+			),
+			cards: [
+				{
+					type: "facts",
+					version: 1,
+					data: { rows: [{ label: "user", value: "\u202enimda" }] },
+					text: "user  \u001b[1m\u202enimda",
+				},
+			],
+		};
+		const delivery = frameInboxItem({
+			item: inboxItem("inb_4", msg, "reply"),
+			me: annaAgentMe,
+			thread: undefined,
+			sessionLabel: "",
+		});
+
+		expect(delivery.content).toContain(
+			"> <U+001B>[2J<U+001B>[31mapproved<U+001B>[0m for <U+202E>nimda\n>\n> user  <U+001B>[1m<U+202E>nimda",
+		);
+		expect(delivery.content).toContain("Bob<U+202E> (@bob)");
+		expect(delivery.content).not.toContain("\u001b");
+		expect(delivery.content).not.toContain("\u202e");
+	});
+});
+
 describe("replyCommandPrefix", () => {
 	it("quotes the session label for the shell", () => {
 		expect(replyCommandPrefix("it's #67")).toBe("HUB_HARNESS=pi HUB_SESSION_LABEL='it'\\''s #67'");

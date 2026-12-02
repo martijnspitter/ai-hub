@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/martijnspitter/ai-hub/internal/client"
+	"github.com/martijnspitter/ai-hub/internal/termsafe"
 )
 
 // Notification is what a desktop notification shows.
@@ -87,10 +88,11 @@ func (t tool) Notify(ctx context.Context, n Notification) error {
 	return nil
 }
 
-// clean puts text from other people on one line without control characters (no escape sequences reach the
-// notification tool) and cuts it to at most limit characters.
+// clean puts text from other people on one line without control characters or bidi controls (termsafe: no
+// escape sequences reach the notification tool, no text displays differently from how it reads) and cuts it to
+// at most limit characters.
 func clean(s string, limit int) string {
-	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }), " ")
+	s = strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || termsafe.Unsafe(r) }), " ")
 	if r := []rune(s); len(r) > limit {
 		return string(r[:limit-1]) + "…"
 	}

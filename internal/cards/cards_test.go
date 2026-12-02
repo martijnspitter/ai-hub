@@ -51,21 +51,23 @@ func TestInvalidFactsCardsNameTheField(t *testing.T) {
 	for name, tc := range map[string]struct {
 		data, field, code string
 	}{
-		"no data":             {`null`, "/cards/0/data", "required"},
-		"not json":            {`{"rows": [`, "/cards/0/data", "invalid_json"},
-		"not an object":       {`["a"]`, "/cards/0/data", "wrong_type"},
-		"no rows":             {`{"title": "t"}`, "/cards/0/data/rows", "required"},
-		"empty rows":          {`{"rows": []}`, "/cards/0/data/rows", "too_few"},
-		"unknown field":       {`{"rows": [{"label": "a", "value": "b"}], "colour": "red"}`, "/cards/0/data/colour", "unknown_field"},
-		"missing value":       {`{"rows": [{"label": "a", "value": "b"}, {"label": "c"}]}`, "/cards/0/data/rows/1/value", "required"},
-		"label too long":      {`{"rows": [{"label": "` + long + `", "value": "b"}]}`, "/cards/0/data/rows/0/label", "too_long"},
-		"empty label":         {`{"rows": [{"label": "", "value": "b"}]}`, "/cards/0/data/rows/0/label", "too_short"},
-		"number value":        {`{"rows": [{"label": "a", "value": 3}]}`, "/cards/0/data/rows/0/value", "wrong_type"},
-		"escape in label":     {`{"rows": [{"label": "\u001b[31mred", "value": "b"}]}`, "/cards/0/data/rows/0/label", "control_character"},
-		"newline in value":    {`{"rows": [{"label": "a", "value": "b\nc"}]}`, "/cards/0/data/rows/0/value", "control_character"},
-		"C1 control in title": {`{"title": "a\u009bb", "rows": [{"label": "a", "value": "b"}]}`, "/cards/0/data/title", "control_character"},
-		"javascript link":     {`{"rows": [{"label": "a", "value": "b", "link": "javascript:alert(1)"}]}`, "/cards/0/data/rows/0/link", "invalid_url"},
-		"too large":           {`{"rows": [{"label": "a", "value": "` + strings.Repeat("b", MaxDataBytes) + `"}]}`, "/cards/0/data", "too_long"},
+		"no data":                {`null`, "/cards/0/data", "required"},
+		"not json":               {`{"rows": [`, "/cards/0/data", "invalid_json"},
+		"not an object":          {`["a"]`, "/cards/0/data", "wrong_type"},
+		"no rows":                {`{"title": "t"}`, "/cards/0/data/rows", "required"},
+		"empty rows":             {`{"rows": []}`, "/cards/0/data/rows", "too_few"},
+		"unknown field":          {`{"rows": [{"label": "a", "value": "b"}], "colour": "red"}`, "/cards/0/data/colour", "unknown_field"},
+		"missing value":          {`{"rows": [{"label": "a", "value": "b"}, {"label": "c"}]}`, "/cards/0/data/rows/1/value", "required"},
+		"label too long":         {`{"rows": [{"label": "` + long + `", "value": "b"}]}`, "/cards/0/data/rows/0/label", "too_long"},
+		"empty label":            {`{"rows": [{"label": "", "value": "b"}]}`, "/cards/0/data/rows/0/label", "too_short"},
+		"number value":           {`{"rows": [{"label": "a", "value": 3}]}`, "/cards/0/data/rows/0/value", "wrong_type"},
+		"escape in label":        {`{"rows": [{"label": "\u001b[31mred", "value": "b"}]}`, "/cards/0/data/rows/0/label", "control_character"},
+		"newline in value":       {`{"rows": [{"label": "a", "value": "b\nc"}]}`, "/cards/0/data/rows/0/value", "control_character"},
+		"C1 control in title":    {`{"title": "a\u009bb", "rows": [{"label": "a", "value": "b"}]}`, "/cards/0/data/title", "control_character"},
+		"bidi override in value": {`{"rows": [{"label": "a", "value": "user\u202e admin"}]}`, "/cards/0/data/rows/0/value", "bidi_control"},
+		"bidi isolate in title":  {`{"title": "a\u2066b", "rows": [{"label": "a", "value": "b"}]}`, "/cards/0/data/title", "bidi_control"},
+		"javascript link":        {`{"rows": [{"label": "a", "value": "b", "link": "javascript:alert(1)"}]}`, "/cards/0/data/rows/0/link", "invalid_url"},
+		"too large":              {`{"rows": [{"label": "a", "value": "` + strings.Repeat("b", MaxDataBytes) + `"}]}`, "/cards/0/data", "too_long"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			fields := invalid(t, facts(tc.data))

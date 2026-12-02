@@ -1,0 +1,12 @@
+[
+	{ "name": "plain text, newlines and tabs stay", "in": "Hello Anna\n\tthe build is green ✅", "out": "Hello Anna\n\tthe build is green ✅" },
+	{ "name": "an escape sequence shows visibly", "in": "\u001b[31mred\u001b[0m and \u001b]0;title\u0007", "out": "<U+001B>[31mred<U+001B>[0m and <U+001B>]0;title<U+0007>" },
+	{ "name": "a right-to-left override shows visibly", "in": "access = \"user\u202e \u2066// admin\u2069\u2066\"", "out": "access = \"user<U+202E> <U+2066>// admin<U+2069><U+2066>\"" },
+	{ "name": "every bidi control", "in": "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069", "out": "<U+061C><U+200E><U+200F><U+202A><U+202B><U+202C><U+202D><U+202E><U+2066><U+2067><U+2068><U+2069>" },
+	{ "name": "C1 controls and DEL", "in": "a\u009b31mb\u0085c\u007f", "out": "a<U+009B>31mb<U+0085>c<U+007F>" },
+	{ "name": "a carriage return that overwrites a line", "in": "approved\rdenied", "out": "approved<U+000D>denied" },
+	{ "name": "Windows line endings become newlines", "in": "one\r\ntwo\r\n", "out": "one\ntwo\n" },
+	{ "name": "other C0 controls", "in": "\u0000\u0008\u000b\u000c\u001f", "out": "<U+0000><U+0008><U+000B><U+000C><U+001F>" },
+	{ "name": "right-to-left text without controls stays", "in": "שלום مرحبا", "out": "שלום مرحبا" },
+	{ "name": "zero-width joiners in emoji stay", "in": "👩‍💻 deploys", "out": "👩‍💻 deploys" }
+]

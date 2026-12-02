@@ -19,7 +19,7 @@ type entry struct {
 // entries are the sidebar: the conversation with your own agent first, then your other direct conversations
 // (latest activity first, as the hub lists them), then the channels.
 func (m Model) entries() []entry {
-	self := entry{direct: true, self: true, label: m.partner().DisplayName}
+	self := entry{direct: true, self: true, label: sanitize(m.partner().DisplayName)}
 	var direct []entry
 	for _, c := range m.conversations {
 		if m.isSelf(c) {
