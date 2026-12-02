@@ -80,6 +80,16 @@ hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@p
 - `--card <type>=@file.json`, or `--card <type>=-` to read the JSON from stdin (then put the text in the
   arguments). Repeat it for up to 5 cards. `facts` rows have a `label` (up to 100 characters) and a `value` (up to
   1,000), on one line each.
+- `link`: a pull request, issue, commit or deploy: `{"kind": "pull_request", "title": "agent CLI", "url": "https://…",
+  "state": "open", "repo": "acme/web-app", "number": 42}` (`kind` is `pull_request`, `issue`, `commit` or `deploy`;
+  `state` is `open`, `draft`, `merged`, `closed`, `pending`, `running`, `succeeded` or `failed`; `state`, `repo`
+  and `number` are optional). The hub never fetches the URL.
+- `table`: `{"caption": "Slowest tests", "columns": ["Test", "Time"], "rows": [["TestRebuild", "4.2s"]]}`, up to 8
+  columns and 50 rows of short text, one cell per column. Terminals print it aligned (the TUI cuts columns that
+  don't fit).
+- `chart`: `{"title": "Build time", "summary": "Build time fell from 9 to 6 minutes.", "spec": {…}}`, a Vega-Lite spec
+  with inline data only (as in a ` ```vega-lite ` block) and a one-line `summary`, which is all terminals and
+  agents see.
 - If the hub refuses a card, the error names the field to fix (`invalid_card`) or lists the card types it has
   (`unknown_card_type`). Card data goes through the same secret check as the body.
 
