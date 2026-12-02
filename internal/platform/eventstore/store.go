@@ -27,10 +27,13 @@ const (
 	maxPolicyDepth = 8
 )
 
-// Projector updates read models inside the command's transaction. It must be deterministic.
+// Projector updates read models inside the command's transaction. It must be deterministic, so that Rebuild can
+// replay the log into the read models it owns and get the same result.
 type Projector interface {
 	Name() string
 	Project(ctx context.Context, tx pgx.Tx, e Recorded) error
+	// Reset empties the projector's read models before Rebuild replays the log into them.
+	Reset(ctx context.Context, tx pgx.Tx) error
 }
 
 // Policy reacts to an event inside the same transaction with follow-up events
@@ -50,6 +53,7 @@ type Options struct {
 	Projectors []Projector
 	Policies   []Policy
 	Guard      Guard
+	Upcasters  []Upcaster // every event type's version chain; see Upcaster
 	Clock      kernel.Clock
 	Logger     *slog.Logger
 }
@@ -60,13 +64,22 @@ type Store struct {
 	projectors []Projector
 	policies   []Policy
 	guard      Guard
+	versions   versions
 	clock      kernel.Clock
 	logger     *slog.Logger
 }
 
-// New creates a Store.
+// New creates a Store. It panics if opts.Upcasters don't form a chain from version 1 for every type: that is a
+// wiring mistake, which any test that builds the Store finds.
 func New(pool *pgxpool.Pool, opts Options) *Store {
-	s := &Store{pool: pool, projectors: opts.Projectors, policies: opts.Policies, guard: opts.Guard, clock: opts.Clock, logger: opts.Logger}
+	versions, err := newVersions(opts.Upcasters)
+	if err != nil {
+		panic("eventstore: " + err.Error())
+	}
+	s := &Store{
+		pool: pool, projectors: opts.Projectors, policies: opts.Policies, guard: opts.Guard, versions: versions,
+		clock: opts.Clock, logger: opts.Logger,
+	}
 	if s.clock == nil {
 		s.clock = kernel.SystemClock{}
 	}
@@ -189,6 +202,10 @@ func (s *Store) appendAndProject(ctx context.Context, tx pgx.Tx, cmd Command, ev
 		}
 		round := make([]Recorded, 0, len(queue))
 		for _, p := range queue {
+			if v, current := kernel.VersionOf(p.event.Data), s.versions.current(p.event.Data.EventType()); v != current {
+				return nil, fmt.Errorf("eventstore: %s is written as version %d, but its current version is %d "+
+					"(bump EventVersion and register an upcaster together)", p.event.Data.EventType(), v, current)
+			}
 			rec, err := insert(ctx, tx, p, cmd.Via, now, &correlation)
 			if err != nil {
 				return nil, err
@@ -315,9 +332,18 @@ func storeResponse(ctx context.Context, tx pgx.Tx, cmd Command, result any, last
 	return err
 }
 
-// ReadAfter returns up to limit events with seq > after, in order.
+// ReadAfter returns up to limit events with seq > after, in order, upcast to their current versions.
 func (s *Store) ReadAfter(ctx context.Context, after int64, limit int) ([]Recorded, error) {
-	rows, err := s.pool.Query(ctx, `
+	return s.readAfter(ctx, s.pool, after, limit)
+}
+
+// querier is a pool or a transaction.
+type querier interface {
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+}
+
+func (s *Store) readAfter(ctx context.Context, q querier, after int64, limit int) ([]Recorded, error) {
+	rows, err := q.Query(ctx, `
 		SELECT seq, id, type, version, occurred_at, actor_id, via, subject, scope, coalesce(causation_id, ''), correlation_id, payload
 		FROM events WHERE seq > $1 ORDER BY seq LIMIT $2`, after, limit)
 	if err != nil {
@@ -326,11 +352,13 @@ func (s *Store) ReadAfter(ctx context.Context, after int64, limit int) ([]Record
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Recorded, error) {
 		var r Recorded
 		var via []byte
-		err := row.Scan(&r.Seq, &r.ID, &r.Type, &r.Version, &r.OccurredAt, &r.ActorID, &via, &r.Subject, &r.Scope, &r.CausationID, &r.CorrelationID, &r.Payload)
-		if err == nil {
-			err = json.Unmarshal(via, &r.Via)
+		if err := row.Scan(&r.Seq, &r.ID, &r.Type, &r.Version, &r.OccurredAt, &r.ActorID, &via, &r.Subject, &r.Scope, &r.CausationID, &r.CorrelationID, &r.Payload); err != nil {
+			return r, err
 		}
-		return r, err
+		if err := json.Unmarshal(via, &r.Via); err != nil {
+			return r, fmt.Errorf("decode via of seq %d: %w", r.Seq, err)
+		}
+		return r, s.versions.upcast(&r)
 	})
 }
 

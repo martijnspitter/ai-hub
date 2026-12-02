@@ -98,7 +98,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make setup` | install dependencies (pnpm, Playwright chromium, Go modules) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
-  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `integrations/pi-hub-bridge`) |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` | all / Redocly (API rules in `redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web and `integrations/pi-hub-bridge`) / no migration on `main` edited, renamed or deleted |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web and `integrations/pi-hub-bridge`) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |

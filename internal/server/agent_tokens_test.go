@@ -21,7 +21,7 @@ import (
 // ownerOnlyOperations are the operations that must refuse agent tokens. The spec marks them `x-person-only: true`;
 // TestEverySpecPersonOnlyOperationRefusesAgentTokens covers whatever the spec marks, this list makes sure none of
 // these loses its mark.
-var ownerOnlyOperations = []string{"create_agent_token", "list_tokens", "revoke_token"}
+var ownerOnlyOperations = []string{"create_agent_token", "list_tokens", "revoke_token", "rebuild_projections"}
 
 func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 	ctx := context.Background()
@@ -47,6 +47,12 @@ func TestOwnerOnlyOperationsRefuseAgentTokens(t *testing.T) {
 		"revoke_token": func() (int, *client.Problem) {
 			// Even its owner's own token: an agent can't sign its owner out.
 			r, _ := agent.RevokeTokenWithResponse(ctx, personTokenID)
+			return r.StatusCode(), r.ApplicationproblemJSONDefault
+		},
+		"rebuild_projections": func() (int, *client.Problem) {
+			// Even the admin's own agent (Anna is the first person, so an admin).
+			r, _ := agent.RebuildProjectionsWithResponse(ctx, &client.RebuildProjectionsParams{IdempotencyKey: key()},
+				client.RebuildProjectionsRequest{Projection: "all"})
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		},
 	}

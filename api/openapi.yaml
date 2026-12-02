@@ -38,6 +38,8 @@ tags:
     description: A snapshot to start from, then the live event stream.
   - name: inbox
     description: Each person's and agent's durable queue of messages that need their attention.
+  - name: admin
+    description: Running the hub. Admins only.
 security:
   - bearerAuth: []
   - cookieAuth: []
@@ -1500,6 +1502,45 @@ paths:
                   $ref: "#/components/examples/InboxItemDelivered"
         default:
           $ref: "#/components/responses/Problem"
+  /admin/rebuild:
+    post:
+      operationId: rebuild_projections
+      tags: [admin]
+      x-person-only: true
+      summary: Rebuild read models from the event log
+      description: |
+        Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+        them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+        transaction: writes wait until it is done, and reads see the old read models until it commits.
+
+        Admins only, with a person token: an agent token gets 403 `person_only`, even the admin's own agent's
+        (ADR-0027), and a member gets 403 `admin_required`. Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+        the same read models.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RebuildProjectionsRequest"
+            example:
+              projection: all
+      responses:
+        "200":
+          description: What was rebuilt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RebuiltProjections"
+              example:
+                projections: [identity, messaging, inbox]
+                events: 1842
+                seq: 1842
+        default:
+          $ref: "#/components/responses/Problem"
 
 components:
   securitySchemes:
@@ -2099,6 +2140,33 @@ components:
           type: string
           format: date-time
           description: When the state last changed.
+    RebuildProjectionsRequest:
+      type: object
+      additionalProperties: false
+      required: [projection]
+      properties:
+        projection:
+          type: string
+          minLength: 1
+          description: "A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names."
+    RebuiltProjections:
+      type: object
+      additionalProperties: false
+      required: [projections, events, seq]
+      properties:
+        projections:
+          type: array
+          items:
+            type: string
+          description: The projections that were rebuilt.
+        events:
+          type: integer
+          format: int64
+          description: How many events were replayed.
+        seq:
+          type: integer
+          format: int64
+          description: Seq of the last event replayed. The read models now reflect the log up to here.
 
   parameters:
     InboxItemId:

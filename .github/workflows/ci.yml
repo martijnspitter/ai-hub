@@ -18,6 +18,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # lint-migrations compares with origin/main
+      - run: make lint-migrations
       - uses: ./.github/actions/setup-go-cached
         with:
           cache-name: lint

@@ -12,7 +12,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: docker db-reset install help setup web-add check lint lint-go lint-web lint-api gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
+.PHONY: docker db-reset install help setup web-add check lint lint-go lint-web lint-api lint-migrations gen-check fmt test test-go test-web e2e gen build build-web build-go dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -30,7 +30,7 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 
 check: lint test ## Everything CI runs, except e2e
 
-lint: lint-api lint-go lint-web ## Lint API description, Go and web
+lint: lint-api lint-go lint-web lint-migrations ## Lint API description, Go, web and migrations
 
 lint-go:
 	$(GO_TOOL) golangci-lint run ./...
@@ -41,6 +41,26 @@ lint-web:
 
 lint-api:
 	pnpm exec redocly lint hub
+
+# Migrations are forward-only (ADR-0015): one that is on main may have been applied, so it is never edited, renamed or
+# deleted. Compares the working tree with where this branch left $(MIGRATIONS_BASE) (CI needs the history: fetch-depth 0).
+MIGRATIONS_BASE ?= origin/main
+lint-migrations: ## Fail if a migration on main was changed, or a new one isn't numbered above main's newest
+	@changed="$$(git diff --name-only --diff-filter=MDRT --merge-base $(MIGRATIONS_BASE) -- 'migrations/*.sql')" || exit 1; \
+	if [ -n "$$changed" ]; then \
+		echo "error: migrations already on $(MIGRATIONS_BASE) were changed:"; echo "$$changed" | sed 's/^/  /'; \
+		echo "hint: never edit an applied migration; undo the change and add a new migration instead (migrations/README.md)"; \
+		exit 1; \
+	fi; \
+	top="$$(git ls-tree --name-only $(MIGRATIONS_BASE) migrations/ | sed -n 's|^migrations/\([0-9]*\)_.*\.sql$$|\1|p' | sort | tail -1)"; \
+	for f in $$(git diff --name-only --diff-filter=A --merge-base $(MIGRATIONS_BASE) -- 'migrations/*.sql'); do \
+		n="$$(basename "$$f" | sed 's/_.*//')"; \
+		if [ "$$(expr "$$n" \> "$$top")" != 1 ]; then \
+			echo "error: $$f is numbered at or below the newest migration on $(MIGRATIONS_BASE) ($$top)"; \
+			echo "hint: databases that already ran $$top refuse an older-numbered migration; renumber it above $$top"; \
+			exit 1; \
+		fi; \
+	done
 
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...

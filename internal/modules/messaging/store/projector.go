@@ -92,5 +92,15 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 	return nil
 }
 
+// Reset implements eventstore.Projector.
+func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `
+		DELETE FROM space_members;
+		DELETE FROM messages;
+		DELETE FROM threads;
+		DELETE FROM spaces`)
+	return err
+}
+
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }

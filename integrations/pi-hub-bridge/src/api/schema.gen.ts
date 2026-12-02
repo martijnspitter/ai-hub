@@ -775,6 +775,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/rebuild": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rebuild read models from the event log
+         * @description Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+         *     them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+         *     transaction: writes wait until it is done, and reads see the old read models until it commits.
+         *
+         *     Admins only, with a person token: an agent token gets 403 `person_only`, even the admin's own agent's
+         *     (ADR-0027), and a member gets 403 `admin_required`. Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+         *     the same read models.
+         */
+        post: operations["rebuild_projections"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1139,6 +1165,24 @@ export interface components {
              * @description When the state last changed.
              */
             updated_at: string;
+        };
+        RebuildProjectionsRequest: {
+            /** @description A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names. */
+            projection: string;
+        };
+        RebuiltProjections: {
+            /** @description The projections that were rebuilt. */
+            projections: string[];
+            /**
+             * Format: int64
+             * @description How many events were replayed.
+             */
+            events: number;
+            /**
+             * Format: int64
+             * @description Seq of the last event replayed. The read models now reflect the log up to here.
+             */
+            seq: number;
         };
     };
     responses: {
@@ -2879,6 +2923,54 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InboxItem"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    rebuild_projections: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "projection": "all"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RebuildProjectionsRequest"];
+            };
+        };
+        responses: {
+            /** @description What was rebuilt. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "projections": [
+                     *         "identity",
+                     *         "messaging",
+                     *         "inbox"
+                     *       ],
+                     *       "events": 1842,
+                     *       "seq": 1842
+                     *     }
+                     */
+                    "application/json": components["schemas"]["RebuiltProjections"];
                 };
             };
             default: components["responses"]["Problem"];

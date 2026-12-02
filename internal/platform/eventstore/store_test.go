@@ -148,6 +148,11 @@ func (p projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded
 	return err
 }
 
+func (projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, "DELETE FROM notes")
+	return err
+}
+
 func TestProjectorsRunInTheSameTransaction(t *testing.T) {
 	ctx := context.Background()
 	pool := newPool(t)
@@ -296,6 +301,7 @@ func (slowProjector) Project(context.Context, pgx.Tx, eventstore.Recorded) error
 	time.Sleep(time.Duration(rand.IntN(2000)) * time.Microsecond)
 	return nil
 }
+func (slowProjector) Reset(context.Context, pgx.Tx) error { return nil }
 
 func TestCursorReadersNeverSkipEventsUnderConcurrentWrites(t *testing.T) {
 	ctx := context.Background()

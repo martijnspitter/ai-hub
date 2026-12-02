@@ -51,5 +51,11 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 	return q.SetItemState(ctx, SetItemStateParams{ID: ev.ItemID, State: state, UpdatedAt: e.OccurredAt})
 }
 
+// Reset implements eventstore.Projector.
+func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	_, err := tx.Exec(ctx, `DELETE FROM inbox_items`)
+	return err
+}
+
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
