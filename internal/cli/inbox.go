@@ -295,7 +295,7 @@ var waitedKind = map[client.InboxItemKind]string{
 
 func renderWaitedItem(w io.Writer, it client.InboxItem) error {
 	m := it.Message
-	_, _ = fmt.Fprintf(w, "%s in thread %s (inbox item %s)\n\n%s · %s\n", waitedKind[it.Kind], it.ThreadId, it.Id, byline(m), when(&m.CreatedAt))
+	_, _ = fmt.Fprintf(w, "%s in thread %s (inbox item %s)\n\n%s · %s\n", waitedKind[it.Kind], it.ThreadId, it.Id, byline(m), postedAt(m))
 	for _, line := range strings.Split(shownBody(m), "\n") {
 		_, _ = fmt.Fprintln(w, "  "+line)
 	}

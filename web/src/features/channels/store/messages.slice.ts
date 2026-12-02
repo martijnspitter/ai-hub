@@ -2,10 +2,17 @@ import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolk
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type { Message, MessageDeletedPayload, MessagePostedPayload } from "../types/channel.types";
+import type {
+	Message,
+	MessageDeletedPayload,
+	MessageEditedPayload,
+	MessagePostedPayload,
+} from "../types/channel.types";
 import {
-	keepTombstone,
+	edited,
+	keepNewer,
 	MESSAGE_DELETED,
+	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
 	tombstone,
@@ -17,9 +24,9 @@ const messages = createEntityAdapter<Message>({
 	sortComparer: (a, b) => compareTimestamps(a.createdAt, b.createdAt) || a.id.localeCompare(b.id),
 });
 
-// Messages by id: seeded by `get_thread`, kept live by `message.posted` and `message.deleted`. Events are kept even
-// for a thread whose snapshot is still loading, so a message posted (or deleted) meanwhile isn't lost when the
-// (older) snapshot lands.
+// Messages by id: seeded by `get_thread`, kept live by `message.posted`, `message.edited` and `message.deleted`.
+// Events are kept even for a thread whose snapshot is still loading, so a message posted (edited, deleted) meanwhile
+// isn't lost when the (older) snapshot lands.
 const messagesSlice = createSlice({
 	name: "messages",
 	initialState: messages.getInitialState(),
@@ -29,13 +36,18 @@ const messagesSlice = createSlice({
 			.addCase(threadLoaded, (state, action) => {
 				messages.setMany(
 					state,
-					action.payload.messages.map((m) => keepTombstone(state.entities[m.id], m)),
+					action.payload.messages.map((m) => keepNewer(state.entities[m.id], m)),
 				);
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
 					if (isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
 						messages.addOne(state, messageFromEvent(event));
+					} else if (isEventOfType<MessageEditedPayload>(event, MESSAGE_EDITED)) {
+						const known = state.entities[event.payload.message_id];
+						if (known) {
+							messages.setOne(state, edited(known, event));
+						}
 					} else if (isEventOfType<MessageDeletedPayload>(event, MESSAGE_DELETED)) {
 						const known = state.entities[event.payload.message_id];
 						if (known) {

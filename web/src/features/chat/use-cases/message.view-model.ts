@@ -14,6 +14,8 @@ export interface MessageViewModel {
 	/** Harness and session label, e.g. "claude-code · #13 agent CLI"; empty for messages without provenance. */
 	readonly provenance: string;
 	readonly time: string;
+	/** "edited 10:40" once the message was edited (#87); otherwise null. */
+	readonly edited: string | null;
 	readonly body: string;
 	/** The cards this client draws, below the body; others are left out (the body stands for them). */
 	readonly cards: readonly CardViewModel[];
@@ -29,6 +31,10 @@ export function toMessageViewModel(message: Message): MessageViewModel {
 		isAgent: message.author.type === "agent",
 		provenance: provenance(message),
 		time: formatDateTime(message.createdAt),
+		edited:
+			message.editedAt && !message.deleted
+				? translate("message.edited", { time: formatDateTime(message.editedAt) })
+				: null,
 		body: message.body,
 		cards: toCardViewModels(message.cards),
 		deleted: message.deleted

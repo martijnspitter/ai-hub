@@ -51,6 +51,7 @@ const (
 	textAnswerCancelled    = "Not answered"
 	textAnswered           = "Answered %q"
 	textMessageDeleted     = "message deleted by %s · %s"
+	textEdited             = "edited %s"
 )
 
 // fenceLabels head fenced blocks the web app draws instead of showing as code.

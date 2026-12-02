@@ -52,6 +52,7 @@ export function message(id: string, author: Actor, body: string, minute = 10): M
 		channel_id: spaceId,
 		author,
 		body,
+		version: 1,
 		created_at: `2026-12-01T10:${String(minute).padStart(2, "0")}:00Z`,
 	};
 }

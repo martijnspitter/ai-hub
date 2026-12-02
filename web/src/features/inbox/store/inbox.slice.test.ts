@@ -146,4 +146,20 @@ describe("inbox slice", () => {
 		);
 		expect(selectInboxAsk(root(state), "msg_q")?.state).toBe("answered");
 	});
+
+	it("marks an ask cancelled when its question is deleted (ask.cancelled)", () => {
+		const state = inboxReducer(
+			inboxReducer(undefined, bootstrapReceived(bootstrap)),
+			eventsReceived([
+				event("ask.created", {
+					ask_id: "ask_1",
+					kind: "approve",
+					options: ["approve", "deny"],
+					message_id: "msg_q",
+				}),
+				event("ask.cancelled", { ask_id: "ask_1", message_id: "msg_q" }),
+			]),
+		);
+		expect(selectInboxAsk(root(state), "msg_q")?.state).toBe("cancelled");
+	});
 });

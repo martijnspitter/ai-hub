@@ -13,6 +13,7 @@ function message(author: Message["author"]): Message {
 		body: "PR is up.",
 		via: { harness: "pi", label: "#94 agent tokens" },
 		createdAt: "2026-12-01T10:05:00Z",
+		version: 1,
 	};
 }
 
@@ -42,6 +43,13 @@ describe("toMessageViewModel", () => {
 		expect(view.deleted).toMatch(/^Message deleted by Anna · /);
 		expect(view.body).toBe("");
 		expect(toMessageViewModel(message(anna)).deleted).toBeNull();
+	});
+
+	it("marks an edited message edited, with when (#87)", () => {
+		expect(toMessageViewModel(message(anna)).edited).toBeNull();
+		expect(
+			toMessageViewModel({ ...message(anna), version: 2, editedAt: "2026-12-01T10:40:00Z" }).edited,
+		).toMatch(/^edited /);
 	});
 
 	it("shows a person's message under their name", () => {

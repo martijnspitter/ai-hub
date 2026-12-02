@@ -67,7 +67,7 @@ func setup(t *testing.T) hub {
 	})
 	identity := identityapp.New(events, pool, c)
 	return hub{
-		inbox: app.New(events, pool, identity, nil, c), messaging: messagingapp.New(events, pool, identity, identity),
+		inbox: app.New(events, pool, identity, nil, c), messaging: messagingapp.New(events, pool, identity, identity, nil),
 		identity: identity, clock: c,
 	}
 }

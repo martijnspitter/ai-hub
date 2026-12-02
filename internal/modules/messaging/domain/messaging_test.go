@@ -109,7 +109,7 @@ func TestMessagesCarryCardsFromTheCatalog(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply, created, joined).
 		When(reply("PR is up", card("facts", 1, `{"rows": [{"label": "\u001b]8;;https://acme.test\u0007PR", "value": "#42"}]}`))).ThenError("invalid_card")
 	kerneltest.Given(t, Channel{}, apply, created, joined).
-		When(reply("PR is up", card("status", 1, `{}`))).ThenError("unknown_card_type")
+		When(reply("PR is up", card("progress", 1, `{}`))).ThenError("unknown_card_type")
 	kerneltest.Given(t, Channel{}, apply, created, joined).
 		When(reply("  ", card("facts", 1, `{"rows": [{"label": "PR", "value": "#42"}]}`))).ThenError("empty_message")
 	kerneltest.Given(t, Channel{}, apply, created).

@@ -16,6 +16,7 @@ const root: Message = {
 	body: "Starting on #26.",
 	via: { harness: "pi", label: "#26 web" },
 	createdAt: "2026-12-01T10:00:00Z",
+	version: 1,
 };
 
 function run(getThread: IChannelsAdapter["getThread"]) {

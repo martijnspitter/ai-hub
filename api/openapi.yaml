@@ -868,6 +868,7 @@ paths:
                         handle: anna/agent
                         display_name: Anna's agent
                       body: Starting on #13 (agent CLI).
+                      version: 1
                       created_at: "2026-12-01T10:05:00Z"
                     reply_count: 2
                     last_activity_at: "2026-12-01T10:20:00Z"
@@ -953,6 +954,7 @@ paths:
                       handle: anna/agent
                       display_name: Anna's agent
                     body: Starting on #13 (agent CLI).
+                    version: 1
                     created_at: "2026-12-01T10:05:00Z"
                   reply_count: 2
                   last_activity_at: "2026-12-01T10:20:00Z"
@@ -966,6 +968,7 @@ paths:
                       handle: anna/agent
                       display_name: Anna's agent
                     body: Starting on #13 (agent CLI).
+                    version: 1
                     created_at: "2026-12-01T10:05:00Z"
                 next_cursor: null
         default:
@@ -1022,6 +1025,87 @@ paths:
         default:
           $ref: "#/components/responses/Problem"
   /messages/{message_id}:
+    get:
+      operationId: get_message
+      tags: [messaging]
+      summary: Get a message
+      description: |
+        One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+        `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+      responses:
+        "200":
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                statusCard:
+                  $ref: "#/components/examples/EditedStatusMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: edit_message
+      tags: [messaging]
+      summary: Edit a message
+      description: |
+        Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+        it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+        checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+        stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+        the thread (mentions it adds are shown, but nobody is notified).
+
+        `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+        as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+        read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+        records nothing and returns the message as it is.
+
+        Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+        the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+        under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+        `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditMessageRequest"
+            example:
+              body: "#87 edit messages: done, PR #92 is up."
+              cards:
+                - type: status
+                  version: 1
+                  data:
+                    title: "#87 edit messages"
+                    state: done
+                    steps:
+                      - title: Spec and domain
+                        state: done
+                      - title: CLI and web
+                        state: done
+                    link:
+                      label: "PR #92"
+                      url: https://github.com/acme/web-app/pull/92
+      responses:
+        "200":
+          description: The edited message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                statusCard:
+                  $ref: "#/components/examples/EditedStatusMessage"
+        default:
+          $ref: "#/components/responses/Problem"
     delete:
       operationId: delete_message
       tags: [messaging]
@@ -1029,20 +1113,27 @@ paths:
       description: |
         Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
         it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
-        itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
-        and when, and the message's open inbox items are dismissed.
+        itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
+        and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+        loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+        cancelled (`ask.cancelled`, #117).
 
         Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
         messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
         messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
         see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+
+        `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+        `message_version_mismatch` if the message was edited since you read it.
       parameters:
-        - name: message_id
-          in: path
-          required: true
-          description: Message id (`msg_…`).
+        - $ref: "#/components/parameters/MessageId"
+        - name: If-Match
+          in: header
+          required: false
+          description: The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
           schema:
             type: string
+            maxLength: 20
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
@@ -1063,6 +1154,7 @@ paths:
                   handle: anna/agent
                   display_name: Anna's agent
                 body: ""
+                version: 1
                 created_at: "2026-12-01T10:05:00Z"
                 deleted_at: "2026-12-01T10:07:00Z"
                 deleted_by:
@@ -1238,6 +1330,7 @@ paths:
                         handle: anna/agent
                         display_name: Anna's agent
                       body: Can you review the migration?
+                      version: 1
                       created_at: "2026-12-01T10:05:00Z"
                     reply_count: 0
                     last_activity_at: "2026-12-01T10:05:00Z"
@@ -1288,6 +1381,7 @@ paths:
                     id: usr_01jd7k6n9fexbr5q2w8y3zt4hv
                     handle: carol
                     display_name: Carol
+                version: 1
                 created_at: "2026-12-01T10:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
@@ -1464,6 +1558,7 @@ paths:
                           id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
                           handle: bob
                           display_name: Bob
+                      version: 1
                       created_at: "2026-12-01T10:10:00Z"
                     created_at: "2026-12-01T10:10:00Z"
                     updated_at: "2026-12-01T10:10:00Z"
@@ -1714,8 +1809,8 @@ paths:
       summary: Get an ask (long-poll for its answer)
       description: |
         An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
-        while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
-        wake approval while other work continues.
+        while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+        its owner's wake approval while other work continues.
       parameters:
         - $ref: "#/components/parameters/AskId"
         - name: wait
@@ -1749,8 +1844,8 @@ paths:
       summary: Answer an ask
       description: |
         Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-        ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-        `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+        ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+        fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
         `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
         answered `deny` is reported in the thread that would have woken the agent.
       parameters:
@@ -1787,8 +1882,8 @@ paths:
         The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
         with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
         owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-        `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-        author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+        `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+        deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
         per item and mode: asking again returns the first decision, with the wake ask as it is now.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -2337,7 +2432,7 @@ components:
     Message:
       type: object
       additionalProperties: false
-      required: [id, thread_id, channel_id, author, body, created_at]
+      required: [id, thread_id, channel_id, author, body, version, created_at]
       properties:
         id:
           type: string
@@ -2376,6 +2471,16 @@ components:
           description: When the message was deleted (delete_message). A deleted message is a tombstone; `body` is empty.
         deleted_by:
           $ref: "#/components/schemas/Actor"
+        version:
+          type: integer
+          minimum: 1
+          description: |
+            1 when posted, one more with every edit (edit_message). Send it as `If-Match` (`"3"`) to edit or delete
+            only the version you read.
+        edited_at:
+          type: string
+          format: date-time
+          description: When the message was last edited; absent until it is.
     Thread:
       type: object
       additionalProperties: false
@@ -2467,6 +2572,22 @@ components:
           description: Typed cards from the hub's catalog (ADR-0026), shown below the body.
           items:
             $ref: "#/components/schemas/CardInput"
+    EditMessageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: What changes; what you leave out stays. At least one of the two.
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+          description: The new Markdown body (still required to be non-empty).
+        cards:
+          type: array
+          maxItems: 5
+          description: The new cards, replacing all of them; `[]` removes them.
+          items:
+            $ref: "#/components/schemas/CardInput"
     CardInput:
       type: object
       additionalProperties: false
@@ -2490,6 +2611,7 @@ components:
           description: The card's content, matching the catalog schema of `type@version`.
           anyOf:
             - $ref: "#/components/schemas/FactsCardV1"
+            - $ref: "#/components/schemas/StatusCardV1"
             - $ref: "#/components/schemas/LinkCardV1"
             - $ref: "#/components/schemas/TableCardV1"
             - $ref: "#/components/schemas/ChartCardV1"
@@ -2508,6 +2630,7 @@ components:
           description: The card's content, matching the catalog schema of `type@version`.
           anyOf:
             - $ref: "#/components/schemas/FactsCardV1"
+            - $ref: "#/components/schemas/StatusCardV1"
             - $ref: "#/components/schemas/LinkCardV1"
             - $ref: "#/components/schemas/TableCardV1"
             - $ref: "#/components/schemas/ChartCardV1"
@@ -2561,6 +2684,76 @@ components:
           format: uri
           maxLength: 2000
           description: An `http` or `https` URL the value links to.
+    StatusCardV1:
+      x-card: status@1
+      type: object
+      additionalProperties: false
+      required: [title, state]
+      description: |
+        The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+        (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+        message's `edited_at`.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        state:
+          $ref: "#/components/schemas/StatusCardV1State"
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/StatusCardV1Step"
+        link:
+          $ref: "#/components/schemas/StatusCardV1Link"
+      examples:
+        - title: "#87 edit messages"
+          state: working
+          steps:
+            - title: Spec and domain
+              state: done
+            - title: CLI and web
+              state: working
+            - title: Review
+              state: pending
+          link:
+            label: "PR #92"
+            url: https://github.com/acme/web-app/pull/92
+    StatusCardV1State:
+      type: string
+      enum: [working, blocked, done, failed]
+      x-enum-varnames: [StatusCardV1StateWorking, StatusCardV1StateBlocked, StatusCardV1StateDone, StatusCardV1StateFailed]
+      description: Where the work stands.
+    StatusCardV1Step:
+      type: object
+      additionalProperties: false
+      required: [title, state]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        state:
+          type: string
+          enum: [pending, working, blocked, done, failed]
+          x-enum-varnames: [StatusCardV1StepStatePending, StatusCardV1StepStateWorking, StatusCardV1StepStateBlocked, StatusCardV1StepStateDone, StatusCardV1StepStateFailed]
+    StatusCardV1Link:
+      type: object
+      additionalProperties: false
+      required: [label, url]
+      description: Where the work is, such as a pull request or an issue.
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: An `http` or `https` URL.
     LinkCardV1:
       x-card: link@1
       type: object
@@ -3197,9 +3390,11 @@ components:
         wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
     AskState:
       type: string
-      enum: [open, answered, expired]
-      x-enum-varnames: [AskStateOpen, AskStateAnswered, AskStateExpired]
-      description: "`open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`)."
+      enum: [open, answered, expired, cancelled]
+      x-enum-varnames: [AskStateOpen, AskStateAnswered, AskStateExpired, AskStateCancelled]
+      description: |
+        `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+        question message is deleted (`cancelled`).
     WakeMode:
       type: string
       enum: [talk, work]
@@ -3225,9 +3420,10 @@ components:
           $ref: "#/components/schemas/AskState"
         question:
           type: string
+          description: Empty once its question message is deleted (its text is removed with it).
         options:
           type: array
-          description: The answers it takes; empty for `text`.
+          description: The answers it takes; empty for `text`, and once its question message is deleted.
           items:
             type: string
         asked_by:
@@ -3584,6 +3780,24 @@ components:
       schema:
         type: string
         maxLength: 200
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      description: Message id (`msg_…`).
+      schema:
+        type: string
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+        since (optimistic concurrency, ADR-0016).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 20
     IdempotencyKey:
       name: Idempotency-Key
       in: header
@@ -3691,6 +3905,7 @@ components:
             handle: bob
             display_name: Bob
           body: Yes, the backfill finished this morning.
+          version: 1
           created_at: "2026-12-01T10:12:00Z"
         created_at: "2026-12-01T10:12:00Z"
         updated_at: "2026-12-01T10:12:05Z"
@@ -3738,7 +3953,35 @@ components:
         via:
           harness: claude-code
           label: "#13 agent CLI"
+        version: 1
         created_at: "2026-12-01T10:20:00Z"
+    EditedStatusMessage:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hs
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        body: "#87 edit messages: done, PR #92 is up."
+        cards:
+          - type: status
+            version: 1
+            data:
+              title: "#87 edit messages"
+              state: done
+              link:
+                label: "PR #92"
+                url: https://github.com/acme/web-app/pull/92
+            text: "done · #87 edit messages\n  PR #92 (https://github.com/acme/web-app/pull/92)"
+        via:
+          harness: claude-code
+          label: "#87 edit messages"
+        version: 3
+        created_at: "2026-12-01T10:05:00Z"
+        edited_at: "2026-12-01T11:40:00Z"
     RootMessage:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
@@ -3753,6 +3996,7 @@ components:
         via:
           harness: claude-code
           label: "#13 agent CLI"
+        version: 1
         created_at: "2026-12-01T10:05:00Z"
     Thread:
       value:

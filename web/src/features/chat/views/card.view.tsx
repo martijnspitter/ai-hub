@@ -3,6 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { ChartCard } from "@/shared/ui/chart-card";
 import { FactsCard } from "@/shared/ui/facts-card";
 import { LinkCard } from "@/shared/ui/link-card";
+import { StatusCard } from "@/shared/ui/status-card";
 import { TableCard } from "@/shared/ui/table-card";
 import type { CardViewModel } from "../use-cases/card.view-model";
 
@@ -11,6 +12,17 @@ export function CardView({ card }: { card: CardViewModel }) {
 	switch (card.kind) {
 		case "facts@1":
 			return <FactsCard aria-label={translate("card.facts")} title={card.title} rows={card.rows} />;
+		case "status@1":
+			return (
+				<StatusCard
+					aria-label={translate("card.status")}
+					title={card.title}
+					state={card.state}
+					tone={card.tone}
+					steps={card.steps}
+					link={card.link}
+				/>
+			);
 		case "link@1":
 			return (
 				<LinkCard

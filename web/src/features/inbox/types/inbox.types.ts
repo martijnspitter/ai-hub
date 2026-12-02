@@ -2,7 +2,7 @@ import type { Message } from "@/features/channels";
 
 export type InboxItemKind = "mention" | "dm" | "reply" | "ask";
 export type AskKind = "text" | "choice" | "approve" | "wake";
-export type AskState = "open" | "answered" | "expired";
+export type AskState = "open" | "answered" | "expired" | "cancelled";
 
 /** An ask (a question that waits for your answer, #12), as the inbox shows it on its item. */
 export interface InboxAsk {
@@ -56,7 +56,7 @@ export interface AskCreatedPayload {
 	readonly message_id: string;
 }
 
-/** Payload of `ask.answered` and `ask.expired`. */
+/** Payload of `ask.answered`, `ask.expired` and `ask.cancelled`. */
 export interface AskClosedPayload {
 	readonly ask_id: string;
 	readonly message_id: string;
