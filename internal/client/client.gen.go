@@ -3537,7 +3537,8 @@ type ClientInterface interface {
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-	// create_runner_token (403 `runner_token_required`).
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -3551,7 +3552,8 @@ type ClientInterface interface {
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-	// create_runner_token (403 `runner_token_required`).
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5231,7 +5233,8 @@ func (c *Client) RegisterRunner(ctx context.Context, params *RegisterRunnerParam
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-// create_runner_token (403 `runner_token_required`).
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
 //
 // Takes any type of body and a specified content type.
 //
@@ -5255,7 +5258,8 @@ func (c *Client) ReportRunnerStatusWithBody(ctx context.Context, params *ReportR
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-// create_runner_token (403 `runner_token_required`).
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -10580,7 +10584,8 @@ type ClientWithResponsesInterface interface {
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-	// create_runner_token (403 `runner_token_required`).
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -10594,7 +10599,8 @@ type ClientWithResponsesInterface interface {
 	// (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 	// changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 	// a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-	// create_runner_token (403 `runner_token_required`).
+	// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+	// keep its Idempotency-Key.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -15305,7 +15311,8 @@ func (c *ClientWithResponses) RegisterRunnerWithResponse(ctx context.Context, pa
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-// create_runner_token (403 `runner_token_required`).
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -15325,7 +15332,8 @@ func (c *ClientWithResponses) ReportRunnerStatusWithBodyWithResponse(ctx context
 // (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
 // changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
 // a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-// create_runner_token (403 `runner_token_required`).
+// create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+// keep its Idempotency-Key.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

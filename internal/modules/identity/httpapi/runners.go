@@ -86,7 +86,7 @@ func (h *Identity) ReportRunnerStatus(ctx context.Context, req api.ReportRunnerS
 	if req.Body.Repos != nil {
 		inv.Repos = append([]string{}, *req.Body.Repos...)
 	}
-	r, err := h.svc.ReportRunnerStatus(ctx, a, req.Params.IdempotencyKey, string(req.Body.Presence), inv)
+	r, err := h.svc.ReportRunnerStatus(ctx, a, string(req.Body.Presence), inv)
 	if err != nil {
 		return nil, err
 	}

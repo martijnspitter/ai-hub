@@ -267,12 +267,13 @@ func (s *Service) IssueRunnerToken(ctx context.Context, assertion string) (Runne
 }
 
 // ReportRunnerStatus records the presence and inventory the runner behind a's token reports. Only with a token
-// from IssueRunnerToken.
-func (s *Service) ReportRunnerStatus(ctx context.Context, a auth.Actor, idemKey, presence string, inv domain.Inventory) (RunnerView, error) {
+// from IssueRunnerToken. A report is idempotent by nature (repeating it changes nothing), and runners send one
+// every 30 seconds, so its Idempotency-Key isn't stored: that would keep a row per heartbeat forever.
+func (s *Service) ReportRunnerStatus(ctx context.Context, a auth.Actor, presence string, inv domain.Inventory) (RunnerView, error) {
 	if a.RunnerID == "" || a.Credential != auth.CredentialAgent {
 		return RunnerView{}, domain.ErrRunnerTokenRequired
 	}
-	cmd := a.Command("report_runner_status", idemKey, eventstore.HashRequest(presence, fmt.Sprint(inv.Harnesses), fmt.Sprint(inv.Repos)))
+	cmd := a.Command("report_runner_status", "", "")
 	_, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		var r domain.Runner
 		switch row, err := store.New(tx).RunnerByID(ctx, a.RunnerID); {

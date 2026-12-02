@@ -1320,7 +1320,8 @@ export interface paths {
          *     (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
          *     changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
          *     a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
-         *     create_runner_token (403 `runner_token_required`).
+         *     create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+         *     keep its Idempotency-Key.
          */
         post: operations["report_runner_status"];
         delete?: never;
