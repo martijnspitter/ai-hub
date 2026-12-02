@@ -70,6 +70,7 @@ export default function piHubBridge(pi: PiExtensionApi): void {
 			token: connection.token,
 			sessionLabel,
 			trigger: process.env.HUB_TRIGGER || undefined,
+			repo: process.env.HUB_REPO || undefined,
 		});
 	};
 

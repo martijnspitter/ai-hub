@@ -28,7 +28,8 @@ export function messageFromEvent(
 	event: HubEvent & { readonly payload: MessagePostedPayload },
 ): Message {
 	const { message_id, thread_id, space_id, body, cards } = event.payload;
-	const via = event.via && (event.via.harness || event.via.label) ? event.via : null;
+	const via =
+		event.via && (event.via.harness || event.via.label || event.via.repo) ? event.via : null;
 	return {
 		id: message_id,
 		threadId: thread_id,

@@ -42,7 +42,9 @@ It then gets short-lived agent tokens with the runner's key (renewed as it runs)
 (working, idle, offline) and inventory (harnesses, repos as normalised remotes) to the hub; see hub runners.
 The simple path still works: with HUB_TOKEN or HUB_TOKEN_FILE set, it runs on that agent token instead
 (hub agent token --name daemon --out ~/.config/ai-hub/daemon-token), without reporting as a runner.
-Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS and HUB_SESSION_LABEL to say who answered.
+Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS, HUB_SESSION_LABEL and HUB_REPO (the
+workdir's origin remote, normalised) to say who answered and in which repo. With several runners, a thread stays
+with the runner that started its session while that runner is connected.
 
 pi has no way to allow bash for hub commands only, so pi sessions get no bash: they reach the hub through the
 hub_* tools of the pi hub bridge. The hub carries the bridge of its own version and extracts it (see hub pi path),
@@ -95,9 +97,14 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 			if err := requireAgent(cmd.Context(), s); err != nil {
 				return err
 			}
+			repos := workdirRepos(cmd.Context(), dir)
 			var inventory *daemon.RunnerInventory
-			if creds.runner {
-				inventory = runnerInventory(cmd.Context(), recipe, dir)
+			if creds.runnerID != "" {
+				inventory = runnerInventory(recipe, repos)
+			}
+			repo := ""
+			if len(repos) > 0 {
+				repo = repos[0]
 			}
 			var handler slog.Handler = slog.NewTextHandler(stderr, nil)
 			if opts.json {
@@ -108,6 +115,7 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 			d := daemon.New(daemon.Config{
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Workdir: dir, Env: os.Environ(),
 				MaxParallel: maxParallel, MinAge: minAge, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
+				RunnerID: creds.runnerID, Repo: repo,
 			})
 			return d.Run(ctx)
 		},
@@ -128,7 +136,7 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 type daemonCreds struct {
 	session   *session
 	tokenFile string
-	runner    bool // the tokens come from this machine's runner key, so the daemon reports as that runner
+	runnerID  string // the tokens come from this machine's runner key, so the daemon reports as that runner
 	cleanup   func()
 }
 
@@ -187,7 +195,7 @@ func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) 
 		cleanup()
 		return daemonCreds{}, err
 	}
-	return daemonCreds{session: s, tokenFile: filepath.Join(dir, "agent-token"), runner: true, cleanup: cleanup}, nil
+	return daemonCreds{session: s, tokenFile: filepath.Join(dir, "agent-token"), runnerID: key.RunnerID, cleanup: cleanup}, nil
 }
 
 // daemonTokenFile is the file holding the agent token for woken sessions: HUB_TOKEN_FILE, or a private copy of
@@ -332,11 +340,14 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 		return err
 	}
 	for _, s := range list {
-		held := ""
+		repo, held := "", ""
+		if s.Repo != nil {
+			repo = " · " + client.ShortRepo(*s.Repo)
+		}
 		if s.Holder != nil {
 			held = " · held by " + *s.Holder
 		}
-		_, _ = fmt.Fprintf(w, "%s · thread %s · %s %s · %s · %s%s · resume id %s\n", s.Id, s.ThreadId, s.Harness, s.Mode, s.State,
+		_, _ = fmt.Fprintf(w, "%s · thread %s · %s %s%s · %s · %s%s · resume id %s\n", s.Id, s.ThreadId, s.Harness, s.Mode, repo, s.State,
 			when(&s.UpdatedAt), held, s.ResumeId)
 	}
 	return nil

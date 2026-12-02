@@ -25,23 +25,36 @@ import (
 // with the messaging module's not-found error. The messaging module implements it.
 type ThreadRoot func(ctx context.Context, a auth.Actor, ref string) (string, error)
 
+// Runners is what the sessions module knows about an agent's runners (#139). The identity module implements it.
+type Runners interface {
+	// RunnerRepos are the repos a runner reported (normalised remotes).
+	RunnerRepos(ctx context.Context, runnerID string) ([]string, error)
+	// ConnectedRunners are the agent's runners that aren't revoked or offline.
+	ConnectedRunners(ctx context.Context, agentID string) ([]string, error)
+}
+
 // Service is the sessions module's application service.
 type Service struct {
 	events     *eventstore.Store
 	q          *store.Queries
 	directory  auth.Directory
+	runners    Runners
 	threadRoot ThreadRoot
 	clock      kernel.Clock
 }
 
-// New creates the service. directory resolves agents and units (identity); clock says when holds expire (nil: the
-// system clock).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, threadRoot ThreadRoot, clock kernel.Clock) *Service {
+// New creates the service. directory resolves agents and units, runners the agent's runners (both identity);
+// clock says when holds expire (nil: the system clock).
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, runners Runners, threadRoot ThreadRoot, clock kernel.Clock) *Service {
 	if clock == nil {
 		clock = kernel.SystemClock{}
 	}
-	return &Service{events: events, q: store.New(pool), directory: directory, threadRoot: threadRoot, clock: clock}
+	return &Service{events: events, q: store.New(pool), directory: directory, runners: runners, threadRoot: threadRoot, clock: clock}
 }
+
+// errRepoNotReported is a session repo the starting runner didn't report: a runner's sessions work in its repos.
+var errRepoNotReported = kernel.Invalid("invalid_repo", "this runner didn't report the session's repo",
+	"Report the repo in the runner's inventory first (report_runner_status; hub daemon reports its --workdir's remotes).")
 
 // SessionView is a thread session with its agent resolved.
 type SessionView struct {
@@ -125,6 +138,27 @@ func (s *Service) ThreadsHeldBy(ctx context.Context, agentID, holder string) ([]
 	return s.q.ThreadsHeldBy(ctx, store.ThreadsHeldByParams{AgentID: agentID, Holder: holder, Now: s.clock.Now()})
 }
 
+// ThreadsOfOtherRunners lists the agent's threads whose open session another connected runner started: the inbox
+// module skips them for runnerID's next_inbox_item (#139), so a thread's items reach the machine that holds its
+// harness session. A thread whose runner went offline or was revoked is anyone's again.
+func (s *Service) ThreadsOfOtherRunners(ctx context.Context, agentID, runnerID string) ([]string, error) {
+	rows, err := s.q.OpenSessionRunners(ctx, store.OpenSessionRunnersParams{AgentID: agentID, RunnerID: runnerID})
+	if err != nil || len(rows) == 0 {
+		return nil, err
+	}
+	connected, err := s.runners.ConnectedRunners(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	var threads []string
+	for _, r := range rows {
+		if slices.Contains(connected, r.RunnerID) {
+			threads = append(threads, r.ThreadID)
+		}
+	}
+	return threads, nil
+}
+
 // Start is a request to start a new session for a thread.
 type Start struct {
 	ThreadRef string // any message in the thread
@@ -133,6 +167,7 @@ type Start struct {
 	Mode      string
 	Holder    string
 	Hold      time.Duration
+	Repo      string // optional: the repo it works in, a normalised remote
 }
 
 // Start binds a new session to the thread for a's agent, held by in.Holder, ending the thread's current one.
@@ -145,8 +180,17 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey string, in St
 	if err != nil {
 		return SessionView{}, err
 	}
+	if in.Repo != "" && a.RunnerID != "" {
+		repos, err := s.runners.RunnerRepos(ctx, a.RunnerID)
+		if err != nil {
+			return SessionView{}, err
+		}
+		if !slices.Contains(repos, in.Repo) {
+			return SessionView{}, errRepoNotReported
+		}
+	}
 	sessionID := kernel.NewID("ses")
-	hash := eventstore.HashRequest(threadID, in.Harness, in.ResumeID, in.Mode, in.Holder, in.Hold)
+	hash := eventstore.HashRequest(threadID, in.Harness, in.ResumeID, in.Mode, in.Holder, in.Hold, in.Repo)
 	out, err := eventstore.Execute(ctx, s.events, a.Command("start_thread_session", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			current := domain.Session{}
@@ -158,7 +202,7 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey string, in St
 			}
 			events, err := domain.StartSession(current, domain.Start{
 				SessionID: sessionID, AgentID: a.ID, ThreadID: threadID, Harness: in.Harness, ResumeID: in.ResumeID,
-				Mode: in.Mode, Holder: in.Holder, Hold: in.Hold,
+				Mode: in.Mode, Holder: in.Holder, Hold: in.Hold, Repo: in.Repo, RunnerID: a.RunnerID,
 			}, s.clock.Now())
 			return decision(a.ID, sessionID, events, err)
 		})

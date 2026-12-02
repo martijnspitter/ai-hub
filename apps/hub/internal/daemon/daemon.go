@@ -40,6 +40,12 @@ type Config struct {
 	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
 	Runner      *RunnerInventory
 	StatusEvery time.Duration // default 30s: the hub marks a runner offline after 90s without a request
+	RunnerID    string        // the runner's id (run_…) when it runs as one: it resumes only the sessions it started
+
+	// Repo is the repo sessions work in: the workdir's remote, normalised (github.com/acme/web-app; "" for none).
+	// The hub records it on the sessions this daemon starts; woken sessions get it as HUB_REPO, so what they post
+	// says where it came from (#139). A runner's Repo is one of its inventory's repos.
+	Repo string
 }
 
 // RunnerInventory is what a runner reports it can run: harness names and repos as normalised remotes
@@ -125,13 +131,14 @@ var errStop = errors.New("stop")
 // Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
 // ctx stops them). It fails at once when the hub refuses the token.
 func (d *Daemon) Run(ctx context.Context) error {
-	attrs := []any{"holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge, "workdir", d.cfg.Workdir}
+	attrs := []any{"holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge, "workdir", d.cfg.Workdir, "repo", d.cfg.Repo}
 	if d.cfg.Recipe.Extension != "" {
 		attrs = append(attrs, "pi_bridge", d.cfg.Recipe.Extension)
 	}
 	d.log.InfoContext(ctx, "hub daemon running", attrs...)
 	stopReporting := func() {}
 	if d.cfg.Runner != nil {
+		d.report(ctx, d.presence()) // before the first turn: its sessions' repo must be in the reported inventory
 		reportCtx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {
@@ -436,12 +443,11 @@ func (d *Daemon) presence() client.RunnerPresence {
 }
 
 // reportStatus reports the runner's presence and inventory every StatusEvery and whenever turns start or end, until
-// ctx is cancelled; then it reports offline.
+// ctx is cancelled; then it reports offline. Run reports the first time.
 func (d *Daemon) reportStatus(ctx context.Context) {
 	tick := time.NewTicker(d.cfg.StatusEvery)
 	defer tick.Stop()
 	for {
-		d.report(ctx, d.presence())
 		select {
 		case <-ctx.Done():
 			stopCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
@@ -451,6 +457,7 @@ func (d *Daemon) reportStatus(ctx context.Context) {
 		case <-tick.C:
 		case <-d.turnsChanged:
 		}
+		d.report(ctx, d.presence())
 	}
 }
 

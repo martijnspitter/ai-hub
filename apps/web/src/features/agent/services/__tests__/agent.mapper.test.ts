@@ -31,6 +31,7 @@ describe("agent view models", () => {
 			state: "working",
 			holder: "hub-daemon@laptop/1",
 			heldUntil: "2026-12-01T10:05:00Z",
+			repo: "github.com/acme/web-app",
 			createdAt: "2026-12-01T10:00:00Z",
 			updatedAt: "2026-12-01T10:01:00Z",
 		};
@@ -40,8 +41,12 @@ describe("agent view models", () => {
 		expect(before[0]).toMatchObject({
 			heldBy: "held by hub-daemon@laptop/1",
 			harness: "pi · talk",
+			repo: "acme/web-app",
 			state: "working",
 		});
+		expect(
+			sessionsViewModel([{ ...s, repo: null }], Date.parse("2026-12-01T10:04:00Z"))[0]?.repo,
+		).toBeNull();
 		expect(sessionsViewModel([s], Date.parse("2026-12-01T10:06:00Z"))[0]?.heldBy).toBeNull();
 	});
 });

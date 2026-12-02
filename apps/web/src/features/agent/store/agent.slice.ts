@@ -127,6 +127,7 @@ const agentSlice = createSlice({
 								state: "starting",
 								holder: p.holder,
 								heldUntil: p.held_until,
+								repo: p.repo ?? null,
 								createdAt: at,
 								updatedAt: at,
 							};

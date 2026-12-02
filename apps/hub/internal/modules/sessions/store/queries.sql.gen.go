@@ -11,8 +11,8 @@ import (
 )
 
 const insertSession = `-- name: InsertSession :exec
-INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq)
-VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10)
+INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id)
+VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10, $11, $12)
 `
 
 type InsertSessionParams struct {
@@ -26,6 +26,8 @@ type InsertSessionParams struct {
 	HeldUntil *time.Time
 	CreatedAt time.Time
 	Seq       int64
+	Repo      *string
+	RunnerID  *string
 }
 
 func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) error {
@@ -40,12 +42,14 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 		arg.HeldUntil,
 		arg.CreatedAt,
 		arg.Seq,
+		arg.Repo,
+		arg.RunnerID,
 	)
 	return err
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq FROM thread_sessions
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id FROM thread_sessions
 WHERE agent_id = $1::text AND state = ANY($2::text[])
   AND ($3::text IS NULL OR thread_id = $3::text)
   AND seq < $4::bigint
@@ -90,6 +94,8 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
+			&i.Repo,
+			&i.RunnerID,
 		); err != nil {
 			return nil, err
 		}
@@ -102,7 +108,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 }
 
 const lockOpenSessionOfThread = `-- name: LockOpenSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
 `
 
 type LockOpenSessionOfThreadParams struct {
@@ -127,12 +133,14 @@ func (q *Queries) LockOpenSessionOfThread(ctx context.Context, arg LockOpenSessi
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.Repo,
+		&i.RunnerID,
 	)
 	return i, err
 }
 
 const lockSession = `-- name: LockSession :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq FROM thread_sessions WHERE id = $1 FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id FROM thread_sessions WHERE id = $1 FOR UPDATE
 `
 
 // Locks the session for a change, before the append lock, so two changes to one session queue up.
@@ -152,12 +160,52 @@ func (q *Queries) LockSession(ctx context.Context, id string) (ThreadSession, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.Repo,
+		&i.RunnerID,
 	)
 	return i, err
 }
 
+const openSessionRunners = `-- name: OpenSessionRunners :many
+SELECT thread_id, runner_id::text AS runner_id FROM thread_sessions
+WHERE agent_id = $1::text AND state <> 'ended' AND runner_id IS NOT NULL
+  AND runner_id <> $2::text
+ORDER BY thread_id
+`
+
+type OpenSessionRunnersParams struct {
+	AgentID  string
+	RunnerID string
+}
+
+type OpenSessionRunnersRow struct {
+	ThreadID string
+	RunnerID string
+}
+
+// The agent's open sessions that another runner than this one started: the thread and that runner.
+func (q *Queries) OpenSessionRunners(ctx context.Context, arg OpenSessionRunnersParams) ([]OpenSessionRunnersRow, error) {
+	rows, err := q.db.Query(ctx, openSessionRunners, arg.AgentID, arg.RunnerID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OpenSessionRunnersRow
+	for rows.Next() {
+		var i OpenSessionRunnersRow
+		if err := rows.Scan(&i.ThreadID, &i.RunnerID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const sessionByID = `-- name: SessionByID :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq FROM thread_sessions WHERE id = $1
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id FROM thread_sessions WHERE id = $1
 `
 
 func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, error) {
@@ -176,6 +224,8 @@ func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, er
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.Repo,
+		&i.RunnerID,
 	)
 	return i, err
 }

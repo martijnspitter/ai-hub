@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.1.2
+  version: 0.1.3
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -590,6 +590,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The current identity.
@@ -776,6 +777,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -828,6 +830,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The channel.
@@ -851,6 +854,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The channel.
@@ -927,6 +931,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
         - $ref: "#/components/parameters/Trigger"
       requestBody:
         required: true
@@ -1024,6 +1029,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
         - $ref: "#/components/parameters/Trigger"
       requestBody:
         required: true
@@ -1116,6 +1122,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -1181,6 +1188,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The tombstone.
@@ -1270,6 +1278,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -1395,6 +1404,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
         - $ref: "#/components/parameters/Trigger"
       requestBody:
         required: true
@@ -1443,6 +1453,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The snapshot.
@@ -1626,6 +1637,12 @@ paths:
         response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
         lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
         work by the item id).
+
+        **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+        by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+        its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+        whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+        Requests with other tokens aren't routed.
       parameters:
         - name: wait
           in: query
@@ -1671,6 +1688,7 @@ paths:
             $ref: "#/components/schemas/ThreadSessionHolder"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The item, now delivered to you.
@@ -1698,6 +1716,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The item.
@@ -1721,6 +1740,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The item.
@@ -1744,6 +1764,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The item.
@@ -1838,6 +1859,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -1883,6 +1905,7 @@ paths:
             default: 0
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The ask as it is now.
@@ -1914,6 +1937,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -1950,6 +1974,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -1994,6 +2019,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The policy.
@@ -2018,6 +2044,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -2056,6 +2083,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -2095,6 +2123,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The person.
@@ -2127,6 +2156,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: The person.
@@ -2158,6 +2188,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -2295,6 +2326,7 @@ paths:
         - $ref: "#/components/parameters/Limit"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       responses:
         "200":
           description: A page of thread sessions.
@@ -2326,6 +2358,8 @@ paths:
                     state: idle
                     holder: null
                     held_until: null
+                    repo: github.com/acme/web-app
+                    runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
                     created_at: "2026-12-01T10:31:00Z"
                     updated_at: "2026-12-01T10:33:40Z"
                 next_cursor: null
@@ -2345,6 +2379,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -2358,6 +2393,7 @@ paths:
               mode: talk
               holder: hub-daemon@annas-laptop/4711
               hold_seconds: 120
+              repo: github.com/acme/web-app
       responses:
         "201":
           description: The new session, held by you.
@@ -2385,6 +2421,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -2422,6 +2459,7 @@ paths:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
       requestBody:
         required: true
         content:
@@ -3323,6 +3361,11 @@ components:
         runner_id:
           type: string
           description: The runner whose token the request came with (create_runner_token), if any.
+        repo:
+          type: string
+          description: |
+            The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
+            checked against the runner's reported repos when the request came with a runner's token.
     Me:
       type: object
       additionalProperties: false
@@ -4028,7 +4071,7 @@ components:
       type: object
       description: A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
       additionalProperties: false
-      required: [id, agent, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at]
+      required: [id, agent, thread_id, harness, resume_id, mode, state, holder, held_until, repo, runner_id, created_at, updated_at]
       properties:
         id:
           type: string
@@ -4055,6 +4098,15 @@ components:
           type: [string, "null"]
           format: date-time
           description: When the hold expires unless renewed; after that anyone may take it.
+        repo:
+          type: [string, "null"]
+          description: The repo the session works in, as a normalised remote (`github.com/acme/web-app`); null when
+            it was started without one.
+        runner_id:
+          type: [string, "null"]
+          description: |
+            The runner that started it (`run_…`), whose machine holds the harness session; null when it was started
+            with another agent token. While that runner is connected, the thread's items go to it (next_inbox_item).
         created_at:
           type: string
           format: date-time
@@ -4085,6 +4137,13 @@ components:
           $ref: "#/components/schemas/ThreadSessionHolder"
         hold_seconds:
           $ref: "#/components/schemas/ThreadSessionHoldSeconds"
+        repo:
+          type: string
+          maxLength: 200
+          description: |
+            The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+            ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
+            otherwise.
     HoldThreadSessionRequest:
       type: object
       additionalProperties: false
@@ -4291,6 +4350,17 @@ components:
       in: header
       required: false
       description: A short label for the agent session, for provenance.
+      schema:
+        type: string
+        maxLength: 200
+    Repo:
+      name: Hub-Repo
+      in: header
+      required: false
+      description: |
+        The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+        ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+        it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
       schema:
         type: string
         maxLength: 200
@@ -4567,6 +4637,8 @@ components:
         state: working
         holder: hub-daemon@annas-laptop/4711
         held_until: "2026-12-01T10:33:00Z"
+        repo: github.com/acme/web-app
+        runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
         created_at: "2026-12-01T10:31:00Z"
         updated_at: "2026-12-01T10:31:00Z"
   responses:

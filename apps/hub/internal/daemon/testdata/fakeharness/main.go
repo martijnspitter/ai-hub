@@ -34,6 +34,7 @@ type Turn struct {
 	TokenInEnv   bool      `json:"token_in_env"`  // whether $HUB_TOKEN was set (it must not be)
 	Trigger      string    `json:"trigger"`       // $HUB_TRIGGER: the message that woke the session
 	Bridge       string    `json:"bridge"`        // $HUB_BRIDGE (it must not be set: no inbox poller in a woken pi)
+	Repo         string    `json:"repo"`          // $HUB_REPO: the repo the session works in
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -50,7 +51,8 @@ func main() {
 func run() error {
 	args := os.Args[1:]
 	turn := Turn{Args: args, Start: time.Now(), Harness: os.Getenv("HUB_HARNESS"), SessionLabel: os.Getenv("HUB_SESSION_LABEL"),
-		TokenFile: os.Getenv("HUB_TOKEN_FILE"), TokenInEnv: os.Getenv("HUB_TOKEN") != "", Trigger: os.Getenv("HUB_TRIGGER"), Bridge: os.Getenv("HUB_BRIDGE")}
+		TokenFile: os.Getenv("HUB_TOKEN_FILE"), TokenInEnv: os.Getenv("HUB_TOKEN") != "", Trigger: os.Getenv("HUB_TRIGGER"), Bridge: os.Getenv("HUB_BRIDGE"),
+		Repo: os.Getenv("HUB_REPO")}
 	turn.Dir, _ = os.Getwd()
 	for i, a := range args {
 		switch a {
@@ -101,7 +103,7 @@ func reply(turn Turn) error {
 		return err
 	}
 	api, err := client.NewClientWithResponses(os.Getenv("HUB_SERVER")+"/v1", client.WithCredentials(client.Credentials{
-		Token: strings.TrimSpace(string(raw)), Harness: turn.Harness, Label: turn.SessionLabel,
+		Token: strings.TrimSpace(string(raw)), Harness: turn.Harness, Label: turn.SessionLabel, Repo: turn.Repo,
 	}))
 	if err != nil {
 		return err

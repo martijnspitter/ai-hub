@@ -34,6 +34,18 @@ describe("toMessageViewModel", () => {
 		expect(view.provenance).toBe("pi · #94 agent tokens");
 	});
 
+	it("shows the repo the session worked in between the harness and the label (#139)", () => {
+		const withRepo = {
+			...message(anna),
+			via: { harness: "pi", repo: "github.com/acme/web-app", label: "thread msg_1" },
+		};
+		expect(toMessageViewModel(withRepo).provenance).toBe("pi · acme/web-app · thread msg_1");
+		expect(
+			toMessageViewModel({ ...message(anna), via: { repo: "github.com/acme/web-app" } }).provenance,
+		).toBe("acme/web-app");
+		expect(toMessageViewModel({ ...message(anna), via: null }).provenance).toBe("");
+	});
+
 	it("shows a deleted message as its tombstone: who deleted it and when, never what it said", () => {
 		const view = toMessageViewModel({
 			...message(anna),

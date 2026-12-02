@@ -95,3 +95,30 @@ func TestDaemonLoginRegistersARunnerTheDaemonRunsWith(t *testing.T) {
 		t.Fatalf("daemon after revoking: %d %q", code, errOut)
 	}
 }
+
+// A daemon's sessions work in its workdir's repo: origin first, then the other remotes, as normalised remotes only
+// (never local paths, ADR-0013; #139).
+func TestWorkdirReposPutOriginFirst(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("no git")
+	}
+	dir := t.TempDir()
+	ctx := context.Background()
+	for _, args := range [][]string{
+		{"init", "-q"},
+		{"remote", "add", "fork", "git@github.com:anna/web-app.git"},
+		{"remote", "add", "origin", "https://github.com/acme/web-app.git"},
+		{"remote", "add", "local", "/srv/git/web-app"},
+	} {
+		if out, err := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	got := workdirRepos(ctx, dir)
+	if want := []string{"github.com/acme/web-app", "github.com/anna/web-app"}; strings.Join(got, " ") != strings.Join(want, " ") {
+		t.Errorf("workdirRepos = %v, want %v", got, want)
+	}
+	if got := workdirRepos(ctx, t.TempDir()); len(got) != 0 {
+		t.Errorf("no git checkout: %v", got)
+	}
+}

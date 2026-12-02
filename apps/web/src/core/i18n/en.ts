@@ -69,8 +69,8 @@ export const en = {
 
 	"message.agent": "agent",
 	"message.onBehalfOf": "{agent} · on behalf of {owner}",
-	"message.provenance": "{harness} · {label}",
-	"message.provenanceLabel": "Harness and session label",
+	"message.provenance": "{provenance} · {part}",
+	"message.provenanceLabel": "Harness, repo and session label",
 	"message.deleted": "Message deleted by {by} · {time}",
 	"message.edited": "edited {time}",
 

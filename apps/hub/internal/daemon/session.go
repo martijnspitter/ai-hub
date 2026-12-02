@@ -25,9 +25,9 @@ type claimed struct {
 // errBusy means another process holds the thread's session.
 var errBusy = errors.New("the thread's session is held elsewhere")
 
-// claim takes the thread's session for a turn: it resumes the open session when it runs on this harness and has
-// been idle less than FreshFor, and otherwise starts a new one (which ends the old one). Either way this process
-// holds it until it releases it.
+// claim takes the thread's session for a turn: it resumes the open session when it runs on this harness, has been
+// idle less than FreshFor and no other runner started it (its harness session is on that machine), and otherwise
+// starts a new one (which ends the old one). Either way this process holds it until it releases it.
 func (d *Daemon) claim(ctx context.Context, threadID string) (claimed, error) {
 	resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{ThreadId: &threadID})
 	if err != nil {
@@ -41,7 +41,8 @@ func (d *Daemon) claim(ctx context.Context, threadID string) (claimed, error) {
 		if s.Holder != nil && *s.Holder != d.cfg.Holder {
 			return claimed{}, errBusy
 		}
-		if s.Harness == d.cfg.Recipe.Harness && time.Since(s.UpdatedAt) < d.cfg.FreshFor {
+		otherRunner := s.RunnerId != nil && *s.RunnerId != d.cfg.RunnerID
+		if s.Harness == d.cfg.Recipe.Harness && time.Since(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
 			held, err := d.hold(ctx, s.Id, client.HoldThreadSessionStateWorking)
 			if err == nil {
 				return claimed{session: held, resume: true}, nil
@@ -59,7 +60,7 @@ func (d *Daemon) start(ctx context.Context, threadID string) (claimed, error) {
 	resp, err := d.cfg.API.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: uuid.NewString()},
 		client.StartThreadSessionRequest{
 			ThreadId: threadID, Harness: d.cfg.Recipe.Harness, ResumeId: uuid.NewString(), Mode: client.WakeModeTalk,
-			Holder: d.cfg.Holder, HoldSeconds: &hold,
+			Holder: d.cfg.Holder, HoldSeconds: &hold, Repo: optional(d.cfg.Repo),
 		})
 	if err != nil {
 		return claimed{}, err
@@ -75,6 +76,14 @@ func (d *Daemon) start(ctx context.Context, threadID string) (claimed, error) {
 }
 
 var errEnded = errors.New("the session has ended")
+
+// optional is nil for "": a field the request leaves out.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}
 
 // hold takes or renews this process's hold on the session and reports its state.
 func (d *Daemon) hold(ctx context.Context, id string, state client.HoldThreadSessionRequestState) (client.ThreadSession, error) {
@@ -161,7 +170,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
 // HUB_BRIDGE is left out too: a woken session must not turn on the pi bridge's inbox poller.
-var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_BRIDGE"}
+var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_BRIDGE", "HUB_REPO"}
 
 // exec runs one turn of the harness. The session acts as the agent through the token file (never the token in
 // argv or the prompt), and its replies say which harness and thread session answered. HUB_TRIGGER is the message
@@ -176,6 +185,9 @@ func (d *Daemon) exec(ctx context.Context, resume bool, sessionID, threadID, spa
 	})
 	cmd.Env = append(cmd.Env, "HUB_SERVER="+d.cfg.Server, "HUB_TOKEN_FILE="+d.cfg.TokenFile, "HUB_HARNESS="+r.Harness,
 		"HUB_SESSION_LABEL=thread "+threadID, "HUB_TRIGGER="+trigger)
+	if d.cfg.Repo != "" {
+		cmd.Env = append(cmd.Env, "HUB_REPO="+d.cfg.Repo)
+	}
 	// Stopping a turn: SIGTERM, then kill if it hasn't exited after a while.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second

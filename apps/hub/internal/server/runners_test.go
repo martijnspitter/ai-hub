@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/base64"
+	"strings"
 	"testing"
 	"time"
 
@@ -252,5 +253,72 @@ func TestDeactivatingAPersonRevokesTheirRunners(t *testing.T) {
 	// Reactivating doesn't bring the runner back: it was revoked.
 	if r := exchange(t, base, assertion(t, priv, runner.Id, instanceID(t, base), time.Now())); r.StatusCode() != 401 {
 		t.Fatalf("runner of a reactivated person exchanging: %d %s", r.StatusCode(), r.Body)
+	}
+}
+
+// A thread session records the repo it works in and the runner that started it; a runner's sessions and the
+// Hub-Repo its sessions send must name one of its reported repos, other agent tokens any well-formed one (#139).
+func TestSessionsAndPostsSayWhichRepoTheyWorkedIn(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	createChannel(t, anna, "dev")
+	thread := post(t, anna, "dev", "@anna/agent what does the migration do?")
+	laptop, priv := registerRunner(t, anna, "laptop")
+	issued := exchange(t, base, assertion(t, priv, laptop.Id, instanceID(t, base), time.Now()))
+	if issued.JSON201 == nil {
+		t.Fatalf("create_runner_token: %s", issued.Body)
+	}
+	runnerAPI := api(t, base, client.Credentials{Token: issued.JSON201.Token})
+	if r := reportStatus(runnerAPI, client.RunnerPresenceIdle, nil, &[]string{"github.com/acme/web-app"}); r.JSON200 == nil {
+		t.Fatalf("report_runner_status: %s", r.Body)
+	}
+	start := func(c *client.ClientWithResponses, repo string) *client.StartThreadSessionResponse {
+		r, err := c.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: key()}, client.StartThreadSessionRequest{
+			ThreadId: thread.Id, Harness: "pi", ResumeId: "r-" + key(), Mode: client.WakeModeTalk, Holder: "daemon-1", Repo: &repo,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+
+	s := start(runnerAPI, "github.com/acme/web-app")
+	if s.JSON201 == nil || s.JSON201.Repo == nil || *s.JSON201.Repo != "github.com/acme/web-app" || s.JSON201.RunnerId == nil || *s.JSON201.RunnerId != laptop.Id {
+		t.Fatalf("a runner's session: %d %s", s.StatusCode(), s.Body)
+	}
+	for _, repo := range []string{"github.com/acme/infra", "/Users/anna/src/web-app"} {
+		if r := start(runnerAPI, repo); r.StatusCode() != 422 || !strings.Contains(string(r.Body), "invalid_repo") {
+			t.Errorf("a runner's session in %q: %d %s", repo, r.StatusCode(), r.Body)
+		}
+	}
+	// Another agent token isn't a runner: any well-formed repo, and no runner.
+	if r := start(annasAgent, "github.com/acme/infra"); r.JSON201 == nil || r.JSON201.RunnerId != nil || *r.JSON201.Repo != "github.com/acme/infra" {
+		t.Fatalf("an agent token's session: %d %s", r.StatusCode(), r.Body)
+	}
+
+	// Hub-Repo: the runner's sessions post with one of its repos; the message says so.
+	posted, err := api(t, base, client.Credentials{Token: issued.JSON201.Token, Repo: "github.com/acme/web-app"}).ReplyToThreadWithResponse(ctx, thread.Id,
+		&client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "It adds a column."})
+	if err != nil || posted.JSON201 == nil || posted.JSON201.Via == nil || posted.JSON201.Via.Repo == nil || *posted.JSON201.Via.Repo != "github.com/acme/web-app" {
+		t.Fatalf("a reply with Hub-Repo: %v %s", err, posted.Body)
+	}
+	for _, c := range []client.Credentials{
+		{Token: issued.JSON201.Token, Repo: "github.com/acme/infra"},   // not the runner's
+		{Token: issued.JSON201.Token, Repo: "/Users/anna/src/web-app"}, // a local path
+	} {
+		r, err := api(t, base, c).GetMeWithResponse(ctx, &client.GetMeParams{})
+		if err != nil || r.StatusCode() != 422 || !strings.Contains(string(r.Body), "invalid_repo") {
+			t.Errorf("Hub-Repo %q: %v %d %s", c.Repo, err, r.StatusCode(), r.Body)
+		}
+	}
+	dev, err := api(t, base, client.Credentials{}).CreateDevTokenWithResponse(ctx, client.DevTokenRequest{Email: "anna@acme.test"})
+	if err != nil || dev.JSON201 == nil {
+		t.Fatalf("sign in: %v", err)
+	}
+	if r, _ := api(t, base, client.Credentials{Token: agentToken(t, base, dev.JSON201.Token), Repo: "github.com/acme/infra"}).GetMeWithResponse(ctx, &client.GetMeParams{}); r.JSON200 == nil ||
+		r.JSON200.Via == nil || r.JSON200.Via.Repo == nil {
+		t.Errorf("Hub-Repo with an agent token: %d %s", r.StatusCode(), r.Body)
 	}
 }

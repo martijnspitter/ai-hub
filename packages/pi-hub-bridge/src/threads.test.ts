@@ -33,6 +33,8 @@ class FakeSessions implements ThreadSessionSource {
 			state: "idle",
 			holder: null,
 			held_until: null,
+			repo: null,
+			runner_id: null,
 			created_at: "2026-12-01T10:00:00Z",
 			updated_at: "2026-12-01T10:00:00Z",
 			...patch,

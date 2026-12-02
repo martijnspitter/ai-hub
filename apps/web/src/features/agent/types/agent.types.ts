@@ -31,6 +31,8 @@ export interface AgentSession {
 	readonly state: SessionState;
 	readonly holder: string | null;
 	readonly heldUntil: string | null;
+	/** The repo it works in, a normalised remote (`github.com/acme/web-app`); null when it was started without one. */
+	readonly repo: string | null;
 	readonly createdAt: string;
 	readonly updatedAt: string;
 }

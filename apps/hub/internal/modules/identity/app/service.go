@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -240,7 +241,7 @@ var ErrInvalidToken = kernel.Unauthenticated("invalid_token",
 
 // Authenticate resolves a token to its actor: a person token to the person, an agent token to their personal agent.
 // Nothing else in the request can change that (ADR-0027).
-func (s *Service) Authenticate(ctx context.Context, token, harness, label string) (auth.Actor, error) {
+func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo string) (auth.Actor, error) {
 	if !strings.HasPrefix(token, TokenPrefix) {
 		return auth.Actor{}, ErrInvalidToken
 	}
@@ -254,9 +255,12 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label string
 	if err := s.q.TouchToken(ctx, t.ID); err != nil {
 		return auth.Actor{}, err
 	}
-	a := auth.Actor{UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label}
+	a := auth.Actor{UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label, Repo: repo}
 	if t.RunnerID != nil {
 		a.RunnerID = *t.RunnerID
+	}
+	if err := s.checkRepo(ctx, a); err != nil {
+		return auth.Actor{}, err
 	}
 	switch {
 	case t.Kind == tokenKindPerson && t.AgentID == nil:
@@ -267,6 +271,32 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label string
 		return auth.Actor{}, fmt.Errorf("token %s has unknown kind %q", t.ID, t.Kind)
 	}
 	return a, nil
+}
+
+// ErrInvalidRepo refuses a Hub-Repo header that isn't a normalised remote, or, with a runner's token, isn't one of
+// the repos that runner reported: the hub records it as the repo a session works in (via.repo, #139).
+var ErrInvalidRepo = kernel.Invalid("invalid_repo", "Hub-Repo must be a normalised git remote your runner reported",
+	"Send e.g. github.com/acme/web-app (never a local path, ADR-0013); with a runner's token, one of the repos it reports (hub daemon reports its --workdir's remotes).")
+
+// checkRepo checks the Hub-Repo a request reports: well-formed, and with a runner's token one of its repos.
+func (s *Service) checkRepo(ctx context.Context, a auth.Actor) error {
+	if a.Repo == "" {
+		return nil
+	}
+	if !kernel.ValidRepo(a.Repo) {
+		return ErrInvalidRepo
+	}
+	if a.RunnerID == "" {
+		return nil
+	}
+	repos, err := s.RunnerRepos(ctx, a.RunnerID)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(repos, a.Repo) {
+		return ErrInvalidRepo
+	}
+	return nil
 }
 
 // TokenWorks reports whether the token still works: not revoked or expired, and its person not deactivated.

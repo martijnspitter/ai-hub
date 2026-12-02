@@ -52,6 +52,7 @@ const session: AgentSession = {
 	state: "idle",
 	holder: null,
 	heldUntil: null,
+	repo: null,
 	createdAt: "2026-12-01T10:00:00Z",
 	updatedAt: "2026-12-01T10:01:00Z",
 };
@@ -152,6 +153,7 @@ describe("agent slice", () => {
 					mode: "talk",
 					holder: "hub-daemon@laptop/1",
 					held_until: "2026-12-01T10:07:00Z",
+					repo: "github.com/acme/web-app",
 				}),
 				event("thread_session.held", {
 					session_id: "ses_2",
@@ -172,6 +174,7 @@ describe("agent slice", () => {
 			state: "working",
 			heldUntil: "2026-12-01T10:08:00Z",
 			threadId: "msg_2",
+			repo: "github.com/acme/web-app",
 		});
 		expect(sessions?.ses_1).toMatchObject({
 			state: "ended",

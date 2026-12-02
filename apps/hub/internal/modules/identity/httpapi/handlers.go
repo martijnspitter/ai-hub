@@ -189,7 +189,7 @@ func Authenticate(svc *app.Service, fail func(http.ResponseWriter, *http.Request
 				next.ServeHTTP(w, r)
 				return
 			}
-			a, err := svc.Authenticate(r.Context(), token, r.Header.Get("Hub-Harness"), r.Header.Get("Hub-Session-Label"))
+			a, err := svc.Authenticate(r.Context(), token, r.Header.Get("Hub-Harness"), r.Header.Get("Hub-Session-Label"), r.Header.Get("Hub-Repo"))
 			switch {
 			case fromCookie && (errors.Is(err, app.ErrInvalidToken) || err == nil && a.Credential != auth.CredentialPerson):
 				next.ServeHTTP(w, r)
@@ -250,7 +250,7 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 	} else {
 		out.ActingAs = userActor(me.User)
 	}
-	if a.Credential != "" || a.Harness != "" || a.Label != "" {
+	if a.Credential != "" || a.Harness != "" || a.Label != "" || a.Repo != "" {
 		out.Via = &api.Via{}
 		if a.Credential != "" {
 			credential := api.ViaCredential(a.Credential)
@@ -264,6 +264,9 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 		}
 		if a.RunnerID != "" {
 			out.Via.RunnerId = &a.RunnerID
+		}
+		if a.Repo != "" {
+			out.Via.Repo = &a.Repo
 		}
 	}
 	return out

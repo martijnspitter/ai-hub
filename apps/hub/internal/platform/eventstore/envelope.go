@@ -21,6 +21,7 @@ type Via struct {
 	Harness       string `json:"harness,omitempty"`
 	Model         string `json:"model,omitempty"`
 	Label         string `json:"label,omitempty"`
+	Repo          string `json:"repo,omitempty"` // the repo the session works in, as the client reported it (Hub-Repo, #139)
 }
 
 // NewEvent is an event a command wants to append.
