@@ -56,6 +56,9 @@ events, through the SQL function `redact_events` (migration 00012), and records 
 - Which keys hold content is listed per event type in one place: `messaging/domain.ContentFields` (body, mentions,
   cards of `message.posted` and `message.edited`). A new event type or key that carries message content must be
   added there, and its read-model copies blanked by the deleting projector.
+- Another module's event that copies a message's content (an ask's question in `ask.created`, #117) is redacted
+  through `messagingapp.ContentCopies`: the owning module returns the redactions (it knows the subject and the keys,
+  e.g. `asks/domain.QuestionFields`) and blanks its read-model copy on `message.deleted`.
 - **Caveat:** Postgres keeps the old row version until `VACUUM` reclaims it, and WAL archives and backups taken
   before the deletion still hold the content. Redaction removes it from everything the hub reads and serves, not from
   those; operators who need it gone from disk run `VACUUM` and rotate backups.

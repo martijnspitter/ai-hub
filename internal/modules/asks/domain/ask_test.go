@@ -32,6 +32,8 @@ func apply(a Ask, e kernel.Event) Ask {
 		a.State = StateAnswered
 	case AskExpired:
 		a.State = StateExpired
+	case AskCancelled:
+		a.State = StateCancelled
 	}
 	return a
 }
@@ -107,6 +109,10 @@ func TestAnswer(t *testing.T) {
 		kerneltest.Given(t, Ask{}, apply, approve, AskAnswered{AskID: askID, Answer: AnswerDeny, AnsweredBy: anna}).
 			When(answer(carol, "approve", now)).ThenError("ask_closed")
 	})
+	t.Run("not once its question was deleted", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, approve, AskCancelled{AskID: askID, MessageID: question}).
+			When(answer(anna, "approve", now)).ThenError("ask_closed")
+	})
 	t.Run("one of the options", func(t *testing.T) {
 		kerneltest.Given(t, Ask{}, apply, approve).When(answer(anna, "maybe", now)).ThenError("invalid_answer")
 	})
@@ -156,5 +162,36 @@ func TestExpire(t *testing.T) {
 	})
 	t.Run("never without a deadline", func(t *testing.T) {
 		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna)).When(expire(deadline.Add(1000 * time.Hour))).ThenNothing()
+	})
+}
+
+// Deleting an ask's question cancels it while it is open (#117).
+func TestCancel(t *testing.T) {
+	cancel := func(a Ask) ([]kernel.Event, error) { return Cancel(a), nil }
+	t.Run("an open ask", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna)).
+			When(cancel).Then(AskCancelled{AskID: askID, MessageID: question})
+	})
+	t.Run("a wake ask: the agent stays asleep", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindWake, []string{AnswerApprove, AnswerDeny}, nil, anna)).
+			When(cancel).Then(AskCancelled{AskID: askID, MessageID: question})
+	})
+	t.Run("an open ask past its deadline", func(t *testing.T) {
+		deadline := now.Add(-time.Hour)
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, &deadline, anna)).
+			When(cancel).Then(AskCancelled{AskID: askID, MessageID: question})
+	})
+	t.Run("not once answered", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna), AskAnswered{AskID: askID, Answer: "yes", AnsweredBy: anna}).
+			When(cancel).ThenNothing()
+	})
+	t.Run("not once expired", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna), AskExpired{AskID: askID}).When(cancel).ThenNothing()
+	})
+	t.Run("not twice", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, created(KindText, nil, nil, anna), AskCancelled{AskID: askID}).When(cancel).ThenNothing()
+	})
+	t.Run("unknown asks", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply).When(cancel).ThenNothing()
 	})
 }

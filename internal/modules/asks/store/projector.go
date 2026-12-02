@@ -9,6 +9,9 @@ import (
 	"github.com/martijnspitter/ai-hub/internal/platform/eventstore"
 )
 
+// typeMessageDeleted is the messaging module's event: its payload's message_id is the contract the projector reads.
+const typeMessageDeleted = "message.deleted"
+
 // Projector keeps asks, wake_requests and agent_policies in step with the log (in the command's transaction).
 type Projector struct{}
 
@@ -49,6 +52,21 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetAskExpired(ctx, ev.AskID)
+	case domain.TypeAskCancelled:
+		var ev domain.AskCancelled
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetAskCancelled(ctx, ev.AskID)
+	case typeMessageDeleted:
+		// An ask's question was deleted (#117): its copy of what the question said goes too, whatever its state.
+		var ev struct {
+			MessageID string `json:"message_id"`
+		}
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.BlankAskQuestion(ctx, ev.MessageID)
 	case domain.TypeWakeRequested:
 		var ev domain.WakeRequested
 		if err := e.Decode(&ev); err != nil {

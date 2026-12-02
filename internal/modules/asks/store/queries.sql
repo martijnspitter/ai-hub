@@ -12,12 +12,27 @@ UPDATE asks SET state = 'answered', answer = $2, answered_by = $3, answered_at =
 -- name: SetAskExpired :exec
 UPDATE asks SET state = 'expired' WHERE id = $1;
 
+-- name: SetAskCancelled :exec
+UPDATE asks SET state = 'cancelled' WHERE id = $1;
+
+-- name: BlankAskQuestion :exec
+-- The ask's question was deleted (#117): what it said goes, the ask stays.
+UPDATE asks SET question = '', options = '{}' WHERE message_id = $1;
+
 -- name: AskByID :one
 SELECT * FROM asks WHERE id = $1;
 
 -- name: LockAsk :one
 -- Locks the ask for an answer or its expiry, before the append lock, so two of them queue up instead of deadlocking.
 SELECT * FROM asks WHERE id = $1 FOR UPDATE;
+
+-- name: LockAskOfQuestion :one
+-- Locks the ask whose question is this message, before the append lock, so deleting the question and answering
+-- the ask queue up instead of deadlocking.
+SELECT * FROM asks WHERE message_id = $1 FOR UPDATE;
+
+-- name: AskOfQuestion :one
+SELECT * FROM asks WHERE message_id = $1;
 
 -- name: AskedForMessage :one
 -- The people asked by the ask whose question is this message.

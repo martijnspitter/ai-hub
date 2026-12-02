@@ -40,10 +40,11 @@ const (
 	typeMessagePosted  = "message.posted"
 	typeAskAnswered    = "ask.answered"
 	typeAskExpired     = "ask.expired"
+	typeAskCancelled   = "ask.cancelled"
 	typeMessageDeleted = "message.deleted"
 )
 
-// askClosed is the part of the ask.answered and ask.expired payloads the inbox needs.
+// askClosed is the part of the ask.answered, ask.expired and ask.cancelled payloads the inbox needs.
 type askClosed struct {
 	MessageID string `json:"message_id"`
 }
@@ -58,7 +59,7 @@ type messagePosted struct {
 }
 
 // Policy creates inbox items for the people and agents a posted message needs, in the same transaction
-// (domain.Recipients decides who), and closes the items of an ask once it is answered or expires, and dismisses a deleted message's open items.
+// (domain.Recipients decides who), and closes the items of an ask once it is answered, expires or is cancelled, and dismisses a deleted message's open items.
 type Policy struct {
 	threads Threads
 	actors  Actors
@@ -80,7 +81,7 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 	switch e.Type {
 	case typeMessagePosted:
 		return p.posted(ctx, tx, e)
-	case typeAskAnswered, typeAskExpired:
+	case typeAskAnswered, typeAskExpired, typeAskCancelled:
 		return closeAskItems(ctx, tx, e)
 	case typeMessageDeleted:
 		return deleted(ctx, tx, e)
@@ -145,7 +146,8 @@ func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([
 	return out, nil
 }
 
-// closeAskItems marks the open ask items of an answered or expired ask done: nobody needs to answer it any more.
+// closeAskItems marks the open ask items of an answered, expired or cancelled ask done: nobody needs to answer it any
+// more. (A cancelled ask's items were dismissed with its deleted question already.)
 func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	var a askClosed
 	if err := e.Decode(&a); err != nil {

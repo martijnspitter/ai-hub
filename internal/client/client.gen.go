@@ -103,15 +103,18 @@ func (e AskKind) Valid() bool {
 
 // Defines values for AskState.
 const (
-	AskStateAnswered AskState = "answered"
-	AskStateExpired  AskState = "expired"
-	AskStateOpen     AskState = "open"
+	AskStateAnswered  AskState = "answered"
+	AskStateCancelled AskState = "cancelled"
+	AskStateExpired   AskState = "expired"
+	AskStateOpen      AskState = "open"
 )
 
 // Valid indicates whether the value is a known member of the AskState enum.
 func (e AskState) Valid() bool {
 	switch e {
 	case AskStateAnswered:
+		return true
+	case AskStateCancelled:
 		return true
 	case AskStateExpired:
 		return true
@@ -616,11 +619,14 @@ type Ask struct {
 	// MessageId The question, posted as a message.
 	MessageId string `json:"message_id"`
 
-	// Options The answers it takes; empty for `text`.
-	Options  []string `json:"options"`
-	Question string   `json:"question"`
+	// Options The answers it takes; empty for `text`, and once its question message is deleted.
+	Options []string `json:"options"`
 
-	// State `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+	// Question Empty once its question message is deleted (its text is removed with it).
+	Question string `json:"question"`
+
+	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+	// question message is deleted (`cancelled`).
 	State AskState `json:"state"`
 
 	// ThreadId The thread it was asked in (its root message's id).
@@ -634,7 +640,8 @@ type Ask struct {
 // wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
 type AskKind string
 
-// AskState `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+// AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+// question message is deleted (`cancelled`).
 type AskState string
 
 // AskWakeContext Wake asks only. What waking the agent is about.
@@ -2342,8 +2349,8 @@ type ClientInterface interface {
 	// GetAsk Get an ask (long-poll for its answer)
 	//
 	// An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
-	// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
-	// wake approval while other work continues.
+	// while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+	// its owner's wake approval while other work continues.
 	//
 	// Corresponds with GET /asks/{ask_id} (the `GetAsk` operationId).
 	GetAsk(ctx context.Context, askId AskId, params *GetAskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -2351,8 +2358,8 @@ type ClientInterface interface {
 	// AnswerAskWithBody Answer an ask
 	//
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 	// answered `deny` is reported in the thread that would have woken the agent.
 	//
@@ -2364,8 +2371,8 @@ type ClientInterface interface {
 	// AnswerAsk Answer an ask
 	//
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 	// answered `deny` is reported in the thread that would have woken the agent.
 	//
@@ -2835,7 +2842,9 @@ type ClientInterface interface {
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 	// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
 	// itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
-	// and when, and the message's open inbox items are dismissed.
+	// and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+	// loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+	// cancelled (`ask.cancelled`, #117).
 	//
 	// Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
 	// messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
@@ -2948,8 +2957,8 @@ type ClientInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	//
 	// Takes any type of body and a specified content type.
@@ -2962,8 +2971,8 @@ type ClientInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	//
 	// Takes a body of the `application/json` content type.
@@ -3249,8 +3258,8 @@ func (c *Client) CreateAsk(ctx context.Context, params *CreateAskParams, body Cr
 // GetAsk Get an ask (long-poll for its answer)
 //
 // An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
-// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
-// wake approval while other work continues.
+// while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+// its owner's wake approval while other work continues.
 //
 // Corresponds with GET /asks/{ask_id} (the `GetAsk` operationId).
 func (c *Client) GetAsk(ctx context.Context, askId AskId, params *GetAskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -3268,8 +3277,8 @@ func (c *Client) GetAsk(ctx context.Context, askId AskId, params *GetAskParams, 
 // AnswerAskWithBody Answer an ask
 //
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 // answered `deny` is reported in the thread that would have woken the agent.
 //
@@ -3291,8 +3300,8 @@ func (c *Client) AnswerAskWithBody(ctx context.Context, askId AskId, params *Ans
 // AnswerAsk Answer an ask
 //
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 // answered `deny` is reported in the thread that would have woken the agent.
 //
@@ -4222,7 +4231,9 @@ func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParam
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 // it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
 // itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
-// and when, and the message's open inbox items are dismissed.
+// and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+// loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+// cancelled (`ask.cancelled`, #117).
 //
 // Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
 // messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
@@ -4425,8 +4436,8 @@ func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEdit
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 //
 // Takes any type of body and a specified content type.
@@ -4449,8 +4460,8 @@ func (c *Client) RequestWakeWithBody(ctx context.Context, params *RequestWakePar
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 //
 // Takes a body of the `application/json` content type.
@@ -8037,8 +8048,8 @@ type ClientWithResponsesInterface interface {
 	// GetAskWithResponse Get an ask (long-poll for its answer)
 	//
 	// An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
-	// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
-	// wake approval while other work continues.
+	// while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+	// its owner's wake approval while other work continues.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -8048,8 +8059,8 @@ type ClientWithResponsesInterface interface {
 	// AnswerAskWithBodyWithResponse Answer an ask
 	//
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 	// answered `deny` is reported in the thread that would have woken the agent.
 	//
@@ -8061,8 +8072,8 @@ type ClientWithResponsesInterface interface {
 	// AnswerAskWithResponse Answer an ask
 	//
 	// Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-	// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 	// answered `deny` is reported in the thread that would have woken the agent.
 	//
@@ -8582,7 +8593,9 @@ type ClientWithResponsesInterface interface {
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 	// it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
 	// itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
-	// and when, and the message's open inbox items are dismissed.
+	// and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+	// loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+	// cancelled (`ask.cancelled`, #117).
 	//
 	// Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
 	// messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
@@ -8705,8 +8718,8 @@ type ClientWithResponsesInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -8719,8 +8732,8 @@ type ClientWithResponsesInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-	// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -11702,8 +11715,8 @@ func (c *ClientWithResponses) CreateAskWithResponse(ctx context.Context, params 
 // GetAskWithResponse Get an ask (long-poll for its answer)
 //
 // An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
-// while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
-// wake approval while other work continues.
+// while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+// its owner's wake approval while other work continues.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -11719,8 +11732,8 @@ func (c *ClientWithResponses) GetAskWithResponse(ctx context.Context, askId AskI
 // AnswerAskWithBodyWithResponse Answer an ask
 //
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 // answered `deny` is reported in the thread that would have woken the agent.
 //
@@ -11738,8 +11751,8 @@ func (c *ClientWithResponses) AnswerAskWithBodyWithResponse(ctx context.Context,
 // AnswerAskWithResponse Answer an ask
 //
 // Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-// `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
 // answered `deny` is reported in the thread that would have woken the agent.
 //
@@ -12535,7 +12548,9 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
 // it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
 // itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
-// and when, and the message's open inbox items are dismissed.
+// and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+// loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+// cancelled (`ask.cancelled`, #117).
 //
 // Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
 // messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
@@ -12712,8 +12727,8 @@ func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params 
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -12732,8 +12747,8 @@ func (c *ClientWithResponses) RequestWakeWithBodyWithResponse(ctx context.Contex
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-// author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).

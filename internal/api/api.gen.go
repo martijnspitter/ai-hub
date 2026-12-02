@@ -105,15 +105,18 @@ func (e AskKind) Valid() bool {
 
 // Defines values for AskState.
 const (
-	AskStateAnswered AskState = "answered"
-	AskStateExpired  AskState = "expired"
-	AskStateOpen     AskState = "open"
+	AskStateAnswered  AskState = "answered"
+	AskStateCancelled AskState = "cancelled"
+	AskStateExpired   AskState = "expired"
+	AskStateOpen      AskState = "open"
 )
 
 // Valid indicates whether the value is a known member of the AskState enum.
 func (e AskState) Valid() bool {
 	switch e {
 	case AskStateAnswered:
+		return true
+	case AskStateCancelled:
 		return true
 	case AskStateExpired:
 		return true
@@ -618,11 +621,14 @@ type Ask struct {
 	// MessageId The question, posted as a message.
 	MessageId string `json:"message_id"`
 
-	// Options The answers it takes; empty for `text`.
-	Options  []string `json:"options"`
-	Question string   `json:"question"`
+	// Options The answers it takes; empty for `text`, and once its question message is deleted.
+	Options []string `json:"options"`
 
-	// State `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+	// Question Empty once its question message is deleted (its text is removed with it).
+	Question string `json:"question"`
+
+	// State `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+	// question message is deleted (`cancelled`).
 	State AskState `json:"state"`
 
 	// ThreadId The thread it was asked in (its root message's id).
@@ -636,7 +642,8 @@ type Ask struct {
 // wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
 type AskKind string
 
-// AskState `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+// AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+// question message is deleted (`cancelled`).
 type AskState string
 
 // AskWakeContext Wake asks only. What waking the agent is about.
