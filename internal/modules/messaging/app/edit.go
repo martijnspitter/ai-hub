@@ -15,7 +15,8 @@ import (
 
 // EditMessage edits the body and/or the cards of the actor's own message at the version they read (#87); nil
 // leaves a part as it is. Mentions in a new body are resolved for display; an edit notifies nobody. See
-// domain.EditMessage for who may.
+// domain.EditMessage for who may. Other modules' copies of the message may forbid it (ContentCopies.CheckEdit): the
+// question of an open ask can't be edited (#128).
 func (s *Service) EditMessage(ctx context.Context, a auth.Actor, idemKey, messageID string, ifMatch int, body *string, attached *[]cards.Card) (MessageView, error) {
 	edit := domain.Edit{Body: body, Cards: attached}
 	if body != nil {
@@ -32,12 +33,24 @@ func (s *Service) EditMessage(ctx context.Context, a auth.Actor, idemKey, messag
 	hash := eventstore.HashRequest(messageID, ifMatch, body, attached)
 	out, err := eventstore.Execute(ctx, s.events, a.Command("edit_message", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			locked, sp, state, err := lockMessage(ctx, store.New(tx), messageID, unit)
+			// Copies first, as deleting does: an answer locks its ask before the question's message, so the same
+			// order here can't deadlock with it. Their verdict counts only for an edit that may and would happen.
+			var refused error
+			if s.copies != nil {
+				var err error
+				if refused, err = s.copies.CheckEdit(ctx, tx, messageID); err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+			}
+			message, sp, state, err := lockMessage(ctx, store.New(tx), messageID, unit)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
 			events, err := domain.EditMessage(state, a.ID, ifMatch, edit)
-			return decision(scopeOf(sp), events, err, locked.ID)
+			if err == nil && len(events) > 0 && refused != nil {
+				err = refused
+			}
+			return decision(scopeOf(sp), events, err, message.ID)
 		})
 	if err != nil {
 		return MessageView{}, err

@@ -32,11 +32,14 @@ type Service struct {
 }
 
 // ContentCopies are other modules' copies of what a message said, such as an ask's question (#117). Deleting the
-// message redacts them too. The asks module implements it (asksapp.TxAsks).
+// message redacts them too, and they may forbid editing it (#128). The asks module implements it (asksapp.TxAsks).
 type ContentCopies interface {
 	// Redactions locks the copies of messageID's content through the command's transaction (before the append
 	// lock) and returns the redactions that blank them in the log.
 	Redactions(ctx context.Context, tx pgx.Tx, messageID string) ([]eventstore.Redaction, error)
+	// CheckEdit locks the copies of messageID's content like Redactions and says whether they forbid editing it:
+	// refused is the domain error to return, e.g. while it is the question of an open ask.
+	CheckEdit(ctx context.Context, tx pgx.Tx, messageID string) (refused, err error)
 }
 
 // Admins tells whether an actor is an admin of the hub, acting as themselves. The identity module implements it.

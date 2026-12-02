@@ -585,6 +585,11 @@ export interface paths {
          *     the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
          *     under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
          *     `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+         *
+         *     The question of an open ask (create_ask) can't be edited: 409 `ask_question_locked`, so the people asked
+         *     answer what the ask recorded (#128). Once the ask is answered, expired or cancelled the message may change;
+         *     the ask keeps its `question` as it was asked. To change an open ask, delete its question (which cancels it)
+         *     and ask again.
          */
         patch: operations["edit_message"];
         trace?: never;
