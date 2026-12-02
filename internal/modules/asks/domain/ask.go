@@ -16,6 +16,8 @@ const (
 	TypeAskCreated  = "ask.created"
 	TypeAskAnswered = "ask.answered"
 	TypeAskExpired  = "ask.expired"
+	// TypeAskCancelled: the ask's question was deleted (#117).
+	TypeAskCancelled = "ask.cancelled"
 )
 
 // Kinds of ask.
@@ -26,15 +28,16 @@ const (
 	KindWake    = "wake"    // may an agent wake up? Only the hub creates these (RequestWake)
 )
 
-// States of an ask. answered and expired are final.
+// States of an ask. answered, expired and cancelled are final.
 const (
-	StateOpen     = "open"
-	StateAnswered = "answered"
-	StateExpired  = "expired"
+	StateOpen      = "open"
+	StateAnswered  = "answered"
+	StateExpired   = "expired"
+	StateCancelled = "cancelled" // its question was deleted
 )
 
 // AllStates are all states.
-var AllStates = []string{StateOpen, StateAnswered, StateExpired}
+var AllStates = []string{StateOpen, StateAnswered, StateExpired, StateCancelled}
 
 // Answers of approve and wake asks.
 const (
@@ -99,6 +102,20 @@ type AskExpired struct {
 // EventType implements kernel.Event.
 func (AskExpired) EventType() string { return TypeAskExpired }
 
+// AskCancelled records that an open ask was closed because its question (the message MessageID) was deleted.
+// For a wake ask that means the agent stays asleep.
+type AskCancelled struct {
+	AskID     string `json:"ask_id"`
+	MessageID string `json:"message_id"`
+}
+
+// EventType implements kernel.Event.
+func (AskCancelled) EventType() string { return TypeAskCancelled }
+
+// QuestionFields are the ask.created payload keys that hold what its question said: deleting the question message
+// redacts them (#117), like the message's own content (messaging/domain.ContentFields).
+var QuestionFields = []string{"question", "options"}
+
 // Ask is what decisions need to know about an ask.
 type Ask struct {
 	Exists    bool
@@ -123,6 +140,8 @@ var (
 		"Read the answer with GET /v1/asks/{ask_id} (hub ask show <id>).")
 	errExpired = kernel.Conflict("ask_closed", "this ask expired before it was answered",
 		"Ask again if it still matters (hub ask create).")
+	errCancelled = kernel.Conflict("ask_closed", "this ask was cancelled: its question was deleted",
+		"Nothing to answer; ask again if it still matters (hub ask create).")
 )
 
 // NewAsk is a question someone asks.
@@ -271,6 +290,8 @@ func (a Ask) stillOpen(now time.Time) error {
 	switch {
 	case a.State == StateAnswered:
 		return errAnswered
+	case a.State == StateCancelled:
+		return errCancelled
 	case a.State == StateExpired || a.due(now):
 		return errExpired
 	}
@@ -285,4 +306,12 @@ func Expire(a Ask, now time.Time) []kernel.Event {
 		return nil
 	}
 	return []kernel.Event{AskExpired{AskID: a.ID, MessageID: a.MessageID}}
+}
+
+// Cancel closes an open ask whose question was deleted; answered and expired asks stay as they are.
+func Cancel(a Ask) []kernel.Event {
+	if !a.Exists || a.State != StateOpen {
+		return nil
+	}
+	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID}}
 }

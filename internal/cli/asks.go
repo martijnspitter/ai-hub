@@ -37,7 +37,7 @@ Without --all only open asks are shown. Answer one with: hub ask answer <ask-id>
 				params.After = &after
 			}
 			if all {
-				params.State = &[]client.AskState{client.AskStateOpen, client.AskStateAnswered, client.AskStateExpired}
+				params.State = &[]client.AskState{client.AskStateOpen, client.AskStateAnswered, client.AskStateExpired, client.AskStateCancelled}
 			}
 			resp, err := s.api.ListAsksWithResponse(cmd.Context(), params)
 			if err != nil {
@@ -52,7 +52,7 @@ Without --all only open asks are shown. Answer one with: hub ask answer <ask-id>
 			return renderAsks(stdout, resp.JSON200.Data, resp.JSON200.NextCursor)
 		},
 	}
-	cmd.Flags().BoolVar(&all, "all", false, "include answered and expired asks")
+	cmd.Flags().BoolVar(&all, "all", false, "include answered, expired and cancelled asks")
 	cmd.Flags().IntVar(&limit, "limit", 50, "how many asks")
 	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
 	return cmd
@@ -236,13 +236,15 @@ func deref(s *string) string {
 	return *s
 }
 
-// askStatus is "open", "answered approve by Anna (@anna) at 10:40" or "expired".
+// askStatus is "open", "answered approve by Anna (@anna) at 10:40", "expired" or "cancelled (question deleted)".
 func askStatus(a client.Ask) string {
 	switch {
 	case a.State == client.AskStateAnswered && a.AnsweredBy != nil:
 		return fmt.Sprintf("answered %q by %s (@%s) at %s", deref(a.Answer), a.AnsweredBy.DisplayName, a.AnsweredBy.Handle, when(a.AnsweredAt))
 	case a.State == client.AskStateOpen && a.ExpiresAt != nil:
 		return "open until " + a.ExpiresAt.Local().Format("2006-01-02 15:04")
+	case a.State == client.AskStateCancelled:
+		return "cancelled (question deleted)"
 	}
 	return string(a.State)
 }
@@ -250,8 +252,10 @@ func askStatus(a client.Ask) string {
 func renderAsk(w io.Writer, a client.Ask) error {
 	_, _ = fmt.Fprintf(w, "%s · %s · %s\n  asked by %s (@%s) for %s, in thread %s\n", a.Id, a.Kind, askStatus(a),
 		a.AskedBy.DisplayName, a.AskedBy.Handle, actors(a.AskedFor), a.ThreadId)
-	for _, line := range strings.Split(a.Question, "\n") {
-		_, _ = fmt.Fprintln(w, "  > "+line)
+	if a.Question != "" {
+		for _, line := range strings.Split(a.Question, "\n") {
+			_, _ = fmt.Fprintln(w, "  > "+line)
+		}
 	}
 	if len(a.Options) > 0 {
 		_, _ = fmt.Fprintf(w, "  options: %s\n", strings.Join(answerWords(a.Options), " | "))

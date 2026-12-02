@@ -165,7 +165,7 @@ export const en = {
 	"problem.thread_not_found": "That thread doesn't exist, or you can't see it.",
 	"problem.user_deactivated":
 		"Your account on this hub is deactivated. Ask an admin of this hub to reactivate you.",
-	"problem.ask_closed": "This ask was already answered, or it expired.",
+	"problem.ask_closed": "This ask was already answered, it expired, or its question was deleted.",
 	"problem.not_asked": "Only the people this ask is for can answer it.",
 	"problem.person_only": "Only you can do this, signed in as yourself: your agent can't.",
 } as const;

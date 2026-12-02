@@ -546,7 +546,9 @@ export interface paths {
          * @description Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
          *     it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
          *     itself, where the `message.posted` event is redacted (#99). A `message.deleted` event records who deleted it
-         *     and when, and the message's open inbox items are dismissed.
+         *     and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+         *     loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+         *     cancelled (`ask.cancelled`, #117).
          *
          *     Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
          *     messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
@@ -847,8 +849,8 @@ export interface paths {
         /**
          * Get an ask (long-poll for its answer)
          * @description An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
-         *     while the ask is open, and returns as soon as it is answered or expires: how a runner waits for its owner's
-         *     wake approval while other work continues.
+         *     while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+         *     its owner's wake approval while other work continues.
          */
         get: operations["get_ask"];
         put?: never;
@@ -871,8 +873,8 @@ export interface paths {
         /**
          * Answer an ask
          * @description Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
-         *     ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered or expired ask fails with 409
-         *     `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+         *     ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+         *     fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
          *     `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
          *     answered `deny` is reported in the thread that would have woken the agent.
          */
@@ -897,8 +899,8 @@ export interface paths {
          * @description The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
          *     with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
          *     owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-         *     `approve_talk` in talk mode, `deny` not at all) or `deny` (don't start; the hub has told the message's
-         *     author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+         *     `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+         *     deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
          *     per item and mode: asking again returns the first decision, with the wake ask as it is now.
          */
         post: operations["request_wake"];
@@ -1562,10 +1564,11 @@ export interface components {
          */
         AskKind: "text" | "choice" | "approve" | "wake";
         /**
-         * @description `open` until one of the people asked answers it (`answered`) or its deadline passes (`expired`).
+         * @description `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+         *     question message is deleted (`cancelled`).
          * @enum {string}
          */
-        AskState: "open" | "answered" | "expired";
+        AskState: "open" | "answered" | "expired" | "cancelled";
         /**
          * @description `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
          * @enum {string}
@@ -1582,8 +1585,9 @@ export interface components {
             id: string;
             kind: components["schemas"]["AskKind"];
             state: components["schemas"]["AskState"];
+            /** @description Empty once its question message is deleted (its text is removed with it). */
             question: string;
-            /** @description The answers it takes; empty for `text`. */
+            /** @description The answers it takes; empty for `text`, and once its question message is deleted. */
             options: string[];
             asked_by: components["schemas"]["Actor"];
             /** @description The people who may answer. */

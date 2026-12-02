@@ -14,7 +14,8 @@ import (
 )
 
 // DeleteMessage deletes a message (#99) and returns its tombstone. What it said is blanked in the read models and,
-// through redactions, in the events that hold it (domain.ContentFields). See domain.DeleteMessage for who may.
+// through redactions, in the events that hold it (domain.ContentFields) and in other modules' copies of it
+// (ContentCopies, e.g. an ask's question). See domain.DeleteMessage for who may.
 func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, messageID string) (MessageView, error) {
 	// Who wrote it and whose agent that is never change: look them up before the command's transaction.
 	m, err := s.q.MessageByID(ctx, messageID)
@@ -39,6 +40,15 @@ func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, mess
 	by := domain.Deleter{ActorID: a.ID, Person: a.Credential == auth.CredentialPerson, Admin: admin}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("delete_message", idemKey, eventstore.HashRequest(messageID)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			// Copies first: answering an ask locks it before it posts in the question's thread, so the same order
+			// here can't deadlock with it.
+			var copies []eventstore.Redaction
+			if s.copies != nil {
+				var err error
+				if copies, err = s.copies.Redactions(ctx, tx, messageID); err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+			}
 			q := store.New(tx)
 			locked, err := q.LockMessage(ctx, messageID)
 			if err != nil {
@@ -64,7 +74,7 @@ func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, mess
 				return eventstore.Decision[string]{Result: locked.ID}, err
 			}
 			return eventstore.Decision[string]{
-				Events: toEvents(scopeOf(sp), events), Redactions: contentRedactions(locked), Result: locked.ID,
+				Events: toEvents(scopeOf(sp), events), Redactions: append(contentRedactions(locked), copies...), Result: locked.ID,
 			}, nil
 		})
 	if err != nil {
