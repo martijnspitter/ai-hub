@@ -135,7 +135,7 @@ func renderInbox(w io.Writer, items []client.InboxItem, next *string, all bool) 
 	return footer(w, next, "hub inbox --after %s", "hub read <thread-id> to see a thread · hub inbox done <item-id> once handled")
 }
 
-func newWaitCmd(opts *options, stdout io.Writer) *cobra.Command {
+func newWaitCmd(opts *options, stdout, stderr io.Writer) *cobra.Command {
 	var (
 		mentions bool
 		thread   string
@@ -152,7 +152,9 @@ Ask, then wait for the answer:
 
 Any new message in a thread you have posted in counts, mentioned or not. --mentions waits only for mentions of you,
 --thread only for items in that thread (any message id in it). Items that don't match stay in your inbox.
-Exits 0 with the item, or with exit code 11 when nothing arrived within --timeout.`,
+If the hub restarts while you wait, it reconnects with backoff (noted on stderr) and keeps waiting.
+Exits 0 with the item, with exit code 11 when nothing arrived within --timeout, or with exit code 10 when the hub
+can't be reached at the start or is still unreachable when --timeout ends.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if timeout <= 0 {
@@ -166,14 +168,15 @@ Exits 0 with the item, or with exit code 11 when nothing arrived within --timeou
 			if mentions {
 				params.Kind = new(client.InboxItemKindMention)
 			}
+			hubAnswered := false
 			if thread != "" {
 				root, err := threadRoot(cmd.Context(), s, thread)
 				if err != nil {
 					return err
 				}
-				params.ThreadId = &root
+				params.ThreadId, hubAnswered = &root, true
 			}
-			it, err := waitForItem(cmd.Context(), s, params, timeout)
+			it, err := waitForItem(cmd.Context(), s, params, timeout, hubAnswered, stderr)
 			if err != nil {
 				return err
 			}
@@ -209,10 +212,17 @@ func threadRoot(ctx context.Context, s *session, ref string) (string, error) {
 }
 
 // waitForItem long-polls next_inbox_item, in polls of at most waitPoll, until an item arrives or timeout passes.
-func waitForItem(ctx context.Context, s *session, params client.NextInboxItemParams, timeout time.Duration) (client.InboxItem, error) {
+// Once the hub has answered (hubAnswered, or a first poll), it rides out a hub restart: a lost connection or a 5xx is
+// retried with backoff until the timeout, noted on stderr. If the hub can't be reached at the start, it fails at once.
+func waitForItem(ctx context.Context, s *session, params client.NextInboxItemParams, timeout time.Duration, hubAnswered bool, stderr io.Writer) (client.InboxItem, error) {
 	deadline := time.Now().Add(timeout)
+	retry := reconnectRetryMin
+	var lost error // why the last poll failed, while reconnecting
 	for {
 		left := time.Until(deadline)
+		if left <= 0 && lost != nil {
+			return client.InboxItem{}, unreachable(s.server, lost)
+		}
 		if left <= 0 {
 			return client.InboxItem{}, &exitError{
 				code: ExitTimeout, msg: fmt.Sprintf("nothing arrived within %s", timeout),
@@ -221,15 +231,29 @@ func waitForItem(ctx context.Context, s *session, params client.NextInboxItemPar
 		}
 		params.Wait = intp(int(math.Ceil(min(left, waitPoll).Seconds())))
 		resp, err := s.api.NextInboxItemWithResponse(ctx, &params)
-		if err != nil {
-			return client.InboxItem{}, unreachable(s.server, err)
-		}
 		switch {
+		case err != nil && (!hubAnswered || ctx.Err() != nil):
+			return client.InboxItem{}, unreachable(s.server, err)
+		case err != nil:
+			lost = err
 		case resp.JSON200 != nil:
 			return *resp.JSON200, nil
-		case resp.StatusCode() != 204:
+		case resp.StatusCode() == 204:
+			hubAnswered, lost, retry = true, nil, reconnectRetryMin
+			continue
+		case resp.StatusCode() >= 500 && hubAnswered:
+			lost = problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+		default:
 			return client.InboxItem{}, problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 		}
+		pause := max(min(retry, time.Until(deadline)), 0)
+		_, _ = fmt.Fprintf(stderr, "lost the connection to %s (%v); retrying in %s\n", s.server, lost, pause.Round(time.Millisecond))
+		select {
+		case <-ctx.Done():
+			return client.InboxItem{}, unreachable(s.server, ctx.Err())
+		case <-time.After(pause):
+		}
+		retry = min(retry*2, reconnectRetryMax)
 	}
 }
 
