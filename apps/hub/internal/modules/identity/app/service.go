@@ -431,6 +431,10 @@ var _ auth.Directory = (*Service)(nil)
 
 // Profiles resolves user and agent ids to how they are shown. Unknown ids are left out.
 func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.Profile, error) {
+	return profiles(ctx, s.q, ids)
+}
+
+func profiles(ctx context.Context, q *store.Queries, ids []string) (map[string]auth.Profile, error) {
 	out := make(map[string]auth.Profile, len(ids))
 	var users, agents []string
 	for _, id := range ids {
@@ -444,7 +448,7 @@ func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.P
 		}
 	}
 	if len(users) > 0 {
-		rows, err := s.q.UsersByIDs(ctx, users)
+		rows, err := q.UsersByIDs(ctx, users)
 		if err != nil {
 			return nil, err
 		}
@@ -453,7 +457,7 @@ func (s *Service) Profiles(ctx context.Context, ids []string) (map[string]auth.P
 		}
 	}
 	if len(agents) > 0 {
-		rows, err := s.q.AgentsByIDs(ctx, agents)
+		rows, err := q.AgentsByIDs(ctx, agents)
 		if err != nil {
 			return nil, err
 		}

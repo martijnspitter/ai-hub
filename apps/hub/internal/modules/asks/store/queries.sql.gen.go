@@ -569,3 +569,49 @@ func (q *Queries) WakeRequestFor(ctx context.Context, arg WakeRequestForParams) 
 	)
 	return i, err
 }
+
+const wakesOfItems = `-- name: WakesOfItems :many
+SELECT w.item_id, w.decision, w.ask_id, a.state AS ask_state, a.answer AS ask_answer
+FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
+WHERE w.item_id = ANY($1::text[]) AND w.mode = $2
+`
+
+type WakesOfItemsParams struct {
+	ItemIds []string
+	Mode    string
+}
+
+type WakesOfItemsRow struct {
+	ItemID    string
+	Decision  string
+	AskID     *string
+	AskState  *string
+	AskAnswer *string
+}
+
+// The wake decisions for these inbox items in a mode, with the wake ask's state and answer when the owner was asked.
+func (q *Queries) WakesOfItems(ctx context.Context, arg WakesOfItemsParams) ([]WakesOfItemsRow, error) {
+	rows, err := q.db.Query(ctx, wakesOfItems, arg.ItemIds, arg.Mode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WakesOfItemsRow
+	for rows.Next() {
+		var i WakesOfItemsRow
+		if err := rows.Scan(
+			&i.ItemID,
+			&i.Decision,
+			&i.AskID,
+			&i.AskState,
+			&i.AskAnswer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

@@ -21,16 +21,21 @@ type MessagesByID func(ctx context.Context, ids []string) (map[string]api.Messag
 // the asks module implements it. Items of kind ask embed their ask.
 type AsksByMessage func(ctx context.Context, messageIDs []string) (map[string]api.Ask, error)
 
+// WakesByItem returns the hub's wake decisions about these items, keyed by item id, as the API shows them; the asks
+// module implements it. Items in an agent's inbox show theirs (#155).
+type WakesByItem func(ctx context.Context, itemIDs []string) (map[string]api.InboxItemWake, error)
+
 // Inbox serves the inbox operations.
 type Inbox struct {
 	svc      *app.Service
 	messages MessagesByID
 	asks     AsksByMessage
+	wakes    WakesByItem
 }
 
 // New creates the handlers.
-func New(svc *app.Service, messages MessagesByID, asks AsksByMessage) *Inbox {
-	return &Inbox{svc: svc, messages: messages, asks: asks}
+func New(svc *app.Service, messages MessagesByID, asks AsksByMessage, wakes WakesByItem) *Inbox {
+	return &Inbox{svc: svc, messages: messages, asks: asks, wakes: wakes}
 }
 
 // ListInbox implements list_inbox.
@@ -148,11 +153,14 @@ func (h *Inbox) toItem(ctx context.Context, v app.ItemView) (api.InboxItem, erro
 
 func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxItem, error) {
 	ids := make([]string, len(views))
-	var askIDs []string
+	var askIDs, agentItems []string
 	for i, v := range views {
 		ids[i] = v.Item.MessageID
 		if v.Item.Kind == domain.KindAsk {
 			askIDs = append(askIDs, v.Item.MessageID)
+		}
+		if v.Recipient.Kind == string(auth.KindAgent) {
+			agentItems = append(agentItems, v.Item.ID)
 		}
 	}
 	messages, err := h.messages(ctx, ids)
@@ -160,6 +168,10 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 		return nil, err
 	}
 	asks, err := h.asks(ctx, askIDs)
+	if err != nil {
+		return nil, err
+	}
+	wakes, err := h.wakes(ctx, agentItems)
 	if err != nil {
 		return nil, err
 	}
@@ -177,6 +189,9 @@ func (h *Inbox) toItems(ctx context.Context, views []app.ItemView) ([]api.InboxI
 		}
 		if ask, ok := asks[v.Item.MessageID]; ok && v.Item.Kind == domain.KindAsk {
 			out[i].Ask = &ask
+		}
+		if wake, ok := wakes[v.Item.ID]; ok {
+			out[i].Wake = &wake
 		}
 	}
 	return out, nil

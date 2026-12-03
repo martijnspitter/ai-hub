@@ -283,6 +283,27 @@ func (e InboxItemState) Valid() bool {
 	}
 }
 
+// Defines values for InboxItemWakeState.
+const (
+	InboxItemWakeApproved InboxItemWakeState = "approved"
+	InboxItemWakeDeclined InboxItemWakeState = "declined"
+	InboxItemWakePending  InboxItemWakeState = "pending"
+)
+
+// Valid indicates whether the value is a known member of the InboxItemWakeState enum.
+func (e InboxItemWakeState) Valid() bool {
+	switch e {
+	case InboxItemWakeApproved:
+		return true
+	case InboxItemWakeDeclined:
+		return true
+	case InboxItemWakePending:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for LinkCardV1Kind.
 const (
 	LinkCardV1KindCommit      LinkCardV1Kind = "commit"
@@ -1208,6 +1229,9 @@ type InboxItem struct {
 
 	// UpdatedAt When the state last changed.
 	UpdatedAt time.Time `json:"updated_at"`
+
+	// Wake Items in an agent's inbox only. Whether the agent may wake up for it in talk mode (#155).
+	Wake *InboxItemWake `json:"wake,omitempty"`
 }
 
 // InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
@@ -1219,6 +1243,23 @@ type InboxItemKind string
 // InboxItemState `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
 // acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
 type InboxItemState string
+
+// InboxItemWake The hub's decision whether an agent may wake up in talk mode for an item in its inbox (ADR-0008), made as the
+// item arrived and read back by `request_wake`.
+type InboxItemWake struct {
+	// AskId The wake ask (`ask_…`), when the owner was asked.
+	AskId *string `json:"ask_id,omitempty"`
+
+	// State `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
+	// waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
+	// owner denied the wake ask, or it expired or was cancelled).
+	State InboxItemWakeState `json:"state"`
+}
+
+// InboxItemWakeState `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
+// waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
+// owner denied the wake ask, or it expired or was cancelled).
+type InboxItemWakeState string
 
 // LinkCardV1 The `link@1` card: a pull request, issue, commit or deploy, as the agent describes it. The hub never fetches
 // the URL (integrations may fill such cards in later, ADR-0009).

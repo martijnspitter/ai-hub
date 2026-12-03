@@ -38,8 +38,17 @@ type Threads interface {
 	MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error)
 	// ReplyLimit is the loop guard's verdict (#95) on agentID's reply to trigger in threadID: "" or a reason.
 	ReplyLimit(ctx context.Context, tx pgx.Tx, agentID, threadID, trigger string, maxAgentHops, agentThreadBudget int) (string, error)
+	// LimitAgents are the agents whose owners the loop guard's notice tells when it stops agents in threadID.
+	LimitAgents(ctx context.Context, tx pgx.Tx, threadID string, agentIDs ...string) ([]string, error)
 	// PostLimitNotice tells the owners that the loop guard stopped their agents in threadID.
 	PostLimitNotice(ctx context.Context, tx pgx.Tx, threadID, noticeID, code string, owners []auth.Profile, maxAgentHops, agentThreadBudget int) (messagingapp.Placed, error)
+}
+
+// Actors reads people and agents through the command's transaction, for wake decisions. The identity module
+// implements it (identityapp.TxActors).
+type Actors interface {
+	Profiles(ctx context.Context, tx pgx.Tx, ids []string) (map[string]auth.Profile, error)
+	Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error)
 }
 
 // Items reads the inbox item a wake request is about. The inbox module implements it (inboxapp.TxItems).
@@ -53,12 +62,11 @@ type Deps struct {
 	Visibility auth.Visibility // whether an actor can see an ask's thread (messaging)
 	Threads    Threads
 	Items      Items
+	Actors     Actors
 	// Mentions resolves the handles mentioned in a question (messaging).
 	Mentions func(ctx context.Context, body string) ([]string, error)
-	// LimitOwners are whom the loop guard's notice tells when it stops agents in a thread (messaging, #95).
-	LimitOwners func(ctx context.Context, threadID string, agentIDs ...string) ([]auth.Profile, error)
-	Wake        *eventstore.Listener // wakes waiting Get calls when events are committed
-	Clock       kernel.Clock
+	Wake     *eventstore.Listener // wakes waiting Get calls when events are committed
+	Clock    kernel.Clock
 }
 
 // Service is the asks module's application service.

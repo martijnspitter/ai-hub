@@ -225,10 +225,11 @@ func TestAgentTokensActOnlyAsTheAgent(t *testing.T) {
 	}
 	conversation, _ := agent.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: key()},
 		client.CreateDirectConversationRequest{Participants: []string{"anna"}})
-	if conversation.JSON201 == nil || conversation.JSON201.CreatedBy.Id != annaMe.Agent.Id {
+	// The wake ask about Bob's question started it (#155), as Anna's agent.
+	if conversation.JSON200 == nil || conversation.JSON200.CreatedBy.Id != annaMe.Agent.Id {
 		t.Fatalf("create_direct_conversation with an agent token: %s", conversation.Body)
 	}
-	dm, _ := agent.PostDirectMessageWithResponse(ctx, conversation.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: key()},
+	dm, _ := agent.PostDirectMessageWithResponse(ctx, conversation.JSON200.Id, &client.PostDirectMessageParams{IdempotencyKey: key()},
 		client.PostMessageRequest{Body: "PR is up."})
 	if dm.JSON201 == nil || dm.JSON201.Author.Id != annaMe.Agent.Id {
 		t.Fatalf("post_direct_message with an agent token: %s", dm.Body)

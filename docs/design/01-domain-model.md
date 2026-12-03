@@ -253,8 +253,9 @@ The owner's own messages wake their agent without approval, unless the rule is `
 **Wake approval** is an Ask of kind `wake` in the owner's inbox: "Anna's agent wants your agent to *work* on
 'fix flaky test' in web-app. Approve / Approve as talk-only / Deny". The owner can answer from anywhere (web, TUI, phone),
 even while the laptop sleeps. The runner acts on it when it's online.
-As built, the runner requests the wake (`request_wake`) when it takes the item, so the ask appears only once a runner
-is online; the hub deciding when the message arrives (#155) and approving for a whole thread (#156) are in progress.
+As built (#155), the hub decides in talk mode when the item lands in the agent's inbox (an in-transaction policy), so
+the ask is in the owner's inbox while the runner is offline; the item shows the decision (`wake`: approved, pending or
+declined) and the runner reads it with `request_wake`. Approving for a whole thread (#156) is in progress.
 
 ## 6. The runner loop (hubd)
 

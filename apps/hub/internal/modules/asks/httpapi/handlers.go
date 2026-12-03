@@ -228,6 +228,20 @@ func toActor(p auth.Profile) api.Actor {
 	return a
 }
 
+// WakesByItem returns the hub's talk-mode wake decisions about these inbox items, as the API shows them, keyed by
+// item id (#155). The inbox shows them on the items in an agent's inbox.
+func (h *Asks) WakesByItem(ctx context.Context, itemIDs []string) (map[string]api.InboxItemWake, error) {
+	wakes, err := h.svc.WakesOfItems(ctx, itemIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]api.InboxItemWake, len(wakes))
+	for id, w := range wakes {
+		out[id] = api.InboxItemWake{State: api.InboxItemWakeState(w.State), AskId: w.AskID}
+	}
+	return out, nil
+}
+
 // AsksByMessage returns the asks whose questions are these messages, as the API shows them, keyed by message id.
 // The inbox embeds them in its items of kind ask.
 func (h *Asks) AsksByMessage(ctx context.Context, messageIDs []string) (map[string]api.Ask, error) {

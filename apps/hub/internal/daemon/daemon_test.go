@@ -461,6 +461,66 @@ func TestWakeAsksWaitForTheOwnerWhileOtherThreadsFlow(t *testing.T) {
 	}
 }
 
+// TestTheDaemonFollowsDecisionsMadeWhileItWasStopped covers #155: the hub decides as the items arrive, and a daemon
+// that starts later wakes at once for an approved item, dismisses a declined one, and waits on a pending wake ask.
+func TestTheDaemonFollowsDecisionsMadeWhileItWasStopped(t *testing.T) {
+	r := newRig(t)
+	ctx := context.Background()
+	wakeAsk := func(thread string) string {
+		t.Helper()
+		resp, _ := r.anna.ListAsksWithResponse(ctx, &client.ListAsksParams{})
+		if resp.JSON200 == nil {
+			t.Fatalf("list_asks: %s", resp.Body)
+		}
+		for _, a := range resp.JSON200.Data {
+			if a.Wake != nil && a.Wake.ThreadId == thread {
+				return a.Id
+			}
+		}
+		t.Fatalf("no open wake ask about %s", thread)
+		return ""
+	}
+	answer := func(askID, answer string) {
+		t.Helper()
+		if resp, _ := r.anna.AnswerAskWithResponse(ctx, askID, &client.AnswerAskParams{IdempotencyKey: uuid.NewString()},
+			client.AnswerAskRequest{Answer: answer}); resp.JSON200 == nil {
+			t.Fatalf("answer_ask: %s", resp.Body)
+		}
+	}
+	setTalk := func(rule client.WakeRule) {
+		t.Helper()
+		if resp, _ := r.anna.SetAgentPolicyWithResponse(ctx, &client.SetAgentPolicyParams{IdempotencyKey: uuid.NewString()},
+			client.SetAgentPolicyRequest{WakeTalk: &rule}); resp.JSON200 == nil {
+			t.Fatalf("set_agent_policy: %s", resp.Body)
+		}
+	}
+
+	// While no daemon runs: one item declined by the policy, one approved by Anna, one whose wake ask waits.
+	setTalk(client.WakeRuleDeny)
+	declined := dm(t, r.bob, "anna/agent", "Can your agent rerun the nightly job?")
+	setTalk(client.WakeRuleAskOwner)
+	approved := dm(t, r.bob, "anna/agent", "Can your agent look at the flaky test?")
+	answer(wakeAsk(approved.ThreadId), "approve")
+	pending := dm(t, r.bob, "anna/agent", "And the deploy script?")
+	pendingAsk := wakeAsk(pending.ThreadId)
+
+	run(t, r.config(daemon.ClaudeCode))
+	eventually(t, "the approved item wakes the agent", func() bool { return len(agentReplies(t, r.bob, approved.ThreadId)) == 1 })
+	eventually(t, "the declined item is dismissed", func() bool { return itemState(t, r.agent, declined.Id) == client.InboxItemStateDismissed })
+	if got := r.turnsIn(t, declined.ThreadId); len(got) != 0 {
+		t.Fatalf("a declined wake-up ran: %+v", got)
+	}
+	if got := r.turnsIn(t, pending.ThreadId); len(got) != 0 {
+		t.Fatalf("the pending item ran before Anna answered: %+v", got)
+	}
+	answer(pendingAsk, "approve")
+	eventually(t, "the pending item wakes the agent once approved", func() bool { return len(agentReplies(t, r.bob, pending.ThreadId)) == 1 })
+	resp, _ := r.anna.ListAsksWithResponse(ctx, &client.ListAsksParams{State: &[]client.AskState{client.AskStateOpen, client.AskStateAnswered}})
+	if resp.JSON200 == nil || len(resp.JSON200.Data) != 2 {
+		t.Fatalf("the daemon asked Anna again: %s", resp.Body)
+	}
+}
+
 // A session another process holds (another runner) is never resumed: the daemon leaves the
 // thread's items for later (ADR-0006).
 func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {

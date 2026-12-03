@@ -73,3 +73,9 @@ ON CONFLICT (agent_id) DO UPDATE SET anyone_may_wake = $2, allowed_senders = $3,
 
 -- name: PolicyOf :one
 SELECT * FROM agent_policies WHERE agent_id = $1;
+
+-- name: WakesOfItems :many
+-- The wake decisions for these inbox items in a mode, with the wake ask's state and answer when the owner was asked.
+SELECT w.item_id, w.decision, w.ask_id, a.state AS ask_state, a.answer AS ask_answer
+FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
+WHERE w.item_id = ANY(sqlc.arg(item_ids)::text[]) AND w.mode = sqlc.arg(mode);

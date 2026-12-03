@@ -89,8 +89,11 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Projectors: append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
 			asksstore.Projectors()...), sessionsstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
-		// Deleting an ask's question cancels the ask (#117).
-		Policies:  []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}), asksapp.Policy{}},
+		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
+		Policies: []eventstore.Policy{
+			inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}),
+			asksapp.NewPolicy(asksapp.TxDeps{Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{}, Actors: identityapp.TxActors{}}),
+		},
 		Upcasters: inboxstore.Upcasters(),
 		Logger:    logger,
 	})
@@ -115,7 +118,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Asks are as visible as the thread they are asked in.
 	asks := asksapp.New(events, pool, asksapp.Deps{
 		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
-		Mentions: messaging.Mentions, LimitOwners: messaging.LimitOwners, Wake: wake,
+		Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Wake: wake,
 	})
 	asksHandlers := askshttp.New(asks)
 	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
@@ -127,7 +130,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	messagingHandlers := messaginghttp.New(messaging)
 	handlers := apiHandlers{
 		systemHandlers: system, Identity: identityhttp.New(identity, loginConfig(cfg, logger)), Messaging: messagingHandlers, eventHandlers: stream,
-		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage),
+		Inbox:         inboxhttp.New(inbox, messagingHandlers.MessagesByID, asksHandlers.AsksByMessage, asksHandlers.WakesByItem),
 		Asks:          asksHandlers,
 		adminHandlers: &adminHandlers{events: events, identity: identity},
 		// Thread sessions (#14): which harness session answers a thread for an agent. Their events have the agent's

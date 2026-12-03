@@ -10,14 +10,36 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
-// typeMessageDeleted is the messaging module's event; the message_id of its payload is the contract read here.
-const typeMessageDeleted = "message.deleted"
+// Other modules' events; their payloads are the contract read here.
+const (
+	typeMessageDeleted = "message.deleted"
+	typeItemCreated    = "inbox.item_created"
+)
 
-// Policy cancels an open ask when its question is deleted (#117), in the same transaction: nobody can answer a
-// question that is gone, and for a wake ask the waiting runner reads cancelled as deny.
-type Policy struct{}
+// Policy reacts to other modules' events in the same transaction:
+//   - it cancels an open ask when its question is deleted (#117): nobody can answer a question that is gone, and
+//     for a wake ask the waiting runner reads cancelled as deny;
+//   - it decides whether an agent may wake up in talk mode as an item lands in the agent's inbox (#155), so the
+//     owner's wake ask is there at once, even while the agent's runner is offline (ADR-0008).
+type Policy struct {
+	waker waker
+}
+
+// TxDeps are what the Policy reads and writes through the command's transaction. They have no state, so the
+// Policy can be wired before the event store exists.
+type TxDeps struct {
+	Threads Threads
+	Items   Items
+	Actors  Actors
+}
+
+// NewPolicy creates the policy.
+func NewPolicy(deps TxDeps) Policy {
+	return Policy{waker: waker{threads: deps.Threads, items: deps.Items, actors: deps.Actors}}
+}
 
 var _ eventstore.Policy = Policy{}
 
@@ -25,10 +47,35 @@ var _ eventstore.Policy = Policy{}
 func (Policy) Name() string { return "asks" }
 
 // React implements eventstore.Policy.
-func (Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
-	if e.Type != typeMessageDeleted {
+func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	switch e.Type {
+	case typeMessageDeleted:
+		return cancelDeleted(ctx, tx, e)
+	case typeItemCreated:
+		return p.decideWake(ctx, tx, e)
+	}
+	return nil, nil
+}
+
+// decideWake decides the talk-mode wake-up for a new item in an agent's inbox (#155). The command that made the
+// item doesn't wait for anyone: an ask_owner decision posts the wake ask, which the owner answers later.
+func (p Policy) decideWake(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var it struct {
+		ItemID      string `json:"item_id"`
+		RecipientID string `json:"recipient_id"`
+	}
+	if err := e.Decode(&it); err != nil {
+		return nil, err
+	}
+	if !kernel.HasPrefix(it.RecipientID, "agt") {
 		return nil, nil
 	}
+	events, _, err := p.waker.decide(ctx, tx, it.RecipientID, it.ItemID, domain.ModeTalk, e.OccurredAt)
+	return events, err
+}
+
+// cancelDeleted cancels the open ask whose question was deleted.
+func cancelDeleted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
 	var m struct {
 		MessageID string `json:"message_id"`
 	}

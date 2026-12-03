@@ -43,6 +43,11 @@ func summary(items []client.InboxItem) []string {
 	return out
 }
 
+// withoutWakeAsks leaves out the wake asks the hub asks owners as their agents' items arrive (#155).
+func withoutWakeAsks(items []client.InboxItem) []client.InboxItem {
+	return slices.DeleteFunc(items, func(it client.InboxItem) bool { return it.Ask != nil && it.Ask.Kind == client.AskKindWake })
+}
+
 func nextItem(t *testing.T, c *client.ClientWithResponses, params client.NextInboxItemParams) *client.InboxItem {
 	t.Helper()
 	resp, err := c.NextInboxItemWithResponse(context.Background(), &params)
@@ -104,7 +109,7 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 		"carol": {carol, nil},
 	}
 	for name, tc := range want {
-		items := inbox(t, tc.c)
+		items := withoutWakeAsks(inbox(t, tc.c)) // TestTheHubDecidesWakeUpsAsItemsArrive covers them
 		if got := summary(items); !slices.Equal(got, tc.want) {
 			t.Errorf("%s's inbox: got %q, want %q", name, got, tc.want)
 		}
@@ -115,7 +120,7 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 			}
 		}
 	}
-	if boot, _ := bob.GetBootstrapWithResponse(ctx, &client.GetBootstrapParams{}); boot.JSON200 == nil || boot.JSON200.InboxPending != 3 {
+	if boot, _ := bob.GetBootstrapWithResponse(ctx, &client.GetBootstrapParams{}); boot.JSON200 == nil || boot.JSON200.InboxPending != 4 { // 3 + the wake ask about Carol's message to his agent
 		t.Fatalf("bootstrap inbox_pending for bob: %s", boot.Body)
 	}
 
@@ -132,8 +137,8 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 		}
 	}
 	post(t, anna, "dev", "done for today")
-	if got := created(annaStream, "done for today"); len(got) != 3 {
-		t.Errorf("anna should see her agent's two items and her own being created, got %v", got)
+	if got := created(annaStream, "done for today"); len(got) != 5 {
+		t.Errorf("anna should see her agent's two items, her own and the wake asks about her agent's being created, got %v", got)
 	}
 	if got := created(carolStream, "done for today"); len(got) != 0 {
 		t.Errorf("carol must not see other people's inbox items, got %v", got)

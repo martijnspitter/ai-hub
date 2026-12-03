@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.2.0
+  version: 0.2.1
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -1949,6 +1949,9 @@ paths:
         `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
         deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
         per item and mode: asking again returns the first decision, with the wake ask as it is now.
+        The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
+        reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
+        for `work`, and for items from before the hub decided.
       parameters:
         - $ref: "#/components/parameters/IdempotencyKey"
         - $ref: "#/components/parameters/Harness"
@@ -3727,6 +3730,9 @@ components:
         ask:
           $ref: "#/components/schemas/Ask"
           description: Items of kind `ask` only. The ask the message is the question of, as it is now.
+        wake:
+          $ref: "#/components/schemas/InboxItemWake"
+          description: Items in an agent's inbox only. Whether the agent may wake up for it in talk mode (#155).
         created_at:
           type: string
           format: date-time
@@ -3741,6 +3747,25 @@ components:
             Items in state `delivered` only: when the taker's delivery lease ends. Unless the item is acked, done or
             dismissed by then, `next_inbox_item` hands it out again. Absent for deliveries from before leases (they
             have expired).
+    InboxItemWake:
+      type: object
+      description: |
+        The hub's decision whether an agent may wake up in talk mode for an item in its inbox (ADR-0008), made as the
+        item arrived and read back by `request_wake`.
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [approved, pending, declined]
+          x-enum-varnames: [InboxItemWakeApproved, InboxItemWakePending, InboxItemWakeDeclined]
+          description: |
+            `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
+            waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
+            owner denied the wake ask, or it expired or was cancelled).
+        ask_id:
+          type: string
+          description: The wake ask (`ask_…`), when the owner was asked.
     RebuildProjectionsRequest:
       type: object
       additionalProperties: false
