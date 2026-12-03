@@ -129,24 +129,12 @@ func (TxThreads) ReplyLimit(ctx context.Context, tx pgx.Tx, agentID, threadID, t
 // LimitOwners are the people to tell when the loop guard stops agents in threadID: the owners of the agents that
 // end the thread and of the agents named (the one refused, the trigger's author). Read outside a command.
 func (s *Service) LimitOwners(ctx context.Context, threadID string, agentIDs ...string) ([]auth.Profile, error) {
-	authors, err := s.q.LatestAuthorsInThread(ctx, store.LatestAuthorsInThreadParams{ThreadID: threadID, MaxRows: trailingWindow})
+	agents, err := limitAgents(ctx, s.q, threadID, agentIDs)
 	if err != nil {
 		return nil, err
 	}
-	agents := slices.Clone(agentIDs)
-	for _, id := range authors {
-		if domain.IsPerson(id) {
-			break
-		}
-		if domain.IsAgent(id) && !slices.Contains(agents, id) {
-			agents = append(agents, id)
-		}
-	}
 	var owners []string
 	for _, id := range agents {
-		if !domain.IsAgent(id) {
-			continue
-		}
 		unit, err := s.directory.Unit(ctx, id)
 		if err != nil {
 			return nil, err
@@ -168,6 +156,30 @@ func (s *Service) LimitOwners(ctx context.Context, threadID string, agentIDs ...
 		}
 	}
 	return out, nil
+}
+
+// LimitAgents are the agents whose owners hear when the loop guard stops agents in threadID, read through another
+// module's command transaction: the agents that end the thread and the agents named (the one refused, the
+// trigger's author).
+func (TxThreads) LimitAgents(ctx context.Context, tx pgx.Tx, threadID string, agentIDs ...string) ([]string, error) {
+	return limitAgents(ctx, store.New(tx), threadID, agentIDs)
+}
+
+func limitAgents(ctx context.Context, q *store.Queries, threadID string, named []string) ([]string, error) {
+	authors, err := q.LatestAuthorsInThread(ctx, store.LatestAuthorsInThreadParams{ThreadID: threadID, MaxRows: trailingWindow})
+	if err != nil {
+		return nil, err
+	}
+	agents := slices.DeleteFunc(slices.Clone(named), func(id string) bool { return !domain.IsAgent(id) })
+	for _, id := range authors {
+		if domain.IsPerson(id) {
+			break
+		}
+		if domain.IsAgent(id) && !slices.Contains(agents, id) {
+			agents = append(agents, id)
+		}
+	}
+	return agents, nil
 }
 
 // PostLimitNotice posts the hub's notice to the owners that the loop guard stopped their agents in threadID (code:

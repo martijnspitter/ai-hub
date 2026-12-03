@@ -978,6 +978,9 @@ export interface paths {
          *     `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
          *     deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
          *     per item and mode: asking again returns the first decision, with the wake ask as it is now.
+         *     The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
+         *     reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
+         *     for `work`, and for items from before the hub decided.
          */
         post: operations["request_wake"];
         delete?: never;
@@ -2048,6 +2051,8 @@ export interface components {
             message: components["schemas"]["Message"];
             /** @description Items of kind `ask` only. The ask the message is the question of, as it is now. */
             ask?: components["schemas"]["Ask"];
+            /** @description Items in an agent's inbox only. Whether the agent may wake up for it in talk mode (#155). */
+            wake?: components["schemas"]["InboxItemWake"];
             /** Format: date-time */
             created_at: string;
             /**
@@ -2062,6 +2067,21 @@ export interface components {
              *     have expired).
              */
             lease_expires_at?: string;
+        };
+        /**
+         * @description The hub's decision whether an agent may wake up in talk mode for an item in its inbox (ADR-0008), made as the
+         *     item arrived and read back by `request_wake`.
+         */
+        InboxItemWake: {
+            /**
+             * @description `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
+             *     waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
+             *     owner denied the wake ask, or it expired or was cancelled).
+             * @enum {string}
+             */
+            state: "approved" | "pending" | "declined";
+            /** @description The wake ask (`ask_…`), when the owner was asked. */
+            ask_id?: string;
         };
         RebuildProjectionsRequest: {
             /** @description A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names. */

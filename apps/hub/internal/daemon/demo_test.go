@@ -17,9 +17,10 @@ import (
 )
 
 // TestMVPDemo is the M1 demo (#18), end to end against a real hub with the fake harness instead of a model:
-//  1. Bob registers his machine as a runner and starts the daemon on it (hub daemon login, hub daemon).
-//  2. Anna DMs @bob/agent; Bob gets a wake ask in his inbox and approves it with his own sign-in.
-//  3. A session wakes on Bob's runner, reads the thread and replies as @bob/agent, with harness and runner provenance.
+//  1. Bob registers his machine as a runner (hub daemon login); his daemon isn't running: his laptop sleeps.
+//  2. Anna DMs @bob/agent; the hub asks Bob at once (#155), and he approves with his own sign-in.
+//  3. Bob starts his daemon (hub daemon); it wakes at once, without a new ask: a session on Bob's runner reads the
+//     thread and replies as @bob/agent, with harness and runner provenance.
 //  4. Anna sees the reply in her inbox; her follow-up (approved again) resumes the same session.
 //  5. Bob's own message to his agent wakes it without an ask (#68).
 //  6. Two agents set to wake automatically ping-pong in a channel until the loop guard stops them (#95).
@@ -49,19 +50,23 @@ func TestMVPDemo(t *testing.T) {
 	bobs.API, bobs.TokenFile, bobs.RunnerID = bobRunner, bobTokenFile, runnerID
 	bobs.Env = append(os.Environ(), "FAKE_HARNESS_LOG="+r.log)
 	bobs.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
-	run(t, bobs)
-	eventually(t, "Bob's agent is idle on his runner", func() bool {
-		p, _ := r.anna.GetAgentPresenceWithResponse(ctx, registered.JSON201.AgentId)
-		return p.JSON200 != nil && p.JSON200.Presence == client.RunnerPresenceIdle
-	})
 
-	// 2. Anna writes to Bob's agent; Bob is asked first (ADR-0008) and nothing runs until he answers.
+	// 2. Anna writes to Bob's agent while no daemon runs; the hub asks Bob first (ADR-0008), and he approves.
 	question := dm(t, r.anna, "bob/agent", "Can your agent explain the retry logic in the sync job?")
 	thread := question.ThreadId
 	approveWake(t, r.bob, thread)
 
-	// 3. The session replies as Bob's agent, and the reply says where it came from.
+	// 3. Bob's daemon starts and wakes at once for the approved item; the session replies as Bob's agent, and the
+	// reply says where it came from.
+	run(t, bobs)
 	eventually(t, "Bob's agent answered", func() bool { return len(agentReplies(t, r.anna, thread)) == 1 })
+	if asks := wakeAsks(t, r.bob, thread); len(asks) != 1 {
+		t.Fatalf("Bob was asked again when his daemon started: %+v", asks)
+	}
+	eventually(t, "Bob's agent is idle on his runner", func() bool {
+		p, _ := r.anna.GetAgentPresenceWithResponse(ctx, registered.JSON201.AgentId)
+		return p.JSON200 != nil && p.JSON200.Presence == client.RunnerPresenceIdle
+	})
 	answer := lastAgentMessage(t, r.anna, thread)
 	if answer.Author.Handle != "bob/agent" || answer.Author.OnBehalfOf == nil || answer.Author.OnBehalfOf.Handle != "bob" {
 		t.Fatalf("the reply's author: %+v", answer.Author)

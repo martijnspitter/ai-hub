@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -15,10 +16,11 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
 )
 
-// RequestWake is how an agent's runner asks whether the agent may wake up in mode for an item in its inbox
-// (ADR-0008). The agent's policy decides: auto (wake now), ask_owner (a wake ask in the owner's inbox; wait for
-// its answer with Wait), or deny (reported in the item's thread). Idempotent per (item, mode): asking again returns
-// the first decision, with the wake ask as it is now.
+// RequestWake is how an agent's runner reads whether the agent may wake up in mode for an item in its inbox
+// (ADR-0008). The hub decides in talk mode as the item is created (#155, Policy); this returns that decision, and
+// decides now for another mode or for items from before the hub decided. The agent's policy decides: auto (wake
+// now), ask_owner (a wake ask in the owner's inbox; wait for its answer with Wait), or deny (reported in the item's
+// thread). Idempotent per (item, mode): asking again returns the first decision, with the wake ask as it is now.
 func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID, mode string) (WakeView, error) {
 	if a.Kind != auth.KindAgent {
 		return WakeView{}, domain.ErrAgentsOnly
@@ -30,105 +32,11 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return WakeView{}, err
 	}
-
-	policy, _, err := s.policyOf(ctx, s.q, a.ID)
-	if err != nil {
-		return WakeView{}, err
-	}
-	// What the texts need to say, read before the command (no pool reads while it holds the append lock).
-	var (
-		trigger   domain.Trigger
-		loopGuard string
-	)
-	if err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if trigger, err = s.trigger(ctx, tx, itemID); err != nil || !trigger.Exists {
-			return err
-		}
-		loopGuard, err = s.Threads.ReplyLimit(ctx, tx, a.ID, trigger.ThreadID, trigger.MessageID, policy.MaxAgentHops, policy.AgentThreadBudget)
-		return err
-	}); err != nil {
-		return WakeView{}, err
-	}
-	var owners []auth.Profile // whom the loop guard's notice tells
-	if loopGuard != "" {
-		if owners, err = s.LimitOwners(ctx, trigger.ThreadID, a.ID, trigger.AuthorID); err != nil {
-			return WakeView{}, err
-		}
-	}
-	profiles, err := s.resolve(ctx, []string{a.ID, trigger.AuthorID})
-	if err != nil {
-		return WakeView{}, err
-	}
-	agent := profiles[a.ID]
-	wakee := domain.Wakee{AgentID: a.ID}
-	if agent.OnBehalfOf != nil {
-		wakee.OwnerID = agent.OnBehalfOf.ID
-	}
-	author := profiles[trigger.AuthorID]
-	requestID, askID := kernel.NewID("wak"), kernel.NewID("ask")
-	expiresAt := s.Clock.Now().Add(WakeAskExpiry)
-	r := domain.WakeRequest{
-		RequestID: requestID, AskID: askID, Agent: wakee, Mode: mode, ExpiresAt: &expiresAt,
-		Question:    wakeQuestion(author, trigger.ThreadID, mode, askID),
-		Consequence: wakeConsequence(agent, author, trigger.ThreadID, mode),
-	}
-	messageID, spaceID, noticeID := kernel.NewID("msg"), kernel.NewID("spc"), kernel.NewID("msg")
-
+	now := s.Clock.Now()
 	out, err := eventstore.Execute(ctx, s.events, a.Command("request_wake", idemKey, eventstore.HashRequest(itemID, mode)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			q := store.New(tx)
-			if existing, err := q.WakeRequestFor(ctx, store.WakeRequestForParams{AgentID: a.ID, ItemID: itemID, Mode: mode}); err == nil {
-				return eventstore.Decision[string]{Result: existing.ID}, nil
-			} else if !errors.Is(err, pgx.ErrNoRows) {
-				return eventstore.Decision[string]{}, err
-			}
-			if r.Trigger, err = s.trigger(ctx, tx, itemID); err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			if r.Trigger.AuthorID != trigger.AuthorID {
-				return eventstore.Decision[string]{}, fmt.Errorf("wake request: the author of item %s changed", itemID)
-			}
-			if r.Trigger.Exists {
-				r.LoopGuard, err = s.Threads.ReplyLimit(ctx, tx, a.ID, r.Trigger.ThreadID, r.Trigger.MessageID, policy.MaxAgentHops, policy.AgentThreadBudget)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-			}
-			requested, ask, outcome, err := domain.RequestWake(policy, r)
-			if err != nil {
-				return eventstore.Decision[string]{}, err
-			}
-			events := []eventstore.NewEvent{agentEvent(a.ID, requested)}
-			if ask != nil {
-				// The owner's wake ask goes to the direct conversation between them and their agent.
-				hubCards, err := openCard(*ask, wakeProfiles(agent))
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				placed, err := s.Threads.PostDirectAs(ctx, tx, a.ID, ask.AskedFor, spaceID, messageID, ask.Question, ask.AskedFor, hubCards)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				created := ask.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, domain.WakeContextOf(requested))
-				events = append(append(events, placed.Events...), askEvent(ask.ID, placed.Scope, created))
-			}
-			if domain.LoopGuarded(outcome.Reason) {
-				// The owners hear it, not the trigger's author: that may be the other agent, whom a notice would wake.
-				placed, err := s.Threads.PostLimitNotice(ctx, tx, r.Trigger.ThreadID, noticeID, outcome.Reason, owners,
-					policy.MaxAgentHops, policy.AgentThreadBudget)
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, placed.Events...)
-			} else if outcome.Decision == domain.WakeDeny && r.Trigger.AuthorID != eventstore.SystemActor {
-				body := deniedNotice(author, agent, policyDenied(agent, outcome.Reason, mode))
-				placed, err := s.Threads.PostNotice(ctx, tx, r.Trigger.ThreadID, noticeID, body, []string{r.Trigger.AuthorID})
-				if err != nil {
-					return eventstore.Decision[string]{}, err
-				}
-				events = append(events, placed.Events...)
-			}
-			return eventstore.Decision[string]{Events: events, Result: requestID}, nil
+			events, requestID, err := s.waker().decide(ctx, tx, a.ID, itemID, mode, now)
+			return eventstore.Decision[string]{Events: events, Result: requestID}, err
 		})
 	if isUniqueRace(err) {
 		// A concurrent request for the same item and mode won: return its decision.
@@ -144,13 +52,103 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 	return s.wakeView(ctx, a, row)
 }
 
+func (s *Service) waker() waker {
+	return waker{threads: s.Threads, items: s.Items, actors: s.Actors}
+}
+
+// waker decides wake requests through a command's transaction: in the request_wake command, and in the Policy
+// as an agent's inbox item is created (#155). It reads only through the transaction: the Policy runs under the
+// append lock, and takes no row locks.
+type waker struct {
+	threads Threads
+	items   Items
+	actors  Actors
+}
+
+// decide decides whether agentID may wake up in mode for itemID with the agent's policy, at now, and returns the
+// events that record it: the wake request; with ask_owner the wake ask, posted to the owner; with deny a notice in
+// the item's thread. Nothing when the item already has a decision for mode; requestID is that decision's id.
+func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode string, now time.Time) (events []eventstore.NewEvent, requestID string, err error) {
+	q := store.New(tx)
+	if existing, err := q.WakeRequestFor(ctx, store.WakeRequestForParams{AgentID: agentID, ItemID: itemID, Mode: mode}); err == nil {
+		return nil, existing.ID, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return nil, "", err
+	}
+	policy, _, err := policyOf(ctx, q, agentID)
+	if err != nil {
+		return nil, "", err
+	}
+	requestID, askID := kernel.NewID("wak"), kernel.NewID("ask")
+	expiresAt := now.Add(WakeAskExpiry)
+	r := domain.WakeRequest{RequestID: requestID, AskID: askID, Agent: domain.Wakee{AgentID: agentID}, Mode: mode, ExpiresAt: &expiresAt}
+	if r.Trigger, err = w.trigger(ctx, tx, itemID); err != nil {
+		return nil, "", err
+	}
+	if r.Trigger.Exists {
+		r.LoopGuard, err = w.threads.ReplyLimit(ctx, tx, agentID, r.Trigger.ThreadID, r.Trigger.MessageID, policy.MaxAgentHops, policy.AgentThreadBudget)
+		if err != nil {
+			return nil, "", err
+		}
+	}
+	profiles, err := w.profiles(ctx, tx, []string{agentID, r.Trigger.AuthorID})
+	if err != nil {
+		return nil, "", err
+	}
+	agent, author := profiles[agentID], profiles[r.Trigger.AuthorID]
+	if agent.OnBehalfOf != nil {
+		r.Agent.OwnerID = agent.OnBehalfOf.ID
+	}
+	r.Question = wakeQuestion(author, r.Trigger.ThreadID, mode, askID)
+	r.Consequence = wakeConsequence(agent, author, r.Trigger.ThreadID, mode)
+	requested, ask, outcome, err := domain.RequestWake(policy, r)
+	if err != nil {
+		return nil, "", err
+	}
+	events = []eventstore.NewEvent{agentEvent(agentID, requested)}
+	if ask != nil {
+		// The owner's wake ask goes to the direct conversation between them and their agent.
+		hubCards, err := openCard(*ask, wakeProfiles(agent))
+		if err != nil {
+			return nil, "", err
+		}
+		placed, err := w.threads.PostDirectAs(ctx, tx, agentID, ask.AskedFor, kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
+		if err != nil {
+			return nil, "", err
+		}
+		created := ask.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, domain.WakeContextOf(requested))
+		events = append(append(events, placed.Events...), askEvent(ask.ID, placed.Scope, created))
+	}
+	if domain.LoopGuarded(outcome.Reason) {
+		// The owners hear it, not the trigger's author: that may be the other agent, whom a notice would wake.
+		owners, err := w.limitOwners(ctx, tx, r.Trigger.ThreadID, agentID, r.Trigger.AuthorID)
+		if err != nil {
+			return nil, "", err
+		}
+		placed, err := w.threads.PostLimitNotice(ctx, tx, r.Trigger.ThreadID, kernel.NewID("msg"), outcome.Reason, owners,
+			policy.MaxAgentHops, policy.AgentThreadBudget)
+		if err != nil {
+			return nil, "", err
+		}
+		events = append(events, placed.Events...)
+	} else if outcome.Decision == domain.WakeDeny && r.Trigger.AuthorID != eventstore.SystemActor {
+		body := deniedNotice(author, agent, policyDenied(agent, outcome.Reason, mode))
+		placed, err := w.threads.PostNotice(ctx, tx, r.Trigger.ThreadID, kernel.NewID("msg"), body, []string{r.Trigger.AuthorID})
+		if err != nil {
+			return nil, "", err
+		}
+		events = append(events, placed.Events...)
+	}
+	return events, requestID, nil
+}
+
 // trigger reads the inbox item a wake request is about, and who wrote its message.
-func (s *Service) trigger(ctx context.Context, tx pgx.Tx, itemID string) (domain.Trigger, error) {
-	item, ok, err := s.Items.Item(ctx, tx, itemID)
+func (w waker) trigger(ctx context.Context, tx pgx.Tx, itemID string) (domain.Trigger, error) {
+	item, ok, err := w.items.Item(ctx, tx, itemID)
 	if err != nil || !ok {
 		return domain.Trigger{}, err
 	}
-	author, ok, err := s.Threads.MessageAuthor(ctx, tx, item.MessageID)
+	author, ok, err := w.threads.MessageAuthor(ctx, tx, item.MessageID)
 	if err != nil || !ok {
 		return domain.Trigger{}, err
 	}
@@ -158,6 +156,83 @@ func (s *Service) trigger(ctx context.Context, tx pgx.Tx, itemID string) (domain
 		Exists: true, ItemID: item.ID, RecipientID: item.RecipientID, MessageID: item.MessageID, ThreadID: item.ThreadID,
 		SpaceID: item.SpaceID, AuthorID: author,
 	}, nil
+}
+
+// profiles looks profiles up through tx and fills gaps (e.g. a deleted actor) with the bare id, as resolve does.
+func (w waker) profiles(ctx context.Context, tx pgx.Tx, ids []string) (map[string]auth.Profile, error) {
+	profiles, err := w.actors.Profiles(ctx, tx, ids)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		if _, ok := profiles[id]; !ok {
+			profiles[id] = auth.Profile{Kind: "system", ID: id, Handle: id, DisplayName: id}
+		}
+	}
+	return profiles, nil
+}
+
+// limitOwners are whom the loop guard's notice tells when it stops agents in threadID (#95): the owners of the
+// agents that end the thread and of the agents named.
+func (w waker) limitOwners(ctx context.Context, tx pgx.Tx, threadID string, agentIDs ...string) ([]auth.Profile, error) {
+	agents, err := w.threads.LimitAgents(ctx, tx, threadID, agentIDs...)
+	if err != nil {
+		return nil, err
+	}
+	var owners []string
+	for _, id := range agents {
+		unit, err := w.actors.Unit(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		for _, member := range unit {
+			if member != id && !slices.Contains(owners, member) {
+				owners = append(owners, member)
+			}
+		}
+	}
+	profiles, err := w.actors.Profiles(ctx, tx, owners)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]auth.Profile, 0, len(owners))
+	for _, id := range owners {
+		if p, ok := profiles[id]; ok {
+			out = append(out, p)
+		}
+	}
+	return out, nil
+}
+
+// ItemWake is what the hub's talk-mode wake decision about an inbox item comes to now (#155).
+type ItemWake struct {
+	State string  // domain.WakeApproved, WakePending or WakeDeclined
+	AskID *string // the wake ask, when the owner was asked
+}
+
+// WakesOfItems returns the talk-mode wake decisions about these inbox items, keyed by item id; items without one
+// (not an agent's, or from before the hub decided) are left out. It doesn't check visibility: the inbox asks only
+// about the actor's own items.
+func (s *Service) WakesOfItems(ctx context.Context, itemIDs []string) (map[string]ItemWake, error) {
+	out := map[string]ItemWake{}
+	if len(itemIDs) == 0 {
+		return out, nil
+	}
+	rows, err := s.q.WakesOfItems(ctx, store.WakesOfItemsParams{ItemIds: itemIDs, Mode: domain.ModeTalk})
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[r.ItemID] = ItemWake{State: domain.WakeStateOf(r.Decision, deref(r.AskState), deref(r.AskAnswer)), AskID: r.AskID}
+	}
+	return out, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func (s *Service) wakeView(ctx context.Context, a auth.Actor, r store.WakeRequest) (WakeView, error) {
@@ -235,7 +310,7 @@ func policyDenied(agent auth.Profile, reason, mode string) string {
 }
 
 // policyOf returns the agent's policy: the defaults until its owner changed it (then updated is set).
-func (s *Service) policyOf(ctx context.Context, q *store.Queries, agentID string) (domain.Policy, *store.AgentPolicy, error) {
+func policyOf(ctx context.Context, q *store.Queries, agentID string) (domain.Policy, *store.AgentPolicy, error) {
 	row, err := q.PolicyOf(ctx, agentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.DefaultPolicy(), nil, nil
@@ -271,7 +346,7 @@ func (s *Service) Policy(ctx context.Context, a auth.Actor) (PolicyView, error) 
 	if err != nil {
 		return PolicyView{}, err
 	}
-	policy, row, err := s.policyOf(ctx, s.q, agentID)
+	policy, row, err := policyOf(ctx, s.q, agentID)
 	if err != nil {
 		return PolicyView{}, err
 	}
@@ -317,7 +392,7 @@ func (s *Service) SetPolicy(ctx context.Context, a auth.Actor, idemKey string, i
 	hash := eventstore.HashRequest(in.AnyoneMayWake, in.Senders, in.WakeTalk, in.WakeWork, in.AwayCover, in.MaxAgentHops, in.AgentThreadBudget)
 	_, err = eventstore.Execute(ctx, s.events, a.Command("set_agent_policy", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			current, _, err := s.policyOf(ctx, store.New(tx), agentID)
+			current, _, err := policyOf(ctx, store.New(tx), agentID)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}

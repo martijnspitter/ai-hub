@@ -39,11 +39,12 @@ func (c *clock) Now() time.Time { c.mu.Lock(); defer c.mu.Unlock(); return c.now
 func (c *clock) advance(d time.Duration) { c.mu.Lock(); defer c.mu.Unlock(); c.now = c.now.Add(d) }
 
 type hub struct {
-	asks     *app.Service
-	inbox    *inboxapp.Service
-	identity *identityapp.Service
-	pool     *pgxpool.Pool
-	clock    *clock
+	asks      *app.Service
+	messaging *messagingapp.Service
+	inbox     *inboxapp.Service
+	identity  *identityapp.Service
+	pool      *pgxpool.Pool
+	clock     *clock
 }
 
 // setup wires the modules an ask touches (identity, messaging, inbox, asks) like the server does, with a clock the
@@ -65,16 +66,16 @@ func setup(t *testing.T) hub {
 		projectors = append(projectors, p...)
 	}
 	events := eventstore.New(pool, eventstore.Options{
-		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, app.TxAsks{}), app.Policy{}}, Clock: c,
+		Projectors: projectors, Policies: []eventstore.Policy{inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, app.TxAsks{}), app.NewPolicy(app.TxDeps{Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{}, Actors: identityapp.TxActors{}})}, Clock: c,
 		Upcasters: inboxstore.Upcasters(),
 	})
 	identity := identityapp.New(events, pool, c)
 	messaging := messagingapp.New(events, pool, identity, identity, app.TxAsks{}, messagingapp.WithLimits(app.TxAsks{}))
 	asks := app.New(events, pool, app.Deps{
 		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
-		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, LimitOwners: messaging.LimitOwners, Clock: c,
+		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Clock: c,
 	})
-	return hub{asks: asks, inbox: inboxapp.New(events, pool, identity, nil, c), identity: identity, pool: pool, clock: c}
+	return hub{asks: asks, messaging: messaging, inbox: inboxapp.New(events, pool, identity, nil, c), identity: identity, pool: pool, clock: c}
 }
 
 type visibility func(context.Context, auth.Actor, string) (bool, error)
@@ -180,5 +181,44 @@ func TestAnExpiredAsksCardSaysSo(t *testing.T) {
 	}
 	if state != "expired" || version != 2 || edited != nil || actor != eventstore.SystemActor {
 		t.Fatalf("the card after expiry: %s v%d edited %v by %s", state, version, edited, actor)
+	}
+}
+
+// TestAnExpiredWakeAskDeclinesTheWakeUp covers #155: the hub asks the owner as the item arrives, and a wake ask
+// nobody answers within a day declines the wake-up.
+func TestAnExpiredWakeAskDeclinesTheWakeUp(t *testing.T) {
+	ctx := context.Background()
+	h := setup(t)
+	bob := h.person(t, "bob@acme.test", "Bob")
+	h.person(t, "anna@acme.test", "Anna")
+
+	direct, _, err := h.messaging.StartDirect(ctx, bob, "k1", []string{"anna/agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	posted, err := h.messaging.PostDirect(ctx, bob, "k2", direct.Space.ID, "Can you look at the flaky test?", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var itemID string
+	if err := h.pool.QueryRow(ctx, `SELECT id FROM inbox_items WHERE message_id = $1`, posted.Message.ID).Scan(&itemID); err != nil {
+		t.Fatal(err)
+	}
+	wakes, err := h.asks.WakesOfItems(ctx, []string{itemID})
+	if err != nil || wakes[itemID].State != domain.WakePending || wakes[itemID].AskID == nil {
+		t.Fatalf("the item's wake decision: %+v %v", wakes, err)
+	}
+	var expiresAt time.Time
+	if err := h.pool.QueryRow(ctx, `SELECT expires_at FROM asks WHERE id = $1`, *wakes[itemID].AskID).Scan(&expiresAt); err != nil ||
+		!expiresAt.Equal(h.clock.Now().Add(app.WakeAskExpiry)) {
+		t.Fatalf("the wake ask's deadline: %v %v", expiresAt, err)
+	}
+
+	h.clock.advance(app.WakeAskExpiry)
+	if n, err := h.asks.ExpireDue(ctx); err != nil || n != 1 {
+		t.Fatalf("ExpireDue: %d %v", n, err)
+	}
+	if wakes, err := h.asks.WakesOfItems(ctx, []string{itemID}); err != nil || wakes[itemID].State != domain.WakeDeclined {
+		t.Fatalf("after the wake ask expired: %+v %v", wakes, err)
 	}
 }

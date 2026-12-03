@@ -293,6 +293,30 @@ func WakeContextOf(r WakeRequested) *WakeContext {
 	return &WakeContext{AgentID: r.AgentID, Mode: r.Mode, ItemID: r.ItemID, ThreadID: r.ThreadID, TriggerAuthorID: r.TriggerAuthorID}
 }
 
+// What a wake decision comes to now, as an inbox item shows it (#155).
+const (
+	WakeApproved = "approved" // wake up
+	WakePending  = "pending"  // the wake ask waits for the owner's answer
+	WakeDeclined = "declined" // don't wake up
+)
+
+// WakeStateOf is what a wake decision comes to now: auto approves and deny declines; ask_owner follows the wake ask
+// (its state and answer): open is pending, approve or approve_talk approves, and deny, expiry or cancellation
+// declines.
+func WakeStateOf(decision, askState, answer string) string {
+	switch {
+	case decision == WakeAuto:
+		return WakeApproved
+	case decision != WakeAskOwner:
+		return WakeDeclined
+	case askState == StateOpen:
+		return WakePending
+	case askState == StateAnswered && (answer == AnswerApprove || answer == AnswerApproveTalk):
+		return WakeApproved
+	}
+	return WakeDeclined
+}
+
 // DeniesWake reports whether the answer to a wake ask means the agent stays asleep, so the trigger's author is told.
 func DeniesWake(kind, answer string) bool { return kind == KindWake && answer == AnswerDeny }
 

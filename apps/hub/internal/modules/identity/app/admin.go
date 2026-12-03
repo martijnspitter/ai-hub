@@ -170,6 +170,16 @@ func trimAt(handle string) string {
 // inbox's). It has no state, so it can be wired before the event store exists.
 type TxActors struct{}
 
+// Profiles resolves user and agent ids to how they are shown, read through tx. Unknown ids are left out.
+func (TxActors) Profiles(ctx context.Context, tx pgx.Tx, ids []string) (map[string]auth.Profile, error) {
+	return profiles(ctx, store.New(tx), ids)
+}
+
+// Unit returns the actor ids that form actorID's unit (ADR-0005), read through tx.
+func (TxActors) Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error) {
+	return unit(ctx, store.New(tx), actorID)
+}
+
 // Deactivated returns which of these people and agents are deactivated (a deactivated person's personal agent is
 // too), read through tx.
 func (TxActors) Deactivated(ctx context.Context, tx pgx.Tx, ids []string) (map[string]bool, error) {

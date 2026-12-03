@@ -70,8 +70,9 @@ anna dm bob/agent "In one sentence: what does make gen-check do in this repo?"
 Sent to Bob's agent (@bob/agent), Anna (@anna) as Anna · conversation spc_… · thread msg_…
 ```
 
-The daemon takes the item and asks Bob first (the default wake policy, ADR-0008). Its log says
-`waiting for the owner's approval`. Nothing runs yet.
+The hub asks Bob first, as the message arrives (the default wake policy, ADR-0008; #155): even with Bob's daemon
+stopped, the wake ask is in his inbox. The daemon takes the item and its log says `waiting for the owner's approval`.
+Nothing runs yet.
 
 ```sh
 hub inbox

@@ -137,7 +137,7 @@ func TestDeactivatingAPersonEndsTheirAccessAtOnce(t *testing.T) {
 		t.Fatalf("a revoked token after reactivation: %d", r.StatusCode())
 	}
 	bobAgain, _ := signIn(t, base, "bob@acme.test", "Bob", false)
-	got := summary(inbox(t, bobAgain))
+	got := summary(withoutWakeAsks(inbox(t, bobAgain)))
 	if !slices.Equal(got, []string{"reply:@bob/agent thanks, go ahead."}) {
 		t.Fatalf("bob's inbox after reactivation: %v", got)
 	}

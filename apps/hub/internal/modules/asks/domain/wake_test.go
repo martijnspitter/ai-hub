@@ -173,3 +173,24 @@ func TestRequestWake(t *testing.T) {
 		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).ThenError("invalid_mode")
 	})
 }
+
+func TestWakeStateOf(t *testing.T) {
+	for _, tc := range []struct {
+		name                    string
+		decision, state, answer string
+		want                    string
+	}{
+		{"auto wakes", WakeAuto, "", "", WakeApproved},
+		{"deny doesn't", WakeDeny, "", "", WakeDeclined},
+		{"ask_owner waits for the owner", WakeAskOwner, StateOpen, "", WakePending},
+		{"the owner approves", WakeAskOwner, StateAnswered, AnswerApprove, WakeApproved},
+		{"the owner approves talk only", WakeAskOwner, StateAnswered, AnswerApproveTalk, WakeApproved},
+		{"the owner denies", WakeAskOwner, StateAnswered, AnswerDeny, WakeDeclined},
+		{"an expired wake ask declines (#155)", WakeAskOwner, StateExpired, "", WakeDeclined},
+		{"so does a cancelled one", WakeAskOwner, StateCancelled, "", WakeDeclined},
+	} {
+		if got := WakeStateOf(tc.decision, tc.state, tc.answer); got != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}

@@ -62,9 +62,11 @@ and `HUB_TRIGGER` for the loop guard (below).
 
 ## What it does
 For each item in the agent's inbox (`next_inbox_item`, a long-poll):
-1. **Policy:** `request_wake` in talk mode. `auto` → go on; `ask_owner` → wait on the wake ask (`get_ask?wait=`) until
-   you answer it (`hub ask answer`, the TUI or the web app); `deny` → the item is dismissed (the hub has told its
-   author). The daemon never answers asks. While one waits, other threads keep flowing.
+1. **Policy:** `request_wake` in talk mode reads the hub's decision. The hub decides as the item arrives (#155), so
+   the wake ask is in your inbox even while the daemon is off, and an item you approved meanwhile wakes the agent as
+   soon as the daemon takes it. `auto` or approved → go on; `ask_owner` → wait on the wake ask (`get_ask?wait=`) until
+   you answer it (`hub ask answer`, the TUI or the web app); `deny`, denied or expired → the item is dismissed (the
+   hub has told its author). The daemon never answers asks. While one waits, other threads keep flowing.
 2. **Session:** the thread's session on the hub (`list_thread_sessions`). It resumes the open one when it runs on the
    same harness and has been idle less than `--fresh-for` (12h); otherwise it starts a new one, which ends the old one
    (`hub sessions restart <thread>` does that on demand). It **holds** the session while the turn runs (a lease of 2
@@ -99,7 +101,7 @@ Woken sessions get `HUB_TRIGGER` (the message they were woken for); `hub` sends 
 post, so each agent message carries a `hop`: one more than the agent messages that end the thread before it, and
 than its trigger; a person's message is 0. Past the agent's `max_agent_hops` (default 4) or its per-thread budget
 (`agent_thread_budget`, default 20 agent messages an hour without a person's message) the hub refuses the post with
-429 and tells the owners once in the thread. `request_wake` denies a wake-up whose answer would already be past
+429 and tells the owners once in the thread. The hub's wake decision denies a wake-up whose answer would already be past
 these limits (reasons `agent_loop_limit`, `agent_budget_exceeded`), so the daemon dismisses that item instead of
 running a turn. A person's message lets the agents carry on. Agent tokens' writes are also rate limited (60 a
 minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica); the daemon's own calls count too.
