@@ -7,7 +7,8 @@ Layered clean architecture ([ADR-0018](../../docs/adr/0018-web-layered-clean-arc
 `features/channels` projects threads and messages of every space (channels and direct conversations; a
 `message.edited` changes a message in place and a `message.deleted` turns it into a tombstone, and an older snapshot
 never brings back an older version: messages carry a `version`); `features/chat`
-shows them as chats and posts (optimistic `messageSending`, confirmed by `message.posted`); `features/inbox` projects
+shows them as chats and posts (optimistic `messageSending`, confirmed by `message.posted`); an open thread fills the
+page beside a compact thread list (`docs/design/03-thread-ui.md`); `features/inbox` projects
 `inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
 through the browser notifier while the person has opted in and the app isn't in view. `features/agent` projects `runner.*`,
 `thread_session.*` and `wake.grant_*` (your thread grants, #156; a new grant is read again) into your agent's cockpit (`/agent`); others' agents' presence is read with `get_agent_presence` and read
@@ -42,7 +43,7 @@ spec check live in `shared/lib/visualizations.ts` with tests.
   plus a notice. Never catch them in handlers.
 - **Boundaries** (Biome `noRestrictedImports`, see `biome.json`): `core` and `shared` never import `features` or `app`;
   `shared` imports nothing from `core` or the generated API types, and `shared/ui` holds primitives only (button, badge,
-  card, textarea, markdown, visualization): anything that knows a feature's data is a view of that feature. `app/`
+  card, textarea, markdown, visualization, keyboard shortcuts): anything that knows a feature's data is a view of that feature. `app/`
   holds the composition root, router, store and styles: no folders, use cases or views. Features import each other only via `@/features/<name>` (their `index.ts`).
   Cross-folder imports use the `@/` alias; `../../` is rejected so the rules can see the real target.
 - **Views** use one use case and no other hooks, store, services or DI. Static copy is `translate("key")` in the view;

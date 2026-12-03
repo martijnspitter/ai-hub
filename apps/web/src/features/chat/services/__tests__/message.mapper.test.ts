@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message } from "@/features/channels";
-import { toMessageViewModel } from "../message.mapper";
+import { toMessageViewModel, toThreadMessageViewModels } from "../message.mapper";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
 
@@ -68,5 +68,47 @@ describe("toMessageViewModel", () => {
 		const view = toMessageViewModel(message(anna));
 		expect(view.author).toBe("Anna");
 		expect(view.isAgent).toBe(false);
+	});
+});
+
+describe("toThreadMessageViewModels", () => {
+	const bob = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" } as const;
+	const at = (author: Message["author"], id: string, createdAt: string): Message => ({
+		...message(author),
+		id,
+		createdAt,
+	});
+
+	it("lets consecutive messages from the same author within five minutes share one header (#159)", () => {
+		const views = toThreadMessageViewModels([
+			at(anna, "msg_1", "2026-12-01T10:00:00Z"),
+			at(anna, "msg_2", "2026-12-01T10:04:59Z"),
+			at(anna, "msg_3", "2026-12-01T10:10:00Z"),
+			at(bob, "msg_4", "2026-12-01T10:10:30Z"),
+			at(anna, "msg_5", "2026-12-01T10:11:00Z"),
+		]);
+
+		expect(views.map((view) => [view.id, view.continued])).toEqual([
+			["msg_1", false],
+			["msg_2", true],
+			["msg_3", false],
+			["msg_4", false],
+			["msg_5", false],
+		]);
+	});
+
+	it("gives a deleted message and the one after it their own header", () => {
+		const deleted = {
+			...at(anna, "msg_2", "2026-12-01T10:01:00Z"),
+			body: "",
+			deleted: { at: "2026-12-01T10:02:00Z", by: anna },
+		};
+		const views = toThreadMessageViewModels([
+			at(anna, "msg_1", "2026-12-01T10:00:00Z"),
+			deleted,
+			at(anna, "msg_3", "2026-12-01T10:03:00Z"),
+		]);
+
+		expect(views.map((view) => view.continued)).toEqual([false, false, false]);
 	});
 });

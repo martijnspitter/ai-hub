@@ -34,6 +34,10 @@ import {
 	SettlePendingMessageCommand,
 	settlePendingMessageHandler,
 } from "./commands/settle-pending-message.command";
+import {
+	ToggleThreadListCommand,
+	toggleThreadListHandler,
+} from "./commands/toggle-thread-list.command";
 import { ChatService, ChatServiceToken } from "./services/chat.service";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
@@ -55,5 +59,6 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 		.register(ListUsersCommand, createListUsersHandler(adapter))
 		.register(SettlePendingMessageCommand, settlePendingMessageHandler)
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
-		.register(ChangeDraftCommand, changeDraftHandler);
+		.register(ChangeDraftCommand, changeDraftHandler)
+		.register(ToggleThreadListCommand, toggleThreadListHandler);
 }

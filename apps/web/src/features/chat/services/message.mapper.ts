@@ -16,6 +16,7 @@ export function toMessageViewModel(message: Message, context?: CardContext): Mes
 		isAgent: message.author.type === "agent",
 		provenance: provenance(message),
 		time: formatDateTime(message.createdAt),
+		continued: false,
 		edited:
 			message.editedAt && !message.deleted
 				? translate("message.edited", { time: formatDateTime(message.editedAt) })
@@ -29,6 +30,33 @@ export function toMessageViewModel(message: Message, context?: CardContext): Mes
 				})
 			: null,
 	};
+}
+
+/** Messages from the same author this close together share one header (#159). */
+const sharedHeaderWindowMs = 5 * 60 * 1000;
+
+/**
+ * A thread's messages, oldest first: a message continues the one before it (and shows no header of its own) when the
+ * same author wrote both within five minutes and neither was deleted.
+ */
+export function toThreadMessageViewModels(
+	messages: readonly Message[],
+	context?: CardContext,
+): MessageViewModel[] {
+	return messages.map((message, index) => {
+		const previous = index > 0 ? messages[index - 1] : undefined;
+		const gap = previous
+			? Date.parse(message.createdAt) - Date.parse(previous.createdAt)
+			: Number.NaN;
+		const continued =
+			previous !== undefined &&
+			previous.author.id === message.author.id &&
+			!previous.deleted &&
+			!message.deleted &&
+			gap >= 0 &&
+			gap <= sharedHeaderWindowMs;
+		return { ...toMessageViewModel(message, context), continued };
+	});
 }
 
 function authorName(author: Message["author"]): string {

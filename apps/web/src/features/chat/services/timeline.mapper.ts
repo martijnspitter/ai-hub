@@ -11,13 +11,10 @@ export interface TimelineItemViewModel {
 	readonly message: MessageViewModel;
 	readonly replies: string;
 	readonly lastReply: string;
-	readonly isOpen: boolean;
 }
 
-/** openId: the thread open beside the chat, if any. */
 export function toTimelineItemViewModel(
 	summary: ThreadSummary,
-	openId: string | null,
 	context: CardContext,
 ): TimelineItemViewModel {
 	return {
@@ -33,6 +30,5 @@ export function toTimelineItemViewModel(
 			summary.replyCount === 0
 				? ""
 				: translate("threads.lastActivity", { time: formatDateTime(summary.lastActivityAt) }),
-		isOpen: summary.id === openId,
 	};
 }

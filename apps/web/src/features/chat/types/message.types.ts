@@ -10,6 +10,8 @@ export interface MessageViewModel {
 	/** Harness and session label, e.g. "claude-code · #13 agent CLI"; empty for messages without provenance. */
 	readonly provenance: string;
 	readonly time: string;
+	/** It continues the message before it (same author, minutes apart): it shares that message's header (#159). */
+	readonly continued: boolean;
 	/** "edited 10:40" once the message was edited (#87); otherwise null. */
 	readonly edited: string | null;
 	readonly body: string;

@@ -33,7 +33,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const chat = (page: Page) => page.getByRole("list", { name: "Messages" }).first();
-const panel = (page: Page) => page.getByRole("complementary", { name: "Thread" });
+const panel = (page: Page) => page.getByRole("region", { name: "Thread" });
 
 test("DM your agent: a multi-line message starts the conversation, and the agent's reply arrives live", async ({
 	page,

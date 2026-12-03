@@ -28,6 +28,9 @@
 	--color-danger: oklch(0.52 0.19 25);
 	--color-danger-soft: oklch(0.95 0.03 25);
 
+	/* Running text is capped at a readable line length; code, tables, cards and diagrams use the full width. */
+	--container-reading: 75ch;
+
 	--radius-control: 0.5rem;
 	--radius-panel: 0.75rem;
 	--shadow-panel: 0 1px 2px oklch(0.24 0.02 260 / 0.06);

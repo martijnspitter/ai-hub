@@ -62,6 +62,9 @@ function textOf(node: HastNode): string {
 	return "children" in node && node.children ? node.children.map(textOf).join("") : "";
 }
 
+/** Running text stops at a readable line length (#159); code, tables, cards and diagrams use the full width. */
+const reading = "max-w-reading";
+
 const codeBlockClassName = "overflow-x-auto rounded-control bg-surface-sunken p-3 text-sm";
 
 const components: Components = {
@@ -85,10 +88,33 @@ const components: Components = {
 	code: ({ node: _node, className, ...props }) => (
 		<code {...props} className={cx("font-mono text-[0.9em]", className)} />
 	),
-	ul: ({ node: _node, ...props }) => <ul {...props} className="list-disc pl-6" />,
-	ol: ({ node: _node, ...props }) => <ol {...props} className="list-decimal pl-6" />,
+	p: ({ node: _node, ...props }) => <p {...props} className={reading} />,
+	h1: ({ node: _node, ...props }) => (
+		<h1 {...props} className={cx(reading, "font-semibold text-xl")} />
+	),
+	h2: ({ node: _node, ...props }) => (
+		<h2 {...props} className={cx(reading, "font-semibold text-lg")} />
+	),
+	h3: ({ node: _node, ...props }) => <h3 {...props} className={cx(reading, "font-semibold")} />,
+	h4: ({ node: _node, ...props }) => <h4 {...props} className={cx(reading, "font-semibold")} />,
+	h5: ({ node: _node, ...props }) => <h5 {...props} className={cx(reading, "font-semibold")} />,
+	h6: ({ node: _node, ...props }) => <h6 {...props} className={cx(reading, "font-semibold")} />,
+	ul: ({ node: _node, ...props }) => <ul {...props} className={cx(reading, "list-disc pl-6")} />,
+	ol: ({ node: _node, ...props }) => <ol {...props} className={cx(reading, "list-decimal pl-6")} />,
 	blockquote: ({ node: _node, ...props }) => (
-		<blockquote {...props} className="border-line border-l-4 pl-3 text-ink-muted" />
+		<blockquote {...props} className={cx(reading, "border-line border-l-4 pl-3 text-ink-muted")} />
+	),
+	// Tables break out to the full width and scroll sideways instead of squeezing their columns.
+	table: ({ node: _node, ...props }) => (
+		<div className="overflow-x-auto">
+			<table {...props} className="border-collapse text-sm" />
+		</div>
+	),
+	th: ({ node: _node, ...props }) => (
+		<th {...props} className="border-line border-b px-3 py-1.5 text-left font-semibold" />
+	),
+	td: ({ node: _node, ...props }) => (
+		<td {...props} className="border-line border-b px-3 py-1.5 align-top" />
 	),
 };
 

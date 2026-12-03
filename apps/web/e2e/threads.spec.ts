@@ -34,7 +34,8 @@ test.beforeEach(async ({ page }) => {
 });
 
 const chat = (page: Page) => page.getByRole("list", { name: "Messages" }).first();
-const panel = (page: Page) => page.getByRole("complementary", { name: "Thread" });
+const panel = (page: Page) => page.getByRole("region", { name: "Thread" });
+const threadList = (page: Page) => page.getByRole("navigation", { name: "Threads" });
 
 test("a channel reads as a chat, oldest first with provenance; a thread opens beside it", async ({
 	page,
@@ -94,7 +95,9 @@ test("a message posted via the API shows up live in an open thread", async ({ pa
 	const posted = panel(page).getByRole("article").last();
 	await expect(posted).toContainText("PR is up, ready for review.");
 	await expect(posted).toContainText("pi · #26 web channels");
-	await expect(chat(page).getByRole("listitem").last()).toContainText("1 reply");
+	await expect(threadList(page).getByRole("link", { name: /Starting on #13/ })).toContainText(
+		"1 reply",
+	);
 });
 
 test("new threads arrive live at the bottom of the chat", async ({ page }) => {

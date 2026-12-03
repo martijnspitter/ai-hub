@@ -5,6 +5,10 @@ export { chatEventTypes } from "./store/chat-events";
 export { type ConversationsRootState, conversationsReducer } from "./store/conversations.slice";
 export { type DraftsRootState, draftsReducer } from "./store/drafts.slice";
 export {
+	type HiddenThreadListsRootState,
+	hiddenThreadListsReducer,
+} from "./store/hidden-thread-lists.slice";
+export {
 	type PendingMessagesRootState,
 	pendingMessagesReducer,
 } from "./store/pending-messages.slice";

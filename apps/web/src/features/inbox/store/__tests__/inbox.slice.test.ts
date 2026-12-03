@@ -8,6 +8,7 @@ import {
 	inboxReducer,
 	selectInboxAsk,
 	selectInboxCount,
+	selectInboxItemCountByThread,
 	selectInboxItemIdsBySpace,
 	selectInboxItems,
 } from "../inbox.slice";
@@ -95,6 +96,7 @@ describe("inbox slice", () => {
 			["inb_2", "acked"],
 		]);
 		expect(selectInboxItemIdsBySpace(root(state))).toEqual({ spc_dev: ["inb_3", "inb_2"] });
+		expect(selectInboxItemCountByThread(root(state))).toEqual({ msg_inb_3: 1, msg_inb_2: 1 });
 
 		state = inboxReducer(state, inboxItemCompleting("inb_3"));
 		state = inboxReducer(

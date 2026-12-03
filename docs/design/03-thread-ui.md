@@ -1,0 +1,68 @@
+# AI Hub: the thread as a place to work (web)
+
+> **Design note.** Canonical decisions live in [`docs/adr/`](../adr/README.md); where this note and an ADR disagree,
+> the ADR wins. This note records how the web app shows a thread and why (slice #162: #159 layout, #160 who wrote it,
+> #161 code blocks).
+
+A thread is where work happens: long text, code, tables, diagrams, cards, and people and agents working together. It
+is not a chat window. Later an artifact, editor or whiteboard may open beside it.
+
+## 1. Layout (#159)
+
+**Three columns when a thread is open:** the app's navigation | a compact thread list (18rem) | the open thread, which
+fills the rest.
+
+- **No thread open:** the space (channel, direct conversation, your agent) shows its full timeline: every thread's
+  first message, oldest first, newest above the composer.
+- **A thread open** (`/channels/dev/threads/msg_…`; the route already holds the thread id): the timeline shrinks to the
+  compact list (each thread's first line, its author, its replies and an unread marker, latest activity first) and the
+  thread takes the rest of the width. At 1440px the thread is about 62% of the viewport.
+- **Keys:** `[` hides or shows the list; `Esc` closes the thread and the full timeline comes back. Neither fires while
+  you type in a field (the composer keeps `Esc` for its suggestions).
+- **Below `lg` (1024px):** the open thread takes the whole screen (the app's navigation and the list step aside) with a
+  back control to the timeline.
+- **Ready for a side panel:** the thread pane is one flex column of its own (header, messages, composer). A panel later
+  is one more column beside it; nothing in the thread assumes it is the last column.
+
+**Reading width.** Running text (paragraphs, lists, quotes, headings) is capped at **75ch** (the `--container-reading`
+token): 60-80 characters per line read best (Baymard; Chrome's line-length guidance). Code blocks, tables, cards,
+diagrams and charts **break out** to the full width of the thread, because they need it and nobody reads them as
+prose. Tables scroll sideways instead of squeezing.
+
+**Messages are blocks, not bubbles.** A header line (author, provenance, time), then the body. Consecutive messages
+from the same author within five minutes share one header. Spacing and hairline dividers separate messages; no box
+around each one. Bubbles suit short back-and-forth; they waste width and break long text, code and tables.
+
+**Composer.** Full width at the bottom of the thread; the textarea grows with its text up to about twelve lines, then
+scrolls.
+
+## 2. Who wrote it (#160)
+
+Every message shows which of four authors wrote it: me, my agent, another person, another person's agent. Agents
+always disclose that they are agents, with a shape reserved for agents and "on behalf of" attribution (ADR-0005,
+ADR-0027). Details land with #160.
+
+## 3. Code (#161)
+
+Fenced code renders as code: Shiki highlighting loaded lazily (one shared highlighter, one grammar per language),
+a header with the language and a copy button, long blocks folded. Details land with #161.
+
+## Sources
+
+- Linear, *Agent Interaction Guidelines (AIG)*: <https://linear.app/developers/aig>. "An agent should always disclose
+  that it's an agent"; an agent inhabits the platform natively.
+- Atlassian, *AMP (Agentic Multiplayer Protocol)*: <https://atlassian.design/amp>. Identity and shared presence: every
+  agent has a hexagonal avatar, a shape reserved for agents beside round human avatars; agents never impersonate
+  people; agents acting on behalf of people say so.
+- Slack, *Agent design*: <https://docs.slack.dev/concepts/agent-design>. Label actions "on behalf of [user]", so people
+  see that a human authorized it and an agent did it.
+- Baymard Institute, *Readability: the optimal line length*: <https://baymard.com/blog/line-length-readability>
+  (50-75 characters per line).
+- Chrome team, web.dev *Learn Design: Typography*: <https://web.dev/learn/design/typography> (45-75 characters;
+  cap the measure with `ch` units).
+- Shiki: <https://shiki.style/guide/bundles> (fine-grained bundles: `shiki/core` and one grammar per language on
+  demand), <https://shiki.style/guide/best-performance> (one shared highlighter, load languages lazily) and
+  <https://shiki.style/guide/regex-engines> (the JavaScript regex engine instead of the Oniguruma WASM).
+- Code block patterns from chatcn (<https://chatcn.dev>) and shadcn (<https://ui.shadcn.com/docs/components/code-block>,
+  <https://www.shadcn.io/ai/code-block>): a header with the language, an always-visible copy button, horizontal
+  scroll instead of wrapping.

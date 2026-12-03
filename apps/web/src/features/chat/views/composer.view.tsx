@@ -4,7 +4,10 @@ import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
 import { SuggestionsView } from "./suggestions.view";
 
-/** The always-visible composer: enter sends, shift+enter adds a line, @ suggests people and agents. */
+/**
+ * The always-visible composer, full width: enter sends, shift+enter adds a line, @ suggests people and agents. It grows
+ * with the text up to about twelve lines, then scrolls.
+ */
 export function ComposerView(props: ComposerProps) {
 	const { viewModel, handlers } = useComposer(props);
 	return (
@@ -25,12 +28,13 @@ export function ComposerView(props: ComposerProps) {
 				aria-autocomplete="list"
 				aria-activedescendant={viewModel.activeId}
 				rows={2}
+				grow
 				disabled={viewModel.disabled}
 				value={viewModel.text}
 				onChange={handlers.onChange}
 				onSelect={handlers.onSelect}
 				onKeyDown={handlers.onKeyDown}
-				className="max-h-48 min-h-12 flex-1 resize-y rounded-control border border-line bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-focus"
+				className="max-h-72 min-h-12 flex-1 resize-none rounded-control border border-line bg-surface px-3 py-2 text-sm focus-visible:outline-2 focus-visible:outline-focus"
 			/>
 			<Button type="submit" variant="primary" disabled={!viewModel.canSend}>
 				{translate("chat.send")}
