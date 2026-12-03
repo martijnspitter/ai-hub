@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -184,5 +185,52 @@ func TestAgentProfilesAreFoundWithHubAgents(t *testing.T) {
 	}
 	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--description", "me"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
 		t.Fatalf("the agent changing its profile: %d %s", code, errOut)
+	}
+}
+
+// Memory (#84): the owner and the agent write the same memory with hub memory.
+func TestHubMemoryIsSharedByTheOwnerAndTheAgent(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	agentToken := mintAgentToken(t)
+	if code, out, _ := run(t, "memory"); code != ExitOK || !strings.Contains(out, "Nothing remembered yet") {
+		t.Fatalf("hub memory when empty: %d %s", code, out)
+	}
+	if code, out, errOut := run(t, "memory", "add", "Anna prefers short answers"); code != ExitOK || !strings.Contains(out, "Remembered as mem_") {
+		t.Fatalf("hub memory add as the owner: %d %s %s", code, out, errOut)
+	}
+	t.Setenv("HUB_TOKEN", agentToken)
+	if code, out, errOut := run(t, "memory", "add", "The deploy runs from the ops channel"); code != ExitOK {
+		t.Fatalf("hub memory add as the agent: %d %s %s", code, out, errOut)
+	}
+	code, out, _ := run(t, "memory")
+	if code != ExitOK || !strings.Contains(out, "Anna prefers short answers") || !strings.Contains(out, "The deploy runs from the ops channel") || !strings.Contains(out, "Anna's agent") {
+		t.Fatalf("hub memory as the agent: %d %s", code, out)
+	}
+	_, jsonOut, _ := run(t, "--json", "memory")
+	found := regexp.MustCompile(`"id":"(mem_[^"]+)"`).FindStringSubmatch(jsonOut)
+	if found == nil {
+		t.Fatalf("hub memory --json has no entry: %s", jsonOut)
+	}
+	id := found[1]
+	if code, out, errOut := run(t, "memory", "edit", id, "Anna prefers short answers and early reviews"); code != ExitOK || !strings.Contains(out, "version 2") {
+		t.Fatalf("hub memory edit: %d %s %s", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "memory", "edit", id, "stale", "--if-match", "1"); code != ExitConflict {
+		t.Fatalf("a stale hub memory edit: %d %s", code, errOut)
+	}
+	if code, out, errOut := run(t, "memory", "rm", id); code != ExitOK || !strings.Contains(out, "Removed") {
+		t.Fatalf("hub memory rm: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "memory"); code != ExitOK || strings.Contains(out, "early reviews") {
+		t.Fatalf("hub memory after rm: %d %s", code, out)
+	}
+	if code, _, _ := run(t, "memory", "rm", id); code != ExitNotFound {
+		t.Fatalf("removing a removed entry: %d", code)
 	}
 }

@@ -1329,6 +1329,27 @@ type Me struct {
 	Via *Via `json:"via,omitempty"`
 }
 
+// MemoryEntry One thing an agent remembers (glossary: Agent memory).
+type MemoryEntry struct {
+	// Author Who added it, the owner or the agent.
+	Author    Actor     `json:"author"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `mem_…`
+	Id        string    `json:"id"`
+	Text      string    `json:"text"`
+	UpdatedAt time.Time `json:"updated_at"`
+
+	// Version 1 when added, one more with every edit; send it as `If-Match` to edit.
+	Version int `json:"version"`
+}
+
+// MemoryEntryRequest defines model for MemoryEntryRequest.
+type MemoryEntryRequest struct {
+	// Text Plain text of at most 1000 characters (counted by the hub).
+	Text string `json:"text"`
+}
+
 // Message defines model for Message.
 type Message struct {
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -1863,6 +1884,9 @@ type InboxItemId = string
 // Limit defines model for Limit.
 type Limit = int
 
+// MemoryEntryId defines model for MemoryEntryId.
+type MemoryEntryId = string
+
 // MessageId defines model for MessageId.
 type MessageId = string
 
@@ -2340,6 +2364,70 @@ type GetMeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ListMemoryParams defines parameters for ListMemory.
+type ListMemoryParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// AddMemoryEntryParams defines parameters for AddMemoryEntry.
+type AddMemoryEntryParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// DeleteMemoryEntryParams defines parameters for DeleteMemoryEntry.
+type DeleteMemoryEntryParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// EditMemoryEntryParams defines parameters for EditMemoryEntry.
+type EditMemoryEntryParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetAgentPolicyParams defines parameters for GetAgentPolicy.
 type GetAgentPolicyParams struct {
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2631,6 +2719,12 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
+
+// AddMemoryEntryJSONRequestBody defines body for AddMemoryEntry for application/json ContentType.
+type AddMemoryEntryJSONRequestBody = MemoryEntryRequest
+
+// EditMemoryEntryJSONRequestBody defines body for EditMemoryEntry for application/json ContentType.
+type EditMemoryEntryJSONRequestBody = MemoryEntryRequest
 
 // SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
 type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
@@ -3702,6 +3796,70 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /me (the `GetMe` operationId).
 	GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListMemory My agent's memory
+	//
+	// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+	// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+	// unit (the person and their agent) can read it: nobody else.
+	//
+	// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+	ListMemory(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddMemoryEntryWithBody Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntryWithBody(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddMemoryEntry Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntry(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DeleteMemoryEntry Remove a memory entry
+	//
+	// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+	// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+	// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+	//
+	// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+	DeleteMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMemoryEntryWithBody Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntryWithBody(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// EditMemoryEntry Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetAgentPolicy My agent's wake policy
 	//
@@ -5374,6 +5532,130 @@ func (c *Client) GetServerInfo(ctx context.Context, reqEditors ...RequestEditorF
 // Corresponds with GET /me (the `GetMe` operationId).
 func (c *Client) GetMe(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetMeRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListMemory My agent's memory
+//
+// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+// unit (the person and their agent) can read it: nobody else.
+//
+// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+func (c *Client) ListMemory(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListMemoryRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddMemoryEntryWithBody Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *Client) AddMemoryEntryWithBody(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddMemoryEntryRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddMemoryEntry Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *Client) AddMemoryEntry(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddMemoryEntryRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DeleteMemoryEntry Remove a memory entry
+//
+// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+//
+// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+func (c *Client) DeleteMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDeleteMemoryEntryRequest(c.Server, entryId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMemoryEntryWithBody Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *Client) EditMemoryEntryWithBody(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMemoryEntryRequestWithBody(c.Server, entryId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// EditMemoryEntry Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *Client) EditMemoryEntry(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewEditMemoryEntryRequest(c.Server, entryId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -9223,6 +9505,340 @@ func NewGetMeRequest(server string, params *GetMeParams) (*http.Request, error) 
 	return req, nil
 }
 
+// NewListMemoryRequest constructs an http.Request for the ListMemory method
+func NewListMemoryRequest(server string, params *ListMemoryParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAddMemoryEntryRequest calls the generic AddMemoryEntry builder with application/json body
+func NewAddMemoryEntryRequest(server string, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddMemoryEntryRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewAddMemoryEntryRequestWithBody constructs an http.Request for the AddMemoryEntry method, with any body, and a specified content type
+func NewAddMemoryEntryRequestWithBody(server string, params *AddMemoryEntryParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewDeleteMemoryEntryRequest constructs an http.Request for the DeleteMemoryEntry method
+func NewDeleteMemoryEntryRequest(server string, entryId MemoryEntryId, params *DeleteMemoryEntryParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "entry_id", entryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewEditMemoryEntryRequest calls the generic EditMemoryEntry builder with application/json body
+func NewEditMemoryEntryRequest(server string, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewEditMemoryEntryRequestWithBody(server, entryId, params, "application/json", bodyReader)
+}
+
+// NewEditMemoryEntryRequestWithBody constructs an http.Request for the EditMemoryEntry method, with any body, and a specified content type
+func NewEditMemoryEntryRequestWithBody(server string, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "entry_id", entryId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/memory/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetAgentPolicyRequest constructs an http.Request for the GetAgentPolicy method
 func NewGetAgentPolicyRequest(server string, params *GetAgentPolicyParams) (*http.Request, error) {
 	var err error
@@ -11558,6 +12174,74 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /me (the `GetMe` operationId).
 	GetMeWithResponse(ctx context.Context, params *GetMeParams, reqEditors ...RequestEditorFn) (*GetMeResponse, error)
+
+	// ListMemoryWithResponse My agent's memory
+	//
+	// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+	// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+	// unit (the person and their agent) can read it: nobody else.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+	ListMemoryWithResponse(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*ListMemoryResponse, error)
+
+	// AddMemoryEntryWithBodyWithResponse Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntryWithBodyWithResponse(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error)
+
+	// AddMemoryEntryWithResponse Add to my agent's memory
+	//
+	// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+	// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+	// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+	// characters each.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+	AddMemoryEntryWithResponse(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error)
+
+	// DeleteMemoryEntryWithResponse Remove a memory entry
+	//
+	// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+	// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+	// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+	DeleteMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*DeleteMemoryEntryResponse, error)
+
+	// EditMemoryEntryWithBodyWithResponse Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntryWithBodyWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error)
+
+	// EditMemoryEntryWithResponse Correct a memory entry
+	//
+	// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+	// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+	// the agent may both correct any entry. Editing without a change records nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+	EditMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error)
 
 	// GetAgentPolicyWithResponse My agent's wake policy
 	//
@@ -14380,6 +15064,201 @@ func (r GetMeResponse) ContentType() string {
 	return ""
 }
 
+type ListMemoryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []MemoryEntry `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListMemoryResponse) GetJSON200() *struct {
+	Data []MemoryEntry `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListMemoryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListMemoryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListMemoryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListMemoryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListMemoryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddMemoryEntryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *MemoryEntry
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddMemoryEntryResponse) GetJSON201() *MemoryEntry {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddMemoryEntryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddMemoryEntryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddMemoryEntryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddMemoryEntryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddMemoryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DeleteMemoryEntryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DeleteMemoryEntryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DeleteMemoryEntryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DeleteMemoryEntryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DeleteMemoryEntryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DeleteMemoryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type EditMemoryEntryResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *MemoryEntry
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r EditMemoryEntryResponse) GetJSON200() *MemoryEntry {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r EditMemoryEntryResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r EditMemoryEntryResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r EditMemoryEntryResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r EditMemoryEntryResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r EditMemoryEntryResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAgentPolicyResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -16566,6 +17445,110 @@ func (c *ClientWithResponses) GetMeWithResponse(ctx context.Context, params *Get
 		return nil, err
 	}
 	return ParseGetMeResponse(rsp)
+}
+
+// ListMemoryWithResponse My agent's memory
+//
+// What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+// every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+// unit (the person and their agent) can read it: nobody else.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/memory (the `ListMemory` operationId).
+func (c *ClientWithResponses) ListMemoryWithResponse(ctx context.Context, params *ListMemoryParams, reqEditors ...RequestEditorFn) (*ListMemoryResponse, error) {
+	rsp, err := c.ListMemory(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListMemoryResponse(rsp)
+}
+
+// AddMemoryEntryWithBodyWithResponse Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *ClientWithResponses) AddMemoryEntryWithBodyWithResponse(ctx context.Context, params *AddMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error) {
+	rsp, err := c.AddMemoryEntryWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddMemoryEntryResponse(rsp)
+}
+
+// AddMemoryEntryWithResponse Add to my agent's memory
+//
+// Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+// was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+// check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+// characters each.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/memory (the `AddMemoryEntry` operationId).
+func (c *ClientWithResponses) AddMemoryEntryWithResponse(ctx context.Context, params *AddMemoryEntryParams, body AddMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*AddMemoryEntryResponse, error) {
+	rsp, err := c.AddMemoryEntry(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddMemoryEntryResponse(rsp)
+}
+
+// DeleteMemoryEntryWithResponse Remove a memory entry
+//
+// Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+// and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+// who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/agent/memory/{entry_id} (the `DeleteMemoryEntry` operationId).
+func (c *ClientWithResponses) DeleteMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *DeleteMemoryEntryParams, reqEditors ...RequestEditorFn) (*DeleteMemoryEntryResponse, error) {
+	rsp, err := c.DeleteMemoryEntry(ctx, entryId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDeleteMemoryEntryResponse(rsp)
+}
+
+// EditMemoryEntryWithBodyWithResponse Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *ClientWithResponses) EditMemoryEntryWithBodyWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error) {
+	rsp, err := c.EditMemoryEntryWithBody(ctx, entryId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMemoryEntryResponse(rsp)
+}
+
+// EditMemoryEntryWithResponse Correct a memory entry
+//
+// Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+// if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+// the agent may both correct any entry. Editing without a change records nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /me/agent/memory/{entry_id} (the `EditMemoryEntry` operationId).
+func (c *ClientWithResponses) EditMemoryEntryWithResponse(ctx context.Context, entryId MemoryEntryId, params *EditMemoryEntryParams, body EditMemoryEntryJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMemoryEntryResponse, error) {
+	rsp, err := c.EditMemoryEntry(ctx, entryId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseEditMemoryEntryResponse(rsp)
 }
 
 // GetAgentPolicyWithResponse My agent's wake policy
@@ -18862,6 +19845,139 @@ func ParseGetMeResponse(rsp *http.Response) (*GetMeResponse, error) {
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Me
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListMemoryResponse parses an HTTP response from a ListMemoryWithResponse call
+func ParseListMemoryResponse(rsp *http.Response) (*ListMemoryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListMemoryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []MemoryEntry `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddMemoryEntryResponse parses an HTTP response from a AddMemoryEntryWithResponse call
+func ParseAddMemoryEntryResponse(rsp *http.Response) (*AddMemoryEntryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddMemoryEntryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest MemoryEntry
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDeleteMemoryEntryResponse parses an HTTP response from a DeleteMemoryEntryWithResponse call
+func ParseDeleteMemoryEntryResponse(rsp *http.Response) (*DeleteMemoryEntryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DeleteMemoryEntryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseEditMemoryEntryResponse parses an HTTP response from a EditMemoryEntryWithResponse call
+func ParseEditMemoryEntryResponse(rsp *http.Response) (*EditMemoryEntryResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &EditMemoryEntryResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest MemoryEntry
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
