@@ -81,7 +81,7 @@ export function ThreadView({
 							key={message.id}
 							className={
 								message.continued
-									? "pt-1.5"
+									? undefined
 									: "mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0"
 							}
 						>

@@ -28,9 +28,9 @@ describe("toMessageViewModel", () => {
 				on_behalf_of: anna,
 			}),
 		);
-		expect(view.author).toBe("Anna's agent · on behalf of Anna");
-		expect(view.handle).toBe("@anna/agent");
-		expect(view.isAgent).toBe(true);
+		expect(view.author.label).toBe("Anna's agent · on behalf of Anna");
+		expect(view.author.handle).toBe("@anna/agent");
+		expect(view.author.isAgent).toBe(true);
 		expect(view.provenance).toBe("pi · #94 agent tokens");
 	});
 
@@ -66,8 +66,8 @@ describe("toMessageViewModel", () => {
 
 	it("shows a person's message under their name", () => {
 		const view = toMessageViewModel(message(anna));
-		expect(view.author).toBe("Anna");
-		expect(view.isAgent).toBe(false);
+		expect(view.author.name).toBe("Anna");
+		expect(view.author.isAgent).toBe(false);
 	});
 });
 

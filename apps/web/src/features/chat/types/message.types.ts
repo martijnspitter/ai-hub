@@ -1,12 +1,11 @@
+import type { AuthorViewModel } from "./author.types";
 import type { CardViewModel } from "./card.types";
 
 /** A message as the views show it, with provenance like `hub read`: author (@handle) · harness · repo · label · time. */
 export interface MessageViewModel {
 	readonly id: string;
-	/** Who wrote it; an agent with the person it acts for, e.g. "Anna's agent · on behalf of Anna" (ADR-0027). */
-	readonly author: string;
-	readonly handle: string;
-	readonly isAgent: boolean;
+	/** Who wrote it: me, my agent, another person, another person's agent, or the hub (#160, ADR-0027). */
+	readonly author: AuthorViewModel;
 	/** Harness and session label, e.g. "claude-code · #13 agent CLI"; empty for messages without provenance. */
 	readonly provenance: string;
 	readonly time: string;
@@ -24,8 +23,7 @@ export interface MessageViewModel {
 /** A message on its way, or one the hub refused (with its problem: what went wrong and how to fix it). */
 export interface PendingMessageViewModel {
 	readonly clientId: string;
-	readonly author: string;
-	readonly handle: string;
+	readonly author: AuthorViewModel;
 	readonly body: string;
 	readonly failed: boolean;
 	/** "Sending…", or the problem in words. */

@@ -59,7 +59,7 @@ test("a channel reads as a chat, oldest first with provenance; a thread opens be
 	await expect(page.getByText("Building the hub with the hub")).toBeVisible();
 	await expect(chat(page).getByRole("article")).toHaveText([/Older thread\./, /Starting on #13/]);
 	const last = chat(page).getByRole("listitem").last();
-	await expect(last).toContainText("@anna/agent");
+	await expect(last).toContainText("Your agent");
 	await expect(last).toContainText("claude-code · #13 agent CLI");
 	await expect(last).toContainText("1 reply");
 	await expect(page.getByRole("combobox", { name: "Message #dev" })).toBeVisible();

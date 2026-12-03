@@ -38,9 +38,27 @@ scrolls.
 
 ## 2. Who wrote it (#160)
 
-Every message shows which of four authors wrote it: me, my agent, another person, another person's agent. Agents
-always disclose that they are agents, with a shape reserved for agents and "on behalf of" attribution (ADR-0005,
-ADR-0027). Details land with #160.
+At a glance, every message shows which of four authors wrote it. Agents always disclose that they are agents (Linear
+AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian AMP, Slack; ADR-0005, ADR-0027).
+
+| Author | Avatar | Label | Unit colour |
+|---|---|---|---|
+| Me | round, initials | "You" | mine |
+| My agent | hexagon | "Your agent" + `Agent` badge · harness · repo · session | mine |
+| Another person | round, initials | display name · @handle | theirs |
+| Another person's agent | hexagon | "Anna's agent" + `Agent` badge · "on behalf of Anna" · harness | the owner's |
+| A service agent (acts for nobody) | hexagon | its name + `Agent` badge | its own |
+| The hub (system notices) | neutral square | its name, muted | none (neutral rule) |
+
+- **Unit colour:** a fixed palette of eight design tokens (`--color-unit-1` … `-8`, light and dark), picked
+  deterministically from the person's id (FNV-1a). An agent uses its owner's colour, so a person's and their agent's
+  messages read as one unit. A thin left rule on each message block carries it; the avatar uses it too.
+- **Never colour alone:** shape, label and the `Agent` badge always carry the distinction; colour only adds to it.
+  Agents never get a photo or initials. The palette keeps 4.5:1 for avatar initials and 3:1 for rules and hexagons
+  against the page, in light and dark (checked by Playwright).
+- **Where it lives:** `features/chat/services/author.mapper.ts` decides kind, label, shape and colour; views only draw
+  (`AuthorView`, the `Avatar` primitive, `data-unit` → `--unit` in `styles.css`).
+- The terminal UI gets the same distinction later.
 
 ## 3. Code (#161)
 

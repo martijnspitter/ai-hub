@@ -165,11 +165,11 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
 				listHidden,
-				list: toThreadListItemViewModels(threads, threadId, unreadThreads),
+				list: toThreadListItemViewModels(threads, threadId, unreadThreads, cardContext.meId),
 				messages: toThreadMessageViewModels(thread.messages, cardContext),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
-					.map(toPendingMessageViewModel),
+					.map((message) => toPendingMessageViewModel(message, cardContext.meId)),
 			}
 		: null;
 
@@ -240,7 +240,9 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 						: ("more" as const),
 			pending: pending
 				.filter((message) => message.threadId === null)
-				.map(toPendingMessageViewModel) as readonly PendingMessageViewModel[],
+				.map((message) =>
+					toPendingMessageViewModel(message, cardContext.meId),
+				) as readonly PendingMessageViewModel[],
 			composerLabel: translate("chat.composer.label", { name: title }),
 			thread: openThread,
 		},

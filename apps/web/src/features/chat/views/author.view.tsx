@@ -1,0 +1,24 @@
+import { translate } from "@/core/i18n/translate";
+import { Avatar } from "@/shared/ui/avatar";
+import { Badge } from "@/shared/ui/badge";
+import type { AuthorViewModel } from "../types/author.types";
+
+/**
+ * Who wrote a message (#160): avatar (round person, agent hexagon, hub square), name, a person's handle and an agent's
+ * `Agent` badge. Shape and words carry the distinction; the unit colour (from the message's `data-unit`) only adds to it.
+ */
+export function AuthorView({ author }: { author: AuthorViewModel }) {
+	return (
+		<>
+			<Avatar shape={author.shape} initials={author.initials} />
+			<span
+				className={author.kind === "system" ? "font-medium text-ink-muted" : "font-medium"}
+				title={author.handle}
+			>
+				{author.name}
+			</span>
+			{author.kind === "person" && <span className="text-ink-muted">{author.handle}</span>}
+			{author.isAgent && <Badge tone="accent">{translate("message.agent")}</Badge>}
+		</>
+	);
+}
