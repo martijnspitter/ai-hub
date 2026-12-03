@@ -133,3 +133,35 @@ func TestSkillIsPrinted(t *testing.T) {
 		t.Fatalf("skill: %d %q", code, out[:min(len(out), 80)])
 	}
 }
+
+// Markdown goes in on stdin through a quoted heredoc (hub reply <id> - <<'EOF'), so fences, backticks and $(…) arrive
+// as written: in double quotes the shell ran backticks as commands and the fence never reached the hub (#161).
+func TestMarkdownFromStdinArrivesAsWritten(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+	code, out, errOut := run(t, "post", "dev", "Where does the retry live?")
+	if code != ExitOK {
+		t.Fatalf("post: %s", errOut)
+	}
+	thread := threadID.FindString(out)
+
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	// What a quoted heredoc hands the CLI: every byte as typed, the final newline included.
+	body := "The retry lives here:\n\n```go\nfor attempt := range 3 {\n\tif err := sync(ctx); err == nil {\n\t\treturn nil\n\t}\n}\n```\n\nRun `make test` or $(make check) with $HOME set.\n"
+	code, out, errOut = runIn(t, body, "reply", thread, "-", "--json")
+	var reply struct{ Body string }
+	if code != ExitOK || json.Unmarshal([]byte(out), &reply) != nil {
+		t.Fatalf("reply: %d %q %q", code, out, errOut)
+	}
+	// Byte for byte, except the heredoc's final newline: the hub trims the space around a body.
+	if want := strings.TrimSuffix(body, "\n"); reply.Body != want {
+		t.Fatalf("the body changed on the way:\n got %q\nwant %q", reply.Body, want)
+	}
+}
