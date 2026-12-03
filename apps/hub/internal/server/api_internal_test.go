@@ -16,7 +16,7 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	}
 	rules := operationRulesOf(doc)
 	want := []string{
-		"AnswerAsk", "CreateAgentToken", "DeactivateUser", "GetAgentPolicy", "ListTokens", "ListUserTokens", "ListWakeGrants",
+		"AnswerAsk", "CreateAgentToken", "DeactivateUser", "GetAgentPolicy", "GoAheadHandoff", "ListTokens", "ListUserTokens", "ListWakeGrants",
 		"ReactivateUser", "RebuildProjections", "RegisterRunner", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
 		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetUserRole",
 	}

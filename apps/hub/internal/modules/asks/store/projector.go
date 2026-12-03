@@ -12,7 +12,7 @@ import (
 // typeMessageDeleted is the messaging module's event: its payload's message_id is the contract the projector reads.
 const typeMessageDeleted = "message.deleted"
 
-// Projector keeps asks, wake_requests and agent_policies in step with the log (in the command's transaction).
+// Projector keeps asks, wake_requests, handoffs and agent_policies in step with the log (in the command's transaction).
 type Projector struct{}
 
 var _ eventstore.Projector = Projector{}
@@ -97,6 +97,41 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetGrantRevoked(ctx, SetGrantRevokedParams{ID: ev.GrantID, RevokedAt: &e.OccurredAt})
+	case domain.TypeHandoffRequested:
+		var ev domain.HandoffRequestedEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertHandoff(ctx, InsertHandoffParams{
+			ID: ev.HandoffID, RequesterID: ev.RequesterID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID,
+			SpaceID: ev.SpaceID, Repo: ev.Repo, What: ev.What, AskID: ev.AskID, At: e.OccurredAt, Seq: e.Seq,
+		})
+	case domain.TypeHandoffAccepted:
+		var ev domain.HandoffAcceptedEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetHandoffAccepted(ctx, SetHandoffAcceptedParams{ID: ev.HandoffID, Mode: ev.Mode, Column3: ev.BriefMessageID, UpdatedAt: e.OccurredAt})
+	case domain.TypeHandoffDeclined:
+		var ev domain.HandoffDeclinedEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetHandoffState(ctx, SetHandoffStateParams{ID: ev.HandoffID, State: domain.HandoffDeclined, UpdatedAt: e.OccurredAt})
+	case domain.TypeHandoffWorking:
+		var ev domain.HandoffWorkingEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetHandoffState(ctx, SetHandoffStateParams{ID: ev.HandoffID, State: domain.HandoffWorking, UpdatedAt: e.OccurredAt})
+	case domain.TypeHandoffFinished:
+		var ev domain.HandoffFinishedEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetHandoffFinished(ctx, SetHandoffFinishedParams{
+			ID: ev.HandoffID, State: ev.Outcome, PrUrl: ev.PRURL, Summary: ev.Summary, UpdatedAt: e.OccurredAt,
+		})
 	case domain.TypePolicyChanged:
 		var ev domain.PolicyChanged
 		if err := e.Decode(&ev); err != nil {
@@ -125,7 +160,8 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 		DELETE FROM asks;
 		DELETE FROM wake_requests;
 		DELETE FROM agent_policies;
-		DELETE FROM wake_grants`)
+		DELETE FROM wake_grants;
+		DELETE FROM handoffs`)
 	return err
 }
 

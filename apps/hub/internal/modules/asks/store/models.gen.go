@@ -47,6 +47,26 @@ type Ask struct {
 	Irreversible        bool
 }
 
+type Handoff struct {
+	ID              string
+	RequesterID     string
+	AgentID         string
+	OwnerID         string
+	ThreadID        string
+	SpaceID         string
+	Repo            string
+	What            string
+	State           string
+	Mode            string
+	AskID           string
+	BriefMessageIds []string
+	PrUrl           string
+	Summary         string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Seq             int64
+}
+
 type WakeGrant struct {
 	ID        string
 	AgentID   string

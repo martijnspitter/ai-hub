@@ -208,6 +208,54 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for FinishHandoffRequestOutcome.
+const (
+	FinishHandoffOutcomeDone   FinishHandoffRequestOutcome = "done"
+	FinishHandoffOutcomeFailed FinishHandoffRequestOutcome = "failed"
+)
+
+// Valid indicates whether the value is a known member of the FinishHandoffRequestOutcome enum.
+func (e FinishHandoffRequestOutcome) Valid() bool {
+	switch e {
+	case FinishHandoffOutcomeDone:
+		return true
+	case FinishHandoffOutcomeFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandoffState.
+const (
+	HandoffStateAccepted  HandoffState = "accepted"
+	HandoffStateDeclined  HandoffState = "declined"
+	HandoffStateDone      HandoffState = "done"
+	HandoffStateFailed    HandoffState = "failed"
+	HandoffStateRequested HandoffState = "requested"
+	HandoffStateWorking   HandoffState = "working"
+)
+
+// Valid indicates whether the value is a known member of the HandoffState enum.
+func (e HandoffState) Valid() bool {
+	switch e {
+	case HandoffStateAccepted:
+		return true
+	case HandoffStateDeclined:
+		return true
+	case HandoffStateDone:
+		return true
+	case HandoffStateFailed:
+		return true
+	case HandoffStateRequested:
+		return true
+	case HandoffStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HoldThreadSessionRequestState.
 const (
 	HoldThreadSessionStateIdle     HoldThreadSessionRequestState = "idle"
@@ -659,6 +707,7 @@ func (e WakeMode) Valid() bool {
 const (
 	WakeRequestReasonAgentBudgetExceeded WakeRequestReason = "agent_budget_exceeded"
 	WakeRequestReasonAgentLoopLimit      WakeRequestReason = "agent_loop_limit"
+	WakeRequestReasonHandoff             WakeRequestReason = "handoff"
 	WakeRequestReasonNoOwner             WakeRequestReason = "no_owner"
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
@@ -672,6 +721,8 @@ func (e WakeRequestReason) Valid() bool {
 	case WakeRequestReasonAgentBudgetExceeded:
 		return true
 	case WakeRequestReasonAgentLoopLimit:
+		return true
+	case WakeRequestReasonHandoff:
 		return true
 	case WakeRequestReasonNoOwner:
 		return true
@@ -1154,6 +1205,21 @@ type CreateDirectConversationRequest struct {
 	Participants []string `json:"participants"`
 }
 
+// CreateHandoffRequest defines model for CreateHandoffRequest.
+type CreateHandoffRequest struct {
+	// Agent Handle of the agent to ask (`bob/agent`).
+	Agent string `json:"agent"`
+
+	// Repo The repo it is for, e.g. `github.com/acme/api`.
+	Repo *string `json:"repo,omitempty"`
+
+	// ThreadId Any message in the thread, in a channel, to make the handoff in.
+	ThreadId string `json:"thread_id"`
+
+	// What What to do, in a few sentences.
+	What string `json:"what"`
+}
+
 // CreateTaskRequest defines model for CreateTaskRequest.
 type CreateTaskRequest struct {
 	// AssigneeHint A handle (`bob`, `bob/agent`).
@@ -1307,6 +1373,63 @@ type FieldError struct {
 	// Field JSON pointer or parameter name, e.g. `/body` or `limit`.
 	Field string `json:"field"`
 }
+
+// FinishHandoffRequest defines model for FinishHandoffRequest.
+type FinishHandoffRequest struct {
+	Outcome FinishHandoffRequestOutcome `json:"outcome"`
+
+	// PrUrl The pull request, for `done`.
+	PrUrl *string `json:"pr_url,omitempty"`
+
+	// Summary What was done, or why it failed.
+	Summary *string `json:"summary,omitempty"`
+}
+
+// FinishHandoffRequestOutcome defines model for FinishHandoffRequest.Outcome.
+type FinishHandoffRequestOutcome string
+
+// Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
+type Handoff struct {
+	// Agent The agent asked.
+	Agent Actor `json:"agent"`
+
+	// AskId The owner's approval card (answer it with answer_ask).
+	AskId     string    `json:"ask_id"`
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `hnd_…`
+	Id string `json:"id"`
+
+	// Mode How the owner accepted it: `work`, or `talk` (the agent plans first). Absent until accepted.
+	Mode *WakeMode `json:"mode,omitempty"`
+
+	// Owner The agent's owner, who accepts.
+	Owner Actor   `json:"owner"`
+	PrUrl *string `json:"pr_url,omitempty"`
+
+	// Repo The repo the work is for, if the requester named one.
+	Repo *string `json:"repo,omitempty"`
+
+	// Requester Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Requester Actor `json:"requester"`
+
+	// State `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+	// owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+	// reported the outcome.
+	State   HandoffState `json:"state"`
+	Summary *string      `json:"summary,omitempty"`
+
+	// ThreadId The thread (its root message's id) the handoff was made in; the outcome is reported there.
+	ThreadId  string    `json:"thread_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+	What      string    `json:"what"`
+}
+
+// HandoffState `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+// owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+// reported the outcome.
+type HandoffState string
 
 // HoldThreadSessionRequest defines model for HoldThreadSessionRequest.
 type HoldThreadSessionRequest struct {
@@ -2037,7 +2160,9 @@ type WakeRequest struct {
 	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 	// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
 	// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
-	// (a thread grant), so the talk wake-up needs no ask.
+	// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+	// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+	// accepted as work, and that session runs isolated (`deny` otherwise).
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -2046,7 +2171,9 @@ type WakeRequest struct {
 // `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 // `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
 // thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
-// (a thread grant), so the talk wake-up needs no ask.
+// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+// accepted as work, and that session runs isolated (`deny` otherwise).
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
@@ -2063,6 +2190,9 @@ type ChannelRef = string
 
 // ConversationId defines model for ConversationId.
 type ConversationId = string
+
+// HandoffId defines model for HandoffId.
+type HandoffId = string
 
 // Harness defines model for Harness.
 type Harness = string
@@ -2460,6 +2590,66 @@ type StreamEventsParams struct {
 
 	// LastEventID The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
 	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
+// ListHandoffsParams defines parameters for ListHandoffs.
+type ListHandoffsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateHandoffParams defines parameters for CreateHandoff.
+type CreateHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// FinishHandoffParams defines parameters for FinishHandoff.
+type FinishHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GoAheadHandoffParams defines parameters for GoAheadHandoff.
+type GoAheadHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListInboxParams defines parameters for ListInbox.
@@ -3078,6 +3268,12 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
 
+// CreateHandoffJSONRequestBody defines body for CreateHandoff for application/json ContentType.
+type CreateHandoffJSONRequestBody = CreateHandoffRequest
+
+// FinishHandoffJSONRequestBody defines body for FinishHandoff for application/json ContentType.
+type FinishHandoffJSONRequestBody = FinishHandoffRequest
+
 // AddMemoryEntryJSONRequestBody defines body for AddMemoryEntry for application/json ContentType.
 type AddMemoryEntryJSONRequestBody = MemoryEntryRequest
 
@@ -3566,6 +3762,21 @@ type ServerInterface interface {
 	// StreamEvents Follow the event log live (Server-Sent Events)
 	// (GET /events)
 	StreamEvents(w http.ResponseWriter, r *http.Request, params StreamEventsParams)
+	// ListHandoffs List handoffs
+	// (GET /handoffs)
+	ListHandoffs(w http.ResponseWriter, r *http.Request, params ListHandoffsParams)
+	// CreateHandoff Ask another agent to take on a piece of work
+	// (POST /handoffs)
+	CreateHandoff(w http.ResponseWriter, r *http.Request, params CreateHandoffParams)
+	// GetHandoff Get a handoff
+	// (GET /handoffs/{handoff_id})
+	GetHandoff(w http.ResponseWriter, r *http.Request, handoffId HandoffId)
+	// FinishHandoff Report how a handoff went
+	// (POST /handoffs/{handoff_id}/finish)
+	FinishHandoff(w http.ResponseWriter, r *http.Request, handoffId HandoffId, params FinishHandoffParams)
+	// GoAheadHandoff Give the go-ahead for a handoff accepted for talk only
+	// (POST /handoffs/{handoff_id}/go-ahead)
+	GoAheadHandoff(w http.ResponseWriter, r *http.Request, handoffId HandoffId, params GoAheadHandoffParams)
 	// ListInbox List my inbox
 	// (GET /inbox)
 	ListInbox(w http.ResponseWriter, r *http.Request, params ListInboxParams)
@@ -6137,6 +6348,402 @@ func (siw *ServerInterfaceWrapper) StreamEvents(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StreamEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListHandoffs operation middleware
+func (siw *ServerInterfaceWrapper) ListHandoffs(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListHandoffsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListHandoffs(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateHandoff operation middleware
+func (siw *ServerInterfaceWrapper) CreateHandoff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CreateHandoffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateHandoff(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetHandoff operation middleware
+func (siw *ServerInterfaceWrapper) GetHandoff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "handoff_id" -------------
+	var handoffId HandoffId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "handoff_id", r.PathValue("handoff_id"), &handoffId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "handoff_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetHandoff(w, r, handoffId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishHandoff operation middleware
+func (siw *ServerInterfaceWrapper) FinishHandoff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "handoff_id" -------------
+	var handoffId HandoffId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "handoff_id", r.PathValue("handoff_id"), &handoffId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "handoff_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishHandoffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishHandoff(w, r, handoffId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GoAheadHandoff operation middleware
+func (siw *ServerInterfaceWrapper) GoAheadHandoff(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "handoff_id" -------------
+	var handoffId HandoffId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "handoff_id", r.PathValue("handoff_id"), &handoffId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "handoff_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GoAheadHandoffParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GoAheadHandoff(w, r, handoffId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -9946,6 +10553,11 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/memory", wrapper.AddMemoryEntry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/memory/{entry_id}", wrapper.DeleteMemoryEntry)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/agent/memory/{entry_id}", wrapper.EditMemoryEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/handoffs", wrapper.ListHandoffs)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/handoffs", wrapper.CreateHandoff)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/handoffs/{handoff_id}", wrapper.GetHandoff)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/handoffs/{handoff_id}/go-ahead", wrapper.GoAheadHandoff)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/handoffs/{handoff_id}/finish", wrapper.FinishHandoff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/tasks", wrapper.ListTasks)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks", wrapper.CreateTask)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks/claim", wrapper.ClaimReadyTask)
@@ -11723,6 +12335,210 @@ type StreamEventsdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response StreamEventsdefaultApplicationProblemPlusJSONResponse) VisitStreamEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHandoffsRequestObject struct {
+	Params ListHandoffsParams
+}
+
+type ListHandoffsResponseObject interface {
+	VisitListHandoffsResponse(w http.ResponseWriter) error
+}
+
+type ListHandoffs200JSONResponse struct {
+	Data []Handoff `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListHandoffs200JSONResponse) VisitListHandoffsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListHandoffsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListHandoffsdefaultApplicationProblemPlusJSONResponse) VisitListHandoffsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHandoffRequestObject struct {
+	Params CreateHandoffParams
+	Body   *CreateHandoffJSONRequestBody
+}
+
+type CreateHandoffResponseObject interface {
+	VisitCreateHandoffResponse(w http.ResponseWriter) error
+}
+
+type CreateHandoff201JSONResponse Handoff
+
+func (response CreateHandoff201JSONResponse) VisitCreateHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateHandoffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateHandoffdefaultApplicationProblemPlusJSONResponse) VisitCreateHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHandoffRequestObject struct {
+	HandoffId HandoffId `json:"handoff_id"`
+}
+
+type GetHandoffResponseObject interface {
+	VisitGetHandoffResponse(w http.ResponseWriter) error
+}
+
+type GetHandoff200JSONResponse Handoff
+
+func (response GetHandoff200JSONResponse) VisitGetHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetHandoffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetHandoffdefaultApplicationProblemPlusJSONResponse) VisitGetHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishHandoffRequestObject struct {
+	HandoffId HandoffId `json:"handoff_id"`
+	Params    FinishHandoffParams
+	Body      *FinishHandoffJSONRequestBody
+}
+
+type FinishHandoffResponseObject interface {
+	VisitFinishHandoffResponse(w http.ResponseWriter) error
+}
+
+type FinishHandoff200JSONResponse Handoff
+
+func (response FinishHandoff200JSONResponse) VisitFinishHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishHandoffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FinishHandoffdefaultApplicationProblemPlusJSONResponse) VisitFinishHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GoAheadHandoffRequestObject struct {
+	HandoffId HandoffId `json:"handoff_id"`
+	Params    GoAheadHandoffParams
+}
+
+type GoAheadHandoffResponseObject interface {
+	VisitGoAheadHandoffResponse(w http.ResponseWriter) error
+}
+
+type GoAheadHandoff200JSONResponse Handoff
+
+func (response GoAheadHandoff200JSONResponse) VisitGoAheadHandoffResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GoAheadHandoffdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GoAheadHandoffdefaultApplicationProblemPlusJSONResponse) VisitGoAheadHandoffResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -13608,6 +14424,21 @@ type StrictServerInterface interface {
 	// StreamEvents Follow the event log live (Server-Sent Events)
 	// (GET /events)
 	StreamEvents(ctx context.Context, request StreamEventsRequestObject) (StreamEventsResponseObject, error)
+	// ListHandoffs List handoffs
+	// (GET /handoffs)
+	ListHandoffs(ctx context.Context, request ListHandoffsRequestObject) (ListHandoffsResponseObject, error)
+	// CreateHandoff Ask another agent to take on a piece of work
+	// (POST /handoffs)
+	CreateHandoff(ctx context.Context, request CreateHandoffRequestObject) (CreateHandoffResponseObject, error)
+	// GetHandoff Get a handoff
+	// (GET /handoffs/{handoff_id})
+	GetHandoff(ctx context.Context, request GetHandoffRequestObject) (GetHandoffResponseObject, error)
+	// FinishHandoff Report how a handoff went
+	// (POST /handoffs/{handoff_id}/finish)
+	FinishHandoff(ctx context.Context, request FinishHandoffRequestObject) (FinishHandoffResponseObject, error)
+	// GoAheadHandoff Give the go-ahead for a handoff accepted for talk only
+	// (POST /handoffs/{handoff_id}/go-ahead)
+	GoAheadHandoff(ctx context.Context, request GoAheadHandoffRequestObject) (GoAheadHandoffResponseObject, error)
 	// ListInbox List my inbox
 	// (GET /inbox)
 	ListInbox(ctx context.Context, request ListInboxRequestObject) (ListInboxResponseObject, error)
@@ -14928,6 +15759,152 @@ func (sh *strictHandler) StreamEvents(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(StreamEventsResponseObject); ok {
 		if err := validResponse.VisitStreamEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListHandoffs operation middleware
+func (sh *strictHandler) ListHandoffs(w http.ResponseWriter, r *http.Request, params ListHandoffsParams) {
+	var request ListHandoffsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListHandoffs(ctx, request.(ListHandoffsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListHandoffs")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListHandoffsResponseObject); ok {
+		if err := validResponse.VisitListHandoffsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateHandoff operation middleware
+func (sh *strictHandler) CreateHandoff(w http.ResponseWriter, r *http.Request, params CreateHandoffParams) {
+	var request CreateHandoffRequestObject
+
+	request.Params = params
+
+	var body CreateHandoffJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateHandoff(ctx, request.(CreateHandoffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateHandoff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateHandoffResponseObject); ok {
+		if err := validResponse.VisitCreateHandoffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetHandoff operation middleware
+func (sh *strictHandler) GetHandoff(w http.ResponseWriter, r *http.Request, handoffId HandoffId) {
+	var request GetHandoffRequestObject
+
+	request.HandoffId = handoffId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetHandoff(ctx, request.(GetHandoffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetHandoff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetHandoffResponseObject); ok {
+		if err := validResponse.VisitGetHandoffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishHandoff operation middleware
+func (sh *strictHandler) FinishHandoff(w http.ResponseWriter, r *http.Request, handoffId HandoffId, params FinishHandoffParams) {
+	var request FinishHandoffRequestObject
+
+	request.HandoffId = handoffId
+	request.Params = params
+
+	var body FinishHandoffJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishHandoff(ctx, request.(FinishHandoffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishHandoff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishHandoffResponseObject); ok {
+		if err := validResponse.VisitFinishHandoffResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GoAheadHandoff operation middleware
+func (sh *strictHandler) GoAheadHandoff(w http.ResponseWriter, r *http.Request, handoffId HandoffId, params GoAheadHandoffParams) {
+	var request GoAheadHandoffRequestObject
+
+	request.HandoffId = handoffId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GoAheadHandoff(ctx, request.(GoAheadHandoffRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GoAheadHandoff")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GoAheadHandoffResponseObject); ok {
+		if err := validResponse.VisitGoAheadHandoffResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
