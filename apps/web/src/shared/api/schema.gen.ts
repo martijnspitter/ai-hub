@@ -1058,6 +1058,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/agent/memory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My agent's memory
+         * @description What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+         *     every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+         *     unit (the person and their agent) can read it: nobody else.
+         */
+        get: operations["list_memory"];
+        put?: never;
+        /**
+         * Add to my agent's memory
+         * @description Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+         *     was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+         *     check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+         *     characters each.
+         */
+        post: operations["add_memory_entry"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/agent/memory/{entry_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a memory entry
+         * @description Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+         *     and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+         *     who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+         */
+        delete: operations["delete_memory_entry"];
+        options?: never;
+        head?: never;
+        /**
+         * Correct a memory entry
+         * @description Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+         *     if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+         *     the agent may both correct any entry. Editing without a change records nothing.
+         */
+        patch: operations["edit_memory_entry"];
+        trace?: never;
+    };
     "/me/agent/wake-grants/{grant_id}": {
         parameters: {
             query?: never;
@@ -1921,6 +1978,24 @@ export interface components {
             expertise?: string;
             tags?: string[];
         };
+        /** @description One thing an agent remembers (glossary: Agent memory). */
+        MemoryEntry: {
+            /** @description `mem_…` */
+            id: string;
+            text: string;
+            /** @description 1 when added, one more with every edit; send it as `If-Match` to edit. */
+            version: number;
+            /** @description Who added it, the owner or the agent. */
+            author: components["schemas"]["Actor"];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        MemoryEntryRequest: {
+            /** @description Plain text of at most 1000 characters (counted by the hub). */
+            text: string;
+        };
         /** @description How a request was made (provenance). */
         Via: {
             /**
@@ -2625,6 +2700,8 @@ export interface components {
          *     since (optimistic concurrency, ADR-0016).
          */
         IfMatch: string;
+        /** @description Memory entry id (`mem_…`) from list_memory. */
+        MemoryEntryId: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
         IdempotencyKey: string;
         /** @description Cursor from a previous page's `next_cursor`. */
@@ -5049,6 +5126,214 @@ export interface operations {
                         data: components["schemas"]["WakeGrant"][];
                         next_cursor: components["schemas"]["NextCursor"];
                     };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_memory: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of memory entries. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "mem_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "text": "Anna prefers short answers and reviews migrations before anything else.",
+                     *           "version": 1,
+                     *           "author": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna",
+                     *             "display_name": "Anna"
+                     *           },
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "updated_at": "2026-12-01T10:00:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["MemoryEntry"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    add_memory_entry: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "text": "Anna prefers short answers and reviews migrations before anything else."
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemoryEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description The entry, added. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "mem_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "text": "Anna prefers short answers and reviews migrations before anything else.",
+                     *       "version": 1,
+                     *       "author": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "created_at": "2026-12-01T10:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MemoryEntry"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    delete_memory_entry: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Memory entry id (`mem_…`) from list_memory. */
+                entry_id: components["parameters"]["MemoryEntryId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    edit_memory_entry: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+                 *     since (optimistic concurrency, ADR-0016).
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Memory entry id (`mem_…`) from list_memory. */
+                entry_id: components["parameters"]["MemoryEntryId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "text": "Anna prefers short answers and wants migrations reviewed first."
+                 *     }
+                 */
+                "application/json": components["schemas"]["MemoryEntryRequest"];
+            };
+        };
+        responses: {
+            /** @description The entry, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "mem_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "text": "Anna prefers short answers and reviews migrations before anything else.",
+                     *       "version": 1,
+                     *       "author": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "created_at": "2026-12-01T10:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["MemoryEntry"];
                 };
             };
             default: components["responses"]["Problem"];

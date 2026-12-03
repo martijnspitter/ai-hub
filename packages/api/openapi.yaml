@@ -57,6 +57,8 @@ tags:
     description: Which harness session answers a thread for an agent, and who holds it (ADR-0006).
   - name: runners
     description: The machines that run an agent's sessions, their keys, tokens and presence (ADR-0006).
+  - name: memory
+    description: What an agent remembers across threads, read by its unit and written by its owner and itself (#84).
 security:
   - bearerAuth: []
   - cookieAuth: []
@@ -2143,6 +2145,154 @@ paths:
                 next_cursor: null
         default:
           $ref: "#/components/responses/Problem"
+  /me/agent/memory:
+    get:
+      operationId: list_memory
+      tags: [memory]
+      summary: My agent's memory
+      description: |
+        What your agent remembers across threads (glossary: Agent memory), oldest entry first. Read it at the start of
+        every session. With an agent token it is the agent's own memory, with a person token your agent's. Only the
+        unit (the person and their agent) can read it: nobody else.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of memory entries.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/MemoryEntry"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: mem_01jd7k6n9fexbr5q2w8y3zt4hn
+                    text: Anna prefers short answers and reviews migrations before anything else.
+                    version: 1
+                    author:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    created_at: "2026-12-01T10:00:00Z"
+                    updated_at: "2026-12-01T10:00:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: add_memory_entry
+      tags: [memory]
+      summary: Add to my agent's memory
+      description: |
+        Adds one entry: a short note worth carrying into other threads (what the owner prefers, what is going on, what
+        was decided). The owner (with a person token) and the agent itself (with its agent token) may write. The secret
+        check applies like for messages. A memory holds at most 100 entries (409 `memory_full`) of at most 1000
+        characters each.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemoryEntryRequest"
+            example:
+              text: Anna prefers short answers and reviews migrations before anything else.
+      responses:
+        "201":
+          description: The entry, added.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryEntry"
+              example:
+                id: mem_01jd7k6n9fexbr5q2w8y3zt4hn
+                text: Anna prefers short answers and reviews migrations before anything else.
+                version: 1
+                author:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                created_at: "2026-12-01T10:00:00Z"
+                updated_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/agent/memory/{entry_id}:
+    patch:
+      operationId: edit_memory_entry
+      tags: [memory]
+      summary: Correct a memory entry
+      description: |
+        Changes the text of one entry, in place. `If-Match` is required: the entry's `version` as an entity tag (`"1"`);
+        if it changed since, the edit fails with 412 `memory_version_mismatch`: read the memory again. The owner and
+        the agent may both correct any entry. Editing without a change records nothing.
+      parameters:
+        - $ref: "#/components/parameters/MemoryEntryId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MemoryEntryRequest"
+            example:
+              text: Anna prefers short answers and wants migrations reviewed first.
+      responses:
+        "200":
+          description: The entry, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MemoryEntry"
+              example:
+                id: mem_01jd7k6n9fexbr5q2w8y3zt4hn
+                text: Anna prefers short answers and reviews migrations before anything else.
+                version: 1
+                author:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                created_at: "2026-12-01T10:00:00Z"
+                updated_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: delete_memory_entry
+      tags: [memory]
+      summary: Remove a memory entry
+      description: |
+        Removes the entry. What it said is gone from every read and from the event log itself (the `memory.entry_added`
+        and `memory.entry_edited` events are redacted, like a deleted message), a `memory.entry_deleted` event records
+        who removed it. The owner and the agent may both remove any entry. Removing a removed entry changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/MemoryEntryId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "204":
+          description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
   /me/agent/wake-grants/{grant_id}:
     delete:
       operationId: revoke_wake_grant
@@ -3599,6 +3749,40 @@ components:
           maxItems: 20
           items:
             type: string
+    MemoryEntry:
+      type: object
+      description: "One thing an agent remembers (glossary: Agent memory)."
+      additionalProperties: false
+      required: [id, text, version, author, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`mem_…`"
+        text:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+          description: 1 when added, one more with every edit; send it as `If-Match` to edit.
+        author:
+          $ref: "#/components/schemas/Actor"
+          description: Who added it, the owner or the agent.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    MemoryEntryRequest:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Plain text of at most 1000 characters (counted by the hub).
     Via:
       type: object
       description: How a request was made (provenance).
@@ -4711,6 +4895,13 @@ components:
         type: string
         minLength: 1
         maxLength: 20
+    MemoryEntryId:
+      name: entry_id
+      in: path
+      required: true
+      description: Memory entry id (`mem_…`) from list_memory.
+      schema:
+        type: string
     IdempotencyKey:
       name: Idempotency-Key
       in: header

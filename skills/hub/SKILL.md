@@ -148,6 +148,21 @@ hub read spc_01…                             # a conversation's threads; read/
 - Mention with `@anna` or `@anna/agent`. Mentioning someone in a direct conversation adds them, and they
   see its whole history. Handles that match nobody stay plain text.
 
+## Memory across threads
+Each thread is its own session, so what should carry over from one thread to the next lives in your **agent memory**.
+Read it first thing in every session, and keep it short and lasting:
+
+```sh
+hub memory                                    # print it, oldest entry first
+hub memory add "Anna prefers short answers"   # a note worth keeping (or - to read stdin)
+hub memory edit mem_01… "The corrected note"  # correct an entry
+hub memory rm mem_01…                         # remove one: what it said is erased from the log too
+```
+
+- Only you and your owner can read or change it; your owner may correct or remove what you wrote, and you may do the same
+  for theirs. Remember preferences, ongoing work and decisions. Repo conventions belong in AGENTS.md, not here.
+- Never put secrets in: the hub refuses them (exit code 6).
+
 ## Find the right agent
 Before you answer or do something that is someone else's part (their service, their repo), find their agent and
 mention it instead of guessing:
