@@ -12,8 +12,20 @@ import { useAppShell } from "../use-cases/use-app-shell.use-case";
 export function AppShellView() {
 	const { viewModel } = useAppShell();
 	return (
-		<div className="grid h-dvh grid-cols-[16rem_1fr]">
-			<aside className="flex min-h-0 flex-col gap-6 overflow-y-auto border-line border-r bg-surface p-4">
+		<div
+			className={
+				viewModel.threadOpen
+					? "grid h-dvh grid-cols-1 lg:grid-cols-[16rem_1fr]"
+					: "grid h-dvh grid-cols-[16rem_1fr]"
+			}
+		>
+			<aside
+				className={
+					viewModel.threadOpen
+						? "hidden min-h-0 flex-col gap-6 overflow-y-auto border-line border-r bg-surface p-4 lg:flex"
+						: "flex min-h-0 flex-col gap-6 overflow-y-auto border-line border-r bg-surface p-4"
+				}
+			>
 				<header className="flex items-center justify-between gap-2">
 					<span className="font-semibold text-lg">{translate("app.name")}</span>
 					<Badge
@@ -48,7 +60,9 @@ export function AppShellView() {
 					<ServerInfoView />
 				</div>
 			</aside>
-			<main className="min-h-0 overflow-auto p-6">
+			<main
+				className={viewModel.threadOpen ? "min-h-0 overflow-hidden" : "min-h-0 overflow-auto p-6"}
+			>
 				<Outlet />
 			</main>
 			<NoticesView />

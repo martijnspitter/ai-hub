@@ -16,6 +16,8 @@ import {
 	conversationsReducer,
 	type DraftsRootState,
 	draftsReducer,
+	type HiddenThreadListsRootState,
+	hiddenThreadListsReducer,
 	type PendingMessagesRootState,
 	type PeopleRootState,
 	pendingMessagesReducer,
@@ -53,6 +55,7 @@ export type RootState = SyncRootState &
 	PeopleRootState &
 	PendingMessagesRootState &
 	DraftsRootState &
+	HiddenThreadListsRootState &
 	InboxRootState &
 	AskConfirmationsRootState &
 	NotificationsRootState &
@@ -74,6 +77,7 @@ export function createAppStore() {
 			people: peopleReducer,
 			pendingMessages: pendingMessagesReducer,
 			drafts: draftsReducer,
+			hiddenThreadLists: hiddenThreadListsReducer,
 			inbox: inboxReducer,
 			askConfirmations: askConfirmationsReducer,
 			notifications: notificationsReducer,

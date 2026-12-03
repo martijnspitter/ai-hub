@@ -3,6 +3,7 @@ export { registerInboxFeature } from "./inbox.feature";
 export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";
 export { useUnreadRepository } from "./repositories/use-unread.repository";
+export { useUnreadThreadsRepository } from "./repositories/use-unread-threads.repository";
 export { type IInboxService, InboxServiceToken } from "./services/inbox.service";
 export {
 	type AskConfirmationsRootState,

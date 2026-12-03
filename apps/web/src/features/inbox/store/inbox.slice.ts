@@ -185,3 +185,14 @@ export const selectInboxItemIdsBySpace = createSelector([selectInboxItems], (all
 	}
 	return out as Readonly<Record<string, readonly string[]>>;
 });
+
+/** How many open items each thread has (asks aside, as above), for the unread markers of a space's thread list. */
+export const selectInboxItemCountByThread = createSelector([selectInboxItems], (all) => {
+	const out: Record<string, number> = {};
+	for (const item of all) {
+		if (item.kind !== "ask") {
+			out[item.threadId] = (out[item.threadId] ?? 0) + 1;
+		}
+	}
+	return out as Readonly<Record<string, number>>;
+});
