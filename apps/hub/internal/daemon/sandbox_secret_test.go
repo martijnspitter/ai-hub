@@ -73,7 +73,7 @@ func TestIsolatedCredentialReachesTheHarnessInsideNono(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cleanup()
-	cmd := exec.Command(name, argv...)
+	cmd := exec.CommandContext(t.Context(), name, argv...)
 	cmd.Env, cmd.Dir = env, dir
 	out, err := cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(out), "token=fake-credential-for-a-test") || !strings.HasSuffix(strings.TrimSpace(string(out)), "0") {
