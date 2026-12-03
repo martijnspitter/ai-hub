@@ -10,8 +10,8 @@ never brings back an older version: messages carry a `version`); `features/chat`
 shows them as chats and posts (optimistic `messageSending`, confirmed by `message.posted`); an open thread fills the
 page beside a compact thread list (`docs/design/03-thread-ui.md`); `features/inbox` projects
 `inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
-through the browser notifier while the person has opted in and the app isn't in view. `features/agent` projects `runner.*` and
-`thread_session.*` into your agent's cockpit (`/agent`); others' agents' presence is read with `get_agent_presence` and read
+through the browser notifier while the person has opted in and the app isn't in view. `features/agent` projects `runner.*`,
+`thread_session.*` and `wake.grant_*` (your thread grants, #156; a new grant is read again) into your agent's cockpit (`/agent`); others' agents' presence is read with `get_agent_presence` and read
 again when `runner.presence_changed` marks it stale (an agent's presence is the best of all its runners'). `features/shell`
 is the app's frame (sidebar, navigation, connection badge, placeholder pages); the cards a message carries are drawn
 by `features/chat/views/*-card.view.tsx`. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `

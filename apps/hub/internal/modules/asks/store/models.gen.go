@@ -47,6 +47,19 @@ type Ask struct {
 	Irreversible        bool
 }
 
+type WakeGrant struct {
+	ID        string
+	AgentID   string
+	OwnerID   string
+	ThreadID  string
+	SenderID  string
+	AskID     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+	Seq       int64
+}
+
 type WakeRequest struct {
 	ID              string
 	AgentID         string

@@ -7,6 +7,8 @@ export const RUNNER_REVOKED = "runner.revoked";
 export const THREAD_SESSION_STARTED = "thread_session.started";
 export const THREAD_SESSION_HELD = "thread_session.held";
 export const THREAD_SESSION_RELEASED = "thread_session.released";
+export const WAKE_GRANT_CREATED = "wake.grant_created";
+export const WAKE_GRANT_REVOKED = "wake.grant_revoked";
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */
 export const agentEventTypes = [
@@ -17,6 +19,8 @@ export const agentEventTypes = [
 	THREAD_SESSION_STARTED,
 	THREAD_SESSION_HELD,
 	THREAD_SESSION_RELEASED,
+	WAKE_GRANT_CREATED,
+	WAKE_GRANT_REVOKED,
 ] as const;
 
 export interface RunnerRegisteredPayload {
@@ -62,4 +66,14 @@ export interface ThreadSessionHeldPayload {
 export interface ThreadSessionReleasedPayload {
 	readonly session_id: string;
 	readonly state: SessionState;
+}
+
+/** Only the owner receives these (scope `owner:<id>`). */
+export interface WakeGrantCreatedPayload {
+	readonly grant_id: string;
+	readonly agent_id: string;
+}
+
+export interface WakeGrantRevokedPayload {
+	readonly grant_id: string;
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "@/core/store/events";
 import { bootstrapReceived, type HubBootstrap, signedOut } from "@/core/store/session";
-import type { AgentSession, Runner } from "../../types/agent.types";
+import type { AgentSession, Runner, WakeGrant } from "../../types/agent.types";
 import {
 	agentPresenceReceived,
 	agentReducer,
@@ -9,7 +9,10 @@ import {
 	selectPresence,
 	selectRunners,
 	selectSessions,
+	selectWakeGrants,
+	selectWakeGrantsStale,
 	threadSessionsLoaded,
+	wakeGrantsLoaded,
 } from "../agent.slice";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
@@ -185,6 +188,42 @@ describe("agent slice", () => {
 
 	it("resets on sign-out", () => {
 		const state = agentReducer(given(runnersLoaded([laptop])).agent, signedOut());
-		expect(state).toEqual({ myAgentId: null, presence: {}, runners: null, sessions: null });
+		expect(state).toEqual({
+			myAgentId: null,
+			presence: {},
+			runners: null,
+			sessions: null,
+			grants: null,
+			grantsStale: false,
+		});
+	});
+
+	const grant: WakeGrant = {
+		id: "wgr_1",
+		threadId: "msg_1",
+		sender: { id: "usr_bob", handle: "bob", displayName: "Bob" },
+		createdAt: "2026-12-01T10:00:00Z",
+		expiresAt: "2026-12-02T10:00:00Z",
+	};
+
+	it("drops a revoked grant (#156)", () => {
+		const state = given(
+			wakeGrantsLoaded([grant]),
+			eventsReceived([event("wake.grant_revoked", { grant_id: "wgr_1", agent_id: "agt_anna" })]),
+		);
+		expect(selectWakeGrants(state)).toEqual({});
+	});
+
+	it("marks the grants stale when your agent gets a new one, so they are read again", () => {
+		const created = (agentId: string) =>
+			event("wake.grant_created", { grant_id: "wgr_2", agent_id: agentId, sender_id: "usr_carol" });
+		expect(selectWakeGrantsStale(given(eventsReceived([created("agt_anna")])))).toBe(false); // not listed yet
+		const state = given(wakeGrantsLoaded([grant]), eventsReceived([created("agt_anna")]));
+		expect(selectWakeGrantsStale(state)).toBe(true);
+		expect(
+			selectWakeGrantsStale(given(wakeGrantsLoaded([grant]), eventsReceived([created("agt_bob")]))),
+		).toBe(false);
+		const reread = agentReducer(state.agent, wakeGrantsLoaded([grant]));
+		expect(reread.grantsStale).toBe(false);
 	});
 });

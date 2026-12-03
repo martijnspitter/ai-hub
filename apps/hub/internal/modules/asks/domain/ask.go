@@ -45,7 +45,9 @@ var AllStates = []string{StateOpen, StateAnswered, StateExpired, StateCancelled}
 const (
 	AnswerApprove     = "approve"
 	AnswerApproveTalk = "approve_talk" // wake asks for work only: wake up, but read-only
-	AnswerDeny        = "deny"
+	// AnswerApproveThread (talk wake asks only) wakes the agent and grants the sender follow-ups in the thread (#156).
+	AnswerApproveThread = "approve_thread"
+	AnswerDeny          = "deny"
 )
 
 // Limits.

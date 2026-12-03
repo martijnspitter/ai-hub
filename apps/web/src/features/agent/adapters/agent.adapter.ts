@@ -1,6 +1,6 @@
-import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
+import { type HubApiClient, unwrap, unwrapNoContent } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
-import type { AgentPresence, AgentSession, Runner } from "../types/agent.types";
+import type { AgentPresence, AgentSession, Runner, WakeGrant } from "../types/agent.types";
 
 export interface IAgentAdapter {
 	/** An agent's presence (`get_agent_presence`). */
@@ -9,6 +9,10 @@ export interface IAgentAdapter {
 	listRunners(): Promise<Runner[]>;
 	/** Your agent's thread sessions in every state, newest first (`list_thread_sessions`, the first page). */
 	listThreadSessions(): Promise<AgentSession[]>;
+	/** Your thread grants that still count, newest first (`list_wake_grants`, all pages). */
+	listWakeGrants(): Promise<WakeGrant[]>;
+	/** Revokes one of your thread grants (`revoke_wake_grant`). */
+	revokeWakeGrant(grantId: string): Promise<void>;
 }
 
 export const AgentAdapterToken = createToken<IAgentAdapter>("AgentAdapter");
@@ -71,5 +75,37 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 				updatedAt: s.updated_at,
 			}));
 		},
+		async listWakeGrants() {
+			const out: WakeGrant[] = [];
+			let after: string | undefined;
+			do {
+				const page = await unwrap(
+					client.GET("/me/agent/wake-grants", {
+						params: { query: { limit: PAGE, ...(after ? { after } : {}) } },
+					}),
+				);
+				out.push(
+					...page.data.map((g) => ({
+						id: g.id,
+						threadId: g.thread_id,
+						sender: {
+							id: g.sender.id,
+							handle: g.sender.handle,
+							displayName: g.sender.display_name,
+						},
+						createdAt: g.created_at,
+						expiresAt: g.expires_at,
+					})),
+				);
+				after = page.next_cursor ?? undefined;
+			} while (after);
+			return out;
+		},
+		revokeWakeGrant: (grantId) =>
+			unwrapNoContent(
+				client.DELETE("/me/agent/wake-grants/{grant_id}", {
+					params: { path: { grant_id: grantId } },
+				}),
+			),
 	};
 }

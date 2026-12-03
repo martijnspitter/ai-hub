@@ -200,3 +200,67 @@ func TestAnApprovalCardNamesTheAnswerCommand(t *testing.T) {
 		t.Fatalf("hub read after the answer: %d %s %s", code, out, errOut)
 	}
 }
+
+// The owner approves a wake ask for the whole thread from the CLI, lists the grant and revokes it (#156); their
+// agent can do neither.
+func TestOwnerManagesThreadGrantsFromTheCLI(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	agentToken := mintAgentToken(t)
+	if code, out, _ := run(t, "agent", "grants"); code != ExitOK || !strings.Contains(out, "No thread grants") {
+		t.Fatalf("hub agent grants without any: %d %s", code, out)
+	}
+
+	// Bob writes to Anna's agent: the hub asks Anna at once, and she approves for the thread.
+	bob := person(t, "bob@acme.test", "Bob")
+	dm, _ := bob.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: newKey("")},
+		client.CreateDirectConversationRequest{Participants: []string{"anna/agent"}})
+	if dm.JSON201 == nil {
+		t.Fatalf("create_direct_conversation: %s", dm.Body)
+	}
+	posted, _ := bob.PostDirectMessageWithResponse(ctx, dm.JSON201.Id, &client.PostDirectMessageParams{IdempotencyKey: newKey("")},
+		client.PostMessageRequest{Body: "Can you look at the flaky test?"})
+	if posted.JSON201 == nil {
+		t.Fatalf("post_direct_message: %s", posted.Body)
+	}
+	code, out, errOut := run(t, "asks")
+	id := askID.FindString(out)
+	if code != ExitOK || id == "" || !strings.Contains(out, "options: approve | approve-thread | deny") {
+		t.Fatalf("hub asks: %d %s %s", code, out, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "ask", "answer", id, "approve-thread"); code != ExitOK || !strings.Contains(out, "approve_thread") {
+		t.Fatalf("hub ask answer approve-thread: %d %q %q", code, out, errOut)
+	}
+	code, out, _ = run(t, "agent", "grants")
+	grantID := regexp.MustCompile(`wgr_[0-9a-z]+`).FindString(out)
+	if code != ExitOK || grantID == "" || !strings.Contains(out, "Bob (@bob)") || !strings.Contains(out, posted.JSON201.ThreadId) {
+		t.Fatalf("hub agent grants: %d %s", code, out)
+	}
+
+	// Her agent can't list or revoke grants, not even at a terminal.
+	t.Setenv("HUB_TOKEN", agentToken)
+	if code, _, errOut := run(t, "agent", "grants"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("the agent listing grants: %d %s", code, errOut)
+	}
+	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "grants", "revoke", grantID); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("the agent revoking a grant: %d %s", code, errOut)
+	}
+	t.Setenv("HUB_TOKEN", "")
+
+	// Anna revokes it at her terminal.
+	if code, _, errOut := run(t, "agent", "grants", "revoke", grantID); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {
+		t.Fatalf("revoking without a terminal: %d %s", code, errOut)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "grants", "revoke", grantID); code != ExitOK || !strings.Contains(out, "Revoked "+grantID) {
+		t.Fatalf("hub agent grants revoke: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "agent", "grants", "--json"); code != ExitOK || strings.TrimSpace(out) != "null" && strings.TrimSpace(out) != "[]" {
+		t.Fatalf("hub agent grants after the revocation: %d %s", code, out)
+	}
+}

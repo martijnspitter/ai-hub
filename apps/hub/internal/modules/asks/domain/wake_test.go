@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
@@ -135,13 +136,43 @@ func TestRequestWake(t *testing.T) {
 			},
 		)
 	})
-	t.Run("talk: approve or deny", func(t *testing.T) {
+	t.Run("talk: approve, approve for this thread (#156) or deny", func(t *testing.T) {
 		r := base
 		r.Mode, r.Trigger = ModeTalk, trigger(bob)
 		_, ask, _, err := RequestWake(DefaultPolicy(), r)
-		if err != nil || ask == nil || len(ask.Options) != 2 {
+		if err != nil || ask == nil || !slices.Equal(ask.Options, []string{AnswerApprove, AnswerApproveThread, AnswerDeny}) {
 			t.Fatalf("talk wake ask: %+v %v", ask, err)
 		}
+	})
+	talk := func(author, decision, reason, grant string) WakeRequested {
+		w := requested(author, decision, reason, "")
+		w.Mode, w.GrantID = ModeTalk, grant
+		return w
+	}
+	t.Run("#156: a thread grant approves the sender's talk wake-up without an ask", func(t *testing.T) {
+		r := base
+		r.Mode, r.Trigger, r.GrantID = ModeTalk, trigger(bob), "wgr_1"
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(talk(bob, WakeAuto, ReasonThreadGrant, "wgr_1"))
+	})
+	t.Run("#156: grants are for talk: work still asks", func(t *testing.T) {
+		r := base
+		r.Trigger, r.GrantID = trigger(bob), "wgr_1"
+		if w, ask, _, err := RequestWake(DefaultPolicy(), r); err != nil || w.Decision != WakeAskOwner || w.GrantID != "" || ask == nil {
+			t.Fatalf("a work wake-up with a grant: %+v %v", w, err)
+		}
+	})
+	t.Run("#156: deny rules win over a grant", func(t *testing.T) {
+		r := base
+		r.Mode, r.Trigger, r.GrantID = ModeTalk, trigger(bob), "wgr_1"
+		p := Policy{AnyoneMayWake: true, WakeTalk: WakeDeny, WakeWork: WakeDeny}
+		kerneltest.Given(t, p, nil).When(request(p, r)).Then(talk(bob, WakeDeny, ReasonPolicy, ""))
+		p = Policy{AllowedSenders: []string{carol}, WakeTalk: WakeAskOwner, WakeWork: WakeAskOwner}
+		kerneltest.Given(t, p, nil).When(request(p, r)).Then(talk(bob, WakeDeny, ReasonSenderNotAllowed, ""))
+	})
+	t.Run("#156: so does the loop guard", func(t *testing.T) {
+		r := base
+		r.Mode, r.Trigger, r.GrantID, r.LoopGuard = ModeTalk, trigger(bob), "wgr_1", ReasonAgentBudgetExceeded
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(talk(bob, WakeDeny, ReasonAgentBudgetExceeded, ""))
 	})
 	t.Run("#68: the owner's message needs no ask", func(t *testing.T) {
 		r := base
@@ -185,6 +216,7 @@ func TestWakeStateOf(t *testing.T) {
 		{"ask_owner waits for the owner", WakeAskOwner, StateOpen, "", WakePending},
 		{"the owner approves", WakeAskOwner, StateAnswered, AnswerApprove, WakeApproved},
 		{"the owner approves talk only", WakeAskOwner, StateAnswered, AnswerApproveTalk, WakeApproved},
+		{"the owner approves for the thread (#156)", WakeAskOwner, StateAnswered, AnswerApproveThread, WakeApproved},
 		{"the owner denies", WakeAskOwner, StateAnswered, AnswerDeny, WakeDeclined},
 		{"an expired wake ask declines (#155)", WakeAskOwner, StateExpired, "", WakeDeclined},
 		{"so does a cancelled one", WakeAskOwner, StateCancelled, "", WakeDeclined},

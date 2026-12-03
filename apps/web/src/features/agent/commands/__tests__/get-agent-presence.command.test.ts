@@ -18,6 +18,8 @@ const adapter = (getAgentPresence: IAgentAdapter["getAgentPresence"]): IAgentAda
 	getAgentPresence,
 	listRunners: async () => [],
 	listThreadSessions: async () => [],
+	listWakeGrants: async () => [],
+	revokeWakeGrant: async () => {},
 });
 
 describe("GetAgentPresenceCommand handler", () => {

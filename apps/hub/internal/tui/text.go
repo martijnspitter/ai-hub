@@ -71,10 +71,10 @@ var kindLabels = map[client.InboxItemKind]string{
 }
 
 // answerKeys are the keys that answer an ask in the inbox (choices take 1–8, by position).
-var answerKeys = map[string]string{"a": "approve", "t": "approve_talk", "x": "deny"}
+var answerKeys = map[string]string{"a": "approve", "t": "approve_talk", "w": "approve_thread", "x": "deny"}
 
 // answerKeyLabels say what the answer keys do, in order.
-var answerKeyLabels = [][2]string{{"a", "approve"}, {"t", "approve as talk-only"}, {"x", "deny"}}
+var answerKeyLabels = [][2]string{{"a", "approve"}, {"t", "approve as talk-only"}, {"w", "approve for this thread"}, {"x", "deny"}}
 
 // helpLines is the key help shown with `?`.
 var helpLines = [][2]string{
@@ -83,11 +83,11 @@ var helpLines = [][2]string{
 	{"enter / tab", "write in it"},
 	{"c", "new conversation: type handles, enter opens it"},
 	{"i", "inbox: what needs you (enter jumps there, d marks done)"},
-	{"a / t / x, 1–8", "in the inbox, answer the selected ask: approve, approve as talk-only, deny, or a choice; y confirms"},
+	{"a / t / w / x, 1–8", "in the inbox, answer the selected ask: approve, approve as talk-only, approve for this thread, deny, or a choice; y confirms"},
 	{"Chat", ""},
 	{"k / ↑, j / ↓", "select the thread to reply in (past the newest: a new message; past the oldest: load older)"},
 	{"enter / r", "write (a reply when a thread is selected)"},
-	{"a / t / x, 1–4", "answer the approval card for you in the selected thread; y confirms"},
+	{"a / t / w / x, 1–4", "answer the approval card for you in the selected thread; y confirms"},
 	{"pgup / pgdown", "scroll (pgup at the top loads older threads)"},
 	{"esc", "unselect the thread, then back to the conversations"},
 	{"Writing", ""},

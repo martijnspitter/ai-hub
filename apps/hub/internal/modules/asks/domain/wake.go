@@ -210,6 +210,7 @@ type WakeRequested struct {
 	ThreadID        string `json:"thread_id"`
 	SpaceID         string `json:"space_id"`
 	TriggerAuthorID string `json:"trigger_author_id"`
+	GrantID         string `json:"grant_id,omitempty"` // the thread grant that approved it (#156)
 }
 
 // EventType implements kernel.Event.
@@ -248,6 +249,9 @@ type WakeRequest struct {
 	// LoopGuard is the loop guard's verdict on the agent's answer to the trigger (#95): "" when it may answer,
 	// else ReasonAgentLoopLimit or ReasonAgentBudgetExceeded, which deny the wake-up whatever the policy says.
 	LoopGuard string
+	// GrantID is the thread grant that lets the trigger's author wake the agent in its thread (#156, GrantFor), "" for
+	// none. It approves a talk wake-up the policy would ask the owner about; deny rules and the loop guard still win.
+	GrantID string
 }
 
 // RequestWake decides a wake request with the agent's policy: it records the request, and with ask_owner a wake ask
@@ -261,6 +265,10 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 			"Use talk (read-only) or work (may change code).")
 	}
 	out := Evaluate(p, r.Agent, r.Trigger.AuthorID, r.Mode)
+	granted := out.Decision == WakeAskOwner && r.Mode == ModeTalk && r.GrantID != ""
+	if granted {
+		out = Outcome{Decision: WakeAuto, Reason: ReasonThreadGrant}
+	}
 	if r.LoopGuard != "" {
 		out = Outcome{Decision: WakeDeny, Reason: r.LoopGuard}
 	}
@@ -269,11 +277,14 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 		Decision: out.Decision, Reason: out.Reason, MessageID: r.Trigger.MessageID, ThreadID: r.Trigger.ThreadID,
 		SpaceID: r.Trigger.SpaceID, TriggerAuthorID: r.Trigger.AuthorID,
 	}
+	if granted && r.LoopGuard == "" {
+		requested.GrantID = r.GrantID
+	}
 	if out.Decision != WakeAskOwner {
 		return requested, nil, out, nil
 	}
 	requested.AskID = r.AskID
-	options := []string{AnswerApprove, AnswerDeny}
+	options := []string{AnswerApprove, AnswerApproveThread, AnswerDeny}
 	if r.Mode == ModeWork {
 		options = []string{AnswerApprove, AnswerApproveTalk, AnswerDeny}
 	}
@@ -301,8 +312,8 @@ const (
 )
 
 // WakeStateOf is what a wake decision comes to now: auto approves and deny declines; ask_owner follows the wake ask
-// (its state and answer): open is pending, approve or approve_talk approves, and deny, expiry or cancellation
-// declines.
+// (its state and answer): open is pending, approve, approve_talk or approve_thread approves, and deny, expiry or
+// cancellation declines.
 func WakeStateOf(decision, askState, answer string) string {
 	switch {
 	case decision == WakeAuto:
@@ -311,7 +322,7 @@ func WakeStateOf(decision, askState, answer string) string {
 		return WakeDeclined
 	case askState == StateOpen:
 		return WakePending
-	case askState == StateAnswered && (answer == AnswerApprove || answer == AnswerApproveTalk):
+	case askState == StateAnswered && (answer == AnswerApprove || answer == AnswerApproveTalk || answer == AnswerApproveThread):
 		return WakeApproved
 	}
 	return WakeDeclined

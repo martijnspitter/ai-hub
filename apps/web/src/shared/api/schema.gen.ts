@@ -950,7 +950,9 @@ export interface paths {
          *     ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
          *     fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
          *     `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-         *     answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+         *     answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+         *     `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+         *     that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
          *     has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
          *     the question's author).
          */
@@ -975,7 +977,7 @@ export interface paths {
          * @description The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
          *     with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
          *     owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-         *     `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+         *     `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
          *     deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
          *     per item and mode: asking again returns the first decision, with the wake ask as it is now.
          *     The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -984,6 +986,51 @@ export interface paths {
          */
         post: operations["request_wake"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/agent/wake-grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My agent's thread grants
+         * @description The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+         *     sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+         *     Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+         *     token gets 403 `person_only`.
+         */
+        get: operations["list_wake_grants"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/agent/wake-grants/{grant_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a thread grant
+         * @description Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+         *     revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+         *     an agent token gets 403 `person_only`.
+         */
+        delete: operations["revoke_wake_grant"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2110,7 +2157,8 @@ export interface components {
         };
         /**
          * @description `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-         *     wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+         *     wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+         *     deny).
          * @enum {string}
          */
         AskKind: "text" | "choice" | "approve" | "wake";
@@ -2217,14 +2265,37 @@ export interface components {
              * @description `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
              *     `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
              *     `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-             *     thread budget, so it isn't woken.
+             *     thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+             *     (a thread grant), so the talk wake-up needs no ask.
              * @enum {string}
              */
-            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded";
+            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant";
             /** @description With `ask_owner`, the wake ask as it is now. */
             ask?: components["schemas"]["Ask"];
             /** Format: date-time */
             created_at: string;
+        };
+        /**
+         * @description A thread grant (#156, ADR-0008): the owner approved one sender's follow-ups in one thread, so they wake the
+         *     agent in talk mode without a new ask until `expires_at`. Deny rules and the loop guard still apply.
+         */
+        WakeGrant: {
+            /** @description `wgr_…` */
+            id: string;
+            agent: components["schemas"]["Actor"];
+            /** @description The thread it covers (its root message's id). */
+            thread_id: string;
+            /** @description The one sender it covers; anyone else in the thread is asked about as usual. */
+            sender: components["schemas"]["Actor"];
+            /** @description The wake ask whose `approve_thread` answer made it. */
+            ask_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description 24 hours after it was made.
+             */
+            expires_at: string;
         };
         /** @description An agent's wake policy (ADR-0008). */
         AgentPolicy: {
@@ -4708,6 +4779,83 @@ export interface operations {
                      */
                     "application/json": components["schemas"]["WakeRequest"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_wake_grants: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of grants. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "wgr_01jd7k6n9fexbr5q2w8y3zt4hg",
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "sender": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hb",
+                     *             "handle": "bob",
+                     *             "display_name": "Bob"
+                     *           },
+                     *           "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ha",
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "expires_at": "2026-12-02T10:00:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["WakeGrant"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_wake_grant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Grant id (`wgr_…`) from list_wake_grants. */
+                grant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

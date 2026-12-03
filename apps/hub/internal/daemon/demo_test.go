@@ -21,7 +21,8 @@ import (
 //  2. Anna DMs @bob/agent; the hub asks Bob at once (#155), and he approves with his own sign-in.
 //  3. Bob starts his daemon (hub daemon); it wakes at once, without a new ask: a session on Bob's runner reads the
 //     thread and replies as @bob/agent, with harness and runner provenance.
-//  4. Anna sees the reply in her inbox; her follow-up (approved again) resumes the same session.
+//  4. Anna sees the reply in her inbox; her follow-up resumes the same session once Bob approves it for the thread
+//     (#156), and her second follow-up wakes the agent without a new ask.
 //  5. Bob's own message to his agent wakes it without an ask (#68).
 //  6. Two agents set to wake automatically ping-pong in a channel until the loop guard stops them (#95).
 //
@@ -54,7 +55,7 @@ func TestMVPDemo(t *testing.T) {
 	// 2. Anna writes to Bob's agent while no daemon runs; the hub asks Bob first (ADR-0008), and he approves.
 	question := dm(t, r.anna, "bob/agent", "Can your agent explain the retry logic in the sync job?")
 	thread := question.ThreadId
-	approveWake(t, r.bob, thread)
+	approveWake(t, r.bob, thread, "approve")
 
 	// 3. Bob's daemon starts and wakes at once for the approved item; the session replies as Bob's agent, and the
 	// reply says where it came from.
@@ -85,13 +86,18 @@ func TestMVPDemo(t *testing.T) {
 		t.Fatalf("Anna's inbox lacks the reply %s", answer.Id)
 	}
 	reply(t, r.anna, thread, "Thanks. Does it back off between retries?")
-	approveWake(t, r.bob, thread)
+	approveWake(t, r.bob, thread, "approve_thread")
 	eventually(t, "Bob's agent answered the follow-up", func() bool { return len(r.turnsIn(t, thread)) == 2 && len(agentReplies(t, r.anna, thread)) == 2 })
 	if second := r.turnsIn(t, thread)[1]; second.Session != first[0].Session || !second.Resumed {
 		t.Fatalf("the follow-up's turn: %+v (first session %s)", second, first[0].Session)
 	}
 	if s := sessions(t, r.bob, thread); len(s) != 1 || s[0].ResumeId != first[0].Session {
 		t.Fatalf("one session for the thread: %+v", s)
+	}
+	reply(t, r.anna, thread, "And how often does it retry?")
+	eventually(t, "Bob's agent answered the second follow-up", func() bool { return len(r.turnsIn(t, thread)) == 3 && len(agentReplies(t, r.anna, thread)) == 3 })
+	if asks := wakeAsks(t, r.bob, thread); len(asks) != 2 {
+		t.Fatalf("Bob was asked about Anna's second follow-up in the thread he approved: %+v", asks)
 	}
 
 	// 5. Bob's own message wakes his agent without an ask.
@@ -149,8 +155,9 @@ func TestMVPDemo(t *testing.T) {
 	}
 }
 
-// approveWake waits for the wake ask about thread in owner's inbox and approves it, as the owner.
-func approveWake(t *testing.T, owner *client.ClientWithResponses, thread string) {
+// approveWake waits for the wake ask about thread in owner's inbox and answers it with answer (approve or
+// approve_thread), as the owner.
+func approveWake(t *testing.T, owner *client.ClientWithResponses, thread, answer string) {
 	t.Helper()
 	ctx := context.Background()
 	var askID string
@@ -169,7 +176,7 @@ func approveWake(t *testing.T, owner *client.ClientWithResponses, thread string)
 		return false
 	})
 	if resp, _ := owner.AnswerAskWithResponse(ctx, askID, &client.AnswerAskParams{IdempotencyKey: uuid.NewString()},
-		client.AnswerAskRequest{Answer: "approve"}); resp.JSON200 == nil {
+		client.AnswerAskRequest{Answer: answer}); resp.JSON200 == nil {
 		t.Fatalf("answer_ask: %s", resp.Body)
 	}
 }

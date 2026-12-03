@@ -34,6 +34,8 @@ describe("ListThreadSessionsCommand handler", () => {
 			getAgentPresence: () => Promise.reject(new Error("unused")),
 			listRunners: async () => [],
 			listThreadSessions: async () => [session],
+			listWakeGrants: async () => [],
+			revokeWakeGrant: async () => {},
 		});
 		await expect(
 			handler(ListThreadSessionsCommand(), { dispatch: (a) => dispatched.push(a) }),

@@ -255,7 +255,9 @@ The owner's own messages wake their agent without approval, unless the rule is `
 even while the laptop sleeps. The runner acts on it when it's online.
 As built (#155), the hub decides in talk mode when the item lands in the agent's inbox (an in-transaction policy), so
 the ask is in the owner's inbox while the runner is offline; the item shows the decision (`wake`: approved, pending or
-declined) and the runner reads it with `request_wake`. Approving for a whole thread (#156) is in progress.
+declined) and the runner reads it with `request_wake`. A talk wake ask can also be approved **for this thread**
+(#156): a thread grant lets the same sender's follow-ups there wake the agent without a new ask for 24 hours, unless
+the owner revokes it (ADR-0008, amended).
 
 ## 6. The runner loop (hubd)
 

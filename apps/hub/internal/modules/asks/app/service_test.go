@@ -222,3 +222,63 @@ func TestAnExpiredWakeAskDeclinesTheWakeUp(t *testing.T) {
 		t.Fatalf("after the wake ask expired: %+v %v", wakes, err)
 	}
 }
+
+// TestAThreadGrantLastsADay covers #156: the grant that approve_thread makes lets the sender's follow-ups wake the
+// agent for 24 hours; then they ask the owner again, and the grant is no longer listed.
+func TestAThreadGrantLastsADay(t *testing.T) {
+	ctx := context.Background()
+	h := setup(t)
+	bob := h.person(t, "bob@acme.test", "Bob")
+	anna := h.person(t, "anna@acme.test", "Anna")
+	direct, _, err := h.messaging.StartDirect(ctx, bob, "k1", []string{"anna/agent"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	wakeOf := func(key, body, ref string) app.ItemWake {
+		t.Helper()
+		var posted messagingapp.MessageView
+		if ref == "" {
+			posted, err = h.messaging.PostDirect(ctx, bob, key, direct.Space.ID, body, nil, "")
+		} else {
+			posted, err = h.messaging.Reply(ctx, bob, key, ref, body, nil, "")
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		var itemID string
+		if err := h.pool.QueryRow(ctx, `SELECT id FROM inbox_items WHERE message_id = $1`, posted.Message.ID).Scan(&itemID); err != nil {
+			t.Fatal(err)
+		}
+		wakes, err := h.asks.WakesOfItems(ctx, []string{itemID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return wakes[itemID]
+	}
+	first := wakeOf("k2", "Can you look at the flaky test?", "")
+	if first.State != domain.WakePending {
+		t.Fatalf("the first message: %+v", first)
+	}
+	var thread string
+	if err := h.pool.QueryRow(ctx, `SELECT wake_thread_id FROM asks WHERE id = $1`, *first.AskID).Scan(&thread); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.asks.Answer(ctx, anna, "k3", *first.AskID, "approve-thread"); err != nil {
+		t.Fatal(err)
+	}
+
+	h.clock.advance(domain.GrantDuration - time.Minute)
+	if got := wakeOf("k4", "The logs are in CI.", thread); got.State != domain.WakeApproved || got.AskID != nil {
+		t.Fatalf("a follow-up within the day: %+v", got)
+	}
+	if grants, _, err := h.asks.Grants(ctx, anna, "", 50); err != nil || len(grants) != 1 {
+		t.Fatalf("Anna's grants within the day: %+v %v", grants, err)
+	}
+	h.clock.advance(time.Minute)
+	if got := wakeOf("k5", "One more thing.", thread); got.State != domain.WakePending {
+		t.Fatalf("a follow-up after the day: %+v", got)
+	}
+	if grants, _, err := h.asks.Grants(ctx, anna, "", 50); err != nil || len(grants) != 0 {
+		t.Fatalf("an expired grant is listed: %+v %v", grants, err)
+	}
+}

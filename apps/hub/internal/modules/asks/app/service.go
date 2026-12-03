@@ -280,6 +280,12 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events := []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}
+			if row.Kind == domain.KindWake {
+				// Approve for this thread (#156): the sender's follow-ups in the thread wake the agent without an ask.
+				if grant, ok := domain.GrantThread(answered, wakeContextOfRow(row), kernel.NewID("wgr"), a.UserID, now); ok {
+					events = append(events, grantEvent(grant.GrantID, a.UserID, grant))
+				}
+			}
 			// The approval card shows the answer (#90): the hub's update, after the ask's lock, as deleting does.
 			facts := approvalFacts(view, row)
 			facts.State, facts.Answer, facts.AnsweredAt = domain.StateAnswered, answered.Answer, &now

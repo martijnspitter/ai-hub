@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentSession } from "../../types/agent.types";
-import { presenceViewModel, runnersViewModel, sessionsViewModel } from "../agent.mapper";
+import {
+	presenceViewModel,
+	runnersViewModel,
+	sessionsViewModel,
+	wakeGrantsViewModel,
+} from "../agent.mapper";
 
 describe("agent view models", () => {
 	it("says an offline agent's messages are queued", () => {
@@ -48,5 +53,21 @@ describe("agent view models", () => {
 			sessionsViewModel([{ ...s, repo: null }], Date.parse("2026-12-01T10:04:00Z"))[0]?.repo,
 		).toBeNull();
 		expect(sessionsViewModel([s], Date.parse("2026-12-01T10:06:00Z"))[0]?.heldBy).toBeNull();
+	});
+
+	it("lists the thread grants that still count, the soonest to expire first", () => {
+		const bob = { id: "usr_bob", handle: "bob", displayName: "Bob" };
+		const grant = { threadId: "msg_1", sender: bob, createdAt: "2026-12-01T10:00:00Z" };
+		const list = wakeGrantsViewModel(
+			[
+				{ ...grant, id: "later", expiresAt: "2026-12-02T12:00:00Z" },
+				{ ...grant, id: "sooner", expiresAt: "2026-12-02T10:00:00Z" },
+				{ ...grant, id: "expired", expiresAt: "2026-12-01T09:00:00Z" },
+			],
+			Date.parse("2026-12-01T11:00:00Z"),
+		);
+		expect(list.map((g) => g.id)).toEqual(["sooner", "later"]);
+		expect(list[0]).toMatchObject({ sender: "Bob (@bob)", thread: "Thread msg_1" });
+		expect(list[0]?.expires).toMatch(/^expires /);
 	});
 });

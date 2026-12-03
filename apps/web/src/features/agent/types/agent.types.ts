@@ -36,3 +36,15 @@ export interface AgentSession {
 	readonly createdAt: string;
 	readonly updatedAt: string;
 }
+
+/**
+ * A thread grant (#156): you approved a wake-up for its thread, so the same sender's follow-ups there wake your agent
+ * without a new ask until it expires (`list_wake_grants`, `wake.grant_*` events). Only you see them.
+ */
+export interface WakeGrant {
+	readonly id: string;
+	readonly threadId: string;
+	readonly sender: { readonly id: string; readonly handle: string; readonly displayName: string };
+	readonly createdAt: string;
+	readonly expiresAt: string;
+}
