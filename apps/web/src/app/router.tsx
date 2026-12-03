@@ -6,6 +6,7 @@ import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
 import { AgentProfileView } from "@/features/profiles";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
+import { TaskListView } from "@/features/tasks";
 
 const rootRoute = createRootRoute({
 	component: AppShellView,
@@ -124,6 +125,16 @@ const agentProfileRoute = createRoute({
 	},
 });
 
+// A channel's tasks (#174).
+const channelTasksRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/channels/$channel/tasks",
+	component: function ChannelTasksRoute() {
+		const { channel } = channelTasksRoute.useParams();
+		return <TaskListView channel={channel} />;
+	},
+});
+
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	meRoute,
@@ -139,6 +150,7 @@ const routeTree = rootRoute.addChildren([
 	inboxRoute,
 	agentRoute,
 	agentProfileRoute,
+	channelTasksRoute,
 ]);
 
 export function createAppRouter() {

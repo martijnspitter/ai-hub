@@ -491,6 +491,54 @@ func (e StatusCardV1StepState) Valid() bool {
 	}
 }
 
+// Defines values for TaskEvidenceKind.
+const (
+	Commit TaskEvidenceKind = "commit"
+	Link   TaskEvidenceKind = "link"
+	Pr     TaskEvidenceKind = "pr"
+)
+
+// Valid indicates whether the value is a known member of the TaskEvidenceKind enum.
+func (e TaskEvidenceKind) Valid() bool {
+	switch e {
+	case Commit:
+		return true
+	case Link:
+		return true
+	case Pr:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for TaskState.
+const (
+	TaskStateCancelled TaskState = "cancelled"
+	TaskStateClaimed   TaskState = "claimed"
+	TaskStateDone      TaskState = "done"
+	TaskStateFailed    TaskState = "failed"
+	TaskStateOpen      TaskState = "open"
+)
+
+// Valid indicates whether the value is a known member of the TaskState enum.
+func (e TaskState) Valid() bool {
+	switch e {
+	case TaskStateCancelled:
+		return true
+	case TaskStateClaimed:
+		return true
+	case TaskStateDone:
+		return true
+	case TaskStateFailed:
+		return true
+	case TaskStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -1039,6 +1087,27 @@ type ChartCardV1 struct {
 	Title   *string `json:"title,omitempty"`
 }
 
+// ClaimReadyTaskRequest defines model for ClaimReadyTaskRequest.
+type ClaimReadyTaskRequest struct {
+	Channel *string `json:"channel,omitempty"`
+
+	// Label `key=value`
+	Label        *string `json:"label,omitempty"`
+	LeaseSeconds *int    `json:"lease_seconds,omitempty"`
+}
+
+// ClaimTaskRequest defines model for ClaimTaskRequest.
+type ClaimTaskRequest struct {
+	// LeaseSeconds How long the claim holds unless renewed. Default 900.
+	LeaseSeconds *int `json:"lease_seconds,omitempty"`
+}
+
+// CompleteTaskRequest defines model for CompleteTaskRequest.
+type CompleteTaskRequest struct {
+	Evidence *[]TaskEvidence `json:"evidence,omitempty"`
+	Result   string          `json:"result"`
+}
+
 // CreateAgentTokenRequest defines model for CreateAgentTokenRequest.
 type CreateAgentTokenRequest struct {
 	// Name Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
@@ -1081,6 +1150,19 @@ type CreateChannelRequest struct {
 type CreateDirectConversationRequest struct {
 	// Participants Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself.
 	Participants []string `json:"participants"`
+}
+
+// CreateTaskRequest defines model for CreateTaskRequest.
+type CreateTaskRequest struct {
+	// AssigneeHint A handle (`bob`, `bob/agent`).
+	AssigneeHint *string            `json:"assignee_hint,omitempty"`
+	DependsOn    *[]string          `json:"depends_on,omitempty"`
+	Labels       *map[string]string `json:"labels,omitempty"`
+	Refs         *[]string          `json:"refs,omitempty"`
+
+	// ThreadId A message in the thread (its root or any reply) in a channel.
+	ThreadId string `json:"thread_id"`
+	Title    string `json:"title"`
 }
 
 // DevSessionRequest defines model for DevSessionRequest.
@@ -1208,6 +1290,11 @@ type FactsCardV1Row struct {
 	// Link An `http` or `https` URL the value links to.
 	Link  *string `json:"link,omitempty"`
 	Value string  `json:"value"`
+}
+
+// FailTaskRequest defines model for FailTaskRequest.
+type FailTaskRequest struct {
+	Reason string `json:"reason"`
 }
 
 // FieldError defines model for FieldError.
@@ -1700,6 +1787,71 @@ type TableCardV1 struct {
 	Rows    [][]string `json:"rows"`
 }
 
+// Task Granular claimable work: a thread with state (ADR-0010).
+type Task struct {
+	// AssigneeHint Who the task is meant for, if anyone.
+	AssigneeHint *Actor `json:"assignee_hint,omitempty"`
+
+	// Channel Name of the channel.
+	Channel string `json:"channel"`
+
+	// Claim Present while the task is claimed.
+	Claim     *TaskClaim `json:"claim,omitempty"`
+	CreatedAt time.Time  `json:"created_at"`
+
+	// CreatedBy Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	CreatedBy Actor `json:"created_by"`
+
+	// DependsOn Ids of the tasks that must be done first.
+	DependsOn []string       `json:"depends_on"`
+	Evidence  []TaskEvidence `json:"evidence"`
+
+	// Id `tsk_…`
+	Id     string            `json:"id"`
+	Labels map[string]string `json:"labels"`
+
+	// Ready Open and every task it depends on is done.
+	Ready bool     `json:"ready"`
+	Refs  []string `json:"refs"`
+
+	// Result The completion note, or the reason it failed.
+	Result *string `json:"result,omitempty"`
+
+	// State `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
+	// `failed`; `cancelled` from `open` or `claimed`. `done`, `failed` and `cancelled` are final.
+	State TaskState `json:"state"`
+
+	// ThreadId The thread (its root message's id) the task lives in.
+	ThreadId  string    `json:"thread_id"`
+	Title     string    `json:"title"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// TaskClaim defines model for TaskClaim.
+type TaskClaim struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent     Actor     `json:"agent"`
+	ClaimedAt time.Time `json:"claimed_at"`
+
+	// LeaseExpiresAt The claim lapses then unless renewed; the task is open again.
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
+}
+
+// TaskEvidence defines model for TaskEvidence.
+type TaskEvidence struct {
+	Kind TaskEvidenceKind `json:"kind"`
+
+	// Ref A PR (`acme/api#812`), a commit (`acme/api@3f2a9c1`) or a URL.
+	Ref string `json:"ref"`
+}
+
+// TaskEvidenceKind defines model for TaskEvidence.Kind.
+type TaskEvidenceKind string
+
+// TaskState `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
+// `failed`; `cancelled` from `open` or `claimed`. `done`, `failed` and `cancelled` are final.
+type TaskState string
+
 // Thread defines model for Thread.
 type Thread struct {
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
@@ -1936,6 +2088,9 @@ type Repo = string
 
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
+
+// TaskId defines model for TaskId.
+type TaskId = string
 
 // ThreadId defines model for ThreadId.
 type ThreadId = string
@@ -2588,6 +2743,166 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListTasksParams defines parameters for ListTasks.
+type ListTasksParams struct {
+	// Channel Only the tasks of this channel (its name).
+	Channel *string `form:"channel,omitempty" json:"channel,omitempty"`
+
+	// State Only tasks in these states (repeat the parameter for several).
+	State *[]TaskState `form:"state,omitempty" json:"state,omitempty"`
+
+	// Ready `true`: only open tasks whose dependencies are all done.
+	Ready *bool `form:"ready,omitempty" json:"ready,omitempty"`
+
+	// Label Only tasks with this label, as `key=value`.
+	Label *string `form:"label,omitempty" json:"label,omitempty"`
+
+	// ThreadId Only the task of this thread (its root message's id).
+	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateTaskParams defines parameters for CreateTask.
+type CreateTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ClaimReadyTaskParams defines parameters for ClaimReadyTask.
+type ClaimReadyTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// CancelTaskParams defines parameters for CancelTask.
+type CancelTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ClaimTaskParams defines parameters for ClaimTask.
+type ClaimTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// CompleteTaskParams defines parameters for CompleteTask.
+type CompleteTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// FailTaskParams defines parameters for FailTask.
+type FailTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReleaseTaskParams defines parameters for ReleaseTask.
+type ReleaseTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RenewTaskParams defines parameters for RenewTask.
+type RenewTaskParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListThreadSessionsParams defines parameters for ListThreadSessions.
 type ListThreadSessionsParams struct {
 	// ThreadId Only the sessions of this thread (its root message's id, see `Thread.id`).
@@ -2784,6 +3099,24 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
+type CreateTaskJSONRequestBody = CreateTaskRequest
+
+// ClaimReadyTaskJSONRequestBody defines body for ClaimReadyTask for application/json ContentType.
+type ClaimReadyTaskJSONRequestBody = ClaimReadyTaskRequest
+
+// ClaimTaskJSONRequestBody defines body for ClaimTask for application/json ContentType.
+type ClaimTaskJSONRequestBody = ClaimTaskRequest
+
+// CompleteTaskJSONRequestBody defines body for CompleteTask for application/json ContentType.
+type CompleteTaskJSONRequestBody = CompleteTaskRequest
+
+// FailTaskJSONRequestBody defines body for FailTask for application/json ContentType.
+type FailTaskJSONRequestBody = FailTaskRequest
+
+// RenewTaskJSONRequestBody defines body for RenewTask for application/json ContentType.
+type RenewTaskJSONRequestBody = ClaimTaskRequest
 
 // StartThreadSessionJSONRequestBody defines body for StartThreadSession for application/json ContentType.
 type StartThreadSessionJSONRequestBody = StartThreadSessionRequest
@@ -4161,6 +4494,173 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListTasks List tasks
+	//
+	// Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+	// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+	// and `thread_id`. A task shows `ready` itself too.
+	//
+	// Corresponds with GET /tasks (the `ListTasks` operationId).
+	ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTaskWithBody Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTaskWithBody(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateTask Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTask(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimReadyTaskWithBody Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTaskWithBody(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimReadyTask Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTask(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetTask Get a task
+	//
+	// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+	//
+	// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+	GetTask(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CancelTask Cancel a task
+	//
+	// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+	// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+	//
+	// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+	CancelTask(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimTaskWithBody Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTaskWithBody(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ClaimTask Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTask(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteTaskWithBody Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTaskWithBody(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CompleteTask Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTask(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FailTaskWithBody Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTaskWithBody(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FailTask Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTask(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReleaseTask Give a claimed task back
+	//
+	// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+	ReleaseTask(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewTaskWithBody Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTaskWithBody(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RenewTask Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTask(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListThreadSessions List my agent's thread sessions
 	//
@@ -6157,6 +6657,333 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListTasks List tasks
+//
+// Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+// and `thread_id`. A task shows `ready` itself too.
+//
+// Corresponds with GET /tasks (the `ListTasks` operationId).
+func (c *Client) ListTasks(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListTasksRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTaskWithBody Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *Client) CreateTaskWithBody(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateTask Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *Client) CreateTask(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateTaskRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimReadyTaskWithBody Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *Client) ClaimReadyTaskWithBody(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimReadyTaskRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimReadyTask Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *Client) ClaimReadyTask(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimReadyTaskRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetTask Get a task
+//
+// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+//
+// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+func (c *Client) GetTask(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetTaskRequest(c.Server, taskId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CancelTask Cancel a task
+//
+// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+//
+// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+func (c *Client) CancelTask(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCancelTaskRequest(c.Server, taskId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimTaskWithBody Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *Client) ClaimTaskWithBody(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ClaimTask Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *Client) ClaimTask(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewClaimTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteTaskWithBody Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *Client) CompleteTaskWithBody(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CompleteTask Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *Client) CompleteTask(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCompleteTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FailTaskWithBody Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *Client) FailTaskWithBody(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFailTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FailTask Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *Client) FailTask(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFailTaskRequest(c.Server, taskId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReleaseTask Give a claimed task back
+//
+// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+func (c *Client) ReleaseTask(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReleaseTaskRequest(c.Server, taskId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewTaskWithBody Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *Client) RenewTaskWithBody(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewTaskRequestWithBody(c.Server, taskId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RenewTask Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *Client) RenewTask(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRenewTaskRequest(c.Server, taskId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10716,6 +11543,870 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	return req, nil
 }
 
+// NewListTasksRequest constructs an http.Request for the ListTasks method
+func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Channel != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "channel", *params.Channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Ready != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "ready", *params.Ready, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Label != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "label", *params.Label, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.ThreadId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "thread_id", *params.ThreadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateTaskRequest calls the generic CreateTask builder with application/json body
+func NewCreateTaskRequest(server string, params *CreateTaskParams, body CreateTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateTaskRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateTaskRequestWithBody constructs an http.Request for the CreateTask method, with any body, and a specified content type
+func NewCreateTaskRequestWithBody(server string, params *CreateTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewClaimReadyTaskRequest calls the generic ClaimReadyTask builder with application/json body
+func NewClaimReadyTaskRequest(server string, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewClaimReadyTaskRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewClaimReadyTaskRequestWithBody constructs an http.Request for the ClaimReadyTask method, with any body, and a specified content type
+func NewClaimReadyTaskRequestWithBody(server string, params *ClaimReadyTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/claim"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetTaskRequest constructs an http.Request for the GetTask method
+func NewGetTaskRequest(server string, taskId TaskId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCancelTaskRequest constructs an http.Request for the CancelTask method
+func NewCancelTaskRequest(server string, taskId TaskId, params *CancelTaskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/cancel"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewClaimTaskRequest calls the generic ClaimTask builder with application/json body
+func NewClaimTaskRequest(server string, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewClaimTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewClaimTaskRequestWithBody constructs an http.Request for the ClaimTask method, with any body, and a specified content type
+func NewClaimTaskRequestWithBody(server string, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/claim"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewCompleteTaskRequest calls the generic CompleteTask builder with application/json body
+func NewCompleteTaskRequest(server string, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCompleteTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewCompleteTaskRequestWithBody constructs an http.Request for the CompleteTask method, with any body, and a specified content type
+func NewCompleteTaskRequestWithBody(server string, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/complete"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewFailTaskRequest calls the generic FailTask builder with application/json body
+func NewFailTaskRequest(server string, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFailTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewFailTaskRequestWithBody constructs an http.Request for the FailTask method, with any body, and a specified content type
+func NewFailTaskRequestWithBody(server string, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/fail"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReleaseTaskRequest constructs an http.Request for the ReleaseTask method
+func NewReleaseTaskRequest(server string, taskId TaskId, params *ReleaseTaskParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/release"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRenewTaskRequest calls the generic RenewTask builder with application/json body
+func NewRenewTaskRequest(server string, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRenewTaskRequestWithBody(server, taskId, params, "application/json", bodyReader)
+}
+
+// NewRenewTaskRequestWithBody constructs an http.Request for the RenewTask method, with any body, and a specified content type
+func NewRenewTaskRequestWithBody(server string, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "task_id", taskId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/tasks/" + pathParam0 + "/renew"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListThreadSessionsRequest constructs an http.Request for the ListThreadSessions method
 func NewListThreadSessionsRequest(server string, params *ListThreadSessionsParams) (*http.Request, error) {
 	var err error
@@ -12559,6 +14250,181 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// ListTasksWithResponse List tasks
+	//
+	// Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+	// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+	// and `thread_id`. A task shows `ready` itself too.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /tasks (the `ListTasks` operationId).
+	ListTasksWithResponse(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error)
+
+	// CreateTaskWithBodyWithResponse Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTaskWithBodyWithResponse(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// CreateTaskWithResponse Create a task from a thread
+	//
+	// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+	// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+	// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+	// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+	// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+	// --channel` does both).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks (the `CreateTask` operationId).
+	CreateTaskWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error)
+
+	// ClaimReadyTaskWithBodyWithResponse Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTaskWithBodyWithResponse(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error)
+
+	// ClaimReadyTaskWithResponse Claim the next ready task
+	//
+	// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+	// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+	// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+	// as open again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+	ClaimReadyTaskWithResponse(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error)
+
+	// GetTaskWithResponse Get a task
+	//
+	// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+	GetTaskWithResponse(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*GetTaskResponse, error)
+
+	// CancelTaskWithResponse Cancel a task
+	//
+	// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+	// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+	CancelTaskWithResponse(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*CancelTaskResponse, error)
+
+	// ClaimTaskWithBodyWithResponse Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error)
+
+	// ClaimTaskWithResponse Claim a task
+	//
+	// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+	// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+	// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+	ClaimTaskWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error)
+
+	// CompleteTaskWithBodyWithResponse Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error)
+
+	// CompleteTaskWithResponse Complete a task with a result
+	//
+	// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+	// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+	CompleteTaskWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error)
+
+	// FailTaskWithBodyWithResponse Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FailTaskResponse, error)
+
+	// FailTaskWithResponse Fail a task
+	//
+	// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+	// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+	FailTaskWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*FailTaskResponse, error)
+
+	// ReleaseTaskWithResponse Give a claimed task back
+	//
+	// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+	ReleaseTaskWithResponse(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*ReleaseTaskResponse, error)
+
+	// RenewTaskWithBodyWithResponse Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error)
+
+	// RenewTaskWithResponse Renew a task's lease
+	//
+	// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+	// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+	// the task.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+	RenewTaskWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error)
 
 	// ListThreadSessionsWithResponse List my agent's thread sessions
 	//
@@ -15978,6 +17844,496 @@ func (r RevokeRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ListTasksResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Task `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListTasksResponse) GetJSON200() *struct {
+	Data []Task `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListTasksResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListTasksResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListTasksResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListTasksResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListTasksResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateTaskResponse) GetJSON201() *Task {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClaimReadyTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClaimReadyTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClaimReadyTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClaimReadyTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClaimReadyTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClaimReadyTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClaimReadyTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CancelTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CancelTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CancelTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CancelTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CancelTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CancelTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CancelTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ClaimTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ClaimTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ClaimTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ClaimTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ClaimTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ClaimTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ClaimTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CompleteTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CompleteTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CompleteTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CompleteTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CompleteTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CompleteTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CompleteTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FailTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FailTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FailTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FailTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FailTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FailTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FailTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReleaseTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReleaseTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReleaseTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReleaseTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReleaseTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReleaseTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReleaseTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RenewTaskResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Task
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RenewTaskResponse) GetJSON200() *Task {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RenewTaskResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RenewTaskResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RenewTaskResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RenewTaskResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RenewTaskResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListThreadSessionsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -17986,6 +20342,277 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// ListTasksWithResponse List tasks
+//
+// Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+// several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+// and `thread_id`. A task shows `ready` itself too.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /tasks (the `ListTasks` operationId).
+func (c *ClientWithResponses) ListTasksWithResponse(ctx context.Context, params *ListTasksParams, reqEditors ...RequestEditorFn) (*ListTasksResponse, error) {
+	rsp, err := c.ListTasks(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListTasksResponse(rsp)
+}
+
+// CreateTaskWithBodyWithResponse Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *ClientWithResponses) CreateTaskWithBodyWithResponse(ctx context.Context, params *CreateTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTaskWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// CreateTaskWithResponse Create a task from a thread
+//
+// Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+// direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+// first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+// tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+// `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+// --channel` does both).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks (the `CreateTask` operationId).
+func (c *ClientWithResponses) CreateTaskWithResponse(ctx context.Context, params *CreateTaskParams, body CreateTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateTaskResponse, error) {
+	rsp, err := c.CreateTask(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateTaskResponse(rsp)
+}
+
+// ClaimReadyTaskWithBodyWithResponse Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *ClientWithResponses) ClaimReadyTaskWithBodyWithResponse(ctx context.Context, params *ClaimReadyTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error) {
+	rsp, err := c.ClaimReadyTaskWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimReadyTaskResponse(rsp)
+}
+
+// ClaimReadyTaskWithResponse Claim the next ready task
+//
+// Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+// lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+// names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+// as open again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/claim (the `ClaimReadyTask` operationId).
+func (c *ClientWithResponses) ClaimReadyTaskWithResponse(ctx context.Context, params *ClaimReadyTaskParams, body ClaimReadyTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimReadyTaskResponse, error) {
+	rsp, err := c.ClaimReadyTask(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimReadyTaskResponse(rsp)
+}
+
+// GetTaskWithResponse Get a task
+//
+// One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /tasks/{task_id} (the `GetTask` operationId).
+func (c *ClientWithResponses) GetTaskWithResponse(ctx context.Context, taskId TaskId, reqEditors ...RequestEditorFn) (*GetTaskResponse, error) {
+	rsp, err := c.GetTask(ctx, taskId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetTaskResponse(rsp)
+}
+
+// CancelTaskWithResponse Cancel a task
+//
+// Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+// unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/cancel (the `CancelTask` operationId).
+func (c *ClientWithResponses) CancelTaskWithResponse(ctx context.Context, taskId TaskId, params *CancelTaskParams, reqEditors ...RequestEditorFn) (*CancelTaskResponse, error) {
+	rsp, err := c.CancelTask(ctx, taskId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCancelTaskResponse(rsp)
+}
+
+// ClaimTaskWithBodyWithResponse Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *ClientWithResponses) ClaimTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error) {
+	rsp, err := c.ClaimTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimTaskResponse(rsp)
+}
+
+// ClaimTaskWithResponse Claim a task
+//
+// Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+// `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+// tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/claim (the `ClaimTask` operationId).
+func (c *ClientWithResponses) ClaimTaskWithResponse(ctx context.Context, taskId TaskId, params *ClaimTaskParams, body ClaimTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*ClaimTaskResponse, error) {
+	rsp, err := c.ClaimTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseClaimTaskResponse(rsp)
+}
+
+// CompleteTaskWithBodyWithResponse Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *ClientWithResponses) CompleteTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error) {
+	rsp, err := c.CompleteTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteTaskResponse(rsp)
+}
+
+// CompleteTaskWithResponse Complete a task with a result
+//
+// Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+// tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/complete (the `CompleteTask` operationId).
+func (c *ClientWithResponses) CompleteTaskWithResponse(ctx context.Context, taskId TaskId, params *CompleteTaskParams, body CompleteTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*CompleteTaskResponse, error) {
+	rsp, err := c.CompleteTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCompleteTaskResponse(rsp)
+}
+
+// FailTaskWithBodyWithResponse Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *ClientWithResponses) FailTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FailTaskResponse, error) {
+	rsp, err := c.FailTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFailTaskResponse(rsp)
+}
+
+// FailTaskWithResponse Fail a task
+//
+// Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+// Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/fail (the `FailTask` operationId).
+func (c *ClientWithResponses) FailTaskWithResponse(ctx context.Context, taskId TaskId, params *FailTaskParams, body FailTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*FailTaskResponse, error) {
+	rsp, err := c.FailTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFailTaskResponse(rsp)
+}
+
+// ReleaseTaskWithResponse Give a claimed task back
+//
+// Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/release (the `ReleaseTask` operationId).
+func (c *ClientWithResponses) ReleaseTaskWithResponse(ctx context.Context, taskId TaskId, params *ReleaseTaskParams, reqEditors ...RequestEditorFn) (*ReleaseTaskResponse, error) {
+	rsp, err := c.ReleaseTask(ctx, taskId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReleaseTaskResponse(rsp)
+}
+
+// RenewTaskWithBodyWithResponse Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *ClientWithResponses) RenewTaskWithBodyWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error) {
+	rsp, err := c.RenewTaskWithBody(ctx, taskId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewTaskResponse(rsp)
+}
+
+// RenewTaskWithResponse Renew a task's lease
+//
+// Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+// others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+// the task.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /tasks/{task_id}/renew (the `RenewTask` operationId).
+func (c *ClientWithResponses) RenewTaskWithResponse(ctx context.Context, taskId TaskId, params *RenewTaskParams, body RenewTaskJSONRequestBody, reqEditors ...RequestEditorFn) (*RenewTaskResponse, error) {
+	rsp, err := c.RenewTask(ctx, taskId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRenewTaskResponse(rsp)
 }
 
 // ListThreadSessionsWithResponse List my agent's thread sessions
@@ -20487,6 +23114,344 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListTasksResponse parses an HTTP response from a ListTasksWithResponse call
+func ParseListTasksResponse(rsp *http.Response) (*ListTasksResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListTasksResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Task `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateTaskResponse parses an HTTP response from a CreateTaskWithResponse call
+func ParseCreateTaskResponse(rsp *http.Response) (*CreateTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClaimReadyTaskResponse parses an HTTP response from a ClaimReadyTaskWithResponse call
+func ParseClaimReadyTaskResponse(rsp *http.Response) (*ClaimReadyTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClaimReadyTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetTaskResponse parses an HTTP response from a GetTaskWithResponse call
+func ParseGetTaskResponse(rsp *http.Response) (*GetTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCancelTaskResponse parses an HTTP response from a CancelTaskWithResponse call
+func ParseCancelTaskResponse(rsp *http.Response) (*CancelTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CancelTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseClaimTaskResponse parses an HTTP response from a ClaimTaskWithResponse call
+func ParseClaimTaskResponse(rsp *http.Response) (*ClaimTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ClaimTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCompleteTaskResponse parses an HTTP response from a CompleteTaskWithResponse call
+func ParseCompleteTaskResponse(rsp *http.Response) (*CompleteTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CompleteTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFailTaskResponse parses an HTTP response from a FailTaskWithResponse call
+func ParseFailTaskResponse(rsp *http.Response) (*FailTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FailTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReleaseTaskResponse parses an HTTP response from a ReleaseTaskWithResponse call
+func ParseReleaseTaskResponse(rsp *http.Response) (*ReleaseTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReleaseTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRenewTaskResponse parses an HTTP response from a RenewTaskWithResponse call
+func ParseRenewTaskResponse(rsp *http.Response) (*RenewTaskResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RenewTaskResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Task
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

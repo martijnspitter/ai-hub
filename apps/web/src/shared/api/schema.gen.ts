@@ -1115,6 +1115,207 @@ export interface paths {
         patch: operations["edit_memory_entry"];
         trace?: never;
     };
+    "/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List tasks
+         * @description Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+         *     several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
+         *     and `thread_id`. A task shows `ready` itself too.
+         */
+        get: operations["list_tasks"];
+        put?: never;
+        /**
+         * Create a task from a thread
+         * @description Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
+         *     direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
+         *     first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
+         *     tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
+         *     `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
+         *     --channel` does both).
+         */
+        post: operations["create_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim the next ready task
+         * @description Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
+         *     lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
+         *     names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
+         *     as open again.
+         */
+        post: operations["claim_ready_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a task
+         * @description One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
+         */
+        get: operations["get_task"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/claim": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim a task
+         * @description Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
+         *     `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
+         *     tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
+         */
+        post: operations["claim_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/renew": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Renew a task's lease
+         * @description Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
+         *     others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
+         *     the task.
+         */
+        post: operations["renew_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/release": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give a claimed task back
+         * @description Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
+         */
+        post: operations["release_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete a task with a result
+         * @description Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
+         *     tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
+         */
+        post: operations["complete_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/fail": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Fail a task
+         * @description Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
+         *     Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
+         */
+        post: operations["fail_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Cancel a task
+         * @description Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
+         *     unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
+         */
+        post: operations["cancel_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/agent/wake-grants/{grant_id}": {
         parameters: {
             query?: never;
@@ -1996,6 +2197,88 @@ export interface components {
             /** @description Plain text of at most 1000 characters (counted by the hub). */
             text: string;
         };
+        /**
+         * @description `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
+         *     `failed`; `cancelled` from `open` or `claimed`. `done`, `failed` and `cancelled` are final.
+         * @enum {string}
+         */
+        TaskState: "open" | "claimed" | "done" | "failed" | "cancelled";
+        TaskEvidence: {
+            /** @enum {string} */
+            kind: "pr" | "commit" | "link";
+            /** @description A PR (`acme/api#812`), a commit (`acme/api@3f2a9c1`) or a URL. */
+            ref: string;
+        };
+        TaskClaim: {
+            agent: components["schemas"]["Actor"];
+            /** Format: date-time */
+            claimed_at: string;
+            /**
+             * Format: date-time
+             * @description The claim lapses then unless renewed; the task is open again.
+             */
+            lease_expires_at: string;
+        };
+        /** @description Granular claimable work: a thread with state (ADR-0010). */
+        Task: {
+            /** @description `tsk_…` */
+            id: string;
+            /** @description The thread (its root message's id) the task lives in. */
+            thread_id: string;
+            /** @description Name of the channel. */
+            channel: string;
+            title: string;
+            state: components["schemas"]["TaskState"];
+            /** @description Open and every task it depends on is done. */
+            ready: boolean;
+            labels: {
+                [key: string]: string;
+            };
+            /** @description Ids of the tasks that must be done first. */
+            depends_on: string[];
+            /** @description Who the task is meant for, if anyone. */
+            assignee_hint?: components["schemas"]["Actor"];
+            refs: string[];
+            created_by: components["schemas"]["Actor"];
+            /** @description Present while the task is claimed. */
+            claim?: components["schemas"]["TaskClaim"];
+            /** @description The completion note, or the reason it failed. */
+            result?: string;
+            evidence: components["schemas"]["TaskEvidence"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateTaskRequest: {
+            /** @description A message in the thread (its root or any reply) in a channel. */
+            thread_id: string;
+            title: string;
+            labels?: {
+                [key: string]: string;
+            };
+            depends_on?: string[];
+            /** @description A handle (`bob`, `bob/agent`). */
+            assignee_hint?: string;
+            refs?: string[];
+        };
+        ClaimTaskRequest: {
+            /** @description How long the claim holds unless renewed. Default 900. */
+            lease_seconds?: number;
+        };
+        ClaimReadyTaskRequest: {
+            channel?: string;
+            /** @description `key=value` */
+            label?: string;
+            lease_seconds?: number;
+        };
+        CompleteTaskRequest: {
+            result: string;
+            evidence?: components["schemas"]["TaskEvidence"][];
+        };
+        FailTaskRequest: {
+            reason: string;
+        };
         /** @description How a request was made (provenance). */
         Via: {
             /**
@@ -2702,6 +2985,8 @@ export interface components {
         IfMatch: string;
         /** @description Memory entry id (`mem_…`) from list_memory. */
         MemoryEntryId: string;
+        /** @description Task id (`tsk_…`). */
+        TaskId: string;
         /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
         IdempotencyKey: string;
         /** @description Cursor from a previous page's `next_cursor`. */
@@ -5334,6 +5619,800 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["MemoryEntry"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_tasks: {
+        parameters: {
+            query?: {
+                /** @description Only the tasks of this channel (its name). */
+                channel?: string;
+                /** @description Only tasks in these states (repeat the parameter for several). */
+                state?: components["schemas"]["TaskState"][];
+                /** @description `true`: only open tasks whose dependencies are all done. */
+                ready?: boolean;
+                /** @description Only tasks with this label, as `key=value`. */
+                label?: string;
+                /** @description Only the task of this thread (its root message's id). */
+                thread_id?: string;
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of tasks. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "channel": "dev",
+                     *           "title": "Add the retry column to the billing table",
+                     *           "state": "claimed",
+                     *           "ready": true,
+                     *           "labels": {
+                     *             "area": "api"
+                     *           },
+                     *           "depends_on": [],
+                     *           "refs": [
+                     *             "ticket:ENG-1234"
+                     *           ],
+                     *           "created_by": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna",
+                     *             "display_name": "Anna"
+                     *           },
+                     *           "claim": {
+                     *             "agent": {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "bob/agent",
+                     *               "display_name": "Bob's agent"
+                     *             },
+                     *             "claimed_at": "2026-12-01T10:00:00Z",
+                     *             "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *           },
+                     *           "evidence": [],
+                     *           "created_at": "2026-12-01T09:00:00Z",
+                     *           "updated_at": "2026-12-01T10:00:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Task"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                 *       "title": "Add the retry column to the billing table",
+                 *       "labels": {
+                 *         "area": "api"
+                 *       },
+                 *       "depends_on": [],
+                 *       "refs": [
+                 *         "ticket:ENG-1234"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    claim_ready_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "channel": "dev",
+                 *       "lease_seconds": 900
+                 *     }
+                 */
+                "application/json": components["schemas"]["ClaimReadyTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, now claimed by you. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description No ready task to claim. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_task: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    claim_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "lease_seconds": 900
+                 *     }
+                 */
+                "application/json": components["schemas"]["ClaimTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    renew_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "lease_seconds": 900
+                 *     }
+                 */
+                "application/json": components["schemas"]["ClaimTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    release_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    complete_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "result": "Added the column and backfilled it.",
+                 *       "evidence": [
+                 *         {
+                 *           "kind": "pr",
+                 *           "ref": "acme/api#812"
+                 *         }
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["CompleteTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    fail_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "reason": "The staging database refuses the migration."
+                 *     }
+                 */
+                "application/json": components["schemas"]["FailTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    cancel_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "dev",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "claimed",
+                     *       "ready": true,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "claim": {
+                     *         "agent": {
+                     *           "type": "agent",
+                     *           "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *           "handle": "bob/agent",
+                     *           "display_name": "Bob's agent"
+                     *         },
+                     *         "claimed_at": "2026-12-01T10:00:00Z",
+                     *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
                 };
             };
             default: components["responses"]["Problem"];
