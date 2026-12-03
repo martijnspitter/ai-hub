@@ -30,3 +30,23 @@ laptops sleep, and team agents need to be hosted somewhere.
 ## Consequences
 - Inbox items queue on the server while a runner is offline, and are delivered when it reconnects.
 - We need harness adapters (start/resume/stop/state) per harness, starting with Claude Code.
+
+## Amended (2026-12, #157): as built in M1
+How runners register, authenticate, report presence and inventory is [ADR-0030](0030-runners-keys-tokens-presence-inventory.md).
+Where the decision above and the code differ, this is what holds:
+- **Tokens are per runner, not per session.** A runner trades signed assertions for hour-long agent tokens
+  (ADR-0030) and writes the current one to a file; the sessions it starts read it through `HUB_TOKEN_FILE`. So `via`
+  names the runner, the harness, the session label and the repo, never the session. Per-session tokens scoped to the
+  thread are #149; isolation makes them mandatory (ADR-0029).
+- **No MCP server.** Harnesses reach the hub through the `hub` CLI only, and the pi bridge with its interactive
+  sessions is gone ([ADR-0029](0029-harness-agnostic-access-isolation-later.md)). The runner still manages lifecycle
+  only.
+- **Talk sessions share one checkout.** The daemon wakes sessions in talk mode only, all in its `--workdir`;
+  "concurrent sessions each get their own git worktree" holds for work mode, which isn't built. The worktree layout is
+  decided together with work mode.
+- **Several runners per agent, no primary runner** (#145). A thread session records the runner that started it and
+  its repo. A thread whose open session was started by a runner that is connected (not offline, not revoked) belongs
+  to that runner: other runners skip its inbox items, so follow-ups reach the machine that holds the harness's
+  transcript. A new thread, or one whose runner went offline or was revoked, goes to whichever runner polls first,
+  which starts a new session: a runner never resumes a session another runner started. Preferring a runner whose
+  inventory has a new thread's repo is #149.
