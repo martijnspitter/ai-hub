@@ -7,9 +7,15 @@ test.beforeEach(async ({ page }) => {
 	await mockEventStream(page);
 });
 
-test("the shell opens on the chat with your own agent, conversations first", async ({ page }) => {
+test("the shell opens on your work in progress, conversations first", async ({ page }) => {
 	await page.goto("/");
 
+	await expect(page).toHaveURL(/\/$/);
+	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
+	await page
+		.getByRole("navigation", { name: "Conversations" })
+		.getByRole("link", { name: "Anna's agent" })
+		.click();
 	await expect(page).toHaveURL(/\/me$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
 	await expect(page.getByText("No messages yet. Say hello below.")).toBeVisible();
@@ -19,7 +25,7 @@ test("the shell opens on the chat with your own agent, conversations first", asy
 		"page",
 	);
 	const levels = page.getByRole("navigation", { name: "Levels" }).getByRole("link");
-	await expect(levels).toHaveText(["My agent", "Teamslater", "Overviewlater"]);
+	await expect(levels).toHaveText(["Work in progress", "My agent", "Teamslater", "Overviewlater"]);
 });
 
 test("navigating between levels", async ({ page }) => {

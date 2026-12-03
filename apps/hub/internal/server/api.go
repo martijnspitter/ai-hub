@@ -19,6 +19,7 @@ import (
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/httpapi"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/httpapi"
 	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/httpapi"
+	workhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/work/httpapi"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
@@ -38,6 +39,7 @@ type apiHandlers struct {
 	*sessionshttp.Sessions
 	*memoryhttp.Memory
 	*taskshttp.Tasks
+	*workhttp.Work
 }
 
 var _ api.StrictServerInterface = apiHandlers{}

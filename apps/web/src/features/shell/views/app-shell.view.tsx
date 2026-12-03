@@ -45,6 +45,7 @@ export function AppShellView() {
 								<Link
 									to={level.to}
 									className="flex items-center justify-between rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink"
+									activeOptions={{ exact: true }}
 									activeProps={{ className: "bg-accent-soft font-medium text-ink" }}
 								>
 									{level.label}

@@ -1816,6 +1816,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Work in progress at a glance
+         * @description Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+         *     (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+         *     your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+         *     person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+         *     mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
+         *     stopped (`stoppable`, release_thread_session with `ended`).
+         */
+        get: operations["get_work_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -3081,6 +3106,56 @@ export interface components {
              * @description When it last changed; null for an agent that never had a runner.
              */
             since: string | null;
+        };
+        /**
+         * @description `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+         *     waits on you. `done`: finished in the last day.
+         * @enum {string}
+         */
+        WorkSection: "agent" | "waiting_on" | "waiting_for_me" | "done";
+        /**
+         * @description What the item is doing; `who` says on whom it waits.
+         * @enum {string}
+         */
+        WorkState: "working" | "waiting_on_person" | "waiting_on_agent" | "idle" | "done" | "failed";
+        /** @enum {string} */
+        WorkItemKind: "session" | "ask" | "handoff";
+        /** @description A piece of work in progress, from a session, an ask or a handoff. */
+        WorkItem: {
+            /** @description The session's (`ses_…`), ask's (`ask_…`) or handoff's (`hnd_…`) id. */
+            id: string;
+            kind: components["schemas"]["WorkItemKind"];
+            section: components["schemas"]["WorkSection"];
+            state: components["schemas"]["WorkState"];
+            /** @description What it is about: the thread's first line, an ask's question, a handoff's request. */
+            title: string;
+            thread_id: string;
+            /** @description The space (`spc_…`) of the thread. */
+            channel_id: string;
+            /** @description Empty for direct conversations. */
+            channel_name: string;
+            repo: string | null;
+            mode: components["schemas"]["WakeMode"] | null;
+            harness: string | null;
+            /**
+             * Format: date-time
+             * @description Since when it has been in this state.
+             */
+            since: string;
+            /** @description Who it waits on, or who waits on you. */
+            who: components["schemas"]["Actor"][];
+            /** @description The ask to answer (answer_ask), for asks. */
+            ask_id: string | null;
+            session_id: string | null;
+            /** @description A session of your agent that no process holds: you may stop it (release_thread_session with `ended`). */
+            stoppable: boolean;
+            /** @description The latest status card of the thread. */
+            status: components["schemas"]["Card"] | null;
+        };
+        WorkStatus: {
+            agent: components["schemas"]["Actor"];
+            /** @description Grouped by section in the order `agent`, `waiting_on`, `waiting_for_me`, `done`. */
+            items: components["schemas"]["WorkItem"][];
         };
     };
     responses: {
@@ -7722,6 +7797,71 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Runner"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_work_status: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The work in progress. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "items": [
+                     *         {
+                     *           "id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *           "kind": "session",
+                     *           "section": "agent",
+                     *           "state": "working",
+                     *           "title": "Fix the flaky sync test",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "channel_name": "",
+                     *           "repo": "github.com/acme/web-app",
+                     *           "mode": "work",
+                     *           "harness": "claude-code",
+                     *           "since": "2026-12-01T10:31:00Z",
+                     *           "who": [],
+                     *           "ask_id": null,
+                     *           "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *           "stoppable": false,
+                     *           "status": {
+                     *             "type": "status",
+                     *             "version": 1,
+                     *             "data": {
+                     *               "title": "Fix the flaky sync test",
+                     *               "state": "working"
+                     *             },
+                     *             "text": "Fix the flaky sync test: working"
+                     *           }
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["WorkStatus"];
                 };
             };
             default: components["responses"]["Problem"];

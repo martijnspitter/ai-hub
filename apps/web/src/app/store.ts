@@ -39,6 +39,7 @@ import {
 	sessionReducer,
 } from "@/features/session";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
+import { type WorkRootState, workReducer } from "@/features/work";
 
 /**
  * Selectors take a slice-local root state (`ServerInfoRootState`, …). Naming them all here makes the store fail to
@@ -63,7 +64,8 @@ export type RootState = SyncRootState &
 	NotificationsRootState &
 	AgentRootState &
 	ProfilesRootState &
-	TasksRootState;
+	TasksRootState &
+	WorkRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -88,6 +90,7 @@ export function createAppStore() {
 			agent: agentReducer,
 			profiles: profilesReducer,
 			tasks: tasksReducer,
+			work: workReducer,
 		},
 	});
 }
