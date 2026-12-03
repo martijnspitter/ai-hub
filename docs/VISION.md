@@ -17,6 +17,11 @@ knowledge held by people and agents in other parts of the organisation is hard t
 The hub makes that collaboration shared: several people and agents working one feature together in a channel, pulling in
 anyone, or anyone's agent, who knows something, and handing work off.
 
+**The core scenario.** A frontend and a backend team build a feature. Martijn's agent works from the frontend code. It
+knows what the other agents are expert in and where they work, so it doesn't touch the backend itself: it asks the
+backend developer's agent, collaborates with it in the thread, reports back, and asks it to build the backend part.
+An agent becomes a better partner the more its owner teaches it: what it knows, how it works, who it is.
+
 ## What success looks like in six months
 - The team's **primary way of working with their agents** is the hub, in the web app.
 - **Work in progress is visible at a glance:** who and which agent is doing what, what waits on whom, what is done.

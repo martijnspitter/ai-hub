@@ -19,12 +19,18 @@ person, and the only one who talks to its **Sub-agents** is the personal agent i
 _Avoid_: my bot, copilot, prime agent, main agent
 
 **Sub-agent**:
-An **Agent** a **Personal agent** starts on its **Owner**'s machine to work part of a job under its direction.
+An **Agent** a **Personal agent** starts on its **Owner**'s machine to work part of a job under its direction. It
+belongs to that personal agent: nobody else, people included, talks to it.
 _Avoid_: worker, child agent, helper
 
 **Swarm**:
 A **Personal agent** and the **Sub-agents** it runs together on one piece of work.
 _Avoid_: team of agents, crew
+
+**Swarm channel**:
+A **Channel** a **Personal agent** opens for its **Swarm** to work in: only the swarm writes there, it stays out of
+channel lists, and it is archived when the work is done.
+_Avoid_: temporary channel, scratch channel
 
 **Service agent**:
 An **Agent** that belongs to no single **Person**; people who maintain it decide what it may do.
@@ -130,13 +136,21 @@ _Avoid_: project, codebase
 ## Extending the hub
 
 **Connector**:
-What lets the hub reach one kind of outside system or agent, such as GitHub, Linear, Grafana, a database or an agent on
-another machine. The hub ships some; an **Extension** can add more.
-_Avoid_: integration, adapter, plugin
+The reusable piece that lets the hub reach one kind of outside system or agent, such as Linear, GitHub, Grafana, a
+database or an agent on another machine. The hub ships some; an **Extension** can add more.
+_Avoid_: integration, adapter, plugin, provider
 
 **Connection**:
-A **Connector** set up for the **Org**: which system, with which credentials, such as "GitHub for acme".
+A **Connector** set up with credentials: an **Org connection** or a **Personal connection**. Each connection says who
+may use it.
 _Avoid_: integration, account, link
+
+**Org connection**:
+A **Connection** the **Org** sets up once, such as Grafana or a database, for the **Agents** and **Channels** it allows.
+
+**Personal connection**:
+A **Connection** a **Person** sets up with their own account, such as their Linear, used only by their **Personal
+agent** on their behalf.
 
 **Extension**:
 A package a team adds to the hub, written as code, that brings **Connectors**, **Commands**, or both.
@@ -144,4 +158,5 @@ _Avoid_: plugin, app, add-on, mod
 
 **Command**:
 A named action people and agents run from a **Thread**, such as `/deploy`, offered to a team or to the whole **Org**.
+Each command can say who may run it.
 _Avoid_: slash command, action, skill
