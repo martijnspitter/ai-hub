@@ -53,6 +53,8 @@ and `HUB_TRIGGER` for the loop guard (below).
   (it stopped, or the hub hasn't heard from it for 90 seconds) or revoked, whichever runner polls first takes the
   thread and starts a new session there (a runner never resumes another runner's session: it isn't on its disk).
   New threads go to whichever runner polls first. Daemons that run on a plain agent token aren't routed.
+- **Clean-up (#139):** the hub forgets a runner's tokens a day after they expire (keeping each runner's most
+  recently used one, for `last_seen_at`) and assertion ids once they expire.
 - **Revoking:** `hub runners` lists your agent's runners; `hub runners revoke <id>` (owner-only) stops one: its
   tokens fail on their next request and it gets no new ones, so the daemon exits. Deactivating a person or an
   admin's `hub admin revoke <person> --all` revokes their runners too.

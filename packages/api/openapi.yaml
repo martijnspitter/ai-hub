@@ -4386,7 +4386,7 @@ components:
       name: Idempotency-Key
       in: header
       required: true
-      description: Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+      description: Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
       schema:
         type: string
         minLength: 1

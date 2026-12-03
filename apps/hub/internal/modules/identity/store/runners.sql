@@ -57,6 +57,13 @@ INSERT INTO runner_assertions (runner_id, jti, expires_at) VALUES ($1, $2, $3) O
 -- name: DeleteExpiredRunnerAssertions :exec
 DELETE FROM runner_assertions WHERE expires_at < now();
 
+-- name: DeleteExpiredRunnerTokens :execrows
+-- Runner tokens that expired before the cutoff, except each runner's most recently used one (its last_seen_at).
+DELETE FROM api_tokens t
+WHERE t.runner_id IS NOT NULL AND t.expires_at < sqlc.arg(cutoff)::timestamptz
+  AND t.id <> (SELECT k.id FROM api_tokens k WHERE k.runner_id = t.runner_id
+               ORDER BY k.last_used_at DESC NULLS LAST, k.expires_at DESC LIMIT 1);
+
 -- name: InsertRunnerToken :exec
 INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name, expires_at)
 VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7);

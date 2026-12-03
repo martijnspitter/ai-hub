@@ -26,6 +26,11 @@ import (
 // RunnerTokenTTL is how long a token a runner got for an assertion stays valid; the runner gets a new one before.
 const RunnerTokenTTL = time.Hour
 
+// RunnerTokenRetention is how long the hub keeps a runner's tokens after they expired (#139): a runner renews its
+// token every hour, so it would leave 24 a day. Each runner's most recently used token stays: it says when the
+// runner was last seen.
+const RunnerTokenRetention = 24 * time.Hour
+
 // RunnerStaleAfter is how long a connected runner may go without using any of its tokens before the hub marks it
 // offline. Runners report their status every 30 seconds.
 const RunnerStaleAfter = 90 * time.Second
@@ -354,6 +359,12 @@ func (s *Service) MarkStaleRunnersOffline(ctx context.Context) (int, error) {
 		return eventstore.Decision[int]{Events: runnerEvents(events), Result: len(events)}, nil
 	})
 	return out.Result, err
+}
+
+// DeleteExpiredRunnerTokens deletes runner tokens that expired more than RunnerTokenRetention ago, keeping each
+// runner's most recently used one, and returns how many.
+func (s *Service) DeleteExpiredRunnerTokens(ctx context.Context) (int64, error) {
+	return s.q.DeleteExpiredRunnerTokens(ctx, s.clock.Now().Add(-RunnerTokenRetention))
 }
 
 // RunRunnerSweep marks stale runners offline every interval until ctx is cancelled.

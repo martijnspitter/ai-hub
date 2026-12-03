@@ -77,3 +77,65 @@ func TestARunnerThatStopsReportingIsMarkedOffline(t *testing.T) {
 		t.Fatalf("sweeping again: %d %v", n, err)
 	}
 }
+
+// Expired runner tokens are deleted a day after they expire, except each runner's most recently used one, which
+// says when it was last seen (#139).
+func TestExpiredRunnerTokensAreDeleted(t *testing.T) {
+	ctx := context.Background()
+	pool, err := db.Open(ctx, testpg.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{now: time.Now().UTC()}
+	svc := app.New(eventstore.New(pool, eventstore.Options{Projectors: store.Projectors()}), pool, c, app.WithInstanceID(hubInstance))
+	anna, err := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := auth.Actor{Kind: auth.KindUser, ID: anna.ID, UserID: anna.ID, Credential: auth.CredentialPerson}
+	pub, priv, _ := ed25519.GenerateKey(nil)
+	r, err := svc.RegisterRunner(ctx, owner, "k1", "laptop", base64.RawURLEncoding.EncodeToString(pub))
+	if err != nil {
+		t.Fatal(err)
+	}
+	issue := func(use bool) {
+		t.Helper()
+		signed, err := runnerauth.Sign(priv, r.Runner.ID, hubInstance, c.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		issued, err := svc.IssueRunnerToken(ctx, signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if use {
+			if _, err := svc.Authenticate(ctx, issued.Token, "", "", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		c.advance(app.RunnerTokenTTL)
+	}
+	issue(true)
+	issue(true) // the most recently used one
+	issue(false)
+
+	// Expired, but not a day ago yet: all stay.
+	if n, err := svc.DeleteExpiredRunnerTokens(ctx); err != nil || n != 0 {
+		t.Fatalf("delete within the retention: %d %v", n, err)
+	}
+	c.advance(app.RunnerTokenRetention + time.Minute)
+	if n, err := svc.DeleteExpiredRunnerTokens(ctx); err != nil || n != 2 {
+		t.Fatalf("delete past the retention: %d %v", n, err)
+	}
+	runners, _, err := svc.ListRunners(ctx, owner, "", 10)
+	if err != nil || len(runners) != 1 || runners[0].LastSeenAt == nil {
+		t.Fatalf("the runner after its old tokens are gone: %+v %v", runners, err)
+	}
+	if n, err := svc.DeleteExpiredRunnerTokens(ctx); err != nil || n != 0 {
+		t.Fatalf("deleting again: %d %v", n, err)
+	}
+}

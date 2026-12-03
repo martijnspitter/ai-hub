@@ -18,6 +18,8 @@ type Change struct {
 	ThreadID  string
 	// Inbox is set when one of the caller's inbox items was created or changed state; only the inbox is refetched.
 	Inbox bool
+	// Presence is set when an agent's runner connected, got busy or went offline; only presence is refetched.
+	Presence bool
 	// Err is set when the source cannot reach the hub. The TUI shows it until the next Change.
 	Err error
 }
@@ -161,6 +163,9 @@ func (s *Stream) head(ctx context.Context) (int64, error) {
 func changeOf(e client.Event) (Change, bool) {
 	if strings.HasPrefix(e.Type, "inbox.") {
 		return Change{Inbox: true}, true
+	}
+	if e.Type == "runner.presence_changed" {
+		return Change{Presence: true}, true
 	}
 	space, _ := e.Payload["space_id"].(string)
 	if space == "" {

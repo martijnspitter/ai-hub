@@ -1788,7 +1788,7 @@ type UserRef = string
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1805,7 +1805,7 @@ type RebuildProjectionsParams struct {
 
 // DeactivateUserParams defines parameters for DeactivateUser.
 type DeactivateUserParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1822,7 +1822,7 @@ type DeactivateUserParams struct {
 
 // ReactivateUserParams defines parameters for ReactivateUser.
 type ReactivateUserParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1839,7 +1839,7 @@ type ReactivateUserParams struct {
 
 // SetUserRoleParams defines parameters for SetUserRole.
 type SetUserRoleParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1877,7 +1877,7 @@ type ListAsksParams struct {
 
 // CreateAskParams defines parameters for CreateAsk.
 type CreateAskParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1911,7 +1911,7 @@ type GetAskParams struct {
 
 // AnswerAskParams defines parameters for AnswerAsk.
 type AnswerAskParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1981,7 +1981,7 @@ type ListChannelsParams struct {
 
 // CreateChannelParams defines parameters for CreateChannel.
 type CreateChannelParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -1998,7 +1998,7 @@ type CreateChannelParams struct {
 
 // JoinChannelParams defines parameters for JoinChannel.
 type JoinChannelParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2015,7 +2015,7 @@ type JoinChannelParams struct {
 
 // LeaveChannelParams defines parameters for LeaveChannel.
 type LeaveChannelParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2032,7 +2032,7 @@ type LeaveChannelParams struct {
 
 // PostMessageParams defines parameters for PostMessage.
 type PostMessageParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2072,7 +2072,7 @@ type ListDirectConversationsParams struct {
 
 // CreateDirectConversationParams defines parameters for CreateDirectConversation.
 type CreateDirectConversationParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2089,7 +2089,7 @@ type CreateDirectConversationParams struct {
 
 // PostDirectMessageParams defines parameters for PostDirectMessage.
 type PostDirectMessageParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2174,7 +2174,7 @@ type NextInboxItemParams struct {
 
 // AckInboxItemParams defines parameters for AckInboxItem.
 type AckInboxItemParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2191,7 +2191,7 @@ type AckInboxItemParams struct {
 
 // DismissInboxItemParams defines parameters for DismissInboxItem.
 type DismissInboxItemParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2208,7 +2208,7 @@ type DismissInboxItemParams struct {
 
 // CompleteInboxItemParams defines parameters for CompleteInboxItem.
 type CompleteInboxItemParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2253,7 +2253,7 @@ type GetAgentPolicyParams struct {
 
 // SetAgentPolicyParams defines parameters for SetAgentPolicy.
 type SetAgentPolicyParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2273,7 +2273,7 @@ type DeleteMessageParams struct {
 	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
 	IfMatch *string `json:"If-Match,omitempty"`
 
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2294,7 +2294,7 @@ type EditMessageParams struct {
 	// since (optimistic concurrency, ADR-0016).
 	IfMatch IfMatch `json:"If-Match"`
 
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2320,13 +2320,13 @@ type ListRunnersParams struct {
 
 // RegisterRunnerParams defines parameters for RegisterRunner.
 type RegisterRunnerParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
 // ReportRunnerStatusParams defines parameters for ReportRunnerStatus.
 type ReportRunnerStatusParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
@@ -2358,7 +2358,7 @@ type ListThreadSessionsParams struct {
 
 // StartThreadSessionParams defines parameters for StartThreadSession.
 type StartThreadSessionParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2375,7 +2375,7 @@ type StartThreadSessionParams struct {
 
 // HoldThreadSessionParams defines parameters for HoldThreadSession.
 type HoldThreadSessionParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2392,7 +2392,7 @@ type HoldThreadSessionParams struct {
 
 // ReleaseThreadSessionParams defines parameters for ReleaseThreadSession.
 type ReleaseThreadSessionParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2418,7 +2418,7 @@ type GetThreadParams struct {
 
 // ReplyToThreadParams defines parameters for ReplyToThread.
 type ReplyToThreadParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
@@ -2449,7 +2449,7 @@ type ListUsersParams struct {
 
 // RequestWakeParams defines parameters for RequestWake.
 type RequestWakeParams struct {
-	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key returns the original result.
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).

@@ -156,10 +156,21 @@ func (m Model) chatTitle() string {
 	case e.topic != "":
 		return e.label + " — " + sanitize(e.topic)
 	case e.direct:
-		return e.label + " · " + m.participantHandles()
+		return e.label + " · " + m.participantHandles() + m.agentPresence()
 	default:
 		return e.label
 	}
+}
+
+// agentPresence says how the agents in the open direct conversation are: " · @anna/agent offline · queued".
+func (m Model) agentPresence() string {
+	var out strings.Builder
+	for _, a := range m.openAgents() {
+		if p, ok := m.presence[a.Id]; ok {
+			out.WriteString(" · " + fmt.Sprintf(textAgentPresence, a.Handle, presenceTexts[p]))
+		}
+	}
+	return out.String()
 }
 
 // participantHandles lists who is in the open direct conversation by handle.

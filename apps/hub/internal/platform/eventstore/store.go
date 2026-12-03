@@ -414,6 +414,19 @@ func (s *Store) Head(ctx context.Context) (int64, error) {
 	return seq, nil
 }
 
+// IdempotencyKeyRetention is how long the hub remembers an Idempotency-Key (#139): a retry with the same key within
+// it returns the original result; after it, the key is forgotten (packages/api/AGENTS.md).
+const IdempotencyKeyRetention = 7 * 24 * time.Hour
+
+// ForgetIdempotencyKeys deletes the idempotency keys stored before before, and returns how many.
+func (s *Store) ForgetIdempotencyKeys(ctx context.Context, before time.Time) (int64, error) {
+	tag, err := s.pool.Exec(ctx, `DELETE FROM idempotency_keys WHERE created_at < $1`, before)
+	if err != nil {
+		return 0, fmt.Errorf("forget idempotency keys: %w", err)
+	}
+	return tag.RowsAffected(), nil
+}
+
 // HashRequest fingerprints a request for Idempotency-Key reuse detection: same key, different hash → rejected.
 func HashRequest(parts ...any) string {
 	raw, _ := json.Marshal(parts)

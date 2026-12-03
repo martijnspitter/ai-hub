@@ -70,8 +70,11 @@ type (
 	conversationStartedMsg struct{ conversation client.DirectConversation }
 	sentMsg                struct{ message client.Message }
 	inboxLoadedMsg         struct{ items []client.InboxItem }
-	notifyFailedMsg        struct{ err error }
-	itemDoneMsg            struct {
+	presenceLoadedMsg      struct {
+		presence map[string]client.RunnerPresence
+	}
+	notifyFailedMsg struct{ err error }
+	itemDoneMsg     struct {
 		item     client.InboxItem
 		explicit bool // the user pressed d; done because it was seen says nothing
 	}
@@ -103,6 +106,27 @@ func listChannels(ctx context.Context, api client.ClientWithResponsesInterface) 
 		}
 		return resp.JSON200.Data, resp.JSON200.NextCursor, nil
 	})
+}
+
+// loadPresence loads the presence of these agents (get_agent_presence, #139).
+func loadPresence(ctx context.Context, api client.ClientWithResponsesInterface, agentIDs []string) tea.Cmd {
+	if len(agentIDs) == 0 {
+		return nil
+	}
+	return func() tea.Msg {
+		out := make(map[string]client.RunnerPresence, len(agentIDs))
+		for _, id := range agentIDs {
+			resp, err := api.GetAgentPresenceWithResponse(ctx, id)
+			if err != nil {
+				return failedMsg{unreachable(err)}
+			}
+			if resp.JSON200 == nil {
+				return failedMsg{apiProblem(resp.ApplicationproblemJSONDefault, resp.StatusCode())}
+			}
+			out[id] = resp.JSON200.Presence
+		}
+		return presenceLoadedMsg{out}
+	}
 }
 
 // loadConversations loads the caller's direct conversations, latest activity first.
