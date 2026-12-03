@@ -34,6 +34,8 @@ import (
 	tasksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/app"
 	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/httpapi"
 	tasksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/store"
+	workapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/work/app"
+	workhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/work/httpapi"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
@@ -154,6 +156,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Memory: memoryhttp.New(memory),
 		// Tasks (#174, ADR-0010): a thread with state, claimed with a lease. Org-visible, like channels.
 		Tasks: taskshttp.New(tasks),
+		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
+		Work: workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
 	h.Handle("/", webApp(webembed.Assets()))

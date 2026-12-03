@@ -1,0 +1,41 @@
+import { useEffect, useId } from "react";
+import { useInjected } from "@/core/di/use-injected";
+import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
+import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import {
+	useWorkChangesRepository,
+	useWorkStatusRepository,
+} from "../repositories/use-work.repository";
+import { workSectionsViewModel } from "../services/work.mapper";
+import { WorkServiceToken } from "../services/work.service";
+
+/**
+ * Work in progress at a glance (#176): your agent's sessions, what you wait on, who waits on you, and what finished.
+ * The hub derives it; it is read when the home page opens and again after every event that changes it.
+ */
+export function useWorkStatus() {
+	const service = useInjected(WorkServiceToken);
+	const scopes = useInjected(ViewScopeServiceToken);
+	const scope = useId();
+	const status = useWorkStatusRepository();
+	const changes = useWorkChangesRepository();
+	const load = useLoadStatusRepository(scope, "work");
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: an event that changes the work (changes) reads it again
+	useEffect(() => {
+		void scopes.track(scope, "work", () => service.loadStatus());
+	}, [scopes, scope, service, changes]);
+
+	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
+
+	return {
+		viewModel: {
+			status: status ? ("ready" as const) : load,
+			sections: status ? workSectionsViewModel(status, Date.now()) : [],
+		},
+		handlers: {
+			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
+			onStop: (sessionId: string) => void service.stopSession(sessionId),
+		},
+	};
+}

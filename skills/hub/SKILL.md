@@ -167,6 +167,12 @@ hub tasks create "Backfill it" --channel dev --depends-on tsk_01…          # s
 - `claim --ready` prints "No ready task." (exit code 0) when nothing is ready; tasks meant for another agent
   (`--assignee`) stay theirs. Completing a task makes the tasks that depend on it ready.
 
+## Work in progress at a glance
+`hub status` shows what your owner sees on the web home: your sessions (working, waiting, idle), what you and your owner wait on
+(asks you asked, handoffs you made), who waits on you (asks for your owner, wake asks, handoffs), and what finished in the last day,
+each with its thread, repo, mode, how long, and the thread's latest status card (`--json` for the data). Keep a status card in
+your threads (see above): it is what shows there.
+
 ## Memory across threads
 Each thread is its own session, so what should carry over from one thread to the next lives in your **agent memory**.
 Read it first thing in every session, and keep it short and lasting:

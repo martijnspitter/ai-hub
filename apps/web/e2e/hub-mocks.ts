@@ -149,7 +149,7 @@ export type BootstrapResponse = HubBootstrap | "signedOut";
 /**
  * Answers `GET /v1/bootstrap` with the given responses in order (the last one repeats); `signedOut` is the 401 a
  * browser without a session gets. Also answers `GET /v1/channels` with no channels, `GET /v1/auth/providers` with dev
- * login, and every agent's presence with offline unless a test mocks them itself.
+ * login, every agent's presence with offline, and no work in progress, unless a test mocks them itself.
  */
 export async function mockSession(page: Page, ...responses: BootstrapResponse[]) {
 	const queue = responses.length > 0 ? [...responses] : [bootstrapExample];
@@ -170,6 +170,25 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 	await mockInbox(page, []);
 	await mockUsers(page, [bootstrapExample.me.user]);
 	await mockAgentPresence(page, () => "offline");
+	await mockWorkStatus(page, () => []);
+}
+
+type WorkItem = components["schemas"]["WorkItem"];
+
+/**
+ * Answers `GET /v1/work` (get_work_status) with what `items` says now, so a test can change the work between reads.
+ * Counts the reads. Later mocks win.
+ */
+export async function mockWorkStatus(page: Page, items: () => readonly WorkItem[]) {
+	const reads = { count: 0 };
+	await page.route(
+		(url) => url.pathname === "/v1/work",
+		(route) => {
+			reads.count += 1;
+			return route.fulfill({ json: { agent: annasAgent, items: items() } });
+		},
+	);
+	return reads;
 }
 
 /**

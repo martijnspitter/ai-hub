@@ -306,6 +306,39 @@ func (q *Queries) LatestAuthorsInThread(ctx context.Context, arg LatestAuthorsIn
 	return items, nil
 }
 
+const latestStatusCards = `-- name: LatestStatusCards :many
+SELECT DISTINCT ON (thread_id) thread_id, cards
+FROM messages
+WHERE thread_id = ANY($1::text[]) AND deleted_at IS NULL AND cards @> '[{"type": "status"}]'::jsonb
+ORDER BY thread_id, seq DESC
+`
+
+type LatestStatusCardsRow struct {
+	ThreadID string
+	Cards    []byte
+}
+
+// The cards of the latest message of each thread that carries a status card.
+func (q *Queries) LatestStatusCards(ctx context.Context, threadIds []string) ([]LatestStatusCardsRow, error) {
+	rows, err := q.db.Query(ctx, latestStatusCards, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LatestStatusCardsRow
+	for rows.Next() {
+		var i LatestStatusCardsRow
+		if err := rows.Scan(&i.ThreadID, &i.Cards); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listChannels = `-- name: ListChannels :many
 SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
@@ -741,6 +774,51 @@ func (q *Queries) ThreadAuthors(ctx context.Context, threadID string) ([]string,
 			return nil, err
 		}
 		items = append(items, author_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadSummaries = `-- name: ThreadSummaries :many
+SELECT t.id AS thread_id, m.body, m.deleted_at, s.id AS space_id, s.kind, s.name
+FROM threads t
+JOIN messages m ON m.id = t.id
+JOIN spaces s ON s.id = t.space_id
+WHERE t.id = ANY($1::text[])
+`
+
+type ThreadSummariesRow struct {
+	ThreadID  string
+	Body      string
+	DeletedAt *time.Time
+	SpaceID   string
+	Kind      string
+	Name      *string
+}
+
+// What a work overview shows of threads: the root message's body and where it is.
+func (q *Queries) ThreadSummaries(ctx context.Context, threadIds []string) ([]ThreadSummariesRow, error) {
+	rows, err := q.db.Query(ctx, threadSummaries, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadSummariesRow
+	for rows.Next() {
+		var i ThreadSummariesRow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Body,
+			&i.DeletedAt,
+			&i.SpaceID,
+			&i.Kind,
+			&i.Name,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

@@ -25,6 +25,7 @@ import { profilesEventTypes, registerProfilesFeature } from "@/features/profiles
 import { registerServerInfoFeature } from "@/features/server-info";
 import { registerSessionFeature } from "@/features/session";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
+import { registerWorkFeature, workEventTypes } from "@/features/work";
 import { createAppRouter } from "./router";
 import { createAppStore } from "./store";
 
@@ -53,6 +54,7 @@ export function bootstrapApp() {
 					...agentEventTypes,
 					...profilesEventTypes,
 					...tasksEventTypes,
+					...workEventTypes,
 				],
 			}),
 		)
@@ -73,6 +75,7 @@ export function bootstrapApp() {
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
 	registerTasksFeature(container, bus);
+	registerWorkFeature(container, bus);
 	const router = createAppRouter();
 	registerNotificationsFeature(container, bus, (path) => void router.navigate({ href: path }));
 
