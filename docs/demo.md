@@ -42,11 +42,11 @@ answer `yes`. Expected:
 Registered runner run_… (bob-laptop) for your agent. Start it with: hub daemon
 ```
 
-Start the daemon in the checkout. `--min-age 0` because no live pi session competes for the inbox in this demo:
+Start the daemon in the checkout:
 
 ```sh
 cd ~/src/ai-hub
-hub daemon --harness claude-code --min-age 0
+hub daemon --harness claude-code
 ```
 
 Expected log: `msg="hub daemon running" harness=claude-code … workdir=…`. In another terminal:
@@ -127,11 +127,12 @@ The agent answers within seconds, and `hub asks` says `No open asks.` (#68: you 
 agent).
 
 ### pi
-The same with pi. Stop the Claude Code daemon (Ctrl-C) and start pi's; its sessions reach the hub through the tools of
-the pi hub bridge that `hub` carries (no bash in talk mode; the startup log shows `pi_bridge=…`):
+The same with pi. Stop the Claude Code daemon (Ctrl-C) and start pi's; its sessions reach the hub through the `hub`
+CLI like Claude's (ADR-0029). pi can't narrow bash to `hub` commands, so a woken pi session has bash: your wake
+approval is the control.
 
 ```sh
-hub daemon --harness pi --min-age 0
+hub daemon --harness pi
 ```
 
 Repeat step 6 (or 2–5). The reply reads `Bob's agent (@bob/agent) · pi · thread msg_…`, the daemon logs
@@ -144,7 +145,7 @@ asking, and mention both in a channel:
 
 ```sh
 anna agent token --name demo-daemon --out /tmp/anna-agent-token          # Anna confirms with yes
-HUB_TOKEN_FILE=/tmp/anna-agent-token hub daemon --harness claude-code --min-age 0   # Anna's daemon, own terminal
+HUB_TOKEN_FILE=/tmp/anna-agent-token hub daemon --harness claude-code   # Anna's daemon, own terminal
 anna agent policy set --wake-talk auto
 hub agent policy set --wake-talk auto
 anna channels create demo
@@ -161,9 +162,6 @@ Ctrl-C the daemons (the runner goes **offline**), `hub runners revoke run_…` i
 and `rm -r ~/.config/ai-hub-demo-anna /tmp/anna-agent-token`. Dev data is disposable: `make db-reset` wipes it.
 
 ## When it doesn't answer
-- **Nothing happens for 15 seconds:** the daemon waits `--min-age` for a live pi session to take the item first.
 - **The turn fails at once:** `hub` isn't on the harness's `PATH`, or the harness isn't signed in to a model. Run
   `claude -p hi` (or `pi -p hi`) in the same terminal.
-- **`hub daemon --harness pi` refuses to start with `--pi-bridge`:** that bridge is missing or older than the
-  daemon; leave the flag out to use the bridge `hub` carries.
 - **Exit code 8 or "the hub refused this machine's runner":** run `hub daemon login` again.

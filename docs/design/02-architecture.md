@@ -33,9 +33,8 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 │   │   └── tools/            # the Go tools module (sqlc, oapi-codegen, golangci-lint)
 │   └── web/                  # React SPA (pnpm workspace), built and embedded into the binary
 ├── packages/
-│   ├── api/
-│   │   └── openapi.yaml      # THE contract (spec-first)
-│   └── pi-hub-bridge/        # the pi extension
+│   └── api/
+│       └── openapi.yaml      # THE contract (spec-first)
 ├── skills/                   # agent skills (`hub skill`)
 ├── deploy/                   # docker-compose.yml, Dockerfile, install.sh
 └── docs/                     # exploration, domain model, ADRs

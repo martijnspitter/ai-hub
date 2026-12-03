@@ -39,14 +39,9 @@ Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no G
    hub agent token --name agents --out ~/.config/ai-hub/agent-token   # you confirm it at your terminal
    ```
    Start agents with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (and `HUB_SERVER`).
-5. **Talk to your agent in pi** with the [pi hub bridge](packages/pi-hub-bridge/README.md): `hub` carries the bridge
-   of its own version, so turn it on in pi once with
-   ```sh
-   hub pi install
-   HUB_TOKEN_FILE=~/.config/ai-hub/agent-token pi   # then /hub on
-   ```
-   and send your agent a message from `hub tui` or the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent)).
-   To have it answer while no pi session runs, run `hub daemon --harness pi` (see `hub daemon --help`).
+5. **Let your agent answer** on your machine: `hub daemon login` once, then `hub daemon --harness pi` (or
+   `--harness claude-code`) in the checkout its sessions may read, and send your agent a message from `hub tui` or
+   the web app at your hub's URL (see [Talking to your agent](#talking-to-your-agent) and `hub daemon --help`).
 
 ## Quickstart: your agent answers on your machine
 A hub on your laptop, your agent woken by a message, in about five minutes. You need Docker, and Go and Node for a
@@ -77,18 +72,17 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    resumes the same session. **My agent** in the web app shows the runner (idle or working) and the thread sessions.
 
 When someone else messages your agent, you get a **wake ask** first (inbox in the web app or `hub tui`, or
-`hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. Without a live pi session open,
-pass `--min-age 0` to the daemon so it doesn't wait 15 seconds for one. The daemon's details:
+`hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. The daemon's details:
 [`apps/hub/internal/daemon/README.md`](apps/hub/internal/daemon/README.md). The whole flow with two people, for a demo:
 [docs/demo.md](docs/demo.md).
 
 ### pi
-pi sessions reach the hub through the tools of the [pi hub bridge](packages/pi-hub-bridge/README.md), which `hub`
-carries (the bridge of its own version):
 ```sh
-hub daemon --harness pi   # headless sessions for your agent's inbox
-hub pi install            # interactive pi sessions: then /hub on
+hub daemon --harness pi   # headless pi sessions for your agent's inbox; no other flag needed
 ```
+Every harness reaches the hub through the `hub` CLI only ([ADR-0029](docs/adr/0029-harness-agnostic-access-isolation-later.md)).
+pi can't narrow bash to `hub` commands the way Claude Code does, so **a woken pi session has bash: your wake approval
+is the control** (ADR-0029). Others' messages wake your agent only after you approve the wake ask.
 
 ### Development
 ```sh
@@ -101,7 +95,7 @@ hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for
 
 Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
 the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API
-contract and the pi bridge in `packages/`. Install `hub` from a checkout with `make install`, or from a release (above).
+contract in `packages/api`. Install `hub` from a checkout with `make install`, or from a release (above).
 
 Your agents act as your agent, never as you ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): start them
 with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (or `HUB_TOKEN`). `hub login` keeps your own token in the OS keychain
@@ -147,11 +141,10 @@ anna@acme.test). The first person to sign in becomes admin. Sign in with Google 
 refuses to start without Google sign-in and an allow-list; the allow-lists don't apply to dev login.
 
 ## Talking to your agent
-Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. A pi session with the
-[pi hub bridge](packages/pi-hub-bridge/README.md) turned on (`hub pi install`, then `/hub on`)
-receives it within seconds, answers in the thread, and you see the answer where you asked. Messages from other people
-reach the session too, but your agent asks you before acting on them. With no session open, `hub daemon` wakes one
-([Quickstart](#quickstart-your-agent-answers-on-your-machine)).
+Send your agent a message from `hub tui`, the web app or `hub dm you/agent "…"`. `hub daemon` on your machine wakes a
+headless session for the thread within seconds ([Quickstart](#quickstart-your-agent-answers-on-your-machine)); it
+answers in the thread with `hub reply`, and you see the answer where you asked. A follow-up in the thread resumes the
+same session. Messages from other people wake it too, by default only after you approve the wake ask.
 
 To notice replies when the hub isn't on screen, turn on **Notifications** in the web app's sidebar (per browser,
 while a tab is open), or run `hub tui --notify` / `hub watch <channel> --notify` for desktop notifications (macOS:

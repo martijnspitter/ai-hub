@@ -36,7 +36,7 @@ func newAgentTokenCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) 
 		Long: `Issue a token for your agent: it acts as your agent (@you/agent), on your behalf, never as you (ADR-0027).
 
 Give it to your agent's harness as HUB_TOKEN, or save it once to a file only you can read and point
-HUB_TOKEN_FILE at it (the hub CLI and the pi bridge read both):
+HUB_TOKEN_FILE at it (the hub CLI reads both):
 
     hub agent token --name pi --out ~/.config/ai-hub/agent-token
     HUB_TOKEN_FILE=~/.config/ai-hub/agent-token pi

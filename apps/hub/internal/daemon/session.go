@@ -169,8 +169,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 }
 
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
-// HUB_BRIDGE is left out too: a woken session must not turn on the pi bridge's inbox poller.
-var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_BRIDGE", "HUB_REPO"}
+var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO"}
 
 // exec runs one turn of the harness. The session acts as the agent through the token file (never the token in
 // argv or the prompt), and its replies say which harness and thread session answered. HUB_TRIGGER is the message

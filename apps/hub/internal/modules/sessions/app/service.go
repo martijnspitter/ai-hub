@@ -132,12 +132,6 @@ func (s *Service) List(ctx context.Context, a auth.Actor, threadID string, state
 	return views, next, err
 }
 
-// ThreadsHeldBy lists the threads whose open session of the agent holder holds now. The inbox module uses it for
-// next_inbox_item?holder= (#83): a live session takes only its own threads.
-func (s *Service) ThreadsHeldBy(ctx context.Context, agentID, holder string) ([]string, error) {
-	return s.q.ThreadsHeldBy(ctx, store.ThreadsHeldByParams{AgentID: agentID, Holder: holder, Now: s.clock.Now()})
-}
-
 // ThreadsOfOtherRunners lists the agent's threads whose open session another connected runner started: the inbox
 // module skips them for runnerID's next_inbox_item (#139), so a thread's items reach the machine that holds its
 // harness session. A thread whose runner went offline or was revoked is anyone's again.

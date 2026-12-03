@@ -59,8 +59,9 @@ These are **proposals**: each one that we accept becomes a new ADR (or an amendm
    the runner's hour-long agent token through `HUB_TOKEN_FILE`; `via` records the runner and the harness, never the
    session (`via.session_id` is unused). Either accept that in ADR-0006, or mint a short token per session so a
    reply can name its session.
-4. **No MCP server** (ADR-0006, §6). Sessions use the CLI (Claude Code, `Bash(hub *)`) or the pi bridge's `hub_*`
-   tools (#127). Amend ADR-0006: tools come from the CLI or a harness extension; MCP is one more option, later.
+4. **No MCP server** (ADR-0006, §6). Decided in [ADR-0029](adr/0029-harness-agnostic-access-isolation-later.md):
+   sessions reach the hub through the `hub` CLI only (Claude Code `Bash(hub *)`, pi `bash`); #151 removed the pi
+   bridge and its tools.
 5. **Talk sessions share one checkout** (ADR-0006: "concurrent sessions each get their own git worktree"). True only
    for work mode, which isn't built: talk sessions run read-only in `--workdir`. Say so in ADR-0006, and decide the
    worktree layout together with work mode.
@@ -81,8 +82,8 @@ These are **proposals**: each one that we accept becomes a new ADR (or an amendm
 - **Runners** (#11): Ed25519 keys, an assertion traded for an hour-long agent token, presence derived from heartbeats
   (offline after 90 seconds), the inventory as normalised remotes. ADR-0006 says only "its own keypair"; this is
   security-relevant enough to record.
-- **Live sessions win** (#14, #83): the `min_age` hand-off between a live pi session and the daemon, and `/hub take`.
-  It shapes every harness adapter to come (#78).
+- **Live sessions win** (#14, #83): superseded by ADR-0029. #151 removed live delivery into pi sessions and the
+  inbox hand-off between them and the daemon; a harness adapter is a recipe of flags.
 - **The daemon's prompt points at the thread, never at its text**, and the session's own output reaches nobody: the
   only way out is the hub. That's our prompt-injection boundary; it belongs next to the trust label (§8), which isn't
   built either.

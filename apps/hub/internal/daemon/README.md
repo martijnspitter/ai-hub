@@ -22,8 +22,9 @@ hub agent token --name daemon --out ~/.config/ai-hub/daemon-token
 HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 ```
 
-`hub` must be on the harness's `PATH` (`make install`). pi sessions talk to the hub only through the tools of the pi
-hub bridge, which `hub` carries: `hub daemon --harness pi` needs no flag. Woken sessions get the token through `HUB_TOKEN_FILE`
+`hub` must be on the harness's `PATH` (`make install`): every harness reaches the hub through the `hub` CLI only
+([ADR-0029](../../../../docs/adr/0029-harness-agnostic-access-isolation-later.md)), so a harness is a recipe of
+flags and `hub daemon --harness pi` needs no other flag. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` or a runner key the daemon writes a private copy and removes it on
 exit), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the workdir's repo), so
 their replies say which harness answered and in which repo (`via.repo`, "Anna's agent · claude-code · acme/web-app"),
@@ -45,7 +46,7 @@ and `HUB_TRIGGER` for the loop guard (below).
 - **Repos (#139):** the daemon's sessions work in `--workdir`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
-  and the pi bridge send as `Hub-Repo`. With a runner's token the hub accepts only repos that runner reported; the
+  sends as `Hub-Repo`. With a runner's token the hub accepts only repos that runner reported; the
   daemon reports its inventory before it takes its first item.
 - **Several runners (#139):** an agent may run a daemon on several machines. A thread belongs to the runner that
   started its open session while that runner is connected: `next_inbox_item` skips the thread's items for the other
@@ -80,21 +81,15 @@ waits and joins the thread's session in the next turn, which covers everything q
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |
 |---|---|---|---|
-| pi 1.6.0 | `pi -p --session-id <uuid> -e <bridge> --no-mcp --tools read,grep,find,ls,hub_read,hub_reply,hub_post,hub_dm,hub_inbox -- <prompt>` | the same (`--session-id` opens or creates) | read-only tools + the bridge's `hub_*` tools; no bash, no MCP tools |
+| pi 1.6.0 | `pi -p --session-id <uuid> --no-mcp --no-extensions --tools read,grep,find,ls,bash -- <prompt>` | the same (`--session-id` opens or creates) | read-only tools + `bash`; no MCP tools, no extensions |
 | Claude Code 2.1.322 | `claude -p <prompt> --session-id <uuid> --permission-mode dontAsk --tools Read,Grep,Glob,Bash --allowedTools "Read,Grep,Glob,Bash(hub *)"` | `--resume <uuid>` instead of `--session-id` | Read, Grep, Glob and `Bash(hub *)`; everything else denied |
 
-pi can't allow `bash` for one command only, so a pi talk session gets **no bash** (#127): it reaches the hub through
-the `hub_*` tools of the pi hub bridge (`packages/pi-hub-bridge`), which act as the agent with the token in
-`HUB_TOKEN_FILE`, send `HUB_TRIGGER` as `Hub-Trigger`, and frame and sanitize what they return like the bridge's
-deliveries. The hub embeds the bridge of its own version (`internal/pibridge`, #142): the daemon extracts it to
-`$XDG_DATA_HOME/ai-hub/pi-hub-bridge/<content hash>` (default `~/.local/share/…`; written to a 0700 temporary directory
-and renamed into place, reused while the bridge is unchanged, old ones pruned) and loads it with `-e`; the startup
-log shows it as `pi_bridge`. `--pi-bridge <dir>` loads another one, e.g. `./packages/pi-hub-bridge` when working on the
-bridge. Before it starts, it checks that the bridge's `package.json` lists every tool of the recipe (`aiHub.tools`);
-a bridge without them (one from before #127) means `hub daemon --harness pi` refuses to start, instead of falling back
-to bash. `--no-mcp` keeps MCP tools out (`--tools` would keep
-them). The tools are registered inactive, so interactive pi sessions with the bridge installed don't get them unless
-enabled. Woken sessions never get `HUB_BRIDGE`, so the bridge's inbox poller stays off in them.
+Both recipes reach the hub through the `hub` CLI only (ADR-0029). pi can't allow `bash` for one command only, so
+**a woken pi session has bash: your wake approval is the control** (ADR-0029). That's an accepted risk while the hub
+is used by a small team who all know each other; isolation (an OS or VM boundary around the harness) becomes
+mandatory before `auto` wake for others' messages, external content in threads, work mode or a wider team.
+`--no-mcp` keeps your MCP tools out (`--tools` would keep them) and `--no-extensions` your pi extensions and
+packages, so a woken session has only the listed tools.
 
 Work mode (a session that may change code, in its own worktree) isn't built yet: the daemon always asks for and runs
 talk mode.
@@ -108,14 +103,6 @@ than its trigger; a person's message is 0. Past the agent's `max_agent_hops` (de
 these limits (reasons `agent_loop_limit`, `agent_budget_exceeded`), so the daemon dismisses that item instead of
 running a turn. A person's message lets the agents carry on. Agent tokens' writes are also rate limited (60 a
 minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica); the daemon's own calls count too.
-
-## Live sessions win
-A live session that long-polls the inbox (the pi hub bridge) must get its items, not the daemon. The daemon only takes
-items at least `--min-age` old (default 15s, `next_inbox_item?min_age=`): a live bridge polls without it and gets new
-items at once; when none is running, the daemon takes them after `--min-age`. Pass `--min-age 0` when you never run
-a live session. With `/hub on`, the bridge takes only its own threads (#83): it holds their thread sessions and polls
-with `next_inbox_item?holder=`, and the daemon leaves those threads alone (step 2); every other thread is the
-daemon's. (`/hub on --all` takes every thread into the live session.)
 
 ## Delivery, restarts and failures
 - Items are delivered under a 5-minute lease (#61). The daemon settles an item only after its turn: if it stops or

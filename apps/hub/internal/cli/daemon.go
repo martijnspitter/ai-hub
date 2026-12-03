@@ -23,9 +23,8 @@ import (
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
 		harness, workdir, bin string
-		piBridge              string
 		maxParallel           int
-		minAge, freshFor      time.Duration
+		freshFor              time.Duration
 	)
 	cmd := &cobra.Command{
 		Use:   "daemon [--harness pi|claude-code]",
@@ -46,18 +45,15 @@ Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS, HUB_
 workdir's origin remote, normalised) to say who answered and in which repo. With several runners, a thread stays
 with the runner that started its session while that runner is connected.
 
-pi has no way to allow bash for hub commands only, so pi sessions get no bash: they reach the hub through the
-hub_* tools of the pi hub bridge. The hub carries the bridge of its own version and extracts it (see hub pi path),
-so hub daemon --harness pi needs no flag; --pi-bridge <dir> loads another one, e.g. ./packages/pi-hub-bridge when
-working on the bridge itself. Without a bridge that has the hub tools, hub daemon --harness pi doesn't start.
+Every harness reaches the hub through the hub CLI only (ADR-0029). Claude Code sessions may run bash for hub
+commands only. pi can't narrow bash, so a woken pi session has bash: your wake approval is the control
+(ADR-0029). pi sessions load none of your pi extensions or MCP tools.
 
-Live sessions win: the daemon only takes items at least --min-age old, so a live session long-polling the inbox
-(the pi hub bridge) gets new ones first. Pass --min-age 0 when you run no live session. One turn per thread at a
-time (a message that arrives during a turn joins the thread's session in the next one), --max-parallel threads at
-once. A thread's session idle longer than --fresh-for is replaced by a new one that rereads the thread;
-hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
+One turn per thread at a time (a message that arrives during a turn joins the thread's session in the next one),
+--max-parallel threads at once. A thread's session idle longer than --fresh-for is replaced by a new one that
+rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 		Args: func(cmd *cobra.Command, args []string) error {
-			// `--harness --pi-bridge x` takes the next flag as the harness and x as an argument.
+			// `--harness --workdir x` takes the next flag as the harness and x as an argument.
 			if strings.HasPrefix(harness, "-") {
 				return &exitError{code: ExitUsage, msg: "--harness needs " + strings.Join(daemon.HarnessNames(), " or ")}
 			}
@@ -70,16 +66,6 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 			}
 			if bin != "" {
 				recipe.Bin = bin
-			}
-			if len(recipe.HubTools) > 0 {
-				dir, err := piBridgeDir(piBridge)
-				if err != nil {
-					return err
-				}
-				if dir, err = recipe.CheckBridge(dir); err != nil {
-					return &exitError{code: ExitConfig, msg: err.Error(), hint: "leave out --pi-bridge: this hub carries a bridge with the hub tools"}
-				}
-				recipe.Extension = dir
 			}
 			if _, err := exec.LookPath(recipe.Bin); err != nil {
 				return &exitError{code: ExitConfig, msg: fmt.Sprintf("can't find %s: %v", recipe.Bin, err), hint: "install it, or pass its path with --harness-bin"}
@@ -114,7 +100,7 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 			defer stop()
 			d := daemon.New(daemon.Config{
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Workdir: dir, Env: os.Environ(),
-				MaxParallel: maxParallel, MinAge: minAge, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
+				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
 				RunnerID: creds.runnerID, Repo: repo,
 			})
 			return d.Run(ctx)
@@ -123,9 +109,7 @@ hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
 	cmd.Flags().StringVar(&harness, "harness", daemon.Pi.Harness, "the harness to run: "+strings.Join(daemon.HarnessNames(), " or "))
 	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
 	cmd.Flags().StringVar(&workdir, "workdir", ".", "the checkout sessions run in")
-	cmd.Flags().StringVar(&piBridge, "pi-bridge", "", "the pi hub bridge pi sessions load their hub tools from (default: the one this hub carries)")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
-	cmd.Flags().DurationVar(&minAge, "min-age", daemon.DefaultMinAge, "only take items at least this old, so live sessions get them first")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
 	return cmd

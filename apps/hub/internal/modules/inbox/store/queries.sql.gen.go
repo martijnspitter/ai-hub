@@ -155,11 +155,9 @@ const lockNextDeliverable = `-- name: LockNextDeliverable :one
 SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
 WHERE recipient_id = $1::text
   AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= $2::timestamptz)))
-  AND created_at <= $3::timestamptz
-  AND ($4::text IS NULL OR kind = $4::text)
-  AND ($5::text IS NULL OR thread_id = $5::text)
-  AND ($6::text[] IS NULL OR thread_id = ANY($6::text[]))
-  AND NOT (thread_id = ANY(COALESCE($7::text[], '{}')))
+  AND ($3::text IS NULL OR kind = $3::text)
+  AND ($4::text IS NULL OR thread_id = $4::text)
+  AND NOT (thread_id = ANY(COALESCE($5::text[], '{}')))
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED
@@ -168,24 +166,20 @@ FOR UPDATE SKIP LOCKED
 type LockNextDeliverableParams struct {
 	RecipientID   string
 	Now           time.Time
-	CreatedBefore time.Time
 	Kind          *string
 	ThreadID      *string
-	ThreadIds     []string
 	SkipThreadIds []string
 }
 
 // The recipient's oldest deliverable item matching the filters, locked: pending, or delivered with a lease that
-// expired at now (domain.Item.Deliverable), and created at or before created_before (next_inbox_item's min_age).
-// Items another poller has locked are skipped, so two pollers never get the same one.
+// expired at now (domain.Item.Deliverable). Items another poller has locked are skipped, so two pollers never get
+// the same one.
 func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverableParams) (InboxItem, error) {
 	row := q.db.QueryRow(ctx, lockNextDeliverable,
 		arg.RecipientID,
 		arg.Now,
-		arg.CreatedBefore,
 		arg.Kind,
 		arg.ThreadID,
-		arg.ThreadIds,
 		arg.SkipThreadIds,
 	)
 	var i InboxItem
@@ -203,43 +197,6 @@ func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverab
 		&i.LeaseExpiresAt,
 	)
 	return i, err
-}
-
-const oldestTooYoungPending = `-- name: OldestTooYoungPending :one
-SELECT created_at FROM inbox_items
-WHERE recipient_id = $1::text AND state = 'pending'
-  AND ($2::text IS NULL OR kind = $2::text)
-  AND ($3::text IS NULL OR thread_id = $3::text)
-  AND ($4::text[] IS NULL OR thread_id = ANY($4::text[]))
-  AND NOT (thread_id = ANY(COALESCE($5::text[], '{}')))
-  AND created_at > $6::timestamptz
-ORDER BY created_at
-LIMIT 1
-`
-
-type OldestTooYoungPendingParams struct {
-	RecipientID   string
-	Kind          *string
-	ThreadID      *string
-	ThreadIds     []string
-	SkipThreadIds []string
-	CreatedBefore time.Time
-}
-
-// When the oldest pending item matching the filters that is still younger than min_age (created after
-// created_before) was created, so a long-poll with min_age knows when it becomes deliverable.
-func (q *Queries) OldestTooYoungPending(ctx context.Context, arg OldestTooYoungPendingParams) (time.Time, error) {
-	row := q.db.QueryRow(ctx, oldestTooYoungPending,
-		arg.RecipientID,
-		arg.Kind,
-		arg.ThreadID,
-		arg.ThreadIds,
-		arg.SkipThreadIds,
-		arg.CreatedBefore,
-	)
-	var created_at time.Time
-	err := row.Scan(&created_at)
-	return created_at, err
 }
 
 const openItemsOfMessage = `-- name: OpenItemsOfMessage :many

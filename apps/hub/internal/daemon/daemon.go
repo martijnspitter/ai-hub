@@ -29,7 +29,6 @@ type Config struct {
 	Holder    string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
 
 	MaxParallel int           // turns that run at once, in different threads (default 2)
-	MinAge      time.Duration // only take items at least this old, so a live session gets them first (default 15s)
 	FreshFor    time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
 	Hold        time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
 	Poll        time.Duration // the inbox long-poll (default 30s)
@@ -59,9 +58,6 @@ func (c Config) withDefaults() Config {
 	if c.MaxParallel <= 0 {
 		c.MaxParallel = 2
 	}
-	if c.MinAge < 0 {
-		c.MinAge = 0
-	}
 	if c.FreshFor <= 0 {
 		c.FreshFor = 12 * time.Hour
 	}
@@ -86,9 +82,6 @@ func (c Config) withDefaults() Config {
 	}
 	return c
 }
-
-// DefaultMinAge is how old an item must be before the daemon takes it, unless configured otherwise.
-const DefaultMinAge = 15 * time.Second
 
 // Daemon is one running hub daemon.
 type Daemon struct {
@@ -131,11 +124,7 @@ var errStop = errors.New("stop")
 // Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
 // ctx stops them). It fails at once when the hub refuses the token.
 func (d *Daemon) Run(ctx context.Context) error {
-	attrs := []any{"holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "min_age", d.cfg.MinAge, "workdir", d.cfg.Workdir, "repo", d.cfg.Repo}
-	if d.cfg.Recipe.Extension != "" {
-		attrs = append(attrs, "pi_bridge", d.cfg.Recipe.Extension)
-	}
-	d.log.InfoContext(ctx, "hub daemon running", attrs...)
+	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "workdir", d.cfg.Workdir, "repo", d.cfg.Repo)
 	stopReporting := func() {}
 	if d.cfg.Runner != nil {
 		d.report(ctx, d.presence()) // before the first turn: its sessions' repo must be in the reported inventory
@@ -193,10 +182,10 @@ func sleep(ctx context.Context, d time.Duration) {
 	}
 }
 
-// next long-polls the inbox for an item at least MinAge old; nil when none arrived.
+// next long-polls the inbox for an item; nil when none arrived.
 func (d *Daemon) next(ctx context.Context) (*client.InboxItem, error) {
-	wait, minAge := int(d.cfg.Poll.Seconds()), int(d.cfg.MinAge.Seconds())
-	resp, err := d.cfg.API.NextInboxItemWithResponse(ctx, &client.NextInboxItemParams{Wait: &wait, MinAge: &minAge})
+	wait := int(d.cfg.Poll.Seconds())
+	resp, err := d.cfg.API.NextInboxItemWithResponse(ctx, &client.NextInboxItemParams{Wait: &wait})
 	switch {
 	case err != nil:
 		return nil, err

@@ -59,7 +59,6 @@ type Turn struct {
 	TokenFile    string    `json:"token_file"`
 	TokenInEnv   bool      `json:"token_in_env"`
 	Trigger      string    `json:"trigger"`
-	Bridge       string    `json:"bridge"`
 	Repo         string    `json:"repo"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
@@ -246,11 +245,11 @@ func newRig(t *testing.T) rig {
 
 // config is a daemon for Anna's agent that runs the fake harness with recipe's arguments; env adds to the fake's.
 func (r rig) config(recipe daemon.Recipe, env ...string) daemon.Config {
-	recipe.Bin, recipe.Extension = fakeHarness, "/opt/pi-hub-bridge"
+	recipe.Bin = fakeHarness
 	return daemon.Config{
 		API: r.agent, Server: r.base, TokenFile: r.tokenFile, Recipe: recipe, Workdir: r.workdir,
-		Env:    append(append(os.Environ(), "HUB_TOKEN="+r.token, "HUB_BRIDGE=1", "FAKE_HARNESS_LOG="+r.log), env...),
-		MinAge: 0, Poll: 5 * time.Second, Hold: 30 * time.Second,
+		Env:  append(append(os.Environ(), "HUB_TOKEN="+r.token, "FAKE_HARNESS_LOG="+r.log), env...),
+		Poll: 5 * time.Second, Hold: 30 * time.Second,
 	}
 }
 
@@ -327,7 +326,7 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 			// The turn ran in the workdir, as the agent through the token file, labelled with its harness and thread.
 			if turn.Thread != question.ThreadId || turn.Dir != r.workdir || turn.Harness != recipe.Harness || turn.TokenFile != r.tokenFile ||
 				turn.TokenInEnv || turn.SessionLabel != "thread "+question.ThreadId || slices.Contains(turn.Args, r.token) ||
-				turn.Trigger != question.Id || turn.Bridge != "" {
+				turn.Trigger != question.Id {
 				t.Fatalf("the turn's environment: %+v", turn)
 			}
 			// The prompt points at the thread; the message itself never goes into it.
@@ -462,47 +461,7 @@ func TestWakeAsksWaitForTheOwnerWhileOtherThreadsFlow(t *testing.T) {
 	}
 }
 
-// Live sessions win (#14): the daemon only takes items at least MinAge old, so a live session long-polling the
-// inbox (the pi bridge) gets fresh ones first; when none does, the daemon takes them once they are old enough.
-func TestLiveSessionsGetFreshItemsFirst(t *testing.T) {
-	r := newRig(t)
-	cfg := r.config(daemon.Pi)
-	cfg.MinAge = 2 * time.Second
-	run(t, cfg)
-	ctx := context.Background()
-
-	// A live bridge long-polls the inbox without min_age and takes the item at once.
-	taken := make(chan *client.InboxItem, 1)
-	go func() {
-		resp, err := r.agent.NextInboxItemWithResponse(ctx, &client.NextInboxItemParams{Wait: ptr(10)})
-		if err != nil {
-			taken <- nil
-			return
-		}
-		taken <- resp.JSON200
-	}()
-	time.Sleep(300 * time.Millisecond)
-	live := dm(t, r.anna, "anna/agent", "For my open pi session")
-	it := <-taken
-	if it == nil || it.MessageId != live.Id {
-		t.Fatalf("the live session got: %+v", it)
-	}
-	if resp, _ := r.agent.AckInboxItemWithResponse(ctx, it.Id, &client.AckInboxItemParams{IdempotencyKey: uuid.NewString()}); resp.JSON200 == nil {
-		t.Fatalf("ack: %s", resp.Body)
-	}
-	// Without a live session, the daemon takes the next one once it is old enough.
-	start := time.Now()
-	later := dm(t, r.anna, "anna/agent", "Nobody's session is open now")
-	eventually(t, "the daemon answered", func() bool { return len(agentReplies(t, r.anna, later.ThreadId)) == 1 })
-	if waited := time.Since(start); waited < 2*time.Second {
-		t.Fatalf("the daemon took a fresh item after %s", waited)
-	}
-	if got := r.turnsIn(t, live.ThreadId); len(got) != 0 {
-		t.Fatalf("the daemon ran the live session's item: %+v", got)
-	}
-}
-
-// A session another process holds (an interactive session, another runner) is never resumed: the daemon leaves the
+// A session another process holds (another runner) is never resumed: the daemon leaves the
 // thread's items for later (ADR-0006).
 func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {
 	r := newRig(t)
@@ -510,8 +469,8 @@ func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {
 	question := dm(t, r.anna, "anna/agent", "Hello")
 	started, _ := r.agent.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: uuid.NewString()},
 		client.StartThreadSessionRequest{
-			ThreadId: question.ThreadId, Harness: "pi", ResumeId: "interactive", Mode: client.WakeModeTalk,
-			Holder: "pi-bridge@anna-laptop", HoldSeconds: ptr(600),
+			ThreadId: question.ThreadId, Harness: "pi", ResumeId: "desktop", Mode: client.WakeModeTalk,
+			Holder: "hub-daemon@anna-desktop/1", HoldSeconds: ptr(600),
 		})
 	if started.JSON201 == nil {
 		t.Fatalf("start_thread_session: %s", started.Body)
@@ -522,7 +481,7 @@ func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {
 	if got := r.turns(t); len(got) != 0 {
 		t.Fatalf("the daemon ran a session held elsewhere: %+v", got)
 	}
-	if s := sessions(t, r.anna, question.ThreadId); len(s) != 1 || s[0].Holder == nil || *s[0].Holder != "pi-bridge@anna-laptop" {
+	if s := sessions(t, r.anna, question.ThreadId); len(s) != 1 || s[0].Holder == nil || *s[0].Holder != "hub-daemon@anna-desktop/1" {
 		t.Fatalf("the session stays with its holder: %+v", s)
 	}
 }

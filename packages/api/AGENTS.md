@@ -27,8 +27,8 @@ version, and before 1.0 also the same minor (`apps/hub/internal/platform/buildin
 - **Breaking** (removing or renaming an operation, field or enum value, a new required input, changed meaning): bump
   the minor while we're at 0.x (`0.1.3` → `0.2.0`), the major from 1.0.
 - **Additive** (a new operation, optional field or enum value clients may ignore): bump the patch at 0.x, the minor from 1.0.
-- Update the copies clients build with: `apps/web/src/shared/api/api-version.ts` and
-  `packages/pi-hub-bridge/src/api/api-version.ts` (their tests fail until they match). The Go CLI reads the spec.
+- Update the copy the web app builds with: `apps/web/src/shared/api/api-version.ts` (its test fails until it
+  matches). The Go CLI reads the spec.
 - `get_server_info` always answers, whatever the client's version: it's how a refused client learns what to install.
 
 ## Browser sessions and CSRF (`cookieAuth`)

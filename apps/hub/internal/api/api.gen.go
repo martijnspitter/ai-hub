@@ -2152,16 +2152,6 @@ type NextInboxItemParams struct {
 	// ThreadId Only items in this thread (the root message's id, see `Thread.id`).
 	ThreadId *string `form:"thread_id,omitempty" json:"thread_id,omitempty"`
 
-	// MinAge Only items created at least this many seconds ago. A runner (`hub daemon`) passes it so that a live
-	// session polling without it gets fresh items first (live sessions win, #14); a long-poll returns the item
-	// as soon as it is old enough.
-	MinAge *int `form:"min_age,omitempty" json:"min_age,omitempty"`
-
-	// Holder Only items in threads whose open thread session this holder holds (start_thread_session,
-	// hold_thread_session; a hold that expired doesn't count), so a live session takes only its own threads
-	// and leaves the rest to the runner (#83). Holding no thread's session, it gets nothing.
-	Holder *ThreadSessionHolder `form:"holder,omitempty" json:"holder,omitempty"`
-
 	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
 	HubHarness *Harness `json:"Hub-Harness,omitempty"`
 
@@ -5494,32 +5484,6 @@ func (siw *ServerInterfaceWrapper) NextInboxItem(w http.ResponseWriter, r *http.
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "thread_id"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "min_age" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "min_age", r.URL.Query(), &params.MinAge, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "min_age"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "min_age", Err: err})
-		}
-		return
-	}
-
-	// ------------- Optional query parameter "holder" -------------
-
-	err = runtime.BindQueryParameterWithOptions("form", true, false, "holder", r.URL.Query(), &params.Holder, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
-	if err != nil {
-		var requiredError *runtime.RequiredParameterError
-		if errors.As(err, &requiredError) {
-			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "holder"})
-		} else {
-			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "holder", Err: err})
 		}
 		return
 	}

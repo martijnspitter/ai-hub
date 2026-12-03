@@ -267,37 +267,3 @@ func (q *Queries) SetReleased(ctx context.Context, arg SetReleasedParams) error 
 	_, err := q.db.Exec(ctx, setReleased, arg.ID, arg.State, arg.UpdatedAt)
 	return err
 }
-
-const threadsHeldBy = `-- name: ThreadsHeldBy :many
-SELECT thread_id FROM thread_sessions
-WHERE agent_id = $1::text AND holder = $2::text AND state <> 'ended'
-  AND held_until > $3::timestamptz
-ORDER BY thread_id
-`
-
-type ThreadsHeldByParams struct {
-	AgentID string
-	Holder  string
-	Now     time.Time
-}
-
-// The threads whose open session of the agent this holder holds at now (a hold that expired doesn't count).
-func (q *Queries) ThreadsHeldBy(ctx context.Context, arg ThreadsHeldByParams) ([]string, error) {
-	rows, err := q.db.Query(ctx, threadsHeldBy, arg.AgentID, arg.Holder, arg.Now)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []string
-	for rows.Next() {
-		var thread_id string
-		if err := rows.Scan(&thread_id); err != nil {
-			return nil, err
-		}
-		items = append(items, thread_id)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}

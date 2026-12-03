@@ -3,15 +3,12 @@ package cli
 import (
 	"bytes"
 	"context"
-	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/pibridge"
 )
 
 // hub daemon runs with the agent's token only, never with the owner's sign-in (ADR-0027).
@@ -28,25 +25,23 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 		t.Skip("no true(1) on this system")
 	}
 	agentToken := mintAgentToken(t)
-	bridge := filepath.Join("..", "..", "..", "..", "packages", "pi-hub-bridge")
 
-	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--pi-bridge", bridge); code != ExitUnauthenticated || !strings.Contains(errOut, "hub agent token") {
+	if code, _, errOut := run(t, "daemon", "--harness-bin", harness); code != ExitUnauthenticated || !strings.Contains(errOut, "hub agent token") {
 		t.Fatalf("daemon on the owner's sign-in: %d %q", code, errOut)
 	}
 	if code, _, errOut := run(t, "daemon", "--harness", "codex"); code != ExitUsage || !strings.Contains(errOut, "claude-code, pi") {
 		t.Fatalf("daemon with an unknown harness: %d %q", code, errOut)
 	}
 	// A missing harness value takes the next flag; that used to end in `unknown command "./…"`.
-	if code, _, errOut := run(t, "daemon", "--harness", "--pi-bridge", bridge); code != ExitUsage || !strings.Contains(errOut, "--harness needs claude-code or pi") {
+	if code, _, errOut := run(t, "daemon", "--harness", "--workdir", "."); code != ExitUsage || !strings.Contains(errOut, "--harness needs claude-code or pi") {
 		t.Fatalf("daemon --harness without a value: %d %q", code, errOut)
 	}
-	if code, _, errOut := run(t, "daemon", "--harness-bin", "/nonexistent/pi", "--pi-bridge", bridge); code != ExitConfig {
+	if code, _, errOut := run(t, "daemon", "--harness-bin", "/nonexistent/pi"); code != ExitConfig {
 		t.Fatalf("daemon without its harness: %d %q", code, errOut)
 	}
-	// pi without a bridge that has the hub tools doesn't start: no falling back to bash (#127).
-	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--pi-bridge", t.TempDir()); code != ExitConfig ||
-		!strings.Contains(errOut, "hub tools") || !strings.Contains(errOut, "leave out --pi-bridge") {
-		t.Fatalf("daemon --harness pi without the bridge: %d %q", code, errOut)
+	// No live sessions compete for the inbox any more, so there is no --min-age (ADR-0029).
+	if code, _, errOut := run(t, "daemon", "--harness-bin", harness, "--min-age", "0"); code != ExitUsage {
+		t.Fatalf("daemon --min-age: %d %q", code, errOut)
 	}
 
 	t.Setenv("HUB_TOKEN", agentToken)
@@ -56,46 +51,6 @@ func TestDaemonRunsOnlyWithAnAgentToken(t *testing.T) {
 	if code := RunContext(ctx, []string{"daemon", "--harness", "claude-code", "--harness-bin", harness}, strings.NewReader(""), &out, &errOut); code != ExitOK ||
 		!strings.Contains(errOut.String(), "hub daemon running") || strings.Contains(errOut.String(), agentToken) {
 		t.Fatalf("daemon with an agent token: %d %q", code, errOut.String())
-	}
-}
-
-// hub daemon --harness pi needs no flag: it loads the bridge the hub carries, extracted (#142); --pi-bridge loads
-// another one.
-func TestDaemonLoadsTheBridgeTheHubCarries(t *testing.T) {
-	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
-	t.Setenv("XDG_DATA_HOME", t.TempDir())
-	t.Setenv("HUB_SERVER", startHub(t))
-	t.Setenv("HUB_TOKEN_FILE", "")
-	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
-		t.Fatalf("login: %s", errOut)
-	}
-	harness, err := exec.LookPath("true") // stands in for pi; nothing arrives, so it never runs
-	if err != nil {
-		t.Skip("no true(1) on this system")
-	}
-	t.Setenv("HUB_TOKEN", mintAgentToken(t))
-	hash, err := pibridge.Hash(pibridge.Files())
-	if err != nil {
-		t.Fatal(err)
-	}
-	checkout, err := filepath.Abs(filepath.Join("..", "..", "..", "..", "packages", "pi-hub-bridge"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, tc := range []struct {
-		args []string
-		want string
-	}{
-		{nil, filepath.Join(os.Getenv("XDG_DATA_HOME"), "ai-hub", "pi-hub-bridge", hash)},
-		{[]string{"--pi-bridge", checkout}, checkout},
-	} {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		var out, errOut bytes.Buffer
-		code := RunContext(ctx, append([]string{"daemon", "--harness", "pi", "--harness-bin", harness}, tc.args...), strings.NewReader(""), &out, &errOut)
-		cancel()
-		if code != ExitOK || !strings.Contains(errOut.String(), "pi_bridge="+tc.want+"\n") {
-			t.Errorf("daemon %v: %d, want pi_bridge=%s in %q", tc.args, code, tc.want, errOut.String())
-		}
 	}
 }
 

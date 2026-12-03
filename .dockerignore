@@ -1,6 +1,5 @@
 # Keep the build context small; never exclude files the binary embeds (apps/hub/migrations/, and the sources `make
-# assets` copies into apps/hub: packages/api/openapi.yaml, skills/hub/SKILL.md, packages/pi-hub-bridge) or the web app
-# it builds (apps/web/).
+# assets` copies into apps/hub: packages/api/openapi.yaml, skills/hub/SKILL.md) or the web app it builds (apps/web/).
 .git
 .github
 .claude

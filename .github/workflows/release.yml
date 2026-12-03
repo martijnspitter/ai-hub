@@ -1,7 +1,7 @@
 name: release
 
-# A `v*` tag publishes a release: hub for macOS and Linux (arm64, amd64, web app embedded), the pi bridge stamped with
-# the tag's version, the install script, SHA-256 checksums, and the container image on GHCR.
+# A `v*` tag publishes a release: hub for macOS and Linux (arm64, amd64, web app embedded), the install script,
+# SHA-256 checksums, and the container image on GHCR.
 # Pull requests run the same build as a dry run (nothing is published) and try the install script on it.
 on:
   push:
@@ -18,9 +18,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "apps/hub/go.mod"
-      - "apps/hub/internal/pibridge/**"
       - "apps/hub/internal/webembed/**"
-      - "packages/pi-hub-bridge/package.json"
 
 permissions:
   contents: read
@@ -49,7 +47,6 @@ jobs:
         run: |
           HUB_INSTALL_BASE_URL="file://$PWD/dist" sh deploy/install.sh --dir "$RUNNER_TEMP/bin"
           "$RUNNER_TEMP/bin/hub" version
-          XDG_DATA_HOME="$RUNNER_TEMP/data" "$RUNNER_TEMP/bin/hub" pi path # the hub carries the pi bridge (#142)
       - uses: actions/upload-artifact@v7
         with:
           name: dist

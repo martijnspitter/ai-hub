@@ -31,13 +31,8 @@ type Service struct {
 	directory auth.Directory
 	wake      *eventstore.Listener
 	clock     kernel.Clock
-	held      ThreadsHeldBy
 	routed    ThreadsOfOtherRunners
 }
-
-// ThreadsHeldBy lists the threads whose open session of the agent holder holds now. The sessions module
-// implements it (next_inbox_item?holder=, #83).
-type ThreadsHeldBy func(ctx context.Context, agentID, holder string) ([]string, error)
 
 // ThreadsOfOtherRunners lists the agent's threads that belong to another connected runner than runnerID: their
 // open session runs on its machine. The sessions module implements it (routing between runners, #139).
@@ -45,9 +40,6 @@ type ThreadsOfOtherRunners func(ctx context.Context, agentID, runnerID string) (
 
 // Option configures the service.
 type Option func(*Service)
-
-// WithThreadsHeldBy lets Next filter by holder; without it, a holder holds no thread.
-func WithThreadsHeldBy(held ThreadsHeldBy) Option { return func(s *Service) { s.held = held } }
 
 // WithThreadsOfOtherRunners lets Next route threads between an agent's runners; without it, any runner gets any item.
 func WithThreadsOfOtherRunners(routed ThreadsOfOtherRunners) Option {
@@ -75,10 +67,8 @@ type ItemView struct {
 
 // Filter narrows which items Next hands out. Empty fields match everything.
 type Filter struct {
-	Kind     string        // one of domain.Kinds
-	ThreadID string        // the thread's root message id
-	MinAge   time.Duration // only items created at least this long ago (a runner leaves fresh items to live sessions)
-	Holder   string        // only items in threads whose open session this holder holds (a live session's own, #83)
+	Kind     string // one of domain.Kinds
+	ThreadID string // the thread's root message id
 }
 
 func (f Filter) kind() *string     { return nonEmpty(f.Kind) }
@@ -170,8 +160,8 @@ func (s *Service) Item(ctx context.Context, a auth.Actor, id string) (ItemView, 
 
 // Next hands the actor's oldest deliverable item matching f to the caller and marks it delivered under a lease
 // (domain.DeliveryLease), so no other poller gets it until the lease expires unacked. Deliverable: pending, or
-// delivered with an expired lease. Without one it waits up to wait for one to arrive (or to become old enough for
-// f.MinAge, or a lease to expire; it looks again every recheck), or until stop closes; ok is false when nothing arrived.
+// delivered with an expired lease. Without one it waits up to wait for one to arrive (or a lease to expire; it looks
+// again every recheck), or until stop closes; ok is false when nothing arrived.
 func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Duration, stop <-chan struct{}) (view ItemView, ok bool, err error) {
 	if f.Kind != "" && !slices.Contains(domain.Kinds, f.Kind) {
 		return ItemView{}, false, errInvalidKind
@@ -187,15 +177,11 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 	tick := time.NewTicker(recheck)
 	defer tick.Stop()
 	for {
-		threads, err := s.threads(ctx, a, f) // again on every look: the holder may have taken a thread meanwhile
+		skip, err := s.otherRunnersThreads(ctx, a) // again on every look: runners may have connected or gone offline
 		if err != nil {
 			return ItemView{}, false, err
 		}
-		skip, err := s.otherRunnersThreads(ctx, a) // and runners may have connected or gone offline
-		if err != nil {
-			return ItemView{}, false, err
-		}
-		id, err := s.deliverNext(ctx, a, f, threads, skip)
+		id, err := s.deliverNext(ctx, a, f, skip)
 		if err != nil {
 			return ItemView{}, false, err
 		}
@@ -206,13 +192,8 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 		if wait <= 0 {
 			return ItemView{}, false, nil
 		}
-		mature, err := s.untilMature(ctx, a, f, threads, skip)
-		if err != nil {
-			return ItemView{}, false, err
-		}
 		select {
 		case <-wake:
-		case <-mature:
 		case <-tick.C:
 		case <-deadline.C:
 			return ItemView{}, false, nil
@@ -222,22 +203,6 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 			return ItemView{}, false, nil
 		}
 	}
-}
-
-// threads are the threads f.Holder holds for a (nil without a holder: every thread). A holder that holds none gets
-// an empty, non-nil list: no item matches.
-func (s *Service) threads(ctx context.Context, a auth.Actor, f Filter) ([]string, error) {
-	if f.Holder == "" {
-		return nil, nil
-	}
-	if s.held == nil {
-		return []string{}, nil
-	}
-	held, err := s.held(ctx, a.ID, f.Holder)
-	if held == nil {
-		held = []string{}
-	}
-	return held, err
 }
 
 // otherRunnersThreads are the threads a runner's Next skips: those of the agent's other connected runners (#139).
@@ -253,34 +218,12 @@ func (s *Service) otherRunnersThreads(ctx context.Context, a auth.Actor) ([]stri
 	return threads, err
 }
 
-// untilMature fires when the oldest pending item that f.MinAge holds back becomes old enough; nil (never) without one.
-func (s *Service) untilMature(ctx context.Context, a auth.Actor, f Filter, threads, skip []string) (<-chan time.Time, error) {
-	if f.MinAge <= 0 || (threads != nil && len(threads) == 0) {
-		return nil, nil
-	}
-	now := s.clock.Now()
-	created, err := s.q.OldestTooYoungPending(ctx, store.OldestTooYoungPendingParams{
-		RecipientID: a.ID, Kind: f.kind(), ThreadID: f.threadID(), ThreadIds: threads, SkipThreadIds: skip, CreatedBefore: now.Add(-f.MinAge),
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
-	return time.After(max(created.Add(f.MinAge).Sub(now), 0)), nil
-}
-
-// deliverNext marks the oldest matching deliverable item in threads (nil: any) and not in skip delivered and
-// returns its id, or "" when there is none.
-func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, threads, skip []string) (string, error) {
-	if threads != nil && len(threads) == 0 {
-		return "", nil
-	}
+// deliverNext marks the oldest matching deliverable item not in skip delivered and returns its id, or "" when there
+// is none.
+func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, skip []string) (string, error) {
 	now := s.clock.Now()
 	params := store.LockNextDeliverableParams{
-		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), ThreadIds: threads, SkipThreadIds: skip,
-		CreatedBefore: now.Add(-max(f.MinAge, 0)),
+		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), SkipThreadIds: skip,
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("next_inbox_item", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
