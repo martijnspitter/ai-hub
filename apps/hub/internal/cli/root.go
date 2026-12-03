@@ -139,6 +139,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newHandoffCmd(opts, stdin, stdout, stderr),
 		newInitCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
+		newStatusCmd(opts, stdout),
 	)
 	return root
 }

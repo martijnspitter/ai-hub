@@ -1,0 +1,6 @@
+// Public surface of the work feature: your work in progress at a glance, the home page.
+
+export { type WorkRootState, workReducer } from "./store/work.slice";
+export { workEventTypes } from "./store/work-events";
+export { WorkView } from "./views/work.view";
+export { registerWorkFeature } from "./work.feature";

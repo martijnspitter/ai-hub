@@ -832,6 +832,81 @@ func (e WakeRule) Valid() bool {
 	}
 }
 
+// Defines values for WorkItemKind.
+const (
+	WorkItemKindAsk     WorkItemKind = "ask"
+	WorkItemKindHandoff WorkItemKind = "handoff"
+	WorkItemKindSession WorkItemKind = "session"
+)
+
+// Valid indicates whether the value is a known member of the WorkItemKind enum.
+func (e WorkItemKind) Valid() bool {
+	switch e {
+	case WorkItemKindAsk:
+		return true
+	case WorkItemKindHandoff:
+		return true
+	case WorkItemKindSession:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkSection.
+const (
+	WorkSectionAgent        WorkSection = "agent"
+	WorkSectionDone         WorkSection = "done"
+	WorkSectionWaitingForMe WorkSection = "waiting_for_me"
+	WorkSectionWaitingOn    WorkSection = "waiting_on"
+)
+
+// Valid indicates whether the value is a known member of the WorkSection enum.
+func (e WorkSection) Valid() bool {
+	switch e {
+	case WorkSectionAgent:
+		return true
+	case WorkSectionDone:
+		return true
+	case WorkSectionWaitingForMe:
+		return true
+	case WorkSectionWaitingOn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkState.
+const (
+	WorkStateDone            WorkState = "done"
+	WorkStateFailed          WorkState = "failed"
+	WorkStateIdle            WorkState = "idle"
+	WorkStateWaitingOnAgent  WorkState = "waiting_on_agent"
+	WorkStateWaitingOnPerson WorkState = "waiting_on_person"
+	WorkStateWorking         WorkState = "working"
+)
+
+// Valid indicates whether the value is a known member of the WorkState enum.
+func (e WorkState) Valid() bool {
+	switch e {
+	case WorkStateDone:
+		return true
+	case WorkStateFailed:
+		return true
+	case WorkStateIdle:
+		return true
+	case WorkStateWaitingOnAgent:
+		return true
+	case WorkStateWaitingOnPerson:
+		return true
+	case WorkStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 type Actor struct {
 	DisplayName string `json:"display_name"`
@@ -2343,6 +2418,68 @@ type WakeRequestReason string
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
 type WakeRule string
 
+// WorkItem A piece of work in progress, from a session, an ask or a handoff.
+type WorkItem struct {
+	// AskId The ask to answer (answer_ask), for asks.
+	AskId *string `json:"ask_id"`
+
+	// ChannelId The space (`spc_…`) of the thread.
+	ChannelId string `json:"channel_id"`
+
+	// ChannelName Empty for direct conversations.
+	ChannelName string  `json:"channel_name"`
+	Harness     *string `json:"harness"`
+
+	// Id The session's (`ses_…`), ask's (`ask_…`) or handoff's (`hnd_…`) id.
+	Id   string       `json:"id"`
+	Kind WorkItemKind `json:"kind"`
+	Mode *WakeMode    `json:"mode"`
+	Repo *string      `json:"repo"`
+
+	// Section `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+	// waits on you. `done`: finished in the last day.
+	Section   WorkSection `json:"section"`
+	SessionId *string     `json:"session_id"`
+
+	// Since Since when it has been in this state.
+	Since time.Time `json:"since"`
+
+	// State What the item is doing; `who` says on whom it waits.
+	State WorkState `json:"state"`
+
+	// Status The latest status card of the thread.
+	Status *Card `json:"status"`
+
+	// Stoppable A session of your agent that no process holds: you may stop it (release_thread_session with `ended`).
+	Stoppable bool   `json:"stoppable"`
+	ThreadId  string `json:"thread_id"`
+
+	// Title What it is about: the thread's first line, an ask's question, a handoff's request.
+	Title string `json:"title"`
+
+	// Who Who it waits on, or who waits on you.
+	Who []Actor `json:"who"`
+}
+
+// WorkItemKind defines model for WorkItemKind.
+type WorkItemKind string
+
+// WorkSection `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+// waits on you. `done`: finished in the last day.
+type WorkSection string
+
+// WorkState What the item is doing; `who` says on whom it waits.
+type WorkState string
+
+// WorkStatus defines model for WorkStatus.
+type WorkStatus struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// Items Grouped by section in the order `agent`, `waiting_on`, `waiting_for_me`, `done`.
+	Items []WorkItem `json:"items"`
+}
+
 // After defines model for After.
 type After = string
 
@@ -3486,6 +3623,15 @@ type RequestWakeParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetWorkStatusParams defines parameters for GetWorkStatus.
+type GetWorkStatusParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
@@ -4196,6 +4342,9 @@ type ServerInterface interface {
 	// RequestWake Ask whether my agent may wake up for an inbox item
 	// (POST /wake-requests)
 	RequestWake(w http.ResponseWriter, r *http.Request, params RequestWakeParams)
+	// GetWorkStatus Work in progress at a glance
+	// (GET /work)
+	GetWorkStatus(w http.ResponseWriter, r *http.Request, params GetWorkStatusParams)
 }
 
 // ServerInterfaceWrapper converts contexts to parameters.
@@ -11306,6 +11455,66 @@ func (siw *ServerInterfaceWrapper) RequestWake(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// GetWorkStatus operation middleware
+func (siw *ServerInterfaceWrapper) GetWorkStatus(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetWorkStatusParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetWorkStatus(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 type UnescapedCookieParamError struct {
 	ParamName string
 	Err       error
@@ -11515,6 +11724,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/work", wrapper.GetWorkStatus)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/swarms", wrapper.ListSwarms)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/swarms", wrapper.StartSwarm)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/swarms/{swarm_id}", wrapper.GetSwarm)
@@ -15522,6 +15732,45 @@ func (response RequestWakedefaultApplicationProblemPlusJSONResponse) VisitReques
 	return err
 }
 
+type GetWorkStatusRequestObject struct {
+	Params GetWorkStatusParams
+}
+
+type GetWorkStatusResponseObject interface {
+	VisitGetWorkStatusResponse(w http.ResponseWriter) error
+}
+
+type GetWorkStatus200JSONResponse WorkStatus
+
+func (response GetWorkStatus200JSONResponse) VisitGetWorkStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetWorkStatusdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetWorkStatusdefaultApplicationProblemPlusJSONResponse) VisitGetWorkStatusResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 // StrictServerInterface represents all server handlers.
 type StrictServerInterface interface {
 	// RebuildProjections Rebuild read models from the event log
@@ -15812,6 +16061,9 @@ type StrictServerInterface interface {
 	// RequestWake Ask whether my agent may wake up for an inbox item
 	// (POST /wake-requests)
 	RequestWake(ctx context.Context, request RequestWakeRequestObject) (RequestWakeResponseObject, error)
+	// GetWorkStatus Work in progress at a glance
+	// (GET /work)
+	GetWorkStatus(ctx context.Context, request GetWorkStatusRequestObject) (GetWorkStatusResponseObject, error)
 }
 
 // StrictHandlerFunc and StrictMiddlewareFunc are type aliases rather than
@@ -18628,6 +18880,32 @@ func (sh *strictHandler) RequestWake(w http.ResponseWriter, r *http.Request, par
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RequestWakeResponseObject); ok {
 		if err := validResponse.VisitRequestWakeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetWorkStatus operation middleware
+func (sh *strictHandler) GetWorkStatus(w http.ResponseWriter, r *http.Request, params GetWorkStatusParams) {
+	var request GetWorkStatusRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetWorkStatus(ctx, request.(GetWorkStatusRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetWorkStatus")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetWorkStatusResponseObject); ok {
+		if err := validResponse.VisitGetWorkStatusResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

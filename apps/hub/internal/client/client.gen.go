@@ -830,6 +830,81 @@ func (e WakeRule) Valid() bool {
 	}
 }
 
+// Defines values for WorkItemKind.
+const (
+	WorkItemKindAsk     WorkItemKind = "ask"
+	WorkItemKindHandoff WorkItemKind = "handoff"
+	WorkItemKindSession WorkItemKind = "session"
+)
+
+// Valid indicates whether the value is a known member of the WorkItemKind enum.
+func (e WorkItemKind) Valid() bool {
+	switch e {
+	case WorkItemKindAsk:
+		return true
+	case WorkItemKindHandoff:
+		return true
+	case WorkItemKindSession:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkSection.
+const (
+	WorkSectionAgent        WorkSection = "agent"
+	WorkSectionDone         WorkSection = "done"
+	WorkSectionWaitingForMe WorkSection = "waiting_for_me"
+	WorkSectionWaitingOn    WorkSection = "waiting_on"
+)
+
+// Valid indicates whether the value is a known member of the WorkSection enum.
+func (e WorkSection) Valid() bool {
+	switch e {
+	case WorkSectionAgent:
+		return true
+	case WorkSectionDone:
+		return true
+	case WorkSectionWaitingForMe:
+		return true
+	case WorkSectionWaitingOn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for WorkState.
+const (
+	WorkStateDone            WorkState = "done"
+	WorkStateFailed          WorkState = "failed"
+	WorkStateIdle            WorkState = "idle"
+	WorkStateWaitingOnAgent  WorkState = "waiting_on_agent"
+	WorkStateWaitingOnPerson WorkState = "waiting_on_person"
+	WorkStateWorking         WorkState = "working"
+)
+
+// Valid indicates whether the value is a known member of the WorkState enum.
+func (e WorkState) Valid() bool {
+	switch e {
+	case WorkStateDone:
+		return true
+	case WorkStateFailed:
+		return true
+	case WorkStateIdle:
+		return true
+	case WorkStateWaitingOnAgent:
+		return true
+	case WorkStateWaitingOnPerson:
+		return true
+	case WorkStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 type Actor struct {
 	DisplayName string `json:"display_name"`
@@ -2341,6 +2416,68 @@ type WakeRequestReason string
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
 type WakeRule string
 
+// WorkItem A piece of work in progress, from a session, an ask or a handoff.
+type WorkItem struct {
+	// AskId The ask to answer (answer_ask), for asks.
+	AskId *string `json:"ask_id"`
+
+	// ChannelId The space (`spc_…`) of the thread.
+	ChannelId string `json:"channel_id"`
+
+	// ChannelName Empty for direct conversations.
+	ChannelName string  `json:"channel_name"`
+	Harness     *string `json:"harness"`
+
+	// Id The session's (`ses_…`), ask's (`ask_…`) or handoff's (`hnd_…`) id.
+	Id   string       `json:"id"`
+	Kind WorkItemKind `json:"kind"`
+	Mode *WakeMode    `json:"mode"`
+	Repo *string      `json:"repo"`
+
+	// Section `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+	// waits on you. `done`: finished in the last day.
+	Section   WorkSection `json:"section"`
+	SessionId *string     `json:"session_id"`
+
+	// Since Since when it has been in this state.
+	Since time.Time `json:"since"`
+
+	// State What the item is doing; `who` says on whom it waits.
+	State WorkState `json:"state"`
+
+	// Status The latest status card of the thread.
+	Status *Card `json:"status"`
+
+	// Stoppable A session of your agent that no process holds: you may stop it (release_thread_session with `ended`).
+	Stoppable bool   `json:"stoppable"`
+	ThreadId  string `json:"thread_id"`
+
+	// Title What it is about: the thread's first line, an ask's question, a handoff's request.
+	Title string `json:"title"`
+
+	// Who Who it waits on, or who waits on you.
+	Who []Actor `json:"who"`
+}
+
+// WorkItemKind defines model for WorkItemKind.
+type WorkItemKind string
+
+// WorkSection `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+// waits on you. `done`: finished in the last day.
+type WorkSection string
+
+// WorkState What the item is doing; `who` says on whom it waits.
+type WorkState string
+
+// WorkStatus defines model for WorkStatus.
+type WorkStatus struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// Items Grouped by section in the order `agent`, `waiting_on`, `waiting_for_me`, `done`.
+	Items []WorkItem `json:"items"`
+}
+
 // After defines model for After.
 type After = string
 
@@ -3482,6 +3619,15 @@ type RequestWakeParams struct {
 	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
 	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GetWorkStatusParams defines parameters for GetWorkStatus.
+type GetWorkStatusParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
@@ -5487,6 +5633,18 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetWorkStatus Work in progress at a glance
+	//
+	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+	// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+	// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+	// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+	// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
+	// stopped (`stoppable`, release_thread_session with `ended`).
+	//
+	// Corresponds with GET /work (the `GetWorkStatus` operationId).
+	GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 }
 
 // RebuildProjectionsWithBody Rebuild read models from the event log
@@ -8329,6 +8487,28 @@ func (c *Client) RequestWakeWithBody(ctx context.Context, params *RequestWakePar
 // Corresponds with POST /wake-requests (the `RequestWake` operationId).
 func (c *Client) RequestWake(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRequestWakeRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetWorkStatus Work in progress at a glance
+//
+// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
+// stopped (`stoppable`, release_thread_session with `ended`).
+//
+// Corresponds with GET /work (the `GetWorkStatus` operationId).
+func (c *Client) GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetWorkStatusRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -15125,6 +15305,59 @@ func NewRequestWakeRequestWithBody(server string, params *RequestWakeParams, con
 	return req, nil
 }
 
+// NewGetWorkStatusRequest constructs an http.Request for the GetWorkStatus method
+func NewGetWorkStatusRequest(server string, params *GetWorkStatusParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/work"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
 func (c *Client) applyEditors(ctx context.Context, req *http.Request, additionalEditors []RequestEditorFn) error {
 	for _, r := range c.RequestEditors {
 		if err := r(ctx, req); err != nil {
@@ -16794,6 +17027,20 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /wake-requests (the `RequestWake` operationId).
 	RequestWakeWithResponse(ctx context.Context, params *RequestWakeParams, body RequestWakeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestWakeResponse, error)
+
+	// GetWorkStatusWithResponse Work in progress at a glance
+	//
+	// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+	// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+	// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+	// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+	// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
+	// stopped (`stoppable`, release_thread_session with `ended`).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /work (the `GetWorkStatus` operationId).
+	GetWorkStatusWithResponse(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*GetWorkStatusResponse, error)
 }
 
 type RebuildProjectionsResponse struct {
@@ -21557,6 +21804,54 @@ func (r RequestWakeResponse) ContentType() string {
 	return ""
 }
 
+type GetWorkStatusResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *WorkStatus
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetWorkStatusResponse) GetJSON200() *WorkStatus {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetWorkStatusResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetWorkStatusResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetWorkStatusResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetWorkStatusResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetWorkStatusResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 // RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 //
 // Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -23985,6 +24280,26 @@ func (c *ClientWithResponses) RequestWakeWithResponse(ctx context.Context, param
 		return nil, err
 	}
 	return ParseRequestWakeResponse(rsp)
+}
+
+// GetWorkStatusWithResponse Work in progress at a glance
+//
+// Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
+// stopped (`stoppable`, release_thread_session with `ended`).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /work (the `GetWorkStatus` operationId).
+func (c *ClientWithResponses) GetWorkStatusWithResponse(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*GetWorkStatusResponse, error) {
+	rsp, err := c.GetWorkStatus(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetWorkStatusResponse(rsp)
 }
 
 // ParseRebuildProjectionsResponse parses an HTTP response from a RebuildProjectionsWithResponse call
@@ -27270,6 +27585,39 @@ func ParseRequestWakeResponse(rsp *http.Response) (*RequestWakeResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest WakeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetWorkStatusResponse parses an HTTP response from a GetWorkStatusWithResponse call
+func ParseGetWorkStatusResponse(rsp *http.Response) (*GetWorkStatusResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetWorkStatusResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest WorkStatus
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

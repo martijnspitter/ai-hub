@@ -132,3 +132,18 @@ SELECT author_id FROM messages WHERE thread_id = $1 ORDER BY seq DESC LIMIT sqlc
 SELECT count(*)::int FROM messages m
 WHERE m.thread_id = sqlc.arg(thread_id)::text AND m.author_id LIKE 'agt\_%' AND m.created_at > sqlc.arg(since)::timestamptz
   AND m.seq > coalesce((SELECT max(p.seq) FROM messages p WHERE p.thread_id = sqlc.arg(thread_id)::text AND p.author_id LIKE 'usr\_%'), 0);
+
+-- name: ThreadSummaries :many
+-- What a work overview shows of threads: the root message's body and where it is.
+SELECT t.id AS thread_id, m.body, m.deleted_at, s.id AS space_id, s.kind, s.name
+FROM threads t
+JOIN messages m ON m.id = t.id
+JOIN spaces s ON s.id = t.space_id
+WHERE t.id = ANY(sqlc.arg(thread_ids)::text[]);
+
+-- name: LatestStatusCards :many
+-- The cards of the latest message of each thread that carries a status card.
+SELECT DISTINCT ON (thread_id) thread_id, cards
+FROM messages
+WHERE thread_id = ANY(sqlc.arg(thread_ids)::text[]) AND deleted_at IS NULL AND cards @> '[{"type": "status"}]'::jsonb
+ORDER BY thread_id, seq DESC;

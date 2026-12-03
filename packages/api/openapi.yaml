@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.1
+  version: 0.3.2
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -61,6 +61,8 @@ tags:
     description: The machines that run an agent's sessions, their keys, tokens and presence (ADR-0006).
   - name: memory
     description: What an agent remembers across threads, read by its unit and written by its owner and itself (#84).
+  - name: work
+    description: Work in progress at a glance (#176).
   - name: handoffs
     description: "Asking another agent to take on work, which its owner accepts (glossary: Handoff, #173)."
   - name: tasks
@@ -3842,6 +3844,58 @@ paths:
                 last_seen_at: "2026-12-01T10:30:00Z"
         default:
           $ref: "#/components/responses/Problem"
+  /work:
+    get:
+      operationId: get_work_status
+      tags: [work]
+      summary: Work in progress at a glance
+      description: |
+        Your unit's work in progress (#176): what your agent and its sessions work on, what you and your agent wait on
+        (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
+        your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
+        person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
+        mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
+        stopped (`stoppable`, release_thread_session with `ended`).
+      parameters:
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The work in progress.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkStatus"
+              example:
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                items:
+                  - id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                    kind: session
+                    section: agent
+                    state: working
+                    title: Fix the flaky sync test
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    channel_name: ""
+                    repo: github.com/acme/web-app
+                    mode: work
+                    harness: claude-code
+                    since: "2026-12-01T10:31:00Z"
+                    who: []
+                    ask_id: null
+                    session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                    stoppable: false
+                    status:
+                      type: status
+                      version: 1
+                      data: {title: Fix the flaky sync test, state: working}
+                      text: "Fix the flaky sync test: working"
+        default:
+          $ref: "#/components/responses/Problem"
   /swarms:
     get:
       operationId: list_swarms
@@ -6112,6 +6166,90 @@ components:
           type: [string, "null"]
           format: date-time
           description: When it last changed; null for an agent that never had a runner.
+    WorkSection:
+      type: string
+      enum: [agent, waiting_on, waiting_for_me, done]
+      x-enum-varnames: [WorkSectionAgent, WorkSectionWaitingOn, WorkSectionWaitingForMe, WorkSectionDone]
+      description: |
+        `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
+        waits on you. `done`: finished in the last day.
+    WorkState:
+      type: string
+      enum: [working, waiting_on_person, waiting_on_agent, idle, done, failed]
+      x-enum-varnames: [WorkStateWorking, WorkStateWaitingOnPerson, WorkStateWaitingOnAgent, WorkStateIdle, WorkStateDone, WorkStateFailed]
+      description: What the item is doing; `who` says on whom it waits.
+    WorkItemKind:
+      type: string
+      enum: [session, ask, handoff]
+      x-enum-varnames: [WorkItemKindSession, WorkItemKindAsk, WorkItemKindHandoff]
+    WorkItem:
+      type: object
+      description: A piece of work in progress, from a session, an ask or a handoff.
+      additionalProperties: false
+      required: [id, kind, section, state, title, thread_id, channel_id, channel_name, repo, mode, harness, since, who, ask_id, session_id, stoppable, status]
+      properties:
+        id:
+          type: string
+          description: The session's (`ses_…`), ask's (`ask_…`) or handoff's (`hnd_…`) id.
+        kind:
+          $ref: "#/components/schemas/WorkItemKind"
+        section:
+          $ref: "#/components/schemas/WorkSection"
+        state:
+          $ref: "#/components/schemas/WorkState"
+        title:
+          type: string
+          description: "What it is about: the thread's first line, an ask's question, a handoff's request."
+        thread_id:
+          type: string
+        channel_id:
+          type: string
+          description: The space (`spc_…`) of the thread.
+        channel_name:
+          type: string
+          description: Empty for direct conversations.
+        repo:
+          type: [string, "null"]
+        mode:
+          oneOf:
+            - $ref: "#/components/schemas/WakeMode"
+            - type: "null"
+        harness:
+          type: [string, "null"]
+        since:
+          type: string
+          format: date-time
+          description: Since when it has been in this state.
+        who:
+          type: array
+          description: Who it waits on, or who waits on you.
+          items:
+            $ref: "#/components/schemas/Actor"
+        ask_id:
+          type: [string, "null"]
+          description: The ask to answer (answer_ask), for asks.
+        session_id:
+          type: [string, "null"]
+        stoppable:
+          type: boolean
+          description: "A session of your agent that no process holds: you may stop it (release_thread_session with `ended`)."
+        status:
+          oneOf:
+            - $ref: "#/components/schemas/Card"
+            - type: "null"
+          description: The latest status card of the thread.
+    WorkStatus:
+      type: object
+      additionalProperties: false
+      required: [agent, items]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        items:
+          type: array
+          description: Grouped by section in the order `agent`, `waiting_on`, `waiting_for_me`, `done`.
+          items:
+            $ref: "#/components/schemas/WorkItem"
     SwarmState:
       type: string
       enum: [working, stopped]
