@@ -247,7 +247,7 @@ func newRig(t *testing.T) rig {
 func (r rig) config(recipe daemon.Recipe, env ...string) daemon.Config {
 	recipe.Bin = fakeHarness
 	return daemon.Config{
-		API: r.agent, Server: r.base, TokenFile: r.tokenFile, Recipe: recipe, Workdir: r.workdir,
+		API: r.agent, Server: r.base, TokenFile: r.tokenFile, Recipe: recipe, Home: r.workdir,
 		Env:  append(append(os.Environ(), "HUB_TOKEN="+r.token, "FAKE_HARNESS_LOG="+r.log), env...),
 		Poll: 5 * time.Second, Hold: 30 * time.Second,
 	}
@@ -329,8 +329,8 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 				turn.Trigger != question.Id {
 				t.Fatalf("the turn's environment: %+v", turn)
 			}
-			// The prompt points at the thread; the message itself never goes into it.
-			if turn.Prompt != recipe.Prompt(question.ThreadId, question.ChannelId) || strings.Contains(turn.Prompt, "migration") {
+			// The prompt points at the thread; the message itself never goes into it. Anna's own message: work mode.
+			if turn.Prompt != recipe.WorkPrompt(question.ThreadId, question.ChannelId, "") || strings.Contains(turn.Prompt, "migration") {
 				t.Fatalf("prompt: %q", turn.Prompt)
 			}
 			eventually(t, "the item is done", func() bool { return itemState(t, r.agent, question.Id) == client.InboxItemStateDone })

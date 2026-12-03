@@ -77,6 +77,9 @@ func run() error {
 			return err
 		}
 	}
+	if out := os.Getenv("FAKE_HARNESS_STDOUT"); out != "" {
+		fmt.Println(out)
+	}
 	turn.End = time.Now()
 	if err := record(turn); err != nil {
 		return err

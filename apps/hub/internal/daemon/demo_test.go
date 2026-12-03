@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -23,7 +24,8 @@ import (
 //     thread and replies as @bob/agent, with harness and runner provenance.
 //  4. Anna sees the reply in her inbox; her follow-up resumes the same session once Bob approves it for the thread
 //     (#156), and her second follow-up wakes the agent without a new ask.
-//  5. Bob's own message to his agent wakes it without an ask (#68).
+//  5. Bob's own message to his agent wakes it without an ask (#68), in work mode in a git worktree (#171); Anna's
+//     messages stay talk mode.
 //  6. Two agents set to wake automatically ping-pong in a channel until the loop guard stops them (#95).
 //
 // docs/demo.md is the same flow by hand, with real Claude Code and pi.
@@ -50,6 +52,8 @@ func TestMVPDemo(t *testing.T) {
 	bobs := r.config(daemon.ClaudeCode)
 	bobs.API, bobs.TokenFile, bobs.RunnerID = bobRunner, bobTokenFile, runnerID
 	bobs.Env = append(os.Environ(), "FAKE_HARNESS_LOG="+r.log)
+	bobHome, worktrees := gitRepo(t), realTempDir(t)
+	bobs.Home, bobs.WorktreeRoot = bobHome, worktrees
 	bobs.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
 
 	// 2. Anna writes to Bob's agent while no daemon runs; the hub asks Bob first (ADR-0008), and he approves.
@@ -77,8 +81,12 @@ func TestMVPDemo(t *testing.T) {
 		t.Fatalf("the reply's provenance: %+v", answer.Via)
 	}
 	first := r.turnsIn(t, thread)
-	if len(first) != 1 || first[0].Resumed || first[0].TokenFile != bobTokenFile {
+	if len(first) != 1 || first[0].Resumed || first[0].TokenFile != bobTokenFile || first[0].Dir != bobHome ||
+		!strings.Contains(first[0].Prompt, "talk mode") { // Anna's message: talk mode, in the home folder
 		t.Fatalf("the first turn: %+v", first)
+	}
+	if s := sessions(t, r.bob, thread); len(s) != 1 || s[0].Mode != client.WakeModeTalk {
+		t.Fatalf("Anna's message woke a session that isn't talk mode: %+v", s)
 	}
 
 	// 4. Anna finds the answer in her inbox, and her follow-up resumes the same session.
@@ -100,11 +108,18 @@ func TestMVPDemo(t *testing.T) {
 		t.Fatalf("Bob was asked about Anna's second follow-up in the thread he approved: %+v", asks)
 	}
 
-	// 5. Bob's own message wakes his agent without an ask.
+	// 5. Bob's own message wakes his agent without an ask, in work mode (#171).
 	own := dm(t, r.bob, "bob/agent", "Summarise what you told Anna today")
 	eventually(t, "Bob's agent answered Bob", func() bool { return len(agentReplies(t, r.bob, own.ThreadId)) == 1 })
 	if asks := wakeAsks(t, r.bob, own.ThreadId); len(asks) != 0 {
 		t.Fatalf("Bob was asked about his own message: %+v", asks)
+	}
+	// Bob's own message is work mode, in a worktree of his home folder (#171).
+	if turns := r.turnsIn(t, own.ThreadId); len(turns) != 1 || !strings.HasPrefix(turns[0].Dir, worktrees) || !strings.Contains(turns[0].Prompt, "work mode") {
+		t.Fatalf("Bob's own message didn't run in work mode in a worktree: %+v", turns)
+	}
+	if s := sessions(t, r.bob, own.ThreadId); len(s) != 1 || s[0].Mode != client.WakeModeWork {
+		t.Fatalf("Bob's own session isn't work mode: %+v", s)
 	}
 
 	// 6. Both agents wake automatically; mentioned together, they answer each other until the loop guard stops them.
