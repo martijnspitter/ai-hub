@@ -100,9 +100,14 @@ func pruneSwarmKeys(keys map[string]keyWindow, live map[string]bool, now time.Ti
 }
 
 // loadSwarmKeys reads the keys a previous run issued, so a restart still runs the sub-agents of its swarms. A turn
-// that was running when that process stopped is over: its window ends now.
+// that was running when that process stopped is over: its window ends when the file was last written, the last moment
+// that process is known to have run, never at this restart (a window across the downtime would let a leaked key in).
 func (d *Daemon) loadSwarmKeys() {
 	if d.cfg.SwarmKeyFile == "" {
+		return
+	}
+	info, err := os.Stat(d.cfg.SwarmKeyFile)
+	if err != nil {
 		return
 	}
 	raw, err := os.ReadFile(d.cfg.SwarmKeyFile)
@@ -113,13 +118,20 @@ func (d *Daemon) loadSwarmKeys() {
 	if json.Unmarshal(raw, &keys) != nil {
 		return
 	}
-	now := time.Now()
 	for hash, w := range keys {
-		if w.EndedAt.IsZero() {
-			w.EndedAt = now
-		}
-		d.swarmKeys[hash] = w
+		d.swarmKeys[hash] = closeOpenWindow(w, info.ModTime())
 	}
+}
+
+// closeOpenWindow ends a window that was still open when its daemon stopped at lastKnown (never before it began).
+func closeOpenWindow(w keyWindow, lastKnown time.Time) keyWindow {
+	if w.EndedAt.IsZero() {
+		w.EndedAt = lastKnown
+		if w.EndedAt.Before(w.IssuedAt) {
+			w.EndedAt = w.IssuedAt
+		}
+	}
+	return w
 }
 
 // saveSwarmKeys writes the hashes (never the keys) and their windows to the state file, mode 0600, after pruning.
