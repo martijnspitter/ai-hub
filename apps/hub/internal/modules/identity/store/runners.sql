@@ -43,6 +43,13 @@ ORDER BY presence_changed_at DESC;
 -- The agent's runners that aren't revoked or offline.
 SELECT id FROM runners WHERE agent_id = $1 AND revoked_at IS NULL AND presence <> 'offline' ORDER BY id;
 
+-- name: HasIsolatedRunner :one
+-- Whether the agent has a runner that isn't revoked or offline and reports a sandbox (nono or srt, #152).
+SELECT EXISTS (
+  SELECT 1 FROM runners
+  WHERE agent_id = $1 AND revoked_at IS NULL AND presence <> 'offline' AND isolation IN ('nono', 'srt')
+);
+
 -- name: StaleRunners :many
 -- Connected runners none of whose tokens was used since the cutoff: they stopped without saying so.
 SELECT * FROM runners r

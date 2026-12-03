@@ -139,3 +139,70 @@ func TestExpiredRunnerTokensAreDeleted(t *testing.T) {
 		t.Fatalf("deleting again: %d %v", n, err)
 	}
 }
+
+// Work for someone else needs a connected runner that reports isolation (#182).
+func TestWorkForOthersNeedsAConnectedIsolatedRunner(t *testing.T) {
+	ctx := context.Background()
+	pool, err := db.Open(ctx, testpg.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	svc := app.New(eventstore.New(pool, eventstore.Options{Projectors: store.Projectors()}), pool, &clock{now: time.Now().UTC()}, app.WithInstanceID(hubInstance))
+	anna, err := svc.SignIn(ctx, dev("anna@acme.test", "Anna"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	owner := auth.Actor{Kind: auth.KindUser, ID: anna.ID, UserID: anna.ID, Credential: auth.CredentialPerson}
+	issuedToken, err := svc.IssueAgentToken(ctx, owner, "t")
+	if err != nil {
+		t.Fatal(err)
+	}
+	agent := issuedToken.Agent
+	if err := svc.RequireIsolatedRunner(ctx, agent.ID); code(err) != "isolated_runner_required" {
+		t.Fatalf("no runner: %v", err)
+	}
+	start := func(isolation string) auth.Actor {
+		pub, priv, _ := ed25519.GenerateKey(nil)
+		r, err := svc.RegisterRunner(ctx, owner, "k-"+isolation, isolation, base64.RawURLEncoding.EncodeToString(pub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, _ := runnerauth.Sign(priv, r.Runner.ID, hubInstance, time.Now().UTC())
+		issued, err := svc.IssueRunnerToken(ctx, signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := svc.Authenticate(ctx, issued.Token, "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	report := func(a auth.Actor, presence, isolation string) {
+		inv := domain.Inventory{Isolation: isolation}
+		if isolation != "" {
+			inv.IsolationVersion = "1.0"
+		}
+		if _, err := svc.ReportRunnerStatus(ctx, a, presence, inv); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plain := start("none")
+	report(plain, domain.PresenceIdle, "none")
+	if err := svc.RequireIsolatedRunner(ctx, agent.ID); code(err) != "isolated_runner_required" {
+		t.Fatalf("a runner without isolation: %v", err)
+	}
+	sandboxed := start("nono")
+	report(sandboxed, domain.PresenceOffline, "nono")
+	if err := svc.RequireIsolatedRunner(ctx, agent.ID); code(err) != "isolated_runner_required" {
+		t.Fatalf("an offline isolated runner: %v", err)
+	}
+	report(sandboxed, domain.PresenceIdle, "nono")
+	if err := svc.RequireIsolatedRunner(ctx, agent.ID); err != nil {
+		t.Fatalf("a connected isolated runner: %v", err)
+	}
+}
