@@ -51,3 +51,8 @@ top-level folders (the API spec, the agent skill, the built web app). Each new a
 - Every `make` target that builds, tests, lints, runs or generates Go depends on `make assets`, and `make setup` runs
   it: a fresh clone needs `make setup`, and `go test`/`go build` directly need `make assets` first. `make gen-check`
   no longer checks the copies; the Dockerfile runs `make assets` itself.
+
+## Note (2026-12-03, #151)
+The pi hub bridge is removed ([ADR-0029](0029-harness-agnostic-access-isolation-later.md)): `packages/pi-hub-bridge`,
+its embedded copy in `apps/hub/internal/pibridge/bridge`, `hub pi install` and `hub daemon --pi-bridge` no longer
+exist, and `make assets` copies only the spec and the hub skill. The text above keeps the paths it was written with.

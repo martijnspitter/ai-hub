@@ -100,8 +100,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}))
 	wake := eventstore.NewListener(pool, logger)
 	sessions := sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
-	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsHeldBy(sessions.ThreadsHeldBy),
-		inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
+	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {

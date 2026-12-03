@@ -4,11 +4,6 @@ apis:
     root: openapi.yaml
     x-openapi-ts:
       output: ../../apps/web/src/shared/api/schema.gen.ts
-  # Same document; types for the pi extension package (packages/pi-hub-bridge).
-  hub-pi-bridge:
-    root: openapi.yaml
-    x-openapi-ts:
-      output: ../pi-hub-bridge/src/api/schema.gen.ts
 
 extends:
   - recommended

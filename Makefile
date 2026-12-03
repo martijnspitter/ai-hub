@@ -6,7 +6,6 @@ GO_TOOL := $(GO) tool -modfile=tools/go.mod
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -X github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo.version=$(VERSION)
 PNPM := pnpm --dir apps/web
-PI_BRIDGE := pnpm --dir packages/pi-hub-bridge
 API_SPEC := packages/api/openapi.yaml
 REDOCLY_CONFIG := packages/api/redocly.yaml
 GO_TAGS ?=
@@ -34,19 +33,13 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 	@test -n "$(PKG)" || (echo 'usage: make web-add PKG="name …" [DEV=1]' && exit 2)
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
-# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/apispec), the hub skill
-# (internal/skills) and the pi hub bridge's runtime files (internal/pibridge/bridge, package.json stamped with VERSION).
-# They are gitignored build output: every target that builds, tests, lints or generates Go depends on assets.
-PI_BRIDGE_EMBED := $(HUB_DIR)/internal/pibridge/bridge
-assets: ## Copy the files the hub embeds (spec, hub skill, pi bridge) into apps/hub (cheap: copies only)
+# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/apispec) and the hub
+# skill (internal/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
+# depends on assets.
+assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap: copies only)
 	cp $(API_SPEC) $(HUB_DIR)/internal/apispec/openapi.yaml
 	mkdir -p $(HUB_DIR)/internal/skills/hub
 	cp skills/hub/SKILL.md $(HUB_DIR)/internal/skills/hub/SKILL.md
-	rm -rf $(PI_BRIDGE_EMBED)
-	mkdir -p $(PI_BRIDGE_EMBED)
-	cp -R packages/pi-hub-bridge/README.md packages/pi-hub-bridge/src $(PI_BRIDGE_EMBED)/
-	find $(PI_BRIDGE_EMBED)/src \( -name '*.test.ts' -o -name 'test-fixtures.ts' \) -delete
-	sed 's/"version": "0\.0\.0"/"version": "$(patsubst v%,%,$(VERSION))"/' packages/pi-hub-bridge/package.json > $(PI_BRIDGE_EMBED)/package.json
 
 check: lint test ## Everything CI runs, except e2e
 
@@ -57,7 +50,6 @@ lint-go: assets
 
 lint-web:
 	$(PNPM) lint
-	$(PI_BRIDGE) lint
 
 lint-api:
 	pnpm exec redocly lint hub --config $(REDOCLY_CONFIG)
@@ -96,7 +88,6 @@ lint-release: ## Lint the GitHub workflows (actionlint) and the install script (
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
 	$(PNPM) format
-	$(PI_BRIDGE) format
 
 test: test-go test-web ## Unit and integration tests (Go integration tests need Docker)
 
@@ -105,15 +96,13 @@ test-go: assets
 
 test-web:
 	$(PNPM) test
-	$(PI_BRIDGE) test
 
 e2e: assets ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := $(HUB_DIR)/internal/api $(HUB_DIR)/internal/client $(HUB_DIR)/internal/modules apps/web/src/shared/api \
-	packages/pi-hub-bridge/src/api
+GEN_PATHS := $(HUB_DIR)/internal/api $(HUB_DIR)/internal/client $(HUB_DIR)/internal/modules apps/web/src/shared/api
 
-gen: assets ## Regenerate Go server, Go client, TS types (web, pi bridge) and sqlc stores (from the copied spec)
+gen: assets ## Regenerate Go server, Go client, TS types (web) and sqlc stores (from the copied spec)
 	$(GO_TOOL) sqlc generate
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/apispec/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/apispec/openapi.yaml
@@ -141,13 +130,13 @@ install: assets ## Install the hub binary into $(go env GOBIN) so agents can cal
 build-go: assets
 	$(GO) build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub ./cmd/hub
 
-# Release files (.github/workflows/release.yml): hub for each platform (web embedded) as hub_<os>_<arch>.tar.gz, the pi
-# bridge stamped with this version, the install script, and checksums.txt (SHA-256) over all of them.
+# Release files (.github/workflows/release.yml): hub for each platform (web embedded) as hub_<os>_<arch>.tar.gz, the
+# install script, and checksums.txt (SHA-256) over all of them.
 DIST := dist
 RELEASE_PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
 dist: assets build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: git describe)
 	rm -rf $(DIST)
-	mkdir -p $(DIST)/pi-hub-bridge
+	mkdir -p $(DIST)
 	@set -e; for p in $(RELEASE_PLATFORMS); do \
 		os=$${p%/*}; arch=$${p#*/}; out=$(DIST)/hub_$${os}_$${arch}; \
 		echo "hub $(VERSION) for $$os/$$arch"; \
@@ -157,12 +146,6 @@ dist: assets build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; de
 		tar -C $$out -czf $$out.tar.gz hub LICENSE; \
 		rm -r $$out; \
 	done
-	cp -R packages/pi-hub-bridge/package.json packages/pi-hub-bridge/README.md packages/pi-hub-bridge/src $(DIST)/pi-hub-bridge/
-	find $(DIST)/pi-hub-bridge/src \( -name '*.test.ts' -o -name 'test-fixtures.ts' \) -delete
-	node -e 'const f=process.argv[1],p=require(f);p.version=process.argv[2];require("fs").writeFileSync(f,JSON.stringify(p,null,"\t")+"\n")' \
-		"$(CURDIR)/$(DIST)/pi-hub-bridge/package.json" "$(patsubst v%,%,$(VERSION))"
-	tar -C $(DIST) -czf $(DIST)/pi-hub-bridge.tar.gz pi-hub-bridge
-	rm -r $(DIST)/pi-hub-bridge
 	cp deploy/install.sh $(DIST)/
 	cd $(DIST) && shasum -a 256 *.tar.gz install.sh > checksums.txt
 

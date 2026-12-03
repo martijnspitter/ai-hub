@@ -2,9 +2,6 @@
 // card text, names and topics are written by other people, and a terminal acts on control characters (escape
 // sequences, carriage returns) while bidi controls make text display differently from how it reads (Trojan
 // Source). Sanitize shows each such character visibly as <U+XXXX> instead, so the reader sees it was there.
-//
-// The pi hub bridge applies the same rules in TypeScript (packages/pi-hub-bridge/src/termsafe.ts); both test
-// suites read testdata/vectors.json.
 package termsafe
 
 import (

@@ -4285,18 +4285,6 @@ export interface operations {
                 kind?: components["schemas"]["InboxItemKind"];
                 /** @description Only items in this thread (the root message's id, see `Thread.id`). */
                 thread_id?: string;
-                /**
-                 * @description Only items created at least this many seconds ago. A runner (`hub daemon`) passes it so that a live
-                 *     session polling without it gets fresh items first (live sessions win, #14); a long-poll returns the item
-                 *     as soon as it is old enough.
-                 */
-                min_age?: number;
-                /**
-                 * @description Only items in threads whose open thread session this holder holds (start_thread_session,
-                 *     hold_thread_session; a hold that expired doesn't count), so a live session takes only its own threads
-                 *     and leaves the rest to the runner (#83). Holding no thread's session, it gets nothing.
-                 */
-                holder?: components["schemas"]["ThreadSessionHolder"];
             };
             header?: {
                 /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */

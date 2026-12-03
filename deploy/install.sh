@@ -2,7 +2,7 @@
 # Installs the hub CLI from a GitHub release of AI Hub: picks the build for this OS and CPU, verifies its SHA-256
 # checksum against the release's checksums.txt, and puts it in ~/.local/bin. Never needs sudo.
 #
-#   sh install.sh [--version vX.Y.Z] [--dir DIR] [--pi-bridge]
+#   sh install.sh [--version vX.Y.Z] [--dir DIR]
 #
 # Downloads with the GitHub CLI when it's signed in (works for private repositories), else with curl from
 # github.com. HUB_INSTALL_BASE_URL downloads the release files from somewhere else instead (a mirror, or file://…).
@@ -11,17 +11,15 @@ set -eu
 repo="${HUB_INSTALL_REPO:-martijnspitter/ai-hub}"
 version=latest
 dir="${HOME}/.local/bin"
-pi_bridge=false
 
 usage() {
 	cat <<EOF
 Install the hub CLI from a release of ${repo}.
 
-usage: install.sh [--version vX.Y.Z] [--dir DIR] [--pi-bridge]
+usage: install.sh [--version vX.Y.Z] [--dir DIR]
 
   --version vX.Y.Z  the release to install (default: the latest); hub info shows your hub's version
   --dir DIR         where to put hub (default: ~/.local/bin)
-  --pi-bridge       also run hub pi install: hub carries the pi hub bridge and turns it on in pi (needs pi)
 
 environment:
   HUB_INSTALL_REPO      the GitHub repository (default: martijnspitter/ai-hub)
@@ -50,7 +48,9 @@ while [ $# -gt 0 ]; do
 		shift 2
 		;;
 	--pi-bridge)
-		pi_bridge=true
+		# Removed (ADR-0029): agents reach the hub through the hub CLI, so pi needs nothing extra. Kept as a no-op so
+		# old instructions still install hub.
+		printf 'note: --pi-bridge is gone and does nothing: pi sessions reach the hub through the hub CLI (ADR-0029)\n' >&2
 		shift
 		;;
 	-h | --help)
@@ -144,10 +144,3 @@ case ":${PATH}:" in
 	printf '  export PATH="%s:$PATH"\n' "$dir"
 	;;
 esac
-
-# --pi-bridge is an alias for hub pi install (#142): hub carries the bridge of its own version, so there is nothing
-# else to download.
-if [ "$pi_bridge" = true ]; then
-	printf '\n'
-	"$dir/hub" pi install || fail "hub pi install failed" "install pi, then run: hub pi install"
-fi

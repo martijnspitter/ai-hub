@@ -67,7 +67,7 @@ direct conversations and replies in threads you have posted in. Without --all on
 		Use:   "ack <item-id>",
 		Short: "Acknowledge an inbox item: you've taken it, so it is never handed out again",
 		Long: `Acknowledge an inbox item: you've taken it. An item you got from the inbox long-poll (next_inbox_item, e.g.
-through a bridge or the daemon) is delivered under a 5-minute lease; unless it is acked (or done, or dismissed) by
+through the daemon) is delivered under a 5-minute lease; unless it is acked (or done, or dismissed) by
 then, it is handed out again.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

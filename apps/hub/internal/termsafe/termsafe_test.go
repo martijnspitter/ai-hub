@@ -13,7 +13,7 @@ type vector struct {
 	Out  string `json:"out"`
 }
 
-// vectors are shared with the pi hub bridge's tests (src/termsafe.test.ts), so both apply the same rules.
+// vectors are the cases Sanitize must handle, in testdata/vectors.json.
 func vectors(t *testing.T) []vector {
 	t.Helper()
 	raw, err := os.ReadFile("testdata/vectors.json")
