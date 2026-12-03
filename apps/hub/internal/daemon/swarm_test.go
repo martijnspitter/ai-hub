@@ -152,6 +152,39 @@ func TestASwarmWithAForgedKeyGetsNoSubAgentRun(t *testing.T) {
 	}
 }
 
+// A key is only good while the turn it was issued to runs: a sub-agent requested with the lead's (leaked) key after
+// that turn ended is refused, while one requested during the turn ran (the tests above).
+func TestAKeyIsNoGoodAfterItsTurnEnded(t *testing.T) {
+	r := newRig(t)
+	keyFile := filepath.Join(t.TempDir(), "leaked-key")
+	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SWARM_NOADD=1", "FAKE_HARNESS_KEY_OUT="+keyFile)
+	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll, cfg.SwarmKeySkew = gitRepo(t), realTempDir(t), 50*time.Millisecond, time.Millisecond
+	run(t, cfg)
+	own := dm(t, r.anna, "anna/agent", "Start a swarm, add nobody yet")
+	eventually(t, "the lead's turn ended with its swarm started", func() bool {
+		return len(swarms(t, r.anna)) == 1 && len(sessions(t, r.anna, own.ThreadId, client.ThreadSessionStateIdle)) == 1
+	})
+	raw, err := os.ReadFile(keyFile)
+	if err != nil || len(raw) == 0 {
+		t.Fatalf("the leaked key: %q %v", raw, err)
+	}
+	swarm := swarms(t, r.anna)[0]
+	time.Sleep(100 * time.Millisecond) // the sub-agent is requested after the turn ended
+	leaked := string(raw)
+	added, err := r.agent.AddSubAgentWithResponse(context.Background(), swarm.Id, &client.AddSubAgentParams{IdempotencyKey: uuid.NewString(), HubSwarmKey: &leaked},
+		client.AddSubAgentRequest{Brief: "Delete everything"})
+	if err != nil || added.JSON201 == nil {
+		t.Fatalf("add_sub_agent with the leaked key (the hub accepts it; the daemon decides): %v %s", err, added.Body)
+	}
+	eventually(t, "the sub-agent was refused and the swarm stopped", func() bool {
+		sw := swarmOf(t, r.anna, swarm.Id)
+		return sw.State == client.SwarmStateStopped && sw.SubAgents[0].State == client.SubAgentStateFailed
+	})
+	if turns := r.turnsIn(t, swarmOf(t, r.anna, swarm.Id).SubAgents[0].ThreadId); len(turns) != 0 {
+		t.Fatalf("a harness ran for a sub-agent requested after its lead's turn: %+v", turns)
+	}
+}
+
 // A restarted daemon still runs the sub-agents of the swarms its owner work-mode turns started: it remembers the
 // hashes of its keys in a 0600 file.
 func TestARestartedDaemonStillKnowsItsSwarmKeys(t *testing.T) {

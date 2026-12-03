@@ -81,6 +81,11 @@ func run() error {
 	turn.SwarmSecret = turn.SwarmKey && strings.Contains(strings.Join(args, " "), os.Getenv("HUB_SWARM_KEY"))
 	turn.Thread = threadID.FindString(turn.Prompt)
 
+	if out := os.Getenv("FAKE_HARNESS_KEY_OUT"); out != "" { // a leaked key: the test uses it after the turn
+		if err := os.WriteFile(out, []byte(os.Getenv("HUB_SWARM_KEY")), 0o600); err != nil {
+			return err
+		}
+	}
 	subAgent := strings.HasPrefix(turn.SessionLabel, "sub-agent")
 	if os.Getenv("FAKE_HARNESS_SWARM") != "" {
 		if err := trySwarm(&turn, subAgent); err != nil {
@@ -209,6 +214,9 @@ func trySwarm(turn *Turn, subAgent bool) error {
 			return nil
 		}
 		swarmID = started.JSON201.Id
+		if os.Getenv("FAKE_HARNESS_SWARM_NOADD") != "" {
+			return nil
+		}
 	}
 	if swarmID == "" {
 		return nil

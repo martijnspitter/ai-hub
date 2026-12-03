@@ -7,20 +7,32 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"slices"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
 )
 
 // Swarm keys (#175, ADR-0029). A sub-agent runs with the owner's rights, so only an owner's own work-mode turn may start
 // a swarm: the daemon gives exactly those turns a random HUB_SWARM_KEY (env, never argv or logs), the hub keeps only its
-// SHA-256 on the swarm, and the daemon runs sub-agents only for swarms whose hash is one of the keys it issued. A talk-mode
-// session, a handoff's work or a sub-agent has no key, and a forged key matches nothing the daemon issued.
+// SHA-256 on the swarm, and the daemon runs a sub-agent only if its swarm's hash is one of the keys it issued AND the
+// sub-agent was requested while that turn ran. A key is good only while its turn runs: one that leaks (a transcript, a
+// thread) is useless afterwards. A talk-mode session, a handoff's work or a sub-agent has no key, and a forged key
+// matches nothing the daemon issued.
+//
+// Residual risk (ADR-0029, accepted): an unisolated pi talk session has bash and could read a running work turn's
+// environment while that turn runs. Isolation (--isolation) closes it.
 
-const maxRememberedKeys = 1000
+// keyRetention is how long a key whose turn ended is remembered, unless a swarm at work still uses it.
+const keyRetention = 7 * 24 * time.Hour
+
+// keyWindow is when a swarm key was good: from its turn's start until it ended (zero while it runs).
+type keyWindow struct {
+	IssuedAt time.Time `json:"issued_at"`
+	EndedAt  time.Time `json:"ended_at"`
+}
 
 // swarmKeyFor issues a key for a turn in this mode, or "" when the turn mustn't start swarms: only the owner's own
-// work mode gets one.
+// work mode gets one. The caller ends it with endSwarmKey when the turn is over.
 func (d *Daemon) swarmKeyFor(mode client.WakeMode, forOthers bool) string {
 	if mode != client.WakeModeWork || forOthers {
 		return ""
@@ -32,10 +44,25 @@ func (d *Daemon) swarmKeyFor(mode client.WakeMode, forOthers bool) string {
 	}
 	key := hex.EncodeToString(raw)
 	d.mu.Lock()
-	d.swarmKeys[hashSwarmKey(key)] = true
+	d.swarmKeys[hashSwarmKey(key)] = keyWindow{IssuedAt: time.Now()}
 	d.mu.Unlock()
 	d.saveSwarmKeys()
 	return key
+}
+
+// endSwarmKey ends the key's window: its turn is over, whether it succeeded or not.
+func (d *Daemon) endSwarmKey(key string) {
+	if key == "" {
+		return
+	}
+	hash := hashSwarmKey(key)
+	d.mu.Lock()
+	if w, ok := d.swarmKeys[hash]; ok && w.EndedAt.IsZero() {
+		w.EndedAt = time.Now()
+		d.swarmKeys[hash] = w
+	}
+	d.mu.Unlock()
+	d.saveSwarmKeys()
 }
 
 func hashSwarmKey(key string) string {
@@ -43,14 +70,37 @@ func hashSwarmKey(key string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// issuedSwarmKey reports whether hash is the SHA-256 of a key this daemon issued.
-func (d *Daemon) issuedSwarmKey(hash string) bool {
+// swarmKeyValidFor reports whether a sub-agent requested at requestedAt (the hub's clock) may run: its swarm's key hash
+// is one this daemon issued, and the sub-agent was requested while that key's turn ran, give or take the clock skew.
+func (d *Daemon) swarmKeyValidFor(hash string, requestedAt time.Time) bool {
 	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.swarmKeys[hash]
+	w, ok := d.swarmKeys[hash]
+	d.mu.Unlock()
+	return ok && w.covers(requestedAt, d.cfg.SwarmKeySkew)
 }
 
-// loadSwarmKeys reads the hashes a previous run issued, so a restart still runs the sub-agents of its swarms.
+func (w keyWindow) covers(at time.Time, skew time.Duration) bool {
+	if at.Before(w.IssuedAt.Add(-skew)) {
+		return false
+	}
+	return w.EndedAt.IsZero() || !at.After(w.EndedAt.Add(skew))
+}
+
+// pruneSwarmKeys drops the keys whose turn ended more than keyRetention before now and that no swarm at work uses,
+// oldest first by what it keeps: age, never the hash.
+func pruneSwarmKeys(keys map[string]keyWindow, live map[string]bool, now time.Time) map[string]keyWindow {
+	kept := make(map[string]keyWindow, len(keys))
+	for hash, w := range keys {
+		if !w.EndedAt.IsZero() && now.Sub(w.EndedAt) > keyRetention && !live[hash] {
+			continue
+		}
+		kept[hash] = w
+	}
+	return kept
+}
+
+// loadSwarmKeys reads the keys a previous run issued, so a restart still runs the sub-agents of its swarms. A turn
+// that was running when that process stopped is over: its window ends now.
 func (d *Daemon) loadSwarmKeys() {
 	if d.cfg.SwarmKeyFile == "" {
 		return
@@ -59,34 +109,30 @@ func (d *Daemon) loadSwarmKeys() {
 	if err != nil {
 		return
 	}
-	var hashes []string
-	if json.Unmarshal(raw, &hashes) != nil {
+	var keys map[string]keyWindow
+	if json.Unmarshal(raw, &keys) != nil {
 		return
 	}
-	for _, h := range hashes {
-		d.swarmKeys[h] = true
+	now := time.Now()
+	for hash, w := range keys {
+		if w.EndedAt.IsZero() {
+			w.EndedAt = now
+		}
+		d.swarmKeys[hash] = w
 	}
 }
 
-// saveSwarmKeys writes the hashes (never the keys) to the state file, mode 0600.
+// saveSwarmKeys writes the hashes (never the keys) and their windows to the state file, mode 0600, after pruning.
 func (d *Daemon) saveSwarmKeys() {
 	if d.cfg.SwarmKeyFile == "" {
 		return
 	}
 	d.mu.Lock()
-	hashes := make([]string, 0, len(d.swarmKeys))
-	for h := range d.swarmKeys {
-		hashes = append(hashes, h)
-	}
+	d.swarmKeys = pruneSwarmKeys(d.swarmKeys, d.liveSwarms, time.Now())
+	raw, _ := json.Marshal(d.swarmKeys)
 	d.mu.Unlock()
-	slices.Sort(hashes)
-	if len(hashes) > maxRememberedKeys {
-		hashes = hashes[len(hashes)-maxRememberedKeys:]
-	}
-	raw, _ := json.Marshal(hashes)
 	if err := os.MkdirAll(filepath.Dir(d.cfg.SwarmKeyFile), 0o700); err == nil {
-		err = writePrivate(d.cfg.SwarmKeyFile, string(raw))
-		if err != nil {
+		if err = writePrivate(d.cfg.SwarmKeyFile, string(raw)); err != nil {
 			d.log.Warn("couldn't save the swarm keys; a restart forgets them", "error", err)
 		}
 	}

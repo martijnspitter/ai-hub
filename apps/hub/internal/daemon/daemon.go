@@ -46,6 +46,7 @@ type Config struct {
 	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default
 	MaxSubAgents  int           // sub-agents that run at once on this machine (default 4)
 	SwarmPoll     time.Duration // how often it looks for sub-agents to start or stop (default 5s)
+	SwarmKeySkew  time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
 	SwarmKeyFile  string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
 	MaxParallel   int           // turns that run at once, in different threads (default 2)
 	FreshFor      time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
@@ -79,6 +80,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.MaxSubAgents <= 0 {
 		c.MaxSubAgents = 4
+	}
+	if c.SwarmKeySkew <= 0 {
+		c.SwarmKeySkew = 5 * time.Second
 	}
 	if c.SwarmPoll <= 0 {
 		c.SwarmPoll = 5 * time.Second
@@ -115,16 +119,17 @@ type Daemon struct {
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
-	mu        sync.Mutex
-	tracked   map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
-	modes     map[string]client.WakeMode    // the mode each admitted item wakes the agent in
-	handoffs  map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
-	threads   map[string]*threadQueue       // threads with items waiting for, or in, a turn
-	attempts  map[string]int                // failed turns per item
-	turns     int                           // turns running now: the runner is working while there are any
-	swarmKeys map[string]bool               // SHA-256 (hex) of the swarm keys issued to owner work-mode turns (#175)
-	subAgents map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
-	wg        sync.WaitGroup
+	mu         sync.Mutex
+	tracked    map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
+	modes      map[string]client.WakeMode    // the mode each admitted item wakes the agent in
+	handoffs   map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
+	threads    map[string]*threadQueue       // threads with items waiting for, or in, a turn
+	attempts   map[string]int                // failed turns per item
+	turns      int                           // turns running now: the runner is working while there are any
+	swarmKeys  map[string]keyWindow          // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, and while their turn ran (#175)
+	liveSwarms map[string]bool               // key hashes of the swarms at work, as last seen
+	subAgents  map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
+	wg         sync.WaitGroup
 
 	turnsChanged chan struct{} // signals the status reporter that turns started or ended
 }
@@ -141,7 +146,7 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]keyWindow{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
 	}
 	d.loadSwarmKeys()
 	return d

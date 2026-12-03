@@ -107,8 +107,13 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
   exactly those turns a random `HUB_SWARM_KEY` (env, never argv or logs; never talk mode, a handoff's work or a sub-agent); `hub swarm
   start` and `add` send it (`Hub-Swarm-Key`), the hub refuses `start_swarm` without one (403 `swarm_needs_owner_work`), keeps only its
   SHA-256 on the swarm and accepts `add_sub_agent` only with that same key. The daemon runs sub-agents **only for swarms whose hash is a
-  key it issued** (remembered as hashes in `<user cache dir>/ai-hub/swarm-keys.json`, 0600, so a restart keeps them); any other
-  requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode also denies `Bash(hub swarm *)`.
+  key it issued, and only if the sub-agent was requested while that turn ran** (a key is good only while its turn runs, a few
+  seconds of clock skew allowed: a leaked key is useless afterwards). It remembers each key's hash with when its turn began
+  and ended in `<user cache dir>/ai-hub/swarm-keys.json` (0600), so a restart keeps them for still-running swarms (a turn that
+  was running when the daemon stopped counts as ended then); entries whose turn ended over 7 days ago and that no running
+  swarm uses are dropped. Any other requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode
+  also denies `Bash(hub swarm *)`. **Residual risk (ADR-0029, accepted):** an *unisolated* pi talk session has bash and could
+  read a running work turn's environment (`HUB_SWARM_KEY`) while that turn runs; `--isolation` closes it.
 - **Models:** `--model` / `HUB_DAEMON_MODEL` for your agent's own sessions, `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` for
   sub-agents (the harness's `--model`; the daemon is per harness, so these are per harness). Unset: the harness's default.
 - **Limits:** the hub allows `HUB_MAX_SUB_AGENTS` (default 4) sub-agents at work per swarm, and the swarm may ask for fewer;

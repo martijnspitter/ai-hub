@@ -151,10 +151,12 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	stopRenewing := d.renewHold(ctx, s.Id, log)
 	defer stopRenewing()
 
+	swarmKey := d.swarmKeyFor(mode, forOthers)
 	denied, err := d.exec(ctx, execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.cfg.Model, swarmKey: d.swarmKeyFor(mode, forOthers),
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.cfg.Model, swarmKey: swarmKey,
 	})
+	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	stopRenewing()
 	switch {
 	case err == nil && len(denied) > 0:

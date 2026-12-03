@@ -37,12 +37,19 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 		}
 		return
 	}
+	live := map[string]bool{}
+	for _, sw := range resp.JSON200.Data {
+		live[sw.KeyHash] = true
+	}
+	d.mu.Lock()
+	d.liveSwarms = live
+	d.mu.Unlock()
 	for _, sw := range resp.JSON200.Data {
 		for _, sub := range sw.SubAgents {
 			if sub.State != client.SubAgentStateRequested {
 				continue
 			}
-			if !d.issuedSwarmKey(sw.KeyHash) {
+			if !d.swarmKeyValidFor(sw.KeyHash, sub.CreatedAt) {
 				d.refuseSwarm(ctx, sw, sub)
 				continue
 			}
@@ -56,12 +63,12 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 // from elsewhere): nothing runs, the sub-agent fails with the reason and the swarm stops.
 func (d *Daemon) refuseSwarm(ctx context.Context, sw client.Swarm, sub client.SubAgent) {
 	log := d.log.With("swarm", sw.Id, "sub_agent", sub.Number)
-	log.WarnContext(ctx, "refusing a sub-agent: its swarm wasn't started by an owner work-mode turn of this daemon")
+	log.WarnContext(ctx, "refusing a sub-agent: its swarm wasn't requested by an owner work-mode turn of this daemon while it ran")
 	taken, err := d.cfg.API.StartSubAgentWithResponse(ctx, sw.Id, sub.Number, &client.StartSubAgentParams{IdempotencyKey: uuid.NewString()})
 	if err != nil || taken.JSON200 == nil {
 		return // someone else has it; try again next poll if it is still requested
 	}
-	d.finishSubAgent(sw.Id, sub.Number, client.SubAgentEndStateFailed, Usage{}, "refused: the swarm key wasn't issued by this daemon to an owner work-mode turn", log)
+	d.finishSubAgent(sw.Id, sub.Number, client.SubAgentEndStateFailed, Usage{}, "refused: the swarm key wasn't issued by this daemon, or the sub-agent was requested after its turn ended", log)
 	stopped, err := d.cfg.API.StopSwarmWithResponse(ctx, sw.Id, &client.StopSwarmParams{IdempotencyKey: uuid.NewString()}, client.StopSwarmJSONRequestBody{})
 	if err != nil || stopped.JSON200 == nil {
 		log.WarnContext(ctx, "couldn't stop the refused swarm", "error", err)
