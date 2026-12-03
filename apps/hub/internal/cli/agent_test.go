@@ -234,3 +234,61 @@ func TestHubMemoryIsSharedByTheOwnerAndTheAgent(t *testing.T) {
 		t.Fatalf("removing a removed entry: %d", code)
 	}
 }
+
+// Tasks (#174): a person creates, agents claim with a lease and complete with evidence.
+func TestHubTasksAreClaimedAndCompletedByAgents(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	agentToken := mintAgentToken(t)
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create the channel: %s", errOut)
+	}
+	if code, out, _ := run(t, "tasks"); code != ExitOK || !strings.Contains(out, "No tasks") {
+		t.Fatalf("hub tasks when empty: %d %s", code, out)
+	}
+	_, firstJSON, _ := run(t, "--json", "tasks", "create", "Add the column", "--channel", "dev", "--label", "area=api", "--ref", "ticket:ENG-1234")
+	first := regexp.MustCompile(`"id":"(tsk_[^"]+)"`).FindStringSubmatch(firstJSON)
+	if first == nil || !strings.Contains(firstJSON, `"ready":true`) {
+		t.Fatalf("hub tasks create --channel: %s", firstJSON)
+	}
+	code, out, errOut := run(t, "tasks", "create", "Wire it up", "--channel", "dev", "--depends-on", first[1])
+	if code != ExitOK || !strings.Contains(out, "open · blocked") || !strings.Contains(out, "depends on: "+first[1]) {
+		t.Fatalf("hub tasks create with a dependency: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "tasks", "--ready"); code != ExitOK || !strings.Contains(out, "Add the column") || strings.Contains(out, "Wire it up") {
+		t.Fatalf("hub tasks --ready: %d %s", code, out)
+	}
+	if code, _, errOut := run(t, "tasks", "claim", "--ready"); code != ExitForbidden || !strings.Contains(errOut, "task_agents_only") {
+		t.Fatalf("a person claiming: %d %s", code, errOut)
+	}
+
+	t.Setenv("HUB_TOKEN", agentToken)
+	code, out, errOut = run(t, "tasks", "claim", "--ready", "--lease", "10m")
+	if code != ExitOK || !strings.Contains(out, "Claimed "+first[1]) || !strings.Contains(out, "claimed by anna/agent") {
+		t.Fatalf("hub tasks claim --ready: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "tasks", "claim", "--ready"); code != ExitOK || !strings.Contains(out, "No ready task.") {
+		t.Fatalf("hub tasks claim --ready with a blocked rest: %d %s", code, out)
+	}
+	if code, out, errOut := run(t, "tasks", "renew", first[1], "--lease", "20m"); code != ExitOK || !strings.Contains(out, "Renewed") {
+		t.Fatalf("hub tasks renew: %d %s %s", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "tasks", "complete", first[1], "Done", "--evidence", "email=a"); code == ExitOK {
+		t.Fatalf("completing with bad evidence worked: %s", errOut)
+	}
+	code, out, errOut = run(t, "tasks", "complete", first[1], "Added the column", "--evidence", "pr=acme/api#812")
+	if code != ExitOK || !strings.Contains(out, "Completed") || !strings.Contains(out, "evidence: pr acme/api#812") || !strings.Contains(out, "result: Added the column") {
+		t.Fatalf("hub tasks complete: %d %s %s", code, out, errOut)
+	}
+	if code, out, _ := run(t, "tasks", "claim", "--ready"); code != ExitOK || !strings.Contains(out, "Wire it up") {
+		t.Fatalf("the dependent task is claimable: %d %s", code, out)
+	}
+	if code, out, errOut := run(t, "tasks", "fail", first[1], "late"); code == ExitOK || !strings.Contains(errOut, "task_closed") {
+		t.Fatalf("failing a done task: %d %s %s", code, out, errOut)
+	}
+}

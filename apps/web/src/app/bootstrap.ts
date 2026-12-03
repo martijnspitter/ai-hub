@@ -24,6 +24,7 @@ import { registerNotificationsFeature } from "@/features/notifications";
 import { profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { registerSessionFeature } from "@/features/session";
+import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { createAppRouter } from "./router";
 import { createAppStore } from "./store";
 
@@ -51,6 +52,7 @@ export function bootstrapApp() {
 					...inboxEventTypes,
 					...agentEventTypes,
 					...profilesEventTypes,
+					...tasksEventTypes,
 				],
 			}),
 		)
@@ -70,6 +72,7 @@ export function bootstrapApp() {
 	registerChatFeature(container, bus);
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
+	registerTasksFeature(container, bus);
 	const router = createAppRouter();
 	registerNotificationsFeature(container, bus, (path) => void router.navigate({ href: path }));
 

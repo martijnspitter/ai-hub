@@ -31,6 +31,9 @@ import (
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/app"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/httpapi"
 	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/store"
+	tasksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/app"
+	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/httpapi"
+	tasksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
@@ -46,6 +49,9 @@ const askExpiryInterval = 30 * time.Second
 // runnerSweepInterval is how often the hub marks runners offline that stopped without saying so (#11).
 const runnerSweepInterval = 30 * time.Second
 
+// taskLeaseSweepInterval is how often the hub opens tasks whose lease ended (#174).
+const taskLeaseSweepInterval = 30 * time.Second
+
 // cleanUpInterval is how often the hub forgets what it no longer needs (#139): idempotency keys past their
 // retention and runner tokens long expired.
 const cleanUpInterval = time.Hour
@@ -60,6 +66,8 @@ type Server struct {
 	wake   *eventstore.Listener
 	runner *eventstore.Runner
 	asks   *asksapp.Service
+	// tasks opens tasks whose lease ended in the background.
+	tasks *tasksapp.Service
 	// identity marks stale runners offline in the background.
 	identity *identityapp.Service
 
@@ -89,8 +97,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...),
+		Projectors: append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
@@ -107,6 +115,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	wake := eventstore.NewListener(pool, logger)
 	sessions := sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
 	memory := memoryapp.New(events, pool, identity)
+	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
@@ -142,13 +151,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Sessions: sessionshttp.New(sessions),
 		// Agent memory (#84): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
 		Memory: memoryhttp.New(memory),
+		// Tasks (#174, ADR-0010): a thread with state, claimed with a lease. Org-visible, like channels.
+		Tasks: taskshttp.New(tasks),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
 	h.Handle("/", webApp(webembed.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, identity: identity, InstanceID: instanceID}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, identity: identity, InstanceID: instanceID}, nil
 }
 
 // threadRoot resolves a message to its thread's id for the sessions module, through messaging.
@@ -156,6 +167,17 @@ func threadRoot(messaging *messagingapp.Service) sessionsapp.ThreadRoot {
 	return func(ctx context.Context, a auth.Actor, ref string) (string, error) {
 		t, _, _, err := messaging.Thread(ctx, a, ref, "", 1)
 		return t.Thread.ID, err
+	}
+}
+
+// threadOf resolves a message to its thread for the tasks module, through messaging.
+func threadOf(messaging *messagingapp.Service) tasksapp.ThreadOf {
+	return func(ctx context.Context, a auth.Actor, ref string) (tasksapp.Thread, error) {
+		t, _, _, err := messaging.Thread(ctx, a, ref, "", 1)
+		if err != nil {
+			return tasksapp.Thread{}, err
+		}
+		return tasksapp.Thread{ID: t.Thread.ID, SpaceID: t.Thread.SpaceID, Channel: t.ChannelName, Direct: t.Kind != "channel"}, nil
 	}
 }
 
@@ -194,6 +216,7 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}()
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
+	go s.tasks.RunLeaseSweep(bg, taskLeaseSweepInterval, s.logger)
 	go s.cleanUp(bg, cleanUpInterval)
 	return s.http.Serve(ctx, ln)
 }

@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { ThreadTaskView } from "@/features/tasks";
 import { Button } from "@/shared/ui/button";
 import type { ApprovalHandlers } from "../types/card.types";
 import type { SpaceLink } from "../types/chat.types";
@@ -56,6 +57,7 @@ export function ThreadView({
 					{thread.listHidden ? translate("thread.list.show") : translate("thread.list.hide")}
 				</Button>
 				<h2 className="min-w-0 flex-1 truncate font-semibold">{thread.title}</h2>
+				<ThreadTaskView threadId={thread.id} />
 				<SpaceLinkView
 					link={link}
 					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink lg:inline-flex"
