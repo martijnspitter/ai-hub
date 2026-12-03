@@ -19,6 +19,9 @@ UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_se
 -- name: TouchSpace :exec
 UPDATE spaces SET last_activity_at = $2, last_seq = $3 WHERE id = $1;
 
+-- name: ArchiveSpace :exec
+UPDATE spaces SET archived_at = $2 WHERE id = $1;
+
 -- name: ChannelByName :one
 SELECT * FROM spaces WHERE kind = 'channel' AND name = $1;
 

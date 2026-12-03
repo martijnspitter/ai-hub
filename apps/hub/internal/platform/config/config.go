@@ -36,6 +36,8 @@ type Limits struct {
 	// AgentWritesPerMinute is how many writes (POST) each agent token may make a minute (HUB_AGENT_RATE_LIMIT);
 	// 0 turns the limit off. Kept in memory: one hub replica.
 	AgentWritesPerMinute int `yaml:"agent_writes_per_minute"`
+	// MaxSubAgents is how many sub-agents a swarm may have at work at once (HUB_MAX_SUB_AGENTS, #175).
+	MaxSubAgents int `yaml:"max_sub_agents"`
 }
 
 // Auth configures how people sign in (ADR-0011). Dev login (email only, no real authentication) exists in dev
@@ -117,7 +119,7 @@ func Defaults() Config {
 	return Config{
 		HTTP:   HTTP{Addr: "127.0.0.1:8080"},
 		Log:    Log{Level: "info"},
-		Limits: Limits{AgentWritesPerMinute: 60},
+		Limits: Limits{AgentWritesPerMinute: 60, MaxSubAgents: 4},
 	}
 }
 
@@ -211,6 +213,13 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 			return fmt.Errorf("HUB_AGENT_RATE_LIMIT=%q is not a number of writes a minute (0 turns the limit off)", v)
 		}
 		cfg.Limits.AgentWritesPerMinute = n
+	}
+	if v, ok := lookup("HUB_MAX_SUB_AGENTS"); ok && strings.TrimSpace(v) != "" {
+		n, err := strconv.Atoi(strings.TrimSpace(v))
+		if err != nil || n < 1 {
+			return fmt.Errorf("HUB_MAX_SUB_AGENTS=%q is not a number of sub-agents a swarm may have at work at once (at least 1)", v)
+		}
+		cfg.Limits.MaxSubAgents = n
 	}
 	if v, ok := lookup("HUB_DEV_LOGIN"); ok && strings.TrimSpace(v) != "" {
 		b, err := strconv.ParseBool(strings.TrimSpace(v))

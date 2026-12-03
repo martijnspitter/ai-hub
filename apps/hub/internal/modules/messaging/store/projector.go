@@ -42,6 +42,18 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			}
 		}
 		return nil
+	case domain.TypeSwarmChannelOpened:
+		var ev domain.SwarmChannelOpened
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "swarm", Topic: ev.Title, CreatedBy: ev.AgentID, CreatedAt: e.OccurredAt, LastSeq: e.Seq})
+	case domain.TypeSwarmChannelArchived:
+		var ev domain.SwarmChannelArchived
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.ArchiveSpace(ctx, ArchiveSpaceParams{ID: ev.SpaceID, ArchivedAt: &e.OccurredAt})
 	case domain.TypeParticipantAdded:
 		var ev domain.ParticipantAdded
 		if err := e.Decode(&ev); err != nil {

@@ -42,12 +42,16 @@ type Config struct {
 	Env          []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
 	Holder       string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
 
-	MaxParallel int           // turns that run at once, in different threads (default 2)
-	FreshFor    time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
-	Hold        time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
-	Poll        time.Duration // the inbox long-poll (default 30s)
-	MaxAttempts int           // failed turns for an item before the daemon gives up on it (default 3)
-	Logger      *slog.Logger
+	Model         string        // the model the agent's own turns run on (#175); "" for the harness's default
+	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default
+	MaxSubAgents  int           // sub-agents that run at once on this machine (default 4)
+	SwarmPoll     time.Duration // how often it looks for sub-agents to start or stop (default 5s)
+	MaxParallel   int           // turns that run at once, in different threads (default 2)
+	FreshFor      time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
+	Hold          time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
+	Poll          time.Duration // the inbox long-poll (default 30s)
+	MaxAttempts   int           // failed turns for an item before the daemon gives up on it (default 3)
+	Logger        *slog.Logger
 
 	// Runner, when set, makes the daemon report its status as a runner (#11): working while turns run, else idle,
 	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
@@ -71,6 +75,12 @@ type RunnerInventory struct {
 func (c Config) withDefaults() Config {
 	if c.MaxParallel <= 0 {
 		c.MaxParallel = 2
+	}
+	if c.MaxSubAgents <= 0 {
+		c.MaxSubAgents = 4
+	}
+	if c.SwarmPoll <= 0 {
+		c.SwarmPoll = 5 * time.Second
 	}
 	if c.FreshFor <= 0 {
 		c.FreshFor = 12 * time.Hour
@@ -99,17 +109,19 @@ func (c Config) withDefaults() Config {
 
 // Daemon is one running hub daemon.
 type Daemon struct {
-	cfg   Config
-	log   *slog.Logger
-	slots chan struct{} // one per turn that may run at once
+	cfg      Config
+	log      *slog.Logger
+	slots    chan struct{} // one per turn that may run at once
+	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
-	mu       sync.Mutex
-	tracked  map[string]bool            // items taken and not yet settled: a redelivery of one starts nothing new
-	modes    map[string]client.WakeMode // the mode each admitted item wakes the agent in
-	threads  map[string]*threadQueue    // threads with items waiting for, or in, a turn
-	attempts map[string]int             // failed turns per item
-	turns    int                        // turns running now: the runner is working while there are any
-	wg       sync.WaitGroup
+	mu        sync.Mutex
+	tracked   map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
+	modes     map[string]client.WakeMode    // the mode each admitted item wakes the agent in
+	threads   map[string]*threadQueue       // threads with items waiting for, or in, a turn
+	attempts  map[string]int                // failed turns per item
+	turns     int                           // turns running now: the runner is working while there are any
+	subAgents map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
+	wg        sync.WaitGroup
 
 	turnsChanged chan struct{} // signals the status reporter that turns started or ended
 }
@@ -125,8 +137,8 @@ type threadQueue struct {
 func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	return &Daemon{
-		cfg: cfg, log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
+		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
+		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
 	}
 }
 
@@ -151,12 +163,19 @@ func (d *Daemon) Run(ctx context.Context) error {
 		}()
 		stopReporting = func() { cancel(); <-done }
 	}
+	swarmCtx, stopSwarms := context.WithCancel(ctx) // also ends when Run returns, e.g. when the hub refuses the token
 	defer func() {
+		stopSwarms()
 		d.wg.Wait()
 		stopReporting()
 		d.log.Info("hub daemon stopped")
 	}()
 	d.cleanWorktrees(ctx)
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.watchSwarms(swarmCtx)
+	}()
 	retry := time.Second
 	for ctx.Err() == nil {
 		it, err := d.next(ctx)

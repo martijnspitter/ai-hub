@@ -1710,6 +1710,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/swarms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List my agent's swarms
+         * @description The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+         *     a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+         *     token your agent's. Without `state`, only swarms at work.
+         */
+        get: operations["list_swarms"];
+        put?: never;
+        /**
+         * Start a swarm
+         * @description Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+         *     hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+         *     add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+         */
+        post: operations["start_swarm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/swarms/{swarm_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a swarm
+         * @description A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+         */
+        get: operations["get_swarm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/swarms/{swarm_id}/sub-agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add a sub-agent to a swarm
+         * @description Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+         *     thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+         *     it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+         *     (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+         */
+        post: operations["add_sub_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/swarms/{swarm_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a sub-agent, or the whole swarm
+         * @description With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+         *     runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+         *     channel: the work is done. Stopping again changes nothing. Agent tokens only.
+         */
+        post: operations["stop_swarm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/swarms/{swarm_id}/sub-agents/{number}/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take a requested sub-agent to run it
+         * @description A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+         *     `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+         *     (the daemon).
+         */
+        post: operations["start_sub_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/swarms/{swarm_id}/sub-agents/{number}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report that a sub-agent ended
+         * @description The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+         *     and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+         */
+        post: operations["finish_sub_agent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1778,10 +1914,10 @@ export interface components {
             /** @description The root message's id. */
             id: string;
             /**
-             * @description Whether the thread is in a channel or a direct conversation.
+             * @description Whether the thread is in a channel, a direct conversation or a swarm channel.
              * @enum {string}
              */
-            kind: "channel" | "direct";
+            kind: "channel" | "direct" | "swarm";
             /** @description The space (`spc_…`) the thread is in, a channel or a direct conversation. */
             channel_id: string;
             /** @description Empty for direct conversations. */
@@ -2922,6 +3058,87 @@ export interface components {
              */
             since: string | null;
         };
+        /**
+         * @description `working` until the swarm stops (its channel is archived then).
+         * @enum {string}
+         */
+        SwarmState: "working" | "stopped";
+        /**
+         * @description `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+         *     running one, then `stopped`.
+         * @enum {string}
+         */
+        SubAgentState: "requested" | "running" | "stopping" | "done" | "failed" | "stopped";
+        /**
+         * @description How a sub-agent ended.
+         * @enum {string}
+         */
+        SubAgentEndState: "done" | "failed" | "stopped";
+        /**
+         * @description A sub-agent: a session of your agent that works part of a job in its own worktree. It is not an actor of its
+         *     own: it acts as your agent, so nobody can mention, message or wake it.
+         */
+        SubAgent: {
+            /** @description Its number in the swarm, from 1. */
+            number: number;
+            /** @description How it is named, "Anna's agent › sub-agent 2". */
+            label: string;
+            /** @description Its thread in the swarm channel, which starts with its brief. */
+            thread_id: string;
+            brief: string;
+            state: components["schemas"]["SubAgentState"];
+            /** @description The runner that runs it; null until one took it. */
+            runner_id: string | null;
+            /**
+             * Format: double
+             * @description What it cost, when the harness reported it.
+             */
+            cost_usd: number | null;
+            input_tokens: number | null;
+            output_tokens: number | null;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /** @description A personal agent and the sub-agents it runs together on one piece of work. */
+        Swarm: {
+            /** @description `swm_…` */
+            id: string;
+            agent: components["schemas"]["Actor"];
+            title: string;
+            /** @description The swarm channel (`spc_…`). Read its threads with get_thread; it is in no channel list. */
+            channel_id: string;
+            state: components["schemas"]["SwarmState"];
+            /** @description How many sub-agents may be at work at once. */
+            max_sub_agents: number;
+            sub_agents: components["schemas"]["SubAgent"][];
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        StartSwarmRequest: {
+            /** @description The job, in a few words. */
+            title: string;
+            /** @description At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4). */
+            max_sub_agents?: number;
+        };
+        AddSubAgentRequest: {
+            /** @description What this sub-agent works on. It starts a thread in the swarm channel. */
+            brief: string;
+        };
+        StopSwarmRequest: {
+            /** @description Stop only this sub-agent (its number); without it the whole swarm stops. */
+            sub_agent?: number;
+        };
+        FinishSubAgentRequest: {
+            state: components["schemas"]["SubAgentEndState"];
+            /** Format: double */
+            cost_usd?: number;
+            input_tokens?: number;
+            output_tokens?: number;
+        };
     };
     responses: {
         /** @description An error, as RFC 9457 problem details. */
@@ -2946,6 +3163,10 @@ export interface components {
         };
     };
     parameters: {
+        /** @description Swarm id (`swm_…`). */
+        SwarmId: string;
+        /** @description The sub-agent's number in its swarm. */
+        SubAgentNumber: number;
         /** @description Thread session id (`ses_…`). */
         ThreadSessionId: string;
         /** @description Ask id (`ask_…`). */
@@ -7339,6 +7560,300 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Runner"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_swarms: {
+        parameters: {
+            query?: {
+                /** @description Only swarms in these states (repeat the parameter for several). Defaults to `working`. */
+                state?: components["schemas"]["SwarmState"][];
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of swarms. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "swm_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "title": "Migrate the billing tests",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *           "state": "working",
+                     *           "max_sub_agents": 3,
+                     *           "sub_agents": [
+                     *             {
+                     *               "number": 1,
+                     *               "label": "Anna's agent › sub-agent 1",
+                     *               "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hu",
+                     *               "brief": "Port the invoice tests to the new fixtures.",
+                     *               "state": "running",
+                     *               "runner_id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *               "cost_usd": null,
+                     *               "input_tokens": null,
+                     *               "output_tokens": null,
+                     *               "created_at": "2026-12-01T10:31:00Z",
+                     *               "updated_at": "2026-12-01T10:31:05Z"
+                     *             }
+                     *           ],
+                     *           "created_at": "2026-12-01T10:30:00Z",
+                     *           "updated_at": "2026-12-01T10:31:05Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Swarm"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    start_swarm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "title": "Migrate the billing tests",
+                 *       "max_sub_agents": 3
+                 *     }
+                 */
+                "application/json": components["schemas"]["StartSwarmRequest"];
+            };
+        };
+        responses: {
+            /** @description The swarm, at work, with no sub-agents yet. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_swarm: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Swarm id (`swm_…`). */
+                swarm_id: components["parameters"]["SwarmId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The swarm. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    add_sub_agent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Swarm id (`swm_…`). */
+                swarm_id: components["parameters"]["SwarmId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "brief": "Port the invoice tests to the new fixtures. Claim tasks with `hub task claim`."
+                 *     }
+                 */
+                "application/json": components["schemas"]["AddSubAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description The swarm with the new sub-agent, `requested` until a runner starts it. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    stop_swarm: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Swarm id (`swm_…`). */
+                swarm_id: components["parameters"]["SwarmId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /** @example {} */
+                "application/json": components["schemas"]["StopSwarmRequest"];
+            };
+        };
+        responses: {
+            /** @description The swarm. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    start_sub_agent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Swarm id (`swm_…`). */
+                swarm_id: components["parameters"]["SwarmId"];
+                /** @description The sub-agent's number in its swarm. */
+                number: components["parameters"]["SubAgentNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The swarm, with the sub-agent running. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finish_sub_agent: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path: {
+                /** @description Swarm id (`swm_…`). */
+                swarm_id: components["parameters"]["SwarmId"];
+                /** @description The sub-agent's number in its swarm. */
+                number: components["parameters"]["SubAgentNumber"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "state": "done",
+                 *       "cost_usd": 0.42,
+                 *       "input_tokens": 81000,
+                 *       "output_tokens": 6400
+                 *     }
+                 */
+                "application/json": components["schemas"]["FinishSubAgentRequest"];
+            };
+        };
+        responses: {
+            /** @description The swarm. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Swarm"];
                 };
             };
             default: components["responses"]["Problem"];

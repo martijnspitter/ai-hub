@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.0
+  version: 0.3.1
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -53,6 +53,8 @@ tags:
     description: Running the hub. Admins only.
   - name: asks
     description: Questions that wait for a person's answer, and agents' wake approvals (ADR-0008).
+  - name: swarms
+    description: A personal agent and the sub-agents it runs on its owner's machine (#175).
   - name: sessions
     description: Which harness session answers a thread for an agent, and who holds it (ADR-0006).
   - name: runners
@@ -3645,6 +3647,264 @@ paths:
                 last_seen_at: "2026-12-01T10:30:00Z"
         default:
           $ref: "#/components/responses/Problem"
+  /swarms:
+    get:
+      operationId: list_swarms
+      tags: [swarms]
+      summary: List my agent's swarms
+      description: |
+        The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+        a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+        token your agent's. Without `state`, only swarms at work.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only swarms in these states (repeat the parameter for several). Defaults to `working`.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/SwarmState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: A page of swarms.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Swarm"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  -
+                    id: swm_01jd7k6n9fexbr5q2w8y3zt4hs
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    title: Migrate the billing tests
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4ht
+                    state: working
+                    max_sub_agents: 3
+                    sub_agents:
+                      - number: 1
+                        label: Anna's agent › sub-agent 1
+                        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hu
+                        brief: Port the invoice tests to the new fixtures.
+                        state: running
+                        runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                        cost_usd: null
+                        input_tokens: null
+                        output_tokens: null
+                        created_at: "2026-12-01T10:31:00Z"
+                        updated_at: "2026-12-01T10:31:05Z"
+                    created_at: "2026-12-01T10:30:00Z"
+                    updated_at: "2026-12-01T10:31:05Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: start_swarm
+      tags: [swarms]
+      summary: Start a swarm
+      description: |
+        Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+        hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+        add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartSwarmRequest"
+            example:
+              title: Migrate the billing tests
+              max_sub_agents: 3
+      responses:
+        "201":
+          description: The swarm, at work, with no sub-agents yet.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swarm"
+              examples:
+                working:
+                  $ref: "#/components/examples/SwarmWorking"
+        default:
+          $ref: "#/components/responses/Problem"
+  /swarms/{swarm_id}:
+    get:
+      operationId: get_swarm
+      tags: [swarms]
+      summary: Get a swarm
+      description: A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+      parameters:
+        - $ref: "#/components/parameters/SwarmId"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The swarm.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swarm"
+              examples:
+                working:
+                  $ref: "#/components/examples/SwarmWorking"
+        default:
+          $ref: "#/components/responses/Problem"
+  /swarms/{swarm_id}/sub-agents:
+    post:
+      operationId: add_sub_agent
+      tags: [swarms]
+      summary: Add a sub-agent to a swarm
+      description: |
+        Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+        thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+        it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+        (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+      parameters:
+        - $ref: "#/components/parameters/SwarmId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddSubAgentRequest"
+            example:
+              brief: Port the invoice tests to the new fixtures. Claim tasks with `hub task claim`.
+      responses:
+        "201":
+          description: The swarm with the new sub-agent, `requested` until a runner starts it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swarm"
+              examples:
+                working:
+                  $ref: "#/components/examples/SwarmWorking"
+        default:
+          $ref: "#/components/responses/Problem"
+  /swarms/{swarm_id}/stop:
+    post:
+      operationId: stop_swarm
+      tags: [swarms]
+      summary: Stop a sub-agent, or the whole swarm
+      description: |
+        With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+        runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+        channel: the work is done. Stopping again changes nothing. Agent tokens only.
+      parameters:
+        - $ref: "#/components/parameters/SwarmId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StopSwarmRequest"
+            example: {}
+      responses:
+        "200":
+          description: The swarm.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swarm"
+              examples:
+                working:
+                  $ref: "#/components/examples/SwarmWorking"
+        default:
+          $ref: "#/components/responses/Problem"
+  /swarms/{swarm_id}/sub-agents/{number}/start:
+    post:
+      operationId: start_sub_agent
+      tags: [swarms]
+      summary: Take a requested sub-agent to run it
+      description: |
+        A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+        `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+        (the daemon).
+      parameters:
+        - $ref: "#/components/parameters/SwarmId"
+        - $ref: "#/components/parameters/SubAgentNumber"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The swarm, with the sub-agent running.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swarm"
+              examples:
+                working:
+                  $ref: "#/components/examples/SwarmWorking"
+        default:
+          $ref: "#/components/responses/Problem"
+  /swarms/{swarm_id}/sub-agents/{number}/finish:
+    post:
+      operationId: finish_sub_agent
+      tags: [swarms]
+      summary: Report that a sub-agent ended
+      description: |
+        The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+        and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+      parameters:
+        - $ref: "#/components/parameters/SwarmId"
+        - $ref: "#/components/parameters/SubAgentNumber"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishSubAgentRequest"
+            example:
+              state: done
+              cost_usd: 0.42
+              input_tokens: 81000
+              output_tokens: 6400
+      responses:
+        "200":
+          description: The swarm.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Swarm"
+              examples:
+                working:
+                  $ref: "#/components/examples/SwarmWorking"
+        default:
+          $ref: "#/components/responses/Problem"
+
 components:
   securitySchemes:
     bearerAuth:
@@ -3760,8 +4020,8 @@ components:
           description: The root message's id.
         kind:
           type: string
-          enum: [channel, direct]
-          description: Whether the thread is in a channel or a direct conversation.
+          enum: [channel, direct, swarm]
+          description: Whether the thread is in a channel, a direct conversation or a swarm channel.
         channel_id:
           type: string
           description: The space (`spc_…`) the thread is in, a channel or a direct conversation.
@@ -5566,7 +5826,158 @@ components:
           type: [string, "null"]
           format: date-time
           description: When it last changed; null for an agent that never had a runner.
+    SwarmState:
+      type: string
+      enum: [working, stopped]
+      x-enum-varnames: [SwarmStateWorking, SwarmStateStopped]
+      description: "`working` until the swarm stops (its channel is archived then)."
+    SubAgentState:
+      type: string
+      enum: [requested, running, stopping, done, failed, stopped]
+      x-enum-varnames: [SubAgentStateRequested, SubAgentStateRunning, SubAgentStateStopping, SubAgentStateDone, SubAgentStateFailed, SubAgentStateStopped]
+      description: |
+        `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+        running one, then `stopped`.
+    SubAgentEndState:
+      type: string
+      enum: [done, failed, stopped]
+      x-enum-varnames: [SubAgentEndStateDone, SubAgentEndStateFailed, SubAgentEndStateStopped]
+      description: How a sub-agent ended.
+    SubAgent:
+      type: object
+      description: |
+        A sub-agent: a session of your agent that works part of a job in its own worktree. It is not an actor of its
+        own: it acts as your agent, so nobody can mention, message or wake it.
+      additionalProperties: false
+      required: [number, label, thread_id, brief, state, runner_id, cost_usd, input_tokens, output_tokens, created_at, updated_at]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          description: Its number in the swarm, from 1.
+        label:
+          type: string
+          description: How it is named, "Anna's agent › sub-agent 2".
+        thread_id:
+          type: string
+          description: Its thread in the swarm channel, which starts with its brief.
+        brief:
+          type: string
+        state:
+          $ref: "#/components/schemas/SubAgentState"
+        runner_id:
+          type: [string, "null"]
+          description: The runner that runs it; null until one took it.
+        cost_usd:
+          type: [number, "null"]
+          format: double
+          description: What it cost, when the harness reported it.
+        input_tokens:
+          type: [integer, "null"]
+        output_tokens:
+          type: [integer, "null"]
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    Swarm:
+      type: object
+      description: A personal agent and the sub-agents it runs together on one piece of work.
+      additionalProperties: false
+      required: [id, agent, title, channel_id, state, max_sub_agents, sub_agents, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`swm_…`"
+        agent:
+          $ref: "#/components/schemas/Actor"
+        title:
+          type: string
+        channel_id:
+          type: string
+          description: The swarm channel (`spc_…`). Read its threads with get_thread; it is in no channel list.
+        state:
+          $ref: "#/components/schemas/SwarmState"
+        max_sub_agents:
+          type: integer
+          description: How many sub-agents may be at work at once.
+        sub_agents:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubAgent"
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    StartSwarmRequest:
+      type: object
+      additionalProperties: false
+      required: [title]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: The job, in a few words.
+        max_sub_agents:
+          type: integer
+          minimum: 1
+          description: At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+    AddSubAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [brief]
+      properties:
+        brief:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: What this sub-agent works on. It starts a thread in the swarm channel.
+    StopSwarmRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        sub_agent:
+          type: integer
+          minimum: 1
+          description: Stop only this sub-agent (its number); without it the whole swarm stops.
+    FinishSubAgentRequest:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          $ref: "#/components/schemas/SubAgentEndState"
+        cost_usd:
+          type: number
+          format: double
+          minimum: 0
+        input_tokens:
+          type: integer
+          minimum: 0
+        output_tokens:
+          type: integer
+          minimum: 0
   parameters:
+    SwarmId:
+      name: swarm_id
+      in: path
+      required: true
+      description: Swarm id (`swm_…`).
+      schema:
+        type: string
+    SubAgentNumber:
+      name: number
+      in: path
+      required: true
+      description: The sub-agent's number in its swarm.
+      schema:
+        type: integer
+        minimum: 1
     ThreadSessionId:
       name: session_id
       in: path
@@ -5945,6 +6356,32 @@ components:
         runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
         created_at: "2026-12-01T10:31:00Z"
         updated_at: "2026-12-01T10:31:00Z"
+    SwarmWorking:
+      value:
+        id: swm_01jd7k6n9fexbr5q2w8y3zt4hs
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        title: Migrate the billing tests
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4ht
+        state: working
+        max_sub_agents: 3
+        sub_agents:
+          - number: 1
+            label: Anna's agent › sub-agent 1
+            thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hu
+            brief: Port the invoice tests to the new fixtures.
+            state: running
+            runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+            cost_usd: null
+            input_tokens: null
+            output_tokens: null
+            created_at: "2026-12-01T10:31:00Z"
+            updated_at: "2026-12-01T10:31:05Z"
+        created_at: "2026-12-01T10:30:00Z"
+        updated_at: "2026-12-01T10:31:05Z"
   responses:
     Problem:
       description: An error, as RFC 9457 problem details.

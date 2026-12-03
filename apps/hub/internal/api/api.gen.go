@@ -493,6 +493,75 @@ func (e StatusCardV1StepState) Valid() bool {
 	}
 }
 
+// Defines values for SubAgentEndState.
+const (
+	SubAgentEndStateDone    SubAgentEndState = "done"
+	SubAgentEndStateFailed  SubAgentEndState = "failed"
+	SubAgentEndStateStopped SubAgentEndState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the SubAgentEndState enum.
+func (e SubAgentEndState) Valid() bool {
+	switch e {
+	case SubAgentEndStateDone:
+		return true
+	case SubAgentEndStateFailed:
+		return true
+	case SubAgentEndStateStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubAgentState.
+const (
+	SubAgentStateDone      SubAgentState = "done"
+	SubAgentStateFailed    SubAgentState = "failed"
+	SubAgentStateRequested SubAgentState = "requested"
+	SubAgentStateRunning   SubAgentState = "running"
+	SubAgentStateStopped   SubAgentState = "stopped"
+	SubAgentStateStopping  SubAgentState = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the SubAgentState enum.
+func (e SubAgentState) Valid() bool {
+	switch e {
+	case SubAgentStateDone:
+		return true
+	case SubAgentStateFailed:
+		return true
+	case SubAgentStateRequested:
+		return true
+	case SubAgentStateRunning:
+		return true
+	case SubAgentStateStopped:
+		return true
+	case SubAgentStateStopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwarmState.
+const (
+	SwarmStateStopped SwarmState = "stopped"
+	SwarmStateWorking SwarmState = "working"
+)
+
+// Valid indicates whether the value is a known member of the SwarmState enum.
+func (e SwarmState) Valid() bool {
+	switch e {
+	case SwarmStateStopped:
+		return true
+	case SwarmStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskEvidenceKind.
 const (
 	Commit TaskEvidenceKind = "commit"
@@ -545,6 +614,7 @@ func (e TaskState) Valid() bool {
 const (
 	ThreadKindChannel ThreadKind = "channel"
 	ThreadKindDirect  ThreadKind = "direct"
+	ThreadKindSwarm   ThreadKind = "swarm"
 )
 
 // Valid indicates whether the value is a known member of the ThreadKind enum.
@@ -553,6 +623,8 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindChannel:
 		return true
 	case ThreadKindDirect:
+		return true
+	case ThreadKindSwarm:
 		return true
 	default:
 		return false
@@ -726,6 +798,12 @@ type Actor struct {
 
 // ActorType defines model for Actor.Type.
 type ActorType string
+
+// AddSubAgentRequest defines model for AddSubAgentRequest.
+type AddSubAgentRequest struct {
+	// Brief What this sub-agent works on. It starts a thread in the swarm channel.
+	Brief string `json:"brief"`
+}
 
 // Agent defines model for Agent.
 type Agent struct {
@@ -1308,6 +1386,16 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// FinishSubAgentRequest defines model for FinishSubAgentRequest.
+type FinishSubAgentRequest struct {
+	CostUsd      *float64 `json:"cost_usd,omitempty"`
+	InputTokens  *int     `json:"input_tokens,omitempty"`
+	OutputTokens *int     `json:"output_tokens,omitempty"`
+
+	// State How a sub-agent ended.
+	State SubAgentEndState `json:"state"`
+}
+
 // HoldThreadSessionRequest defines model for HoldThreadSessionRequest.
 type HoldThreadSessionRequest struct {
 	// HoldSeconds How long the hold lasts unless renewed.
@@ -1718,6 +1806,15 @@ type SetUserRoleRequest struct {
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
 
+// StartSwarmRequest defines model for StartSwarmRequest.
+type StartSwarmRequest struct {
+	// MaxSubAgents At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
+
+	// Title The job, in a few words.
+	Title string `json:"title"`
+}
+
 // StartThreadSessionRequest defines model for StartThreadSessionRequest.
 type StartThreadSessionRequest struct {
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
@@ -1778,6 +1875,73 @@ type StatusCardV1Step struct {
 
 // StatusCardV1StepState defines model for StatusCardV1Step.State.
 type StatusCardV1StepState string
+
+// StopSwarmRequest defines model for StopSwarmRequest.
+type StopSwarmRequest struct {
+	// SubAgent Stop only this sub-agent (its number); without it the whole swarm stops.
+	SubAgent *int `json:"sub_agent,omitempty"`
+}
+
+// SubAgent A sub-agent: a session of your agent that works part of a job in its own worktree. It is not an actor of its
+// own: it acts as your agent, so nobody can mention, message or wake it.
+type SubAgent struct {
+	Brief string `json:"brief"`
+
+	// CostUsd What it cost, when the harness reported it.
+	CostUsd     *float64  `json:"cost_usd"`
+	CreatedAt   time.Time `json:"created_at"`
+	InputTokens *int      `json:"input_tokens"`
+
+	// Label How it is named, "Anna's agent › sub-agent 2".
+	Label string `json:"label"`
+
+	// Number Its number in the swarm, from 1.
+	Number       int  `json:"number"`
+	OutputTokens *int `json:"output_tokens"`
+
+	// RunnerId The runner that runs it; null until one took it.
+	RunnerId *string `json:"runner_id"`
+
+	// State `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+	// running one, then `stopped`.
+	State SubAgentState `json:"state"`
+
+	// ThreadId Its thread in the swarm channel, which starts with its brief.
+	ThreadId  string    `json:"thread_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// SubAgentEndState How a sub-agent ended.
+type SubAgentEndState string
+
+// SubAgentState `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+// running one, then `stopped`.
+type SubAgentState string
+
+// Swarm A personal agent and the sub-agents it runs together on one piece of work.
+type Swarm struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ChannelId The swarm channel (`spc_…`). Read its threads with get_thread; it is in no channel list.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `swm_…`
+	Id string `json:"id"`
+
+	// MaxSubAgents How many sub-agents may be at work at once.
+	MaxSubAgents int `json:"max_sub_agents"`
+
+	// State `working` until the swarm stops (its channel is archived then).
+	State     SwarmState `json:"state"`
+	SubAgents []SubAgent `json:"sub_agents"`
+	Title     string     `json:"title"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// SwarmState `working` until the swarm stops (its channel is archived then).
+type SwarmState string
 
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
 // Terminals print it as an aligned table; the TUI cuts columns that don't fit.
@@ -1865,7 +2029,7 @@ type Thread struct {
 	// Id The root message's id.
 	Id string `json:"id"`
 
-	// Kind Whether the thread is in a channel or a direct conversation.
+	// Kind Whether the thread is in a channel, a direct conversation or a swarm channel.
 	Kind           ThreadKind `json:"kind"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
 
@@ -1875,7 +2039,7 @@ type Thread struct {
 	Root         Message  `json:"root"`
 }
 
-// ThreadKind Whether the thread is in a channel or a direct conversation.
+// ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
@@ -2090,6 +2254,12 @@ type Repo = string
 
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
+
+// SubAgentNumber defines model for SubAgentNumber.
+type SubAgentNumber = int
+
+// SwarmId defines model for SwarmId.
+type SwarmId = string
 
 // TaskId defines model for TaskId.
 type TaskId = string
@@ -2745,6 +2915,93 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListSwarmsParams defines parameters for ListSwarms.
+type ListSwarmsParams struct {
+	// State Only swarms in these states (repeat the parameter for several). Defaults to `working`.
+	State *[]SwarmState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartSwarmParams defines parameters for StartSwarm.
+type StartSwarmParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// GetSwarmParams defines parameters for GetSwarm.
+type GetSwarmParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StopSwarmParams defines parameters for StopSwarm.
+type StopSwarmParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// AddSubAgentParams defines parameters for AddSubAgent.
+type AddSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// FinishSubAgentParams defines parameters for FinishSubAgent.
+type FinishSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartSubAgentParams defines parameters for StartSubAgent.
+type StartSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // ListTasksParams defines parameters for ListTasks.
 type ListTasksParams struct {
 	// Channel Only the tasks of this channel (its name).
@@ -3101,6 +3358,18 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// StartSwarmJSONRequestBody defines body for StartSwarm for application/json ContentType.
+type StartSwarmJSONRequestBody = StartSwarmRequest
+
+// StopSwarmJSONRequestBody defines body for StopSwarm for application/json ContentType.
+type StopSwarmJSONRequestBody = StopSwarmRequest
+
+// AddSubAgentJSONRequestBody defines body for AddSubAgent for application/json ContentType.
+type AddSubAgentJSONRequestBody = AddSubAgentRequest
+
+// FinishSubAgentJSONRequestBody defines body for FinishSubAgent for application/json ContentType.
+type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
 
 // CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
 type CreateTaskJSONRequestBody = CreateTaskRequest
@@ -3641,6 +3910,27 @@ type ServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
+	// ListSwarms List my agent's swarms
+	// (GET /swarms)
+	ListSwarms(w http.ResponseWriter, r *http.Request, params ListSwarmsParams)
+	// StartSwarm Start a swarm
+	// (POST /swarms)
+	StartSwarm(w http.ResponseWriter, r *http.Request, params StartSwarmParams)
+	// GetSwarm Get a swarm
+	// (GET /swarms/{swarm_id})
+	GetSwarm(w http.ResponseWriter, r *http.Request, swarmId SwarmId, params GetSwarmParams)
+	// StopSwarm Stop a sub-agent, or the whole swarm
+	// (POST /swarms/{swarm_id}/stop)
+	StopSwarm(w http.ResponseWriter, r *http.Request, swarmId SwarmId, params StopSwarmParams)
+	// AddSubAgent Add a sub-agent to a swarm
+	// (POST /swarms/{swarm_id}/sub-agents)
+	AddSubAgent(w http.ResponseWriter, r *http.Request, swarmId SwarmId, params AddSubAgentParams)
+	// FinishSubAgent Report that a sub-agent ended
+	// (POST /swarms/{swarm_id}/sub-agents/{number}/finish)
+	FinishSubAgent(w http.ResponseWriter, r *http.Request, swarmId SwarmId, number SubAgentNumber, params FinishSubAgentParams)
+	// StartSubAgent Take a requested sub-agent to run it
+	// (POST /swarms/{swarm_id}/sub-agents/{number}/start)
+	StartSubAgent(w http.ResponseWriter, r *http.Request, swarmId SwarmId, number SubAgentNumber, params StartSubAgentParams)
 	// ListTasks List tasks
 	// (GET /tasks)
 	ListTasks(w http.ResponseWriter, r *http.Request, params ListTasksParams)
@@ -7977,6 +8267,643 @@ func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListSwarms operation middleware
+func (siw *ServerInterfaceWrapper) ListSwarms(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListSwarmsParams
+
+	// ------------- Optional query parameter "state" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "state", r.URL.Query(), &params.State, runtime.BindQueryParameterOptions{Type: "array", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "state"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "state", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListSwarms(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSwarm operation middleware
+func (siw *ServerInterfaceWrapper) StartSwarm(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartSwarmParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSwarm(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetSwarm operation middleware
+func (siw *ServerInterfaceWrapper) GetSwarm(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "swarm_id" -------------
+	var swarmId SwarmId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "swarm_id", r.PathValue("swarm_id"), &swarmId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "swarm_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSwarmParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSwarm(w, r, swarmId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StopSwarm operation middleware
+func (siw *ServerInterfaceWrapper) StopSwarm(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "swarm_id" -------------
+	var swarmId SwarmId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "swarm_id", r.PathValue("swarm_id"), &swarmId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "swarm_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StopSwarmParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopSwarm(w, r, swarmId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AddSubAgent operation middleware
+func (siw *ServerInterfaceWrapper) AddSubAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "swarm_id" -------------
+	var swarmId SwarmId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "swarm_id", r.PathValue("swarm_id"), &swarmId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "swarm_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddSubAgentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddSubAgent(w, r, swarmId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// FinishSubAgent operation middleware
+func (siw *ServerInterfaceWrapper) FinishSubAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "swarm_id" -------------
+	var swarmId SwarmId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "swarm_id", r.PathValue("swarm_id"), &swarmId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "swarm_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number SubAgentNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params FinishSubAgentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.FinishSubAgent(w, r, swarmId, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// StartSubAgent operation middleware
+func (siw *ServerInterfaceWrapper) StartSubAgent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "swarm_id" -------------
+	var swarmId SwarmId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "swarm_id", r.PathValue("swarm_id"), &swarmId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "swarm_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "number" -------------
+	var number SubAgentNumber
+
+	err = runtime.BindStyledParameterWithOptions("simple", "number", r.PathValue("number"), &number, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "integer", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "number", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StartSubAgentParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StartSubAgent(w, r, swarmId, number, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListTasks operation middleware
 func (siw *ServerInterfaceWrapper) ListTasks(w http.ResponseWriter, r *http.Request) {
 
@@ -9976,6 +10903,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/token", wrapper.CreateRunnerToken)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners/me/status", wrapper.ReportRunnerStatus)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/swarms", wrapper.ListSwarms)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/swarms", wrapper.StartSwarm)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/swarms/{swarm_id}", wrapper.GetSwarm)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/swarms/{swarm_id}/sub-agents", wrapper.AddSubAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/swarms/{swarm_id}/stop", wrapper.StopSwarm)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/swarms/{swarm_id}/sub-agents/{number}/start", wrapper.StartSubAgent)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/swarms/{swarm_id}/sub-agents/{number}/finish", wrapper.FinishSubAgent)
 
 	return m
 }
@@ -12731,6 +13665,295 @@ func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevok
 	return err
 }
 
+type ListSwarmsRequestObject struct {
+	Params ListSwarmsParams
+}
+
+type ListSwarmsResponseObject interface {
+	VisitListSwarmsResponse(w http.ResponseWriter) error
+}
+
+type ListSwarms200JSONResponse struct {
+	Data []Swarm `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListSwarms200JSONResponse) VisitListSwarmsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListSwarmsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListSwarmsdefaultApplicationProblemPlusJSONResponse) VisitListSwarmsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSwarmRequestObject struct {
+	Params StartSwarmParams
+	Body   *StartSwarmJSONRequestBody
+}
+
+type StartSwarmResponseObject interface {
+	VisitStartSwarmResponse(w http.ResponseWriter) error
+}
+
+type StartSwarm201JSONResponse Swarm
+
+func (response StartSwarm201JSONResponse) VisitStartSwarmResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSwarmdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartSwarmdefaultApplicationProblemPlusJSONResponse) VisitStartSwarmResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSwarmRequestObject struct {
+	SwarmId SwarmId `json:"swarm_id"`
+	Params  GetSwarmParams
+}
+
+type GetSwarmResponseObject interface {
+	VisitGetSwarmResponse(w http.ResponseWriter) error
+}
+
+type GetSwarm200JSONResponse Swarm
+
+func (response GetSwarm200JSONResponse) VisitGetSwarmResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSwarmdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSwarmdefaultApplicationProblemPlusJSONResponse) VisitGetSwarmResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSwarmRequestObject struct {
+	SwarmId SwarmId `json:"swarm_id"`
+	Params  StopSwarmParams
+	Body    *StopSwarmJSONRequestBody
+}
+
+type StopSwarmResponseObject interface {
+	VisitStopSwarmResponse(w http.ResponseWriter) error
+}
+
+type StopSwarm200JSONResponse Swarm
+
+func (response StopSwarm200JSONResponse) VisitStopSwarmResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopSwarmdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StopSwarmdefaultApplicationProblemPlusJSONResponse) VisitStopSwarmResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSubAgentRequestObject struct {
+	SwarmId SwarmId `json:"swarm_id"`
+	Params  AddSubAgentParams
+	Body    *AddSubAgentJSONRequestBody
+}
+
+type AddSubAgentResponseObject interface {
+	VisitAddSubAgentResponse(w http.ResponseWriter) error
+}
+
+type AddSubAgent201JSONResponse Swarm
+
+func (response AddSubAgent201JSONResponse) VisitAddSubAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddSubAgentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddSubAgentdefaultApplicationProblemPlusJSONResponse) VisitAddSubAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishSubAgentRequestObject struct {
+	SwarmId SwarmId        `json:"swarm_id"`
+	Number  SubAgentNumber `json:"number"`
+	Params  FinishSubAgentParams
+	Body    *FinishSubAgentJSONRequestBody
+}
+
+type FinishSubAgentResponseObject interface {
+	VisitFinishSubAgentResponse(w http.ResponseWriter) error
+}
+
+type FinishSubAgent200JSONResponse Swarm
+
+func (response FinishSubAgent200JSONResponse) VisitFinishSubAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type FinishSubAgentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response FinishSubAgentdefaultApplicationProblemPlusJSONResponse) VisitFinishSubAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSubAgentRequestObject struct {
+	SwarmId SwarmId        `json:"swarm_id"`
+	Number  SubAgentNumber `json:"number"`
+	Params  StartSubAgentParams
+}
+
+type StartSubAgentResponseObject interface {
+	VisitStartSubAgentResponse(w http.ResponseWriter) error
+}
+
+type StartSubAgent200JSONResponse Swarm
+
+func (response StartSubAgent200JSONResponse) VisitStartSubAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StartSubAgentdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StartSubAgentdefaultApplicationProblemPlusJSONResponse) VisitStartSubAgentResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListTasksRequestObject struct {
 	Params ListTasksParams
 }
@@ -13683,6 +14906,27 @@ type StrictServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
+	// ListSwarms List my agent's swarms
+	// (GET /swarms)
+	ListSwarms(ctx context.Context, request ListSwarmsRequestObject) (ListSwarmsResponseObject, error)
+	// StartSwarm Start a swarm
+	// (POST /swarms)
+	StartSwarm(ctx context.Context, request StartSwarmRequestObject) (StartSwarmResponseObject, error)
+	// GetSwarm Get a swarm
+	// (GET /swarms/{swarm_id})
+	GetSwarm(ctx context.Context, request GetSwarmRequestObject) (GetSwarmResponseObject, error)
+	// StopSwarm Stop a sub-agent, or the whole swarm
+	// (POST /swarms/{swarm_id}/stop)
+	StopSwarm(ctx context.Context, request StopSwarmRequestObject) (StopSwarmResponseObject, error)
+	// AddSubAgent Add a sub-agent to a swarm
+	// (POST /swarms/{swarm_id}/sub-agents)
+	AddSubAgent(ctx context.Context, request AddSubAgentRequestObject) (AddSubAgentResponseObject, error)
+	// FinishSubAgent Report that a sub-agent ended
+	// (POST /swarms/{swarm_id}/sub-agents/{number}/finish)
+	FinishSubAgent(ctx context.Context, request FinishSubAgentRequestObject) (FinishSubAgentResponseObject, error)
+	// StartSubAgent Take a requested sub-agent to run it
+	// (POST /swarms/{swarm_id}/sub-agents/{number}/start)
+	StartSubAgent(ctx context.Context, request StartSubAgentRequestObject) (StartSubAgentResponseObject, error)
 	// ListTasks List tasks
 	// (GET /tasks)
 	ListTasks(ctx context.Context, request ListTasksRequestObject) (ListTasksResponseObject, error)
@@ -15635,6 +16879,223 @@ func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeRunnerResponseObject); ok {
 		if err := validResponse.VisitRevokeRunnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListSwarms operation middleware
+func (sh *strictHandler) ListSwarms(w http.ResponseWriter, r *http.Request, params ListSwarmsParams) {
+	var request ListSwarmsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListSwarms(ctx, request.(ListSwarmsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListSwarms")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListSwarmsResponseObject); ok {
+		if err := validResponse.VisitListSwarmsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartSwarm operation middleware
+func (sh *strictHandler) StartSwarm(w http.ResponseWriter, r *http.Request, params StartSwarmParams) {
+	var request StartSwarmRequestObject
+
+	request.Params = params
+
+	var body StartSwarmJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartSwarm(ctx, request.(StartSwarmRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartSwarm")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartSwarmResponseObject); ok {
+		if err := validResponse.VisitStartSwarmResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetSwarm operation middleware
+func (sh *strictHandler) GetSwarm(w http.ResponseWriter, r *http.Request, swarmId SwarmId, params GetSwarmParams) {
+	var request GetSwarmRequestObject
+
+	request.SwarmId = swarmId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSwarm(ctx, request.(GetSwarmRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSwarm")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSwarmResponseObject); ok {
+		if err := validResponse.VisitGetSwarmResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopSwarm operation middleware
+func (sh *strictHandler) StopSwarm(w http.ResponseWriter, r *http.Request, swarmId SwarmId, params StopSwarmParams) {
+	var request StopSwarmRequestObject
+
+	request.SwarmId = swarmId
+	request.Params = params
+
+	var body StopSwarmJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StopSwarm(ctx, request.(StopSwarmRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopSwarm")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopSwarmResponseObject); ok {
+		if err := validResponse.VisitStopSwarmResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddSubAgent operation middleware
+func (sh *strictHandler) AddSubAgent(w http.ResponseWriter, r *http.Request, swarmId SwarmId, params AddSubAgentParams) {
+	var request AddSubAgentRequestObject
+
+	request.SwarmId = swarmId
+	request.Params = params
+
+	var body AddSubAgentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddSubAgent(ctx, request.(AddSubAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddSubAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddSubAgentResponseObject); ok {
+		if err := validResponse.VisitAddSubAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// FinishSubAgent operation middleware
+func (sh *strictHandler) FinishSubAgent(w http.ResponseWriter, r *http.Request, swarmId SwarmId, number SubAgentNumber, params FinishSubAgentParams) {
+	var request FinishSubAgentRequestObject
+
+	request.SwarmId = swarmId
+	request.Number = number
+	request.Params = params
+
+	var body FinishSubAgentJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.FinishSubAgent(ctx, request.(FinishSubAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "FinishSubAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(FinishSubAgentResponseObject); ok {
+		if err := validResponse.VisitFinishSubAgentResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StartSubAgent operation middleware
+func (sh *strictHandler) StartSubAgent(w http.ResponseWriter, r *http.Request, swarmId SwarmId, number SubAgentNumber, params StartSubAgentParams) {
+	var request StartSubAgentRequestObject
+
+	request.SwarmId = swarmId
+	request.Number = number
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StartSubAgent(ctx, request.(StartSubAgentRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StartSubAgent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StartSubAgentResponseObject); ok {
+		if err := validResponse.VisitStartSubAgentResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

@@ -89,6 +89,9 @@ func hopOf(ctx context.Context, q *store.Queries, unit []string, trigger string)
 			return 0, domain.ErrInvalidTrigger
 		}
 	}
+	if sp.Kind == kindSwarm && !swarmOf(sp).VisibleTo(unit) {
+		return 0, domain.ErrInvalidTrigger
+	}
 	return int(m.Hop), nil
 }
 

@@ -148,6 +148,21 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	if r := holdSession(annasAgent, current.Id, "daemon-2"); r.JSON200 == nil {
 		t.Fatalf("hold_thread_session: %s", r.Body)
 	}
+	// A swarm (#175): a sub-agent that ran with its cost reported, one stopped, and the archived swarm channel.
+	swarm := startSwarm(t, annasAgent, "Migrate the billing tests", nil)
+	addSubAgent(annasAgent, swarm.Id, "Port the invoice tests")
+	addSubAgent(annasAgent, swarm.Id, "Port the receipt tests")
+	if r, _ := annasAgent.StartSubAgentWithResponse(ctx, swarm.Id, 1, &client.StartSubAgentParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("start_sub_agent: %s", r.Body)
+	}
+	cost := 0.42
+	if r, _ := annasAgent.FinishSubAgentWithResponse(ctx, swarm.Id, 1, &client.FinishSubAgentParams{IdempotencyKey: key()},
+		client.FinishSubAgentRequest{State: client.SubAgentEndStateDone, CostUsd: &cost}); r.JSON200 == nil {
+		t.Fatalf("finish_sub_agent: %s", r.Body)
+	}
+	if r := stopSwarm(annasAgent, swarm.Id, nil); r.JSON200 == nil {
+		t.Fatalf("stop_swarm: %s", r.Body)
+	}
 	// Runners (#11): one working with its inventory, one revoked.
 	laptop, laptopKey := registerRunner(t, anna, "laptop")
 	harnesses, repos := []string{"pi"}, []string{"github.com/acme/web-app"}
@@ -179,7 +194,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 
 	r := rebuild(t, anna, "all")
-	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "tasks"}, Events: events, Seq: head}
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "tasks", "swarms"}, Events: events, Seq: head}
 	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
 		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
 	}

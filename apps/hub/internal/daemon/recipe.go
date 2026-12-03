@@ -20,6 +20,10 @@ type Recipe struct {
 	// owner's own setup, only for the owner's own messages. {permission_mode} is Claude Code's permission mode.
 	WorkStart  []string
 	WorkResume []string
+
+	// ModelFlag is the option that picks the model (#175): Config.Model and Config.SubAgentModel become
+	// `<ModelFlag> <model>` before the other arguments.
+	ModelFlag string
 }
 
 // Claude Code's permission modes for work mode. Headless `-p` can't prompt, so under acceptEdits a bash command is
@@ -39,7 +43,7 @@ var (
 	// approval is the control (ADR-0029). --no-mcp keeps the owner's MCP tools out (--tools keeps those otherwise),
 	// and --no-extensions keeps their pi extensions and packages out.
 	Pi = Recipe{
-		Harness: "pi", Bin: "pi",
+		Harness: "pi", Bin: "pi", ModelFlag: "--model",
 		Start:  piArgs,
 		Resume: piArgs,
 		// Work mode: pi's default tools, and the owner's own pi extensions and MCP tools, as when they use pi directly.
@@ -50,7 +54,7 @@ var (
 	// Bash are available, Bash only for `hub …`, and anything else is denied without asking (dontAsk). The prompt
 	// goes right after -p: --tools and --allowedTools take several values.
 	ClaudeCode = Recipe{
-		Harness: "claude-code", Bin: "claude",
+		Harness: "claude-code", Bin: "claude", ModelFlag: "--model",
 		Start: []string{
 			"-p", "{prompt}", "--session-id", "{session}", "--permission-mode", "dontAsk",
 			"--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(hub *)",
@@ -105,6 +109,34 @@ func (r Recipe) WorkArgs(resume bool, sessionID, prompt, permissionMode string) 
 		permissionMode = PermissionAcceptEdits
 	}
 	return expand(tmpl, sessionID, prompt, permissionMode)
+}
+
+// WithModel puts the model option before args; args unchanged for no model.
+func (r Recipe) WithModel(args []string, model string) []string {
+	if model == "" || r.ModelFlag == "" {
+		return args
+	}
+	return append([]string{r.ModelFlag, model}, args...)
+}
+
+// SubAgentPrompt is what a sub-agent is told (#175): its brief is the first message of its thread in the swarm
+// channel, its tasks are the swarm's, and only the lead directs it. branch is its worktree's branch, "" in the home folder.
+func (r Recipe) SubAgentPrompt(label, threadID, spaceID, branch string) string {
+	where := "You may change code here."
+	if branch != "" {
+		where = fmt.Sprintf("You may change code in this git worktree, on branch %s.", branch)
+	}
+	return strings.Join([]string{
+		fmt.Sprintf("You are %s of a swarm: your lead started you to work part of a job, and nobody else talks to you.", label),
+		fmt.Sprintf("Your brief is the first message of hub thread %s (swarm channel %s): read it with `hub read %s`.", threadID, spaceID, threadID),
+		"First read your memory with `hub memory`.",
+		"Claim work with `hub tasks claim --ready`, renew the lease while you work, and complete each task with evidence (`hub tasks complete`, `hub tasks fail`).",
+		fmt.Sprintf("Report what you did, and what blocks you, in your thread: `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
+		"Don't start swarms or sub-agents; ask your lead in the thread. Only what you post with `hub` reaches your lead; your final answer here reaches nobody.",
+		where,
+		fmt.Sprintf("When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in your thread with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID),
+		"Stop when your brief is done.",
+	}, " ")
 }
 
 func expand(tmpl []string, sessionID, prompt, permissionMode string) []string {

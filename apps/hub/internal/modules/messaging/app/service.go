@@ -94,6 +94,7 @@ type DirectView struct {
 const (
 	kindChannel = "channel"
 	kindDirect  = "direct"
+	kindSwarm   = "swarm" // a swarm channel (#175): the unit of the agent that leads the swarm reads, only the agent writes
 	// orgScope marks events everyone in the org may see: channels (ADR-0007).
 	orgScope = "org"
 )
@@ -150,7 +151,7 @@ func directState(ctx context.Context, q *store.Queries, sp store.Space) (domain.
 // scopeOf is who may see a space's events: channels the whole org, direct conversations only those who can
 // see the conversation (ADR-0007), answered by CanSeeScope.
 func scopeOf(sp store.Space) string {
-	if sp.Kind == kindDirect {
+	if sp.Kind != kindChannel {
 		return "space:" + sp.ID
 	}
 	return orgScope
@@ -171,6 +172,10 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 		case domain.DirectConversationCreated:
 			subject = "space:" + ev.SpaceID
 		case domain.ParticipantAdded:
+			subject = "space:" + ev.SpaceID
+		case domain.SwarmChannelOpened:
+			subject = "space:" + ev.SpaceID
+		case domain.SwarmChannelArchived:
 			subject = "space:" + ev.SpaceID
 		case domain.MessagePosted:
 			subject = "thread:" + ev.ThreadID
@@ -296,6 +301,17 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, requestHash(ref, body, attached)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
+			if sw, ok, err := swarmByRef(ctx, q, ref); err != nil || ok {
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				hop, err := s.guard(ctx, tx, a.ID, unit, trigger, "")
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				events, err := domain.PostSwarm(sw, unit, a.ID, id, body, attached, hop)
+				return decision(swarmScope(sw), events, err, id)
+			}
 			sp, err := resolveChannel(ctx, q, ref)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -469,6 +485,15 @@ func (s *Service) Thread(ctx context.Context, a auth.Actor, ref, after string, l
 		return ThreadView{}, nil, "", err
 	}
 	var participants []auth.Profile
+	if sp.Kind == kindSwarm {
+		unit, err := s.unit(ctx, a)
+		if err != nil {
+			return ThreadView{}, nil, "", err
+		}
+		if !swarmOf(sp).VisibleTo(unit) {
+			return ThreadView{}, nil, "", domain.ErrThreadNotFound
+		}
+	}
 	if sp.Kind == kindDirect {
 		v, err := s.Direct(ctx, a, sp.ID)
 		if errors.Is(err, domain.ErrConversationNotFound) {
@@ -736,6 +761,10 @@ func (s *Service) CanSeeScope(ctx context.Context, a auth.Actor, scope string) (
 	}
 	if sp.Kind == kindChannel {
 		return true, nil
+	}
+	if sp.Kind == kindSwarm {
+		unit, err := s.unit(ctx, a)
+		return swarmOf(sp).VisibleTo(unit), err
 	}
 	d, err := directState(ctx, s.q, sp)
 	if err != nil {
