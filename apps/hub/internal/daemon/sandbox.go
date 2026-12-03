@@ -236,13 +236,16 @@ func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name stri
 		return "", nil, nil, cleanup, err
 	}
 	env = append(env, hubVars...)
+	var secrets []string // KEY=value pairs that must never appear in a process's arguments
 	switch r.Harness {
 	case "claude-code":
 		if d.cfg.ClaudeCredential == "" {
 			return "", nil, nil, cleanup, errNoCredential
 		}
-		// Claude Code's own login lives in the owner's keychain, which the sandbox can't (and mustn't) read.
-		env = append(env, "CLAUDE_CONFIG_DIR="+filepath.Join(turnHome, "claude"), d.cfg.ClaudeCredential)
+		// Claude Code's own login lives in the owner's keychain, which the sandbox can't (and mustn't) read. The
+		// credential goes to the harness through a secret file (secretEnv below), never through an argument.
+		env = append(env, "CLAUDE_CONFIG_DIR="+filepath.Join(turnHome, "claude"))
+		secrets = append(secrets, d.cfg.ClaudeCredential)
 	case "pi":
 		dir := filepath.Join(turnHome, "pi")
 		if err = os.MkdirAll(dir, 0o700); err != nil {
@@ -265,7 +268,20 @@ func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name stri
 			inner = append(inner, "-u", k)
 		}
 	}
-	inner = slices.Concat(inner, env, []string{plan.harnessBin}, args)
+	inner = slices.Concat(inner, env)
+	if len(secrets) > 0 {
+		// Arguments are visible to every process on the machine (ps), so secrets travel in a file only the owner can
+		// read, inside the sandbox's own home: a shell loads it, deletes it, and becomes the harness.
+		file, serr := writeSecretEnv(filepath.Join(turnHome, "tmp"), secrets)
+		if serr != nil {
+			cleanup()
+			return "", nil, nil, func() {}, serr
+		}
+		prev := cleanup
+		cleanup = func() { prev(); _ = os.Remove(file) }
+		inner = append(inner, "/bin/sh", "-c", `set -a; . "$0"; set +a; rm -f "$0"; exec "$@"`, file)
+	}
+	inner = slices.Concat(inner, []string{plan.harnessBin}, args)
 	env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
 		k, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(hubEnv, k) || k == "CLAUDE_CODE_OAUTH_TOKEN" || k == "ANTHROPIC_API_KEY"
@@ -343,4 +359,31 @@ func copyPiAuth(env []string, dst string) error {
 		return fmt.Errorf("pi's login: %w", err)
 	}
 	return os.WriteFile(dst, raw, 0o600)
+}
+
+// writeSecretEnv writes KEY=value pairs as a shell file (mode 0600) in dir, for a sandboxed harness to load: secrets
+// never go into a process's arguments, where any process on the machine could read them.
+func writeSecretEnv(dir string, pairs []string) (string, error) {
+	f, err := os.CreateTemp(dir, "secrets-*.env")
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = f.Close() }()
+	if err := f.Chmod(0o600); err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	var b strings.Builder
+	for _, kv := range pairs {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || k == "" {
+			continue
+		}
+		b.WriteString(k + "=" + shellQuote(v) + "\n")
+	}
+	if _, err := f.WriteString(b.String()); err != nil {
+		_ = os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
