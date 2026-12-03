@@ -624,3 +624,34 @@ export async function mockThreadPages(
 	);
 	return requests;
 }
+
+type AgentProfile = components["schemas"]["AgentProfile"];
+
+/** Answers `GET /v1/agents/{id}/profile` (get_agent_profile) with what `profileOf` says for the agent now. */
+export async function mockAgentProfiles(
+	page: Page,
+	profileOf: (agentId: string) => AgentProfile | undefined,
+) {
+	await page.route("**/v1/agents/*/profile", (route) => {
+		const agentId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
+		const profile = profileOf(agentId);
+		return profile
+			? route.fulfill({ json: profile })
+			: route.fulfill({
+					status: 404,
+					contentType: "application/problem+json",
+					json: { code: "agent_not_found", title: "Not found", status: 404, detail: "no agent" },
+				});
+	});
+}
+
+/** Answers `POST /v1/me/agent/profile` (set_agent_profile) with `respond`, and records the bodies sent. */
+export async function mockSetAgentProfile(page: Page, respond: (body: unknown) => AgentProfile) {
+	const sent: unknown[] = [];
+	await page.route("**/v1/me/agent/profile", (route) => {
+		const body = route.request().postDataJSON();
+		sent.push(body);
+		return route.fulfill({ json: respond(body) });
+	});
+	return sent;
+}

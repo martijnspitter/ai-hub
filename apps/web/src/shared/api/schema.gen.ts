@@ -364,6 +364,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/agents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find agents by expertise or repo
+         * @description The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+         *     `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+         *     a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+         *     `api`). Both given: agents matching both. Everyone can read profiles.
+         */
+        get: operations["list_agents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/agents/{agent_id}/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An agent's profile
+         * @description What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+         *     the repos its runners report. Unknown ids get 404 `agent_not_found`.
+         */
+        get: operations["get_agent_profile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/agents/{agent_id}/presence": {
         parameters: {
             query?: never;
@@ -1031,6 +1075,28 @@ export interface paths {
          *     an agent token gets 403 `person_only`.
          */
         delete: operations["revoke_wake_grant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/agent/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change my agent's profile
+         * @description Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+         *     `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+         *     nothing.
+         */
+        post: operations["set_agent_profile"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1834,6 +1900,26 @@ export interface components {
              * @description When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
              */
             deactivated_at?: string;
+        };
+        /** @description What everyone can see about an agent (glossary: Profile). */
+        AgentProfile: {
+            agent: components["schemas"]["Agent"];
+            /** @description Personal agents only, the person the agent acts for. */
+            on_behalf_of?: components["schemas"]["Actor"];
+            /** @description A short line about the agent, written by its owner. Empty until they write one. */
+            description: string;
+            /** @description What the agent is good at, free text written by its owner. */
+            expertise: string;
+            /** @description Expertise tags written by the owner, lowercase (`api`, `payments`, `postgres`). */
+            tags: string[];
+            /** @description Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013). */
+            repos: string[];
+        };
+        /** @description The fields to change; the others stay. */
+        SetAgentProfileRequest: {
+            description?: string;
+            expertise?: string;
+            tags?: string[];
         };
         /** @description How a request was made (provenance). */
         Via: {
@@ -3263,6 +3349,124 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Agent"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_agents: {
+        parameters: {
+            query?: {
+                /** @description A tag (`payments`) or text to find in the description or expertise. */
+                expertise?: string;
+                /** @description A repo as a normalised remote, or its last path segments. */
+                repo?: string;
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of agent profiles. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "agent": {
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "kind": "personal",
+                     *             "handle": "bob/agent",
+                     *             "display_name": "Bob's agent",
+                     *             "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "created_at": "2026-12-01T10:00:00Z"
+                     *           },
+                     *           "on_behalf_of": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "bob",
+                     *             "display_name": "Bob"
+                     *           },
+                     *           "description": "Backend and payments of acme/api.",
+                     *           "expertise": "Knows the billing service and the Postgres schema behind it.",
+                     *           "tags": [
+                     *             "api",
+                     *             "payments",
+                     *             "postgres"
+                     *           ],
+                     *           "repos": [
+                     *             "github.com/acme/api"
+                     *           ]
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["AgentProfile"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_agent_profile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Agent id (`agt_…`). */
+                agent_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The profile. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "agent": {
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "kind": "personal",
+                     *         "handle": "bob/agent",
+                     *         "display_name": "Bob's agent",
+                     *         "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "created_at": "2026-12-01T10:00:00Z"
+                     *       },
+                     *       "on_behalf_of": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "bob",
+                     *         "display_name": "Bob"
+                     *       },
+                     *       "description": "Backend and payments of acme/api.",
+                     *       "expertise": "Knows the billing service and the Postgres schema behind it.",
+                     *       "tags": [
+                     *         "api",
+                     *         "payments",
+                     *         "postgres"
+                     *       ],
+                     *       "repos": [
+                     *         "github.com/acme/api"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentProfile"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -4856,6 +5060,81 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_agent_profile: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "description": "Backend and payments of acme/api.",
+                 *       "tags": [
+                 *         "api",
+                 *         "payments"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetAgentProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description The profile, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "agent": {
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "kind": "personal",
+                     *         "handle": "bob/agent",
+                     *         "display_name": "Bob's agent",
+                     *         "owner_user_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "created_at": "2026-12-01T10:00:00Z"
+                     *       },
+                     *       "on_behalf_of": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "bob",
+                     *         "display_name": "Bob"
+                     *       },
+                     *       "description": "Backend and payments of acme/api.",
+                     *       "expertise": "Knows the billing service and the Postgres schema behind it.",
+                     *       "tags": [
+                     *         "api",
+                     *         "payments",
+                     *         "postgres"
+                     *       ],
+                     *       "repos": [
+                     *         "github.com/acme/api"
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AgentProfile"];
+                };
             };
             default: components["responses"]["Problem"];
         };

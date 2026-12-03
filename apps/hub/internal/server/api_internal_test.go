@@ -18,7 +18,7 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	want := []string{
 		"AnswerAsk", "CreateAgentToken", "DeactivateUser", "GetAgentPolicy", "ListTokens", "ListUserTokens", "ListWakeGrants",
 		"ReactivateUser", "RebuildProjections", "RegisterRunner", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
-		"RevokeWakeGrant", "SetAgentPolicy", "SetUserRole",
+		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetUserRole",
 	}
 	if got := slices.Sorted(maps.Keys(rules.personOnly)); !slices.Equal(got, want) {
 		t.Fatalf("person-only operations: %v, want %v", got, want)

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -17,6 +18,13 @@ export function AgentCockpitView() {
 					)}
 				</div>
 				<p className="text-ink-muted text-sm">{translate("agent.cockpit.description")}</p>
+				{viewModel.agentId && (
+					<Button asChild className="self-start">
+						<Link to="/agents/$agentId" params={{ agentId: viewModel.agentId }}>
+							{translate("agent.cockpit.profileLink")}
+						</Link>
+					</Button>
+				)}
 			</header>
 
 			<section aria-labelledby="agent-runners" className="flex flex-col gap-2">

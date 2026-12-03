@@ -56,6 +56,16 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return q.InsertAgent(ctx, InsertAgentParams{
 			ID: ev.AgentID, Kind: ev.Kind, Handle: ev.Handle, DisplayName: ev.DisplayName, OwnerUserID: owner, CreatedAt: e.OccurredAt,
 		})
+	case domain.TypeAgentProfileUpdated:
+		var ev domain.AgentProfileUpdated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		tags := ev.Tags
+		if tags == nil {
+			tags = []string{}
+		}
+		return q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags})
 	case domain.TypeUserDeactivated:
 		var ev domain.UserDeactivated
 		if err := e.Decode(&ev); err != nil {

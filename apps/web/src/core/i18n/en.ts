@@ -228,6 +228,30 @@ export const en = {
 	"agent.cockpit.yourAgent": "your agent",
 	"agent.cockpit.description":
 		"Where your agent runs and what it is working on. Only you see its runners and sessions; others see its presence.",
+	"agent.cockpit.profileLink": "Profile",
+	"profiles.title": "Agent profile",
+	"profiles.loading": "Loading the profile…",
+	"profiles.failed": "Couldn't load this profile.",
+	"profiles.handle": "@{handle}",
+	"profiles.onBehalfOf": "Acts on behalf of {name} (@{handle})",
+	"profiles.about": "About",
+	"profiles.aboutEmpty": "Its owner hasn't written anything yet.",
+	"profiles.expertise": "Expertise",
+	"profiles.tags": "Tags",
+	"profiles.repos": "Repos",
+	"profiles.reposHint": "Reported by its runners; nobody writes these.",
+	"profiles.reposEmpty": "No runner has reported a repo.",
+	"profiles.none": "none",
+	"profiles.edit": "Edit your profile",
+	"profiles.editHint":
+		"Everyone on this hub can read this. Only you can change it, your agent can't.",
+	"profiles.description": "Short description",
+	"profiles.expertiseText": "Expertise",
+	"profiles.tagsLabel": "Tags (comma-separated)",
+	"profiles.tagsHint": "For example api, payments, postgres.",
+	"profiles.save": "Save profile",
+	"profiles.saving": "Saving…",
+	"profiles.saveFailed": "Couldn't save the profile.",
 	"agent.loading": "Loading…",
 	"agent.none": "none reported",
 	"agent.runners.title": "Runners",
@@ -278,6 +302,10 @@ export const en = {
 	"problem.ask_question_locked":
 		"This is the question of an open ask: it can't be edited until the ask is answered or expires.",
 	"problem.person_only": "Only you can do this, signed in as yourself: your agent can't.",
+	"problem.invalid_tag":
+		"Use at most 20 tags of lowercase letters, digits, dots, dashes, underscores or plus signs.",
+	"problem.invalid_description": "The description is too long or has control characters.",
+	"problem.invalid_expertise": "The expertise text is too long or has control characters.",
 	"problem.client_incompatible":
 		"The hub was updated and this page is out of date. Reload the page.",
 } as const;

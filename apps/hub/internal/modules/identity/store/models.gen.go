@@ -16,6 +16,9 @@ type Agent struct {
 	OwnerUserID   *string
 	CreatedAt     time.Time
 	DeactivatedAt *time.Time
+	Description   string
+	Expertise     string
+	Tags          []string
 }
 
 type ApiToken struct {
