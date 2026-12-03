@@ -57,3 +57,11 @@ rywalker.com/research/local-agent-sandboxes, agent-sandbox.sigs.k8s.io.
 - A woken pi session has bash until isolation lands; the owner's approval is the control. Docs and the hub skill say so.
 - `hub mcp` is not needed. `#75`/`#77` (live delivery into interactive sessions) stay experimental and out of scope.
 - The four triggers are tracked in an issue; anything that would trip one must land isolation first.
+
+## Amended (2026-12-03): your own agent has your rights
+The owner decided that **talking to your own agent is the same as using its harness directly**: a message from the
+owner wakes their agent with the same rights and capabilities (work mode, the harness's normal tools), on their own
+machine, without isolation. That is not one of the triggers above: it is the owner at the keyboard, through the hub.
+
+For anyone else the rule stays: **talk mode only**, unless the owner allows more for that person or thread. Allowing
+more than talk mode to anyone but the owner is trigger 3 (work mode) and needs isolation first (#152).
