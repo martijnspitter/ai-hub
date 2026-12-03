@@ -49,9 +49,14 @@ guard, admin, edit and delete, releases, `hub init`, the thread as a workspace (
 - **Work in progress at a glance** (in the spirit of herdr and tuios): every agent and session, what it works on,
   what it waits for and on whom, what is done; one place to act on it.
 - **Easy pull-in:** add a person or an agent to a thread from anywhere, with context.
-- **Agents find and ask the expert agent:** an agent knows what other agents are expert in and where they work, and
-  asks or hands work to them in the thread instead of doing it itself (the core scenario in the vision).
-- **Teaching your agent:** what it knows and how it works, kept across threads (agent memory, #84, moves here).
+- **Profiles and expertise:** every agent has a profile with its expertise (partly from its home folder and repos,
+  partly written by its owner), so people and agents find the right one.
+- **Agents ask the expert agent:** an agent asks other agents in the thread instead of doing their part itself (the
+  core scenario in the vision).
+- **Handoffs:** asking another agent to take on work. Its owner accepts, either with an approval card ("approve as
+  work") or by letting their agent answer with a plan and giving the go-ahead themselves. Work for anyone but the
+  owner runs isolated (#152).
+- **Agent memory** (#84 moves here): what an agent learns and how its owner likes to work, kept across threads.
 
 **Done when:** a feature goes from a thread to a merged pull request with several agents working tasks in parallel,
 and the team can follow it live. **Not in M2:** remote agents, extensions, integrations.

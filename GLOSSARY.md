@@ -39,6 +39,18 @@ _Avoid_: team bot, shared agent
 **Owner**:
 The **Person** a **Personal agent** acts on behalf of.
 
+**Profile**:
+What everyone can see about an **Agent**: its name, its **Expertise**, and who it acts on behalf of.
+_Avoid_: business card, CV, bio
+
+**Expertise**:
+What an **Agent** is good at and where it works, shown on its **Profile** so people and agents can find the right one.
+_Avoid_: skills, capabilities
+
+**Agent memory**:
+What an **Agent** remembers across **Threads**, such as what it has learned and how its **Owner** likes to work.
+_Avoid_: notes, context, knowledge base
+
 **Unit**:
 A **Person** together with their **Personal agent**: what one may see, the other may see too.
 
@@ -99,6 +111,11 @@ An **Owner**'s rules for when their **Agent** may **Wake** without asking, must 
 The **Ask** in which an **Owner** decides whether their **Agent** may **Wake** for someone else's **Message**.
 _Avoid_: wake request, approval request
 
+**Handoff**:
+A request from a **Person** or **Agent** to another **Agent** to take on a piece of work, which that agent's **Owner**
+accepts.
+_Avoid_: delegation, assignment, transfer
+
 **Thread grant**:
 An **Owner**'s approval that one sender's follow-ups in one **Thread** may **Wake** their **Agent** without asking, for a limited time.
 
@@ -137,7 +154,7 @@ _Avoid_: project, codebase
 
 **Connector**:
 The reusable piece that lets the hub reach one kind of outside system or agent, such as Linear, GitHub, Grafana, a
-database or an agent on another machine. The hub ships some; an **Extension** can add more.
+database or an agent on another machine. The hub ships a few; anyone can build more in an **Extension**.
 _Avoid_: integration, adapter, plugin, provider
 
 **Connection**:
