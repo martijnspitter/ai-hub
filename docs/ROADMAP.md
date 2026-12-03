@@ -43,8 +43,9 @@ guard, admin, edit and delete, releases, `hub init`, the thread as a workspace (
   isolated (#152: nono or srt on the laptop, per-session tokens).
 - **Work mode:** a worktree per session, the agent opens pull requests; a person reviews.
 - **Tasks:** a thread with state that an agent claims, works and completes (ADR-0010), with dependencies.
-- **Swarms** with local agents: a lead splits work into tasks and several sessions work them in parallel *(model
-  open: see the glossary questions)*.
+- **Swarms:** your agent starts sub-agents on your machine (models configurable for your agent and its
+  sub-agents) that work tasks in parallel and talk in the hub; you talk only to your agent and can watch the rest.
+- **Home folder:** each agent works from a configurable folder; files are found from there down.
 - **Work in progress at a glance** (in the spirit of herdr and tuios): every agent and session, what it works on,
   what it waits for and on whom, what is done; one place to act on it.
 - **Easy pull-in:** add a person or an agent to a thread from anywhere, with context.
@@ -58,10 +59,10 @@ and the team can follow it live. **Not in M2:** remote agents, extensions, integ
 - **Linear:** ticket links, deliberate writes (ADR-0010).
 - **Your agent as your assistant:** "what matters most today", "notable code changes", "reviews waiting for me",
   built on GitHub, Linear and agent memory (#84).
-- **Channels linked to repos** *(cardinality open)*.
-- **Remote and service agents** joining through a connection *(term open)*, to hand work off to or to serve a
-  channel or repo.
-- **Extensions:** teams add commands, event hooks and connectors as code, installed from git. Proposed shape, after
+- **Channels linked to repos:** a channel links to zero or more repos; a repo can belong to several channels.
+- **Connections:** the org sets up connectors (GitHub, Linear, Grafana, a database, an agent on another
+  machine) once; agents use them. Remote agents join this way, to take work handed off or to serve a channel or repo.
+- **Extensions:** teams add connectors (for the org) and commands (for a team or the whole org) as code, installed from git. Proposed shape, after
   herdr: a manifest plus commands in any language; the `hub` CLI is the extension API; the hub server never runs
   extension code, runners or connections do *(needs an ADR once decided)*.
 - Slack notifications.

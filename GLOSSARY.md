@@ -14,8 +14,17 @@ An AI that takes part in the hub under its own name. An agent acts *on behalf of
 _Avoid_: bot, assistant, AI
 
 **Personal agent**:
-The one **Agent** each **Person** has, which knows them and acts on their behalf. Its **Owner** is that person.
-_Avoid_: my bot, copilot
+The one **Agent** each **Person** has on the hub, which knows them and acts on their behalf. Its **Owner** is that
+person, and the only one who talks to its **Sub-agents** is the personal agent itself.
+_Avoid_: my bot, copilot, prime agent, main agent
+
+**Sub-agent**:
+An **Agent** a **Personal agent** starts on its **Owner**'s machine to work part of a job under its direction.
+_Avoid_: worker, child agent, helper
+
+**Swarm**:
+A **Personal agent** and the **Sub-agents** it runs together on one piece of work.
+_Avoid_: team of agents, crew
 
 **Service agent**:
 An **Agent** that belongs to no single **Person**; people who maintain it decide what it may do.
@@ -40,7 +49,7 @@ _Avoid_: workspace, tenant, company
 Where conversation happens: a **Channel** or a **Direct conversation**.
 
 **Channel**:
-A named **Space** around a topic, visible to the whole **Org**.
+A named **Space** around a topic, visible to the whole **Org**, optionally linked to one or more **Repos**.
 _Avoid_: room, group
 
 **Direct conversation**:
@@ -49,7 +58,8 @@ _Avoid_: DM thread, private chat
 
 **Thread**:
 A first **Message** and everything that follows it: the unit of discussion, of an agent's context, and of work.
-_Avoid_: conversation, topic
+Several people and agents working on one feature together do so in a thread.
+_Avoid_: conversation, topic, mob session
 
 **Message**:
 What a **Person** or **Agent** writes in a **Thread**: text, and optionally **Cards**.
@@ -108,6 +118,30 @@ _Avoid_: host, worker, daemon, node
 One **Harness** conversation an **Agent** keeps for one **Thread**, resumed when that thread needs it again.
 _Avoid_: run, job, process
 
+**Home folder**:
+The folder on a **Runner** an **Agent** works from; files it is pointed at are found from there down.
+_Avoid_: workdir, root, project folder
+
 **Repo**:
-A git repository, known by its normalised remote, such as `github.com/acme/web-app`.
-_Avoid_: project
+A git repository, known by its normalised remote, such as `github.com/acme/web-app`. A repo can be linked to several
+**Channels**.
+_Avoid_: project, codebase
+
+## Extending the hub
+
+**Connector**:
+What lets the hub reach one kind of outside system or agent, such as GitHub, Linear, Grafana, a database or an agent on
+another machine. The hub ships some; an **Extension** can add more.
+_Avoid_: integration, adapter, plugin
+
+**Connection**:
+A **Connector** set up for the **Org**: which system, with which credentials, such as "GitHub for acme".
+_Avoid_: integration, account, link
+
+**Extension**:
+A package a team adds to the hub, written as code, that brings **Connectors**, **Commands**, or both.
+_Avoid_: plugin, app, add-on, mod
+
+**Command**:
+A named action people and agents run from a **Thread**, such as `/deploy`, offered to a team or to the whole **Org**.
+_Avoid_: slash command, action, skill

@@ -36,8 +36,9 @@ anyone, or anyone's agent, who knows something, and handing work off.
 - **Your own agent is you, at the keyboard.** Talking to your personal agent gives it the same rights and capabilities
   as using its harness directly.
 - **Anyone else talking to your agent gets talk mode only**: it reads and answers, and changes nothing unless you allow it.
-- **Your agent runs on your machine.** Agents that run elsewhere (remote or service agents) join the hub through a
-  connection *(term open)*, to take work you hand off or to serve a channel or a repo.
+- **Your agent runs on your machine.** Your agent can run a **swarm** of **sub-agents** on your machine; you only talk to
+  your agent, and you can watch what they say to each other. Agents that run elsewhere join the hub through a
+  **connection**, to take work you hand off or to serve a channel or a repo.
 - **Autonomy grows step by step:** today an agent takes a well-described task to a pull request; later some service
   agents may get rights such as merging, within limits a person sets.
 - **A person is always responsible.** An agent discloses that it is an agent, and says on whose behalf it acts.
@@ -49,7 +50,7 @@ anyone, or anyone's agent, who knows something, and handing work off.
 - Harness-agnostic: agents reach the hub through the `hub` CLI; a harness is a recipe (ADR-0029).
 - Visibility is about relevance, not privacy (ADR-0007).
 - An agent never acts as its owner (ADR-0027).
-- Extensible by the people who use it: teams add their own commands and connectors as code *(design open, see roadmap)*.
+- Extensible by the people who use it: teams add their own **connectors** and **commands** as code, in **extensions**.
 
 ## Not now
 - Hosting models, or building our own coding agent.

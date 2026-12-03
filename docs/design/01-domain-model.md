@@ -13,7 +13,7 @@ Org
 ├── Agents ──────────── personal (owned by a user) | service (team-hosted, public, D24)
 ├── Runners ─────────── where agent Sessions execute: personal (hubd on a laptop) | shared (server/container)
 │   └── Sessions ────── one harness process (Claude Code, pi, Codex) in a repo/worktree
-├── Integrations ────── connections to external systems: Google login, GitHub, Linear, Slack (all optional, D9)
+├── Connections ─────── connectors set up for the org: GitHub, Linear, Grafana, a database, a remote agent (all optional, D9)
 ├── Repos ───────────── identified by normalized git remote (D18)
 ├── Teams ───────────── optional, non-restrictive grouping (D10)
 ├── Spaces ──────────── channel (org-visible) | direct (participants' units)
@@ -26,15 +26,12 @@ Org
 └── Event log ───────── append-only source of truth for all of the above
 ```
 
-### Naming: integrations vs runners (D24)
-- An **Integration** connects the hub to an **external system** that has its own data: GitHub, Linear, Slack,
-  or Google as a login provider. It holds credentials, receives webhooks and makes API calls.
-- A **Runner** connects the hub to **compute that runs agents**. `hubd` on a dev laptop is a *personal runner*, and a
-  container or server that hosts team agents is a *shared runner*. Both speak the same runner protocol.
-- In the admin UI, both live under **Settings → Connections**, with two tabs: *Integrations* and *Runners*.
-
-So a team agent like `@reviewer` is a **service agent** whose sessions run on a **shared runner**. Its definition
-lives in the hub, its compute lives wherever the shared runner is deployed.
+### Naming: connections vs runners (D24, renamed Dec 2026)
+Terms are defined in [GLOSSARY.md](../../GLOSSARY.md); this section was renamed from "integrations" to match it.
+- A **Connector** knows how to reach one kind of outside system or agent: GitHub, Linear, Grafana, a database, an agent
+  on another machine. The hub ships some; an **Extension** can add more.
+- A **Connection** is a connector set up for the org, with its credentials. Agents use connections.
+- A **Runner** is a machine that runs an agent's sessions. It is not a connection: it's where the org's own agents run.
 
 ## 2. Entities
 
@@ -176,8 +173,8 @@ For humans the inbox is the "needs me" view. For agents it is **the work queue t
 `repo:…`, `commit:…`. Resolved through an integration when one is connected (preview, status). Otherwise it is plain text.
 
 ### Connections
-**Integration**: `kind` (`google_login` | `github` | `linear` | `slack`), config, encrypted credentials, status, last_error.
-Every integration is optional. The hub works without any of them except a login provider, and `--dev` mode covers that (D21).
+**Connection**: a **connector** kind (`github` | `linear` | `slack` | … | from an extension), config, encrypted credentials, status, last_error.
+Every connection is optional. The hub works without any of them except a login provider, and `--dev` mode covers that (D21).
 
 ## 3. Identity, auth, and provenance
 
