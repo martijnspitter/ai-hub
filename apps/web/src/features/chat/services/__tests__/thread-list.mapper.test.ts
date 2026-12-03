@@ -33,6 +33,7 @@ describe("toThreadListItemViewModels", () => {
 			],
 			"msg_c",
 			{ msg_a: 2 },
+			"usr_bob",
 		);
 
 		expect(items.map((item) => [item.title, item.byline, item.unread, item.isOpen])).toEqual([
@@ -40,6 +41,16 @@ describe("toThreadListItemViewModels", () => {
 			["Busy one", "Anna · 3 replies", null, true],
 			["Older one", "Anna · No replies", "2 unread", false],
 		]);
+	});
+
+	it("calls your own threads yours (#160)", () => {
+		const [item] = toThreadListItemViewModels(
+			[summary("msg_a", "Mine", 0, "2026-12-01T10:00:00Z")],
+			null,
+			{},
+			"usr_anna",
+		);
+		expect(item?.byline).toBe("You · No replies");
 	});
 
 	it("titles a deleted first message as deleted", () => {
@@ -53,6 +64,7 @@ describe("toThreadListItemViewModels", () => {
 			],
 			null,
 			{},
+			null,
 		);
 		expect(item?.title).toBe("Message deleted");
 	});

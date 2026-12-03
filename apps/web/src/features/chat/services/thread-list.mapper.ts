@@ -2,15 +2,17 @@ import { translate } from "@/core/i18n/translate";
 import type { Message, ThreadSummary } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { ThreadListItemViewModel } from "../types/thread.types";
+import { toAuthorViewModel } from "./author.mapper";
 
 /**
  * A space's threads as the compact list beside an open thread (#159), latest activity first. unread: open inbox items
- * per thread id.
+ * per thread id; meId: who is looking, so their own threads read "You" (#160).
  */
 export function toThreadListItemViewModels(
 	threads: readonly ThreadSummary[],
 	openId: string | null,
 	unread: Readonly<Record<string, number>>,
+	meId: string | null,
 ): ThreadListItemViewModel[] {
 	return [...threads]
 		.sort(
@@ -22,7 +24,7 @@ export function toThreadListItemViewModels(
 				id: summary.id,
 				title: toThreadTitle(summary.root),
 				byline: translate("threads.list.byline", {
-					author: summary.root.author.display_name,
+					author: toAuthorViewModel(summary.root.author, meId).name,
 					replies:
 						summary.replyCount === 0
 							? translate("threads.replies.none")

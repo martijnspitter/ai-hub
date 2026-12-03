@@ -36,6 +36,23 @@
 	--shadow-panel: 0 1px 2px oklch(0.24 0.02 260 / 0.06);
 }
 
+/* Emitted whether or not a utility uses them: `data-unit` rules below read them with var(). */
+@theme static {
+	/*
+	 * Unit colours (#160): one per person, derived from their id; their agent shares it (ADR-0005). Mid tones that keep
+	 * 4.5:1 with unit-ink (avatar initials) and 3:1 with the canvas and surface (rules, hexagons), in light and dark.
+	 */
+	--color-unit-1: oklch(0.5 0.15 25);
+	--color-unit-2: oklch(0.5 0.11 65);
+	--color-unit-3: oklch(0.5 0.12 135);
+	--color-unit-4: oklch(0.5 0.09 195);
+	--color-unit-5: oklch(0.5 0.14 250);
+	--color-unit-6: oklch(0.5 0.17 295);
+	--color-unit-7: oklch(0.5 0.17 340);
+	--color-unit-8: oklch(0.5 0.05 260);
+	--color-unit-ink: oklch(0.99 0 0);
+}
+
 @media (prefers-color-scheme: dark) {
 	:root {
 		--color-canvas: oklch(0.17 0.01 260);
@@ -56,6 +73,47 @@
 		--color-warning-soft: oklch(0.32 0.05 85);
 		--color-danger: oklch(0.72 0.15 25);
 		--color-danger-soft: oklch(0.32 0.06 25);
+
+		--color-unit-1: oklch(0.76 0.12 25);
+		--color-unit-2: oklch(0.76 0.11 70);
+		--color-unit-3: oklch(0.76 0.12 135);
+		--color-unit-4: oklch(0.76 0.09 195);
+		--color-unit-5: oklch(0.76 0.11 250);
+		--color-unit-6: oklch(0.76 0.12 295);
+		--color-unit-7: oklch(0.76 0.13 340);
+		--color-unit-8: oklch(0.76 0.04 260);
+		--color-unit-ink: oklch(0.17 0.01 260);
+	}
+}
+
+/* `data-unit` (from the author mapper) picks the unit colour that `border-(--unit)` and `bg-(--unit)` draw with. */
+@layer base {
+	[data-unit="1"] {
+		--unit: var(--color-unit-1);
+	}
+	[data-unit="2"] {
+		--unit: var(--color-unit-2);
+	}
+	[data-unit="3"] {
+		--unit: var(--color-unit-3);
+	}
+	[data-unit="4"] {
+		--unit: var(--color-unit-4);
+	}
+	[data-unit="5"] {
+		--unit: var(--color-unit-5);
+	}
+	[data-unit="6"] {
+		--unit: var(--color-unit-6);
+	}
+	[data-unit="7"] {
+		--unit: var(--color-unit-7);
+	}
+	[data-unit="8"] {
+		--unit: var(--color-unit-8);
+	}
+	[data-unit="system"] {
+		--unit: var(--color-line);
 	}
 }
 

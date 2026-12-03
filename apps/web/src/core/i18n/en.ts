@@ -72,7 +72,10 @@ export const en = {
 	"thread.failed": "Couldn't load this thread.",
 	"thread.messages": "Messages",
 
-	"message.agent": "agent",
+	"message.agent": "Agent",
+	"author.you": "You",
+	"author.yourAgent": "Your agent",
+	"author.onBehalfOf": "on behalf of {owner}",
 	"message.onBehalfOf": "{agent} · on behalf of {owner}",
 	"message.provenance": "{provenance} · {part}",
 	"message.provenanceLabel": "Harness, repo and session label",

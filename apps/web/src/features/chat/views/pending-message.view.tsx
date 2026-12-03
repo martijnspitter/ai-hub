@@ -4,6 +4,7 @@ import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
 import { Markdown } from "@/shared/ui/markdown";
 import type { PendingMessageViewModel } from "../types/message.types";
+import { AuthorView } from "./author.view";
 
 /** A message on its way (dimmed), or one the hub refused: its problem, the hint, and retry or discard. */
 export function PendingMessageView({
@@ -17,13 +18,17 @@ export function PendingMessageView({
 }) {
 	return (
 		<article
-			aria-label={message.author}
+			aria-label={message.author.label}
 			aria-busy={!message.failed}
-			className={cx("flex flex-col gap-1", !message.failed && "opacity-60")}
+			data-unit={message.author.unit}
+			data-author={message.author.kind}
+			className={cx(
+				"flex flex-col gap-1 border-(--unit) border-l-2 pl-3",
+				!message.failed && "opacity-60",
+			)}
 		>
-			<header className="flex flex-wrap items-baseline gap-x-2 text-sm">
-				<span className="font-medium">{message.author}</span>
-				<span className="text-ink-muted">{message.handle}</span>
+			<header className="flex flex-wrap items-center gap-x-2 text-sm">
+				<AuthorView author={message.author} />
 				<span className={cx("text-xs", message.failed ? "text-danger" : "text-ink-muted")}>
 					{message.status}
 				</span>

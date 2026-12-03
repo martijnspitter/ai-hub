@@ -1,14 +1,15 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
-import { Badge } from "@/shared/ui/badge";
 import { Markdown } from "@/shared/ui/markdown";
 import type { ApprovalHandlers } from "../types/card.types";
 import type { MessageViewModel } from "../types/message.types";
+import { AuthorView } from "./author.view";
 import { CardView } from "./card.view";
 
 /**
- * One message as a block (no bubble): its header with provenance, author (@handle) · harness · label · time, then the
- * body as Markdown and its cards. A message that continues the one before it shares that one's header (#159).
+ * One message as a block (no bubble): its header (who wrote it, provenance, time), then the body as Markdown and its
+ * cards. A left rule in the author's unit colour ties a person's and their agent's messages together (#160); a message
+ * that continues the one before it shares that one's header (#159).
  */
 export function MessageView({
 	message,
@@ -18,12 +19,22 @@ export function MessageView({
 	approval: ApprovalHandlers;
 }) {
 	return (
-		<article aria-label={message.author} className="flex flex-col gap-1">
+		<article
+			aria-label={message.author.label}
+			data-unit={message.author.unit}
+			data-author={message.author.kind}
+			className={
+				message.continued
+					? "flex flex-col gap-1 border-(--unit) border-l-2 pt-1.5 pl-3"
+					: "flex flex-col gap-1 border-(--unit) border-l-2 pl-3"
+			}
+		>
 			{!message.continued && (
-				<header className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
-					<span className="font-medium">{message.author}</span>
-					<span className="text-ink-muted">{message.handle}</span>
-					{message.isAgent && <Badge tone="accent">{translate("message.agent")}</Badge>}
+				<header className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+					<AuthorView author={message.author} />
+					{message.author.onBehalfOf && (
+						<span className="text-ink-muted">{message.author.onBehalfOf}</span>
+					)}
 					{message.provenance && (
 						<span className="text-ink-muted" title={translate("message.provenanceLabel")}>
 							{message.provenance}

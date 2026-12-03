@@ -5,15 +5,14 @@ import { shortRepo } from "@/shared/lib/repos";
 import type { CardContext } from "../types/card.types";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
+import { toAuthorViewModel } from "./author.mapper";
 import { toCardViewModels } from "./card.mapper";
 
 /** context: who is looking and an answer waiting for confirmation, for approval cards (#90). */
 export function toMessageViewModel(message: Message, context?: CardContext): MessageViewModel {
 	return {
 		id: message.id,
-		author: authorName(message.author),
-		handle: translate("actor.handle", { handle: message.author.handle }),
-		isAgent: message.author.type === "agent",
+		author: toAuthorViewModel(message.author, context?.meId ?? null),
 		provenance: provenance(message),
 		time: formatDateTime(message.createdAt),
 		continued: false,
@@ -77,13 +76,16 @@ function provenance({ via }: Message): string {
 	);
 }
 
-export function toPendingMessageViewModel(message: PendingMessage): PendingMessageViewModel {
+/** meId: who is looking (the web posts as the signed-in person, so normally the author: "You"). */
+export function toPendingMessageViewModel(
+	message: PendingMessage,
+	meId: string | null,
+): PendingMessageViewModel {
 	const failure = message.failure;
 	const key = failure ? `problem.${failure.code}` : "";
 	return {
 		clientId: message.clientId,
-		author: message.author.display_name,
-		handle: translate("actor.handle", { handle: message.author.handle }),
+		author: toAuthorViewModel(message.author, meId),
 		body: message.body,
 		failed: message.status === "failed",
 		status: !failure

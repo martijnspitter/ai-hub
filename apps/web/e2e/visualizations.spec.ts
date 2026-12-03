@@ -103,7 +103,7 @@ test("an invalid diagram and a chart with remote data show their code with a not
 	const messages = chat(page).getByRole("article");
 	await expect(messages.nth(0)).toContainText("This diagram couldn't be drawn");
 	await expect(messages.nth(0).locator("pre")).toContainText("Anna->>>>");
-	await expect(messages.nth(0).locator("svg")).toHaveCount(0);
+	await expect(messages.nth(0).locator("svg:not([data-avatar])")).toHaveCount(0);
 	await expect(messages.nth(1)).toContainText("Charts use inline data only.");
 	await expect(messages.nth(1).locator("pre")).toContainText("https://example.test/data.csv");
 	await expect(messages.nth(2).locator("pre")).toContainText('fmt.Println("hi")');
