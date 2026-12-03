@@ -62,6 +62,11 @@ export const en = {
 	"threads.replies.one": "1 reply",
 	"threads.replies.other": "{count} replies",
 	"threads.lastActivity": "Last activity {time}",
+	"threads.replies.none": "No replies",
+	"threads.list.label": "Threads",
+	"threads.list.byline": "{author} · {replies}",
+	"threads.list.deleted": "Message deleted",
+	"threads.list.untitled": "(no text)",
 
 	"thread.loading": "Loading thread…",
 	"thread.failed": "Couldn't load this thread.",
@@ -157,6 +162,11 @@ export const en = {
 
 	"thread.title.panel": "Thread",
 	"thread.close": "Close",
+	"thread.close.hint": "Close the thread (Esc)",
+	"thread.back": "Back to {space}",
+	"thread.list.hide": "Hide threads",
+	"thread.list.show": "Show threads",
+	"thread.list.hint": "Hide or show the thread list ([)",
 	"thread.composer.label": "Reply in thread",
 
 	"inbox.title": "Inbox",

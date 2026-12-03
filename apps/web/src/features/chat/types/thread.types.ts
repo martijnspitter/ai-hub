@@ -1,0 +1,30 @@
+import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
+
+/** A thread in the compact list beside an open thread (#159): its first line, who started it, replies, unread. */
+export interface ThreadListItemViewModel {
+	readonly id: string;
+	/** The first line of its first message, as plain text. */
+	readonly title: string;
+	/** Who started it and its replies: "Anna · 3 replies". */
+	readonly byline: string;
+	/** "2 unread" while it has open inbox items; null otherwise. */
+	readonly unread: string | null;
+	readonly unreadCount: number;
+	readonly isOpen: boolean;
+}
+
+/** The open thread (#159): its title, its messages and those on their way, and the compact list beside it. */
+export interface OpenThreadViewModel {
+	readonly id: string;
+	/** The first line of its first message; empty until that has loaded. */
+	readonly title: string;
+	/** "Back to #dev": the back control below `lg`, where the thread takes the whole screen. */
+	readonly backLabel: string;
+	readonly status: "loading" | "ready" | "failed";
+	/** The person hid the list with `[`. */
+	readonly listHidden: boolean;
+	readonly list: readonly ThreadListItemViewModel[];
+	/** Oldest first, the first message included. */
+	readonly messages: readonly MessageViewModel[];
+	readonly pending: readonly PendingMessageViewModel[];
+}

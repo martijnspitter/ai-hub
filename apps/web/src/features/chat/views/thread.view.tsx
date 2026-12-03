@@ -1,0 +1,108 @@
+import { translate } from "@/core/i18n/translate";
+import { Button } from "@/shared/ui/button";
+import type { ApprovalHandlers } from "../types/card.types";
+import type { SpaceLink } from "../types/chat.types";
+import type { OpenThreadViewModel } from "../types/thread.types";
+import type { ComposerProps } from "../use-cases/use-composer.use-case";
+import { ComposerView } from "./composer.view";
+import { MessageView } from "./message.view";
+import { PendingMessageView } from "./pending-message.view";
+import { SpaceLinkView } from "./space-link.view";
+
+/**
+ * The open thread, filling the space it gets (#159): a header with its title and controls, its messages as blocks
+ * separated by hairlines, and a full-width composer. One column of its own, so a side panel can join it later.
+ */
+export function ThreadView({
+	thread,
+	link,
+	target,
+	spaceId,
+	approval,
+	onRetry,
+	onRetrySend,
+	onDiscard,
+	onToggleList,
+}: {
+	thread: OpenThreadViewModel;
+	link: SpaceLink;
+	target: ComposerProps["target"];
+	spaceId: string | null;
+	approval: ApprovalHandlers;
+	onRetry: () => void;
+	onRetrySend: (clientId: string) => void;
+	onDiscard: (clientId: string) => void;
+	onToggleList: () => void;
+}) {
+	return (
+		<section
+			aria-label={translate("thread.title.panel")}
+			className="flex min-h-0 min-w-0 flex-1 flex-col"
+		>
+			<header className="flex items-center gap-2 border-line border-b px-4 py-2 lg:px-6">
+				<SpaceLinkView
+					link={link}
+					className="shrink-0 rounded-control px-2 py-1 text-accent-strong text-sm hover:bg-surface-sunken lg:hidden"
+				>
+					{thread.backLabel}
+				</SpaceLinkView>
+				<Button
+					variant="ghost"
+					className="shrink-0 max-lg:hidden"
+					aria-pressed={thread.listHidden}
+					title={translate("thread.list.hint")}
+					onClick={onToggleList}
+				>
+					{thread.listHidden ? translate("thread.list.show") : translate("thread.list.hide")}
+				</Button>
+				<h2 className="min-w-0 flex-1 truncate font-semibold">{thread.title}</h2>
+				<SpaceLinkView
+					link={link}
+					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink lg:inline-flex"
+					aria-label={translate("thread.close")}
+				>
+					<span title={translate("thread.close.hint")}>{translate("thread.close")}</span>
+				</SpaceLinkView>
+			</header>
+			{thread.status === "failed" && (
+				<div className="flex items-center gap-3 px-4 pt-3 lg:px-6">
+					<p className="text-danger">{translate("thread.failed")}</p>
+					<Button onClick={onRetry}>{translate("common.retry")}</Button>
+				</div>
+			)}
+			{/* column-reverse keeps the newest message in view as new ones arrive */}
+			<div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-4 lg:px-6">
+				<ol aria-label={translate("thread.messages")} className="flex flex-col py-4">
+					{thread.status === "loading" && thread.messages.length === 0 && (
+						<li className="text-ink-muted">{translate("thread.loading")}</li>
+					)}
+					{thread.messages.map((message) => (
+						<li
+							key={message.id}
+							className={
+								message.continued
+									? "pt-1.5"
+									: "mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0"
+							}
+						>
+							<MessageView message={message} approval={approval} />
+						</li>
+					))}
+					{thread.pending.map((message) => (
+						<li key={message.clientId} className="mt-3 border-line border-t pt-3">
+							<PendingMessageView message={message} onRetry={onRetrySend} onDiscard={onDiscard} />
+						</li>
+					))}
+				</ol>
+			</div>
+			<div className="border-line border-t px-4 py-3 lg:px-6">
+				<ComposerView
+					target={target}
+					spaceId={spaceId}
+					threadId={thread.id}
+					label={translate("thread.composer.label")}
+				/>
+			</div>
+		</section>
+	);
+}

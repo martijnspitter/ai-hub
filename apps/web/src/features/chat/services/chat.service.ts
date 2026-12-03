@@ -12,6 +12,7 @@ import { PostDirectMessageCommand } from "../commands/post-direct-message.comman
 import { PostMessageCommand } from "../commands/post-message.command";
 import { ReplyToThreadCommand } from "../commands/reply-to-thread.command";
 import { SettlePendingMessageCommand } from "../commands/settle-pending-message.command";
+import { ToggleThreadListCommand } from "../commands/toggle-thread-list.command";
 import type { Actor, Draft } from "../types/chat.types";
 
 /**
@@ -61,6 +62,8 @@ export interface IChatService {
 	discard(clientId: string): Promise<void>;
 	/** The person typed into the composer of a view scope, moved its caret or picked a suggestion. */
 	changeDraft(scope: string, change: Partial<Draft>): Promise<void>;
+	/** Hides or shows the thread list beside the open thread of a chat view scope (`[`). */
+	toggleThreadList(scope: string): Promise<void>;
 }
 
 export const ChatServiceToken = createToken<IChatService>("ChatService");
@@ -174,5 +177,9 @@ export class ChatService implements IChatService {
 
 	async changeDraft(scope: string, change: Partial<Draft>): Promise<void> {
 		await this.#bus.execute(ChangeDraftCommand({ scope, change }));
+	}
+
+	async toggleThreadList(scope: string): Promise<void> {
+		await this.#bus.execute(ToggleThreadListCommand(scope));
 	}
 }

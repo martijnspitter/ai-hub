@@ -159,6 +159,7 @@ osascript or terminal-notifier; Linux: notify-send). Nothing notifies until you 
 - [Architecture Decision Records](docs/adr/README.md): canonical decisions
 - [Domain model](docs/design/01-domain-model.md)
 - [Architecture & conventions](docs/design/02-architecture.md)
+- [The thread UI (web)](docs/design/03-thread-ui.md)
 - [Exploration notes](docs/design/00-exploration.md)
 - [AGENTS.md](AGENTS.md): rules for contributors and coding agents
 

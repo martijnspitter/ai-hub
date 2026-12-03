@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { AnyCommand, CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { ChangeDraftCommand } from "../../commands/change-draft.command";
+import { ToggleThreadListCommand } from "../../commands/toggle-thread-list.command";
 import { ChatService } from "../chat.service";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
@@ -129,5 +130,15 @@ describe("ChatService.changeDraft", () => {
 		expect(executed).toEqual([
 			ChangeDraftCommand({ scope: "s1", change: { text: "hi", caret: 2 } }),
 		]);
+	});
+});
+
+describe("ChatService.toggleThreadList", () => {
+	it("hides or shows a chat's thread list with ToggleThreadListCommand", async () => {
+		const { fake, executed } = bus({});
+
+		await new ChatService(fake).toggleThreadList("s1");
+
+		expect(executed).toEqual([ToggleThreadListCommand("s1")]);
 	});
 });

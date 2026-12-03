@@ -1,3 +1,4 @@
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId } from "react";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
@@ -7,7 +8,11 @@ import {
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { InboxServiceToken, useAskConfirmationRepository } from "@/features/inbox";
+import {
+	InboxServiceToken,
+	useAskConfirmationRepository,
+	useUnreadThreadsRepository,
+} from "@/features/inbox";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import { useChatChannelRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -21,29 +26,35 @@ import {
 	useSpaceThreadsRepository,
 } from "../repositories/use-space-threads.repository";
 import { useThreadRepository } from "../repositories/use-thread.repository";
+import { useThreadListHiddenRepository } from "../repositories/use-thread-list-hidden.repository";
 import {
 	ChatServiceToken,
 	type OlderThreadsSpace,
 	type SendTarget,
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
-import { toMessageViewModel, toPendingMessageViewModel } from "../services/message.mapper";
+import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
+import { spacePath } from "../services/space-link.mapper";
+import { toThreadListItemViewModels, toThreadTitle } from "../services/thread-list.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
 import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
 import type { PendingMessageViewModel } from "../types/message.types";
+import type { OpenThreadViewModel } from "../types/thread.types";
 
 const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: undefined });
 
 /**
- * A channel or direct conversation as a chat: top-level messages oldest first (each starts a thread), the open thread
- * beside it, and messages on their way. Loaded on open, then live from the event stream.
+ * A channel or direct conversation as a chat: top-level messages oldest first (each starts a thread) and messages on
+ * their way; with a thread open, a compact list of the threads (`[` hides it) and the thread filling the rest (`Esc`
+ * closes it). Loaded on open, then live from the event stream.
  */
 export function useChat(space: ChatSpace, threadId: string | null) {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
+	const navigate = useNavigate();
 	const me = useChatMeRepository();
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
@@ -66,6 +77,8 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		useRequestStatusRepository(scope, `older:${String(olderCursor)}`) === "pending";
 	const pending = usePendingMessagesRepository(spaceId);
 	const thread = useThreadRepository(threadId);
+	const unreadThreads = useUnreadThreadsRepository();
+	const listHidden = useThreadListHiddenRepository(scope);
 	const spaceLoad = useLoadStatusRepository(scope, "space");
 	const threadLoad = useLoadStatusRepository(scope, "thread");
 	const loadSpace = () =>
@@ -138,18 +151,22 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		.sort(
 			(a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id),
 		)
-		.map((summary) => toTimelineItemViewModel(summary, threadId, cardContext));
+		.map((summary) => toTimelineItemViewModel(summary, cardContext));
 	const waiting =
 		space.kind === "self" && !conversationsLoaded
 			? "loading"
 			: space.kind === "self" && selfId === null
 				? "ready"
 				: spaceLoad;
-	const openThread = threadId
+	const openThread: OpenThreadViewModel | null = threadId
 		? {
 				id: threadId,
+				title: toThreadTitle(thread.thread?.root ?? thread.messages[0]),
+				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
-				messages: thread.messages.map((message) => toMessageViewModel(message, cardContext)),
+				listHidden,
+				list: toThreadListItemViewModels(threads, threadId, unreadThreads),
+				messages: toThreadMessageViewModels(thread.messages, cardContext),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
 					.map(toPendingMessageViewModel),
@@ -201,6 +218,9 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		}
 	};
 
+	const toggleThreadList = () => void service.toggleThreadList(scope);
+	const closeThread = () => void navigate({ href: spacePath(link) });
+
 	return {
 		viewModel: {
 			title,
@@ -233,6 +253,8 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
+			onToggleThreadList: toggleThreadList,
+			shortcuts: { "[": toggleThreadList, Escape: closeThread },
 		},
 	};
 }

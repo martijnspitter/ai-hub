@@ -1,0 +1,74 @@
+import { translate } from "@/core/i18n/translate";
+import type { Message, ThreadSummary } from "@/features/channels";
+import { compareTimestamps } from "@/shared/lib/timestamps";
+import type { ThreadListItemViewModel } from "../types/thread.types";
+
+/**
+ * A space's threads as the compact list beside an open thread (#159), latest activity first. unread: open inbox items
+ * per thread id.
+ */
+export function toThreadListItemViewModels(
+	threads: readonly ThreadSummary[],
+	openId: string | null,
+	unread: Readonly<Record<string, number>>,
+): ThreadListItemViewModel[] {
+	return [...threads]
+		.sort(
+			(a, b) => compareTimestamps(b.lastActivityAt, a.lastActivityAt) || a.id.localeCompare(b.id),
+		)
+		.map((summary) => {
+			const unreadCount = unread[summary.id] ?? 0;
+			return {
+				id: summary.id,
+				title: toThreadTitle(summary.root),
+				byline: translate("threads.list.byline", {
+					author: summary.root.author.display_name,
+					replies:
+						summary.replyCount === 0
+							? translate("threads.replies.none")
+							: summary.replyCount === 1
+								? translate("threads.replies.one")
+								: translate("threads.replies.other", { count: summary.replyCount }),
+				}),
+				unread: unreadCount > 0 ? translate("chat.unread", { count: unreadCount }) : null,
+				unreadCount,
+				isOpen: summary.id === openId,
+			};
+		});
+}
+
+/** The title of the thread this message starts; empty while the message isn't loaded yet. */
+export function toThreadTitle(root: Message | undefined): string {
+	if (!root) {
+		return "";
+	}
+	return root.deleted ? translate("threads.list.deleted") : threadTitle(root.body);
+}
+
+/**
+ * A thread's title: the first line of its first message with text in it, without the Markdown marks around it
+ * (headings, quotes, list bullets, emphasis, code ticks). Code counts only when the message is nothing but code.
+ */
+export function threadTitle(body: string): string {
+	let inFence = false;
+	let firstCode = "";
+	for (const raw of body.split("\n")) {
+		const line = raw.trim();
+		if (line.startsWith("```") || line.startsWith("~~~")) {
+			inFence = !inFence;
+			continue;
+		}
+		if (inFence) {
+			firstCode ||= line;
+			continue;
+		}
+		const text = line
+			.replace(/^(?:#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)+/, "")
+			.replace(/[*_`~]/g, "")
+			.trim();
+		if (text !== "") {
+			return text;
+		}
+	}
+	return firstCode || translate("threads.list.untitled");
+}
