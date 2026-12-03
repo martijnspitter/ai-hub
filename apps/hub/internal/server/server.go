@@ -31,6 +31,9 @@ import (
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/app"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/httpapi"
 	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/store"
+	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/swarms/app"
+	swarmshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/swarms/httpapi"
+	swarmsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/swarms/store"
 	tasksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/app"
 	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/httpapi"
 	tasksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/store"
@@ -99,8 +102,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...),
+		Projectors: append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
@@ -117,6 +120,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	wake := eventstore.NewListener(pool, logger)
 	sessions := sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
 	memory := memoryapp.New(events, pool, identity)
+	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
 
@@ -156,6 +160,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Memory: memoryhttp.New(memory),
 		// Tasks (#174, ADR-0010): a thread with state, claimed with a lease. Org-visible, like channels.
 		Tasks: taskshttp.New(tasks),
+		// Swarms (#175): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
+		Swarms: swarmshttp.New(swarms),
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
 		Work: workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
@@ -166,6 +172,17 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, identity: identity, InstanceID: instanceID}, nil
 }
+
+// swarmChannels gives the swarms module its swarm channels, through messaging.
+type swarmChannels struct{ *messagingapp.Service }
+
+// PostBrief starts a thread in the swarm channel and returns its id.
+func (c swarmChannels) PostBrief(ctx context.Context, a auth.Actor, idemKey, channelID, body string) (string, error) {
+	m, err := c.Post(ctx, a, idemKey, channelID, body, nil, "")
+	return m.Message.ThreadID, err
+}
+
+var _ swarmsapp.Channels = swarmChannels{}
 
 // threadRoot resolves a message to its thread's id for the sessions module, through messaging.
 func threadRoot(messaging *messagingapp.Service) sessionsapp.ThreadRoot {

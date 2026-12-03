@@ -10,6 +10,20 @@ import (
 	"time"
 )
 
+const archiveSpace = `-- name: ArchiveSpace :exec
+UPDATE spaces SET archived_at = $2 WHERE id = $1
+`
+
+type ArchiveSpaceParams struct {
+	ID         string
+	ArchivedAt *time.Time
+}
+
+func (q *Queries) ArchiveSpace(ctx context.Context, arg ArchiveSpaceParams) error {
+	_, err := q.db.Exec(ctx, archiveSpace, arg.ID, arg.ArchivedAt)
+	return err
+}
+
 const bumpThread = `-- name: BumpThread :exec
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1
 `
@@ -26,7 +40,7 @@ func (q *Queries) BumpThread(ctx context.Context, arg BumpThreadParams) error {
 }
 
 const channelByName = `-- name: ChannelByName :one
-SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq FROM spaces WHERE kind = 'channel' AND name = $1
+SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at FROM spaces WHERE kind = 'channel' AND name = $1
 `
 
 func (q *Queries) ChannelByName(ctx context.Context, name *string) (Space, error) {
@@ -41,12 +55,13 @@ func (q *Queries) ChannelByName(ctx context.Context, name *string) (Space, error
 		&i.CreatedAt,
 		&i.LastActivityAt,
 		&i.LastSeq,
+		&i.ArchivedAt,
 	)
 	return i, err
 }
 
 const channelView = `-- name: ChannelView :one
-SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq,
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
        EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = $1::text) AS is_member
 FROM spaces s WHERE s.id = $2::text
@@ -75,6 +90,7 @@ func (q *Queries) ChannelView(ctx context.Context, arg ChannelViewParams) (Chann
 		&i.Space.CreatedAt,
 		&i.Space.LastActivityAt,
 		&i.Space.LastSeq,
+		&i.Space.ArchivedAt,
 		&i.MemberCount,
 		&i.IsMember,
 	)
@@ -340,7 +356,7 @@ func (q *Queries) LatestStatusCards(ctx context.Context, threadIds []string) ([]
 }
 
 const listChannels = `-- name: ListChannels :many
-SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq,
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
        EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = $1::text) AS is_member
 FROM spaces s
@@ -379,6 +395,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 			&i.Space.CreatedAt,
 			&i.Space.LastActivityAt,
 			&i.Space.LastSeq,
+			&i.Space.ArchivedAt,
 			&i.MemberCount,
 			&i.IsMember,
 		); err != nil {
@@ -393,7 +410,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 }
 
 const listDirect = `-- name: ListDirect :many
-SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq FROM spaces s
+SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at FROM spaces s
 WHERE s.kind = 'direct' AND s.last_seq < $1::bigint
   AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = ANY($2::text[]))
 ORDER BY s.last_seq DESC
@@ -425,6 +442,7 @@ func (q *Queries) ListDirect(ctx context.Context, arg ListDirectParams) ([]Space
 			&i.CreatedAt,
 			&i.LastActivityAt,
 			&i.LastSeq,
+			&i.ArchivedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -437,7 +455,7 @@ func (q *Queries) ListDirect(ctx context.Context, arg ListDirectParams) ([]Space
 }
 
 const listMemberChannels = `-- name: ListMemberChannels :many
-SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq,
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count
 FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = $1::text
 WHERE s.kind = 'channel'
@@ -467,6 +485,7 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 			&i.Space.CreatedAt,
 			&i.Space.LastActivityAt,
 			&i.Space.LastSeq,
+			&i.Space.ArchivedAt,
 			&i.MemberCount,
 		); err != nil {
 			return nil, err
@@ -737,7 +756,7 @@ func (q *Queries) RecentAgentMessagesInThread(ctx context.Context, arg RecentAge
 }
 
 const spaceByID = `-- name: SpaceByID :one
-SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq FROM spaces WHERE id = $1
+SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at FROM spaces WHERE id = $1
 `
 
 func (q *Queries) SpaceByID(ctx context.Context, id string) (Space, error) {
@@ -752,6 +771,7 @@ func (q *Queries) SpaceByID(ctx context.Context, id string) (Space, error) {
 		&i.CreatedAt,
 		&i.LastActivityAt,
 		&i.LastSeq,
+		&i.ArchivedAt,
 	)
 	return i, err
 }

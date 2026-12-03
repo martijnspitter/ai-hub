@@ -1,0 +1,37 @@
+-- name: InsertSwarm :exec
+INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq)
+VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8);
+
+-- name: SetSwarmStopped :exec
+UPDATE swarms SET state = 'stopped', updated_at = $2 WHERE id = $1;
+
+-- name: InsertSubAgent :exec
+INSERT INTO swarm_sub_agents (swarm_id, number, thread_id, brief, state, created_at, updated_at)
+VALUES ($1, $2, $3, $4, 'requested', $5, $5);
+
+-- name: SetSubAgentRunning :exec
+UPDATE swarm_sub_agents SET state = 'running', runner_id = $3, updated_at = $4 WHERE swarm_id = $1 AND number = $2;
+
+-- name: SetSubAgentStopping :exec
+UPDATE swarm_sub_agents SET state = 'stopping', updated_at = $3 WHERE swarm_id = $1 AND number = $2;
+
+-- name: SetSubAgentFinished :exec
+UPDATE swarm_sub_agents SET state = $3, reason = $8, cost_usd = $4, input_tokens = $5, output_tokens = $6, updated_at = $7
+WHERE swarm_id = $1 AND number = $2;
+
+-- name: SwarmByID :one
+SELECT * FROM swarms WHERE id = $1;
+
+-- name: LockSwarm :one
+-- Locks the swarm for a change, before the append lock, so two changes to one swarm queue up.
+SELECT * FROM swarms WHERE id = $1 FOR UPDATE;
+
+-- name: ListSwarms :many
+-- The agent's swarms in any of these states, newest first.
+SELECT * FROM swarms
+WHERE agent_id = sqlc.arg(agent_id)::text AND state = ANY(sqlc.arg(states)::text[]) AND seq < sqlc.arg(before_seq)::bigint
+ORDER BY seq DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: SubAgentsOfSwarms :many
+SELECT * FROM swarm_sub_agents WHERE swarm_id = ANY(sqlc.arg(swarm_ids)::text[]) ORDER BY swarm_id, number;

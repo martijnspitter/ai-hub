@@ -103,6 +103,9 @@ func lockMessage(ctx context.Context, q *store.Queries, messageID string, unit [
 		}
 		state.Exists = d.VisibleTo(unit)
 	}
+	if sp.Kind == kindSwarm {
+		state.Exists = swarmOf(sp).VisibleTo(unit)
+	}
 	return locked, sp, state, nil
 }
 

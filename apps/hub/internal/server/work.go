@@ -109,7 +109,7 @@ func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *
 			}
 			out := make(map[string]workapp.Thread, len(sums))
 			for id, s := range sums {
-				out[id] = workapp.Thread{Title: s.Title, ChannelID: s.ChannelID, ChannelName: s.ChannelName, Status: s.Status}
+				out[id] = workapp.Thread{Title: s.Title, ChannelID: s.ChannelID, ChannelName: s.ChannelName, Swarm: s.Kind == "swarm", Status: s.Status}
 			}
 			return out, nil
 		},

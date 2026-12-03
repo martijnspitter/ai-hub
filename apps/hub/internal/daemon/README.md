@@ -92,6 +92,35 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
 waits and joins the thread's session in the next turn, which covers everything queued so far.
 
+## Swarms: sub-agents (#175)
+A **swarm** is your agent and the **sub-agents** it runs on your machine ([GLOSSARY](../../../../GLOSSARY.md)). The agent
+starts one with `hub swarm start` and adds sub-agents with `hub swarm add <swarm> "<brief>"`; the hub opens a **swarm
+channel** (only the swarm writes there, it is in no channel list, archived when the swarm stops) and posts each brief as a
+thread in it. Your daemon looks for requested sub-agents every `SwarmPoll` (5s) and, for each one it takes (`start_sub_agent`:
+one process wins), runs the harness like a work session: its own worktree (`agent/<thread>`), the owner's own
+permission rules, and its own prompt (`Recipe.SubAgentPrompt`: read the brief, claim tasks with `hub tasks claim`, report in the
+thread, never start sub-agents). A sub-agent is a **session of your agent**, not an actor of its own: its messages say
+"Anna's agent › sub-agent 2" (`HUB_SESSION_LABEL`), and nobody can mention, message or wake it, because it has no handle. It
+runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swarm stop` makes the daemon stop the harness
+(`stopped`). Cost and tokens are reported when the harness says (Claude Code's JSON output; pi gives none).
+- **Swarm key (ADR-0029):** a sub-agent runs with your rights, so only **your own work-mode turn** may start one. The daemon gives
+  exactly those turns a random `HUB_SWARM_KEY` (env, never argv or logs; never talk mode, a handoff's work or a sub-agent); `hub swarm
+  start` and `add` send it (`Hub-Swarm-Key`), the hub refuses `start_swarm` without one (403 `swarm_needs_owner_work`), keeps only its
+  SHA-256 on the swarm and accepts `add_sub_agent` only with that same key. The daemon runs sub-agents **only for swarms whose hash is a
+  key it issued, and only if the sub-agent was requested while that turn ran** (a key is good only while its turn runs, a few
+  seconds of clock skew allowed: a leaked key is useless afterwards). It remembers each key's hash with when its turn began
+  and ended in `<user cache dir>/ai-hub/swarm-keys.json` (0600), so a restart keeps them for still-running swarms (a turn that
+  was running when the daemon stopped counts as ended then); entries whose turn ended over 7 days ago and that no running
+  swarm uses are dropped. Any other requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode
+  also denies `Bash(hub swarm *)`. **Residual risk (ADR-0029, accepted):** an *unisolated* pi talk session has bash and could
+  read a running work turn's environment (`HUB_SWARM_KEY`) while that turn runs; `--isolation` closes it.
+- **Models:** `--model` / `HUB_DAEMON_MODEL` for your agent's own sessions, `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` for
+  sub-agents (the harness's `--model`; the daemon is per harness, so these are per harness). Unset: the harness's default.
+- **Limits:** the hub allows `HUB_MAX_SUB_AGENTS` (default 4) sub-agents at work per swarm, and the swarm may ask for fewer;
+  `--max-sub-agents` (default 4) is how many run at once on this machine. Sub-agents' posts count in the loop guard
+  (their trigger is their brief) and in the agent's write rate limit.
+- Sub-agents are work sessions of your agent: they run with your rights, outside `--isolation` like your own work mode.
+
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |
 |---|---|---|---|

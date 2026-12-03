@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os/exec"
 	"slices"
 	"strings"
@@ -147,27 +148,15 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	}
 	log.InfoContext(ctx, "turn starting")
 
-	renewed, stopRenewing := context.WithCancel(ctx)
+	stopRenewing := d.renewHold(ctx, s.Id, log)
 	defer stopRenewing()
-	go func() {
-		tick := time.NewTicker(d.cfg.Hold / 3)
-		defer tick.Stop()
-		for {
-			select {
-			case <-renewed.Done():
-				return
-			case <-tick.C:
-				if _, err := d.hold(renewed, s.Id, client.HoldThreadSessionStateWorking); err != nil && renewed.Err() == nil {
-					log.WarnContext(renewed, "couldn't renew the session's hold", "error", err)
-				}
-			}
-		}
-	}()
 
+	swarmKey := d.swarmKeyFor(mode, forOthers)
 	denied, err := d.exec(ctx, execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.cfg.Model, swarmKey: swarmKey,
 	})
+	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	stopRenewing()
 	switch {
 	case err == nil && len(denied) > 0:
@@ -190,8 +179,66 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	return turnFailed, err
 }
 
+// renewHold keeps this process's hold on the session while a turn runs, until the returned func is called.
+func (d *Daemon) renewHold(ctx context.Context, sessionID string, log *slog.Logger) (stop func()) {
+	renewed, stop := context.WithCancel(ctx)
+	go func() {
+		tick := time.NewTicker(d.cfg.Hold / 3)
+		defer tick.Stop()
+		for {
+			select {
+			case <-renewed.Done():
+				return
+			case <-tick.C:
+				if _, err := d.hold(renewed, sessionID, client.HoldThreadSessionStateWorking); err != nil && renewed.Err() == nil {
+					log.WarnContext(renewed, "couldn't renew the session's hold", "error", err)
+				}
+			}
+		}
+	}()
+	return stop
+}
+
+// Usage is what a harness reports about a run, when it says: Claude Code's JSON output does, pi's doesn't.
+type Usage struct {
+	CostUSD      *float64
+	InputTokens  *int
+	OutputTokens *int
+}
+
+// harnessUsage reads the cost and tokens from Claude Code's `--output-format json` result (or the result in an array
+// of messages). Anything else, like pi's output, reports none.
+func harnessUsage(out []byte) Usage {
+	type result struct {
+		Type  string   `json:"type"`
+		Cost  *float64 `json:"total_cost_usd"`
+		Usage *struct {
+			In  *int `json:"input_tokens"`
+			Out *int `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	var results []result
+	var one result
+	if json.Unmarshal(out, &one) == nil {
+		results = []result{one}
+	} else if json.Unmarshal(out, &results) != nil {
+		return Usage{}
+	}
+	for _, r := range slices.Backward(results) {
+		if r.Cost == nil && r.Usage == nil {
+			continue
+		}
+		u := Usage{CostUSD: r.Cost}
+		if r.Usage != nil {
+			u.InputTokens, u.OutputTokens = r.Usage.In, r.Usage.Out
+		}
+		return u
+	}
+	return Usage{}
+}
+
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
-var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO"}
+var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO", "HUB_SWARM_KEY"}
 
 // execTurn is one turn of the harness.
 type execTurn struct {
@@ -201,9 +248,15 @@ type execTurn struct {
 	spaceID   string
 	trigger   string // the message that woke it
 	mode      client.WakeMode
+	swarmKey  string // HUB_SWARM_KEY: only an owner's own work-mode turn gets one (#175); never in argv or logs
 	forOthers bool   // work mode for someone else (a handoff, #173): always isolated, never with the owner's permission opt-in
 	dir       string // where it runs: the home folder, or a work session's worktree
 	branch    string // the worktree's branch; "" when it runs in the home folder
+	model     string // the model to run on; "" for the harness's own default
+	// A sub-agent's turn (#175) has its own prompt and label, and reports what it cost.
+	prompt string
+	label  string
+	usage  *Usage
 }
 
 // exec runs one turn of the harness and returns the commands it was denied, when the harness says so. The session
@@ -214,21 +267,33 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	r := d.cfg.Recipe
 	var args []string
 	if t.mode == client.WakeModeWork {
+		prompt := t.prompt
+		if prompt == "" {
+			prompt = r.WorkPrompt(t.threadID, t.spaceID, t.branch)
+		}
 		// Only the owner's own work mode gets their permission opt-in; a handoff's work for someone else doesn't.
 		permissionMode := d.cfg.ClaudePermissionMode
 		if t.forOthers {
 			permissionMode = ""
 		}
-		args = r.WorkArgs(t.resume, t.sessionID, r.WorkPrompt(t.threadID, t.spaceID, t.branch), permissionMode)
+		args = r.WorkArgs(t.resume, t.sessionID, prompt, permissionMode)
 	} else {
 		args = r.Args(t.resume, t.sessionID, r.Prompt(t.threadID, t.spaceID))
 	}
+	args = r.WithModel(args, t.model)
+	label := t.label
+	if label == "" {
+		label = "thread " + t.threadID
+	}
 	hubVars := []string{
 		"HUB_SERVER=" + d.cfg.Server, "HUB_TOKEN_FILE=" + d.cfg.TokenFile, "HUB_HARNESS=" + r.Harness,
-		"HUB_SESSION_LABEL=thread " + t.threadID, "HUB_TRIGGER=" + t.trigger,
+		"HUB_SESSION_LABEL=" + label, "HUB_TRIGGER=" + t.trigger,
 	}
 	if d.cfg.Repo != "" {
 		hubVars = append(hubVars, "HUB_REPO="+d.cfg.Repo)
+	}
+	if t.swarmKey != "" {
+		hubVars = append(hubVars, "HUB_SWARM_KEY="+t.swarmKey)
 	}
 	name, argv := r.Bin, args
 	var env []string
@@ -261,6 +326,9 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	}
 	if t.mode == client.WakeModeWork {
 		denied = permissionDenials(stdout.buf.Bytes())
+	}
+	if t.usage != nil {
+		*t.usage = harnessUsage(stdout.buf.Bytes())
 	}
 	return denied, nil
 }

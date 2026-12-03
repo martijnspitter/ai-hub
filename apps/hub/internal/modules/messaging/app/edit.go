@@ -79,6 +79,15 @@ func (s *Service) VisibleMessage(ctx context.Context, a auth.Actor, id string) (
 			return MessageView{}, err
 		}
 	}
+	if sp.Kind == kindSwarm {
+		unit, err := s.unit(ctx, a)
+		if err != nil {
+			return MessageView{}, err
+		}
+		if !swarmOf(sp).VisibleTo(unit) {
+			return MessageView{}, domain.ErrThreadNotFound
+		}
+	}
 	views, err := s.messageViews(ctx, []store.Message{m})
 	if err != nil {
 		return MessageView{}, err

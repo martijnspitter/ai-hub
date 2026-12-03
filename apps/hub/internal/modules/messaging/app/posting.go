@@ -76,7 +76,16 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 		return Placed{}, err
 	}
 	var events []kernel.Event
-	if sp.Kind == kindDirect {
+	switch sp.Kind {
+	case kindSwarm:
+		n, err := hop(m.ThreadID)
+		if err != nil {
+			return Placed{}, err
+		}
+		if events, err = domain.ReplySwarm(swarmOf(sp), unit, m.ThreadID, actorID, messageID, body, attached, n); err != nil {
+			return Placed{}, err
+		}
+	case kindDirect:
 		d, err := directState(ctx, q, sp)
 		if err != nil {
 			return Placed{}, err
@@ -92,7 +101,7 @@ func replyAs(ctx context.Context, q *store.Queries, actorID string, unit []strin
 		if err != nil {
 			return Placed{}, err
 		}
-	} else {
+	default:
 		c, err := channelState(ctx, q, sp, actorID)
 		if err != nil {
 			return Placed{}, err

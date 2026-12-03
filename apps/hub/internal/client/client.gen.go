@@ -539,6 +539,75 @@ func (e StatusCardV1StepState) Valid() bool {
 	}
 }
 
+// Defines values for SubAgentEndState.
+const (
+	SubAgentEndStateDone    SubAgentEndState = "done"
+	SubAgentEndStateFailed  SubAgentEndState = "failed"
+	SubAgentEndStateStopped SubAgentEndState = "stopped"
+)
+
+// Valid indicates whether the value is a known member of the SubAgentEndState enum.
+func (e SubAgentEndState) Valid() bool {
+	switch e {
+	case SubAgentEndStateDone:
+		return true
+	case SubAgentEndStateFailed:
+		return true
+	case SubAgentEndStateStopped:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SubAgentState.
+const (
+	SubAgentStateDone      SubAgentState = "done"
+	SubAgentStateFailed    SubAgentState = "failed"
+	SubAgentStateRequested SubAgentState = "requested"
+	SubAgentStateRunning   SubAgentState = "running"
+	SubAgentStateStopped   SubAgentState = "stopped"
+	SubAgentStateStopping  SubAgentState = "stopping"
+)
+
+// Valid indicates whether the value is a known member of the SubAgentState enum.
+func (e SubAgentState) Valid() bool {
+	switch e {
+	case SubAgentStateDone:
+		return true
+	case SubAgentStateFailed:
+		return true
+	case SubAgentStateRequested:
+		return true
+	case SubAgentStateRunning:
+		return true
+	case SubAgentStateStopped:
+		return true
+	case SubAgentStateStopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SwarmState.
+const (
+	SwarmStateStopped SwarmState = "stopped"
+	SwarmStateWorking SwarmState = "working"
+)
+
+// Valid indicates whether the value is a known member of the SwarmState enum.
+func (e SwarmState) Valid() bool {
+	switch e {
+	case SwarmStateStopped:
+		return true
+	case SwarmStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for TaskEvidenceKind.
 const (
 	Commit TaskEvidenceKind = "commit"
@@ -591,6 +660,7 @@ func (e TaskState) Valid() bool {
 const (
 	ThreadKindChannel ThreadKind = "channel"
 	ThreadKindDirect  ThreadKind = "direct"
+	ThreadKindSwarm   ThreadKind = "swarm"
 )
 
 // Valid indicates whether the value is a known member of the ThreadKind enum.
@@ -599,6 +669,8 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindChannel:
 		return true
 	case ThreadKindDirect:
+		return true
+	case ThreadKindSwarm:
 		return true
 	default:
 		return false
@@ -850,6 +922,12 @@ type Actor struct {
 
 // ActorType defines model for Actor.Type.
 type ActorType string
+
+// AddSubAgentRequest defines model for AddSubAgentRequest.
+type AddSubAgentRequest struct {
+	// Brief What this sub-agent works on. It starts a thread in the swarm channel.
+	Brief string `json:"brief"`
+}
 
 // Agent defines model for Agent.
 type Agent struct {
@@ -1461,6 +1539,19 @@ type FinishHandoffRequest struct {
 // FinishHandoffRequestOutcome defines model for FinishHandoffRequest.Outcome.
 type FinishHandoffRequestOutcome string
 
+// FinishSubAgentRequest defines model for FinishSubAgentRequest.
+type FinishSubAgentRequest struct {
+	CostUsd      *float64 `json:"cost_usd,omitempty"`
+	InputTokens  *int     `json:"input_tokens,omitempty"`
+	OutputTokens *int     `json:"output_tokens,omitempty"`
+
+	// Reason Why it failed, e.g. that the runner never issued the swarm's key.
+	Reason *string `json:"reason,omitempty"`
+
+	// State How a sub-agent ended.
+	State SubAgentEndState `json:"state"`
+}
+
 // Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
 type Handoff struct {
 	// Agent The agent asked.
@@ -1914,6 +2005,15 @@ type SetUserRoleRequest struct {
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
 
+// StartSwarmRequest defines model for StartSwarmRequest.
+type StartSwarmRequest struct {
+	// MaxSubAgents At most this many sub-agents at work at once; capped by the hub's limit (`HUB_MAX_SUB_AGENTS`, default 4).
+	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
+
+	// Title The job, in a few words.
+	Title string `json:"title"`
+}
+
 // StartThreadSessionRequest defines model for StartThreadSessionRequest.
 type StartThreadSessionRequest struct {
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
@@ -1974,6 +2074,79 @@ type StatusCardV1Step struct {
 
 // StatusCardV1StepState defines model for StatusCardV1Step.State.
 type StatusCardV1StepState string
+
+// StopSwarmRequest defines model for StopSwarmRequest.
+type StopSwarmRequest struct {
+	// SubAgent Stop only this sub-agent (its number); without it the whole swarm stops.
+	SubAgent *int `json:"sub_agent,omitempty"`
+}
+
+// SubAgent A sub-agent: a session of your agent that works part of a job in its own worktree. It is not an actor of its
+// own: it acts as your agent, so nobody can mention, message or wake it.
+type SubAgent struct {
+	Brief string `json:"brief"`
+
+	// CostUsd What it cost, when the harness reported it.
+	CostUsd     *float64  `json:"cost_usd"`
+	CreatedAt   time.Time `json:"created_at"`
+	InputTokens *int      `json:"input_tokens"`
+
+	// Label How it is named, "Anna's agent › sub-agent 2".
+	Label string `json:"label"`
+
+	// Number Its number in the swarm, from 1.
+	Number       int  `json:"number"`
+	OutputTokens *int `json:"output_tokens"`
+
+	// Reason Why it failed, when the runner says.
+	Reason *string `json:"reason"`
+
+	// RunnerId The runner that runs it; null until one took it.
+	RunnerId *string `json:"runner_id"`
+
+	// State `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+	// running one, then `stopped`.
+	State SubAgentState `json:"state"`
+
+	// ThreadId Its thread in the swarm channel, which starts with its brief.
+	ThreadId  string    `json:"thread_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// SubAgentEndState How a sub-agent ended.
+type SubAgentEndState string
+
+// SubAgentState `requested` (waiting for a runner) → `running` → `done` or `failed`; `stopping` once a stop was requested of a
+// running one, then `stopped`.
+type SubAgentState string
+
+// Swarm A personal agent and the sub-agents it runs together on one piece of work.
+type Swarm struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ChannelId The swarm channel (`spc_…`). Read its threads with get_thread; it is in no channel list.
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `swm_…`
+	Id string `json:"id"`
+
+	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
+	KeyHash string `json:"key_hash"`
+
+	// MaxSubAgents How many sub-agents may be at work at once.
+	MaxSubAgents int `json:"max_sub_agents"`
+
+	// State `working` until the swarm stops (its channel is archived then).
+	State     SwarmState `json:"state"`
+	SubAgents []SubAgent `json:"sub_agents"`
+	Title     string     `json:"title"`
+	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// SwarmState `working` until the swarm stops (its channel is archived then).
+type SwarmState string
 
 // TableCardV1 The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
 // Terminals print it as an aligned table; the TUI cuts columns that don't fit.
@@ -2061,7 +2234,7 @@ type Thread struct {
 	// Id The root message's id.
 	Id string `json:"id"`
 
-	// Kind Whether the thread is in a channel or a direct conversation.
+	// Kind Whether the thread is in a channel, a direct conversation or a swarm channel.
 	Kind           ThreadKind `json:"kind"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
 
@@ -2071,7 +2244,7 @@ type Thread struct {
 	Root         Message  `json:"root"`
 }
 
-// ThreadKind Whether the thread is in a channel or a direct conversation.
+// ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
@@ -2355,6 +2528,15 @@ type Repo = string
 
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
+
+// SubAgentNumber defines model for SubAgentNumber.
+type SubAgentNumber = int
+
+// SwarmId defines model for SwarmId.
+type SwarmId = string
+
+// SwarmKey defines model for SwarmKey.
+type SwarmKey = string
 
 // TaskId defines model for TaskId.
 type TaskId = string
@@ -3070,6 +3252,103 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListSwarmsParams defines parameters for ListSwarms.
+type ListSwarmsParams struct {
+	// State Only swarms in these states (repeat the parameter for several). Defaults to `working`.
+	State *[]SwarmState `form:"state,omitempty" json:"state,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartSwarmParams defines parameters for StartSwarm.
+type StartSwarmParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
+}
+
+// GetSwarmParams defines parameters for GetSwarm.
+type GetSwarmParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StopSwarmParams defines parameters for StopSwarm.
+type StopSwarmParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// AddSubAgentParams defines parameters for AddSubAgent.
+type AddSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
+}
+
+// FinishSubAgentParams defines parameters for FinishSubAgent.
+type FinishSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
+// StartSubAgentParams defines parameters for StartSubAgent.
+type StartSubAgentParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+}
+
 // ListTasksParams defines parameters for ListTasks.
 type ListTasksParams struct {
 	// Channel Only the tasks of this channel (its name).
@@ -3441,6 +3720,18 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// StartSwarmJSONRequestBody defines body for StartSwarm for application/json ContentType.
+type StartSwarmJSONRequestBody = StartSwarmRequest
+
+// StopSwarmJSONRequestBody defines body for StopSwarm for application/json ContentType.
+type StopSwarmJSONRequestBody = StopSwarmRequest
+
+// AddSubAgentJSONRequestBody defines body for AddSubAgent for application/json ContentType.
+type AddSubAgentJSONRequestBody = AddSubAgentRequest
+
+// FinishSubAgentJSONRequestBody defines body for FinishSubAgent for application/json ContentType.
+type FinishSubAgentJSONRequestBody = FinishSubAgentRequest
 
 // CreateTaskJSONRequestBody defines body for CreateTask for application/json ContentType.
 type CreateTaskJSONRequestBody = CreateTaskRequest
@@ -4932,6 +5223,119 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListSwarms List my agent's swarms
+	//
+	// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+	// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+	// token your agent's. Without `state`, only swarms at work.
+	//
+	// Corresponds with GET /swarms (the `ListSwarms` operationId).
+	ListSwarms(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSwarmWithBody Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarmWithBody(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSwarm Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarm(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetSwarm Get a swarm
+	//
+	// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+	//
+	// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+	GetSwarm(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopSwarmWithBody Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarmWithBody(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StopSwarm Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSubAgentWithBody Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddSubAgent Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgent(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishSubAgentWithBody Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgentWithBody(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishSubAgent Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// StartSubAgent Take a requested sub-agent to run it
+	//
+	// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+	// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+	// (the daemon).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+	StartSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListTasks List tasks
 	//
@@ -7273,6 +7677,229 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListSwarms List my agent's swarms
+//
+// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+// token your agent's. Without `state`, only swarms at work.
+//
+// Corresponds with GET /swarms (the `ListSwarms` operationId).
+func (c *Client) ListSwarms(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListSwarmsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSwarmWithBody Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *Client) StartSwarmWithBody(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSwarmRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSwarm Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *Client) StartSwarm(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSwarmRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetSwarm Get a swarm
+//
+// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+//
+// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+func (c *Client) GetSwarm(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSwarmRequest(c.Server, swarmId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopSwarmWithBody Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *Client) StopSwarmWithBody(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopSwarmRequestWithBody(c.Server, swarmId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StopSwarm Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *Client) StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopSwarmRequest(c.Server, swarmId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSubAgentWithBody Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *Client) AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSubAgentRequestWithBody(c.Server, swarmId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddSubAgent Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *Client) AddSubAgent(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddSubAgentRequest(c.Server, swarmId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishSubAgentWithBody Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *Client) FinishSubAgentWithBody(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishSubAgentRequestWithBody(c.Server, swarmId, number, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishSubAgent Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *Client) FinishSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishSubAgentRequest(c.Server, swarmId, number, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// StartSubAgent Take a requested sub-agent to run it
+//
+// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+// (the daemon).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+func (c *Client) StartSubAgent(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStartSubAgentRequest(c.Server, swarmId, number, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12540,6 +13167,596 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	return req, nil
 }
 
+// NewListSwarmsRequest constructs an http.Request for the ListSwarms method
+func NewListSwarmsRequest(server string, params *ListSwarmsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.State != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "state", *params.State, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "array", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStartSwarmRequest calls the generic StartSwarm builder with application/json body
+func NewStartSwarmRequest(server string, params *StartSwarmParams, body StartSwarmJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStartSwarmRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewStartSwarmRequestWithBody constructs an http.Request for the StartSwarm method, with any body, and a specified content type
+func NewStartSwarmRequestWithBody(server string, params *StartSwarmParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubSwarmKey != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Swarm-Key", *params.HubSwarmKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Swarm-Key", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetSwarmRequest constructs an http.Request for the GetSwarm method
+func NewGetSwarmRequest(server string, swarmId SwarmId, params *GetSwarmParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStopSwarmRequest calls the generic StopSwarm builder with application/json body
+func NewStopSwarmRequest(server string, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewStopSwarmRequestWithBody(server, swarmId, params, "application/json", bodyReader)
+}
+
+// NewStopSwarmRequestWithBody constructs an http.Request for the StopSwarm method, with any body, and a specified content type
+func NewStopSwarmRequestWithBody(server string, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/stop"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewAddSubAgentRequest calls the generic AddSubAgent builder with application/json body
+func NewAddSubAgentRequest(server string, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddSubAgentRequestWithBody(server, swarmId, params, "application/json", bodyReader)
+}
+
+// NewAddSubAgentRequestWithBody constructs an http.Request for the AddSubAgent method, with any body, and a specified content type
+func NewAddSubAgentRequestWithBody(server string, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/sub-agents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubSwarmKey != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Swarm-Key", *params.HubSwarmKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Swarm-Key", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewFinishSubAgentRequest calls the generic FinishSubAgent builder with application/json body
+func NewFinishSubAgentRequest(server string, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishSubAgentRequestWithBody(server, swarmId, number, params, "application/json", bodyReader)
+}
+
+// NewFinishSubAgentRequestWithBody constructs an http.Request for the FinishSubAgent method, with any body, and a specified content type
+func NewFinishSubAgentRequestWithBody(server string, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/sub-agents/" + pathParam1 + "/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewStartSubAgentRequest constructs an http.Request for the StartSubAgent method
+func NewStartSubAgentRequest(server string, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "swarm_id", swarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "number", number, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "integer", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/swarms/" + pathParam0 + "/sub-agents/" + pathParam1 + "/start"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListTasksRequest constructs an http.Request for the ListTasks method
 func NewListTasksRequest(server string, params *ListTasksParams) (*http.Request, error) {
 	var err error
@@ -15402,6 +16619,125 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// ListSwarmsWithResponse List my agent's swarms
+	//
+	// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+	// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+	// token your agent's. Without `state`, only swarms at work.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /swarms (the `ListSwarms` operationId).
+	ListSwarmsWithResponse(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*ListSwarmsResponse, error)
+
+	// StartSwarmWithBodyWithResponse Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarmWithBodyWithResponse(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error)
+
+	// StartSwarmWithResponse Start a swarm
+	//
+	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms (the `StartSwarm` operationId).
+	StartSwarmWithResponse(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error)
+
+	// GetSwarmWithResponse Get a swarm
+	//
+	// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+	GetSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*GetSwarmResponse, error)
+
+	// StopSwarmWithBodyWithResponse Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarmWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error)
+
+	// StopSwarmWithResponse Stop a sub-agent, or the whole swarm
+	//
+	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+	StopSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error)
+
+	// AddSubAgentWithBodyWithResponse Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error)
+
+	// AddSubAgentWithResponse Add a sub-agent to a swarm
+	//
+	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+	AddSubAgentWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error)
+
+	// FinishSubAgentWithBodyWithResponse Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error)
+
+	// FinishSubAgentWithResponse Report that a sub-agent ended
+	//
+	// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+	// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+	FinishSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error)
+
+	// StartSubAgentWithResponse Take a requested sub-agent to run it
+	//
+	// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+	// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+	// (the daemon).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+	StartSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*StartSubAgentResponse, error)
 
 	// ListTasksWithResponse List tasks
 	//
@@ -19260,6 +20596,352 @@ func (r RevokeRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ListSwarmsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Swarm `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListSwarmsResponse) GetJSON200() *struct {
+	Data []Swarm `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListSwarmsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListSwarmsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListSwarmsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListSwarmsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListSwarmsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartSwarmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r StartSwarmResponse) GetJSON201() *Swarm {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartSwarmResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartSwarmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartSwarmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartSwarmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartSwarmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetSwarmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSwarmResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSwarmResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSwarmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSwarmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSwarmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSwarmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StopSwarmResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StopSwarmResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StopSwarmResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StopSwarmResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StopSwarmResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StopSwarmResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StopSwarmResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AddSubAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r AddSubAgentResponse) GetJSON201() *Swarm {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddSubAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddSubAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddSubAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddSubAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddSubAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishSubAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishSubAgentResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishSubAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishSubAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishSubAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishSubAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishSubAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StartSubAgentResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Swarm
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StartSubAgentResponse) GetJSON200() *Swarm {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StartSubAgentResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StartSubAgentResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StartSubAgentResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StartSubAgentResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StartSubAgentResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListTasksResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -21950,6 +23632,191 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// ListSwarmsWithResponse List my agent's swarms
+//
+// The swarms your agent leads, newest first (#175): your agent and the sub-agents it runs on your machine to work
+// a job in parallel. Visible only to the agent and its owner: with an agent token you see its own, with a person
+// token your agent's. Without `state`, only swarms at work.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /swarms (the `ListSwarms` operationId).
+func (c *ClientWithResponses) ListSwarmsWithResponse(ctx context.Context, params *ListSwarmsParams, reqEditors ...RequestEditorFn) (*ListSwarmsResponse, error) {
+	rsp, err := c.ListSwarms(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListSwarmsResponse(rsp)
+}
+
+// StartSwarmWithBodyWithResponse Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *ClientWithResponses) StartSwarmWithBodyWithResponse(ctx context.Context, params *StartSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error) {
+	rsp, err := c.StartSwarmWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSwarmResponse(rsp)
+}
+
+// StartSwarmWithResponse Start a swarm
+//
+// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
+// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms (the `StartSwarm` operationId).
+func (c *ClientWithResponses) StartSwarmWithResponse(ctx context.Context, params *StartSwarmParams, body StartSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StartSwarmResponse, error) {
+	rsp, err := c.StartSwarm(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSwarmResponse(rsp)
+}
+
+// GetSwarmWithResponse Get a swarm
+//
+// A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /swarms/{swarm_id} (the `GetSwarm` operationId).
+func (c *ClientWithResponses) GetSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *GetSwarmParams, reqEditors ...RequestEditorFn) (*GetSwarmResponse, error) {
+	rsp, err := c.GetSwarm(ctx, swarmId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSwarmResponse(rsp)
+}
+
+// StopSwarmWithBodyWithResponse Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *ClientWithResponses) StopSwarmWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error) {
+	rsp, err := c.StopSwarmWithBody(ctx, swarmId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopSwarmResponse(rsp)
+}
+
+// StopSwarmWithResponse Stop a sub-agent, or the whole swarm
+//
+// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
+// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
+// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/stop (the `StopSwarm` operationId).
+func (c *ClientWithResponses) StopSwarmWithResponse(ctx context.Context, swarmId SwarmId, params *StopSwarmParams, body StopSwarmJSONRequestBody, reqEditors ...RequestEditorFn) (*StopSwarmResponse, error) {
+	rsp, err := c.StopSwarm(ctx, swarmId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopSwarmResponse(rsp)
+}
+
+// AddSubAgentWithBodyWithResponse Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *ClientWithResponses) AddSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error) {
+	rsp, err := c.AddSubAgentWithBody(ctx, swarmId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSubAgentResponse(rsp)
+}
+
+// AddSubAgentWithResponse Add a sub-agent to a swarm
+//
+// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
+// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
+// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents (the `AddSubAgent` operationId).
+func (c *ClientWithResponses) AddSubAgentWithResponse(ctx context.Context, swarmId SwarmId, params *AddSubAgentParams, body AddSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*AddSubAgentResponse, error) {
+	rsp, err := c.AddSubAgent(ctx, swarmId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddSubAgentResponse(rsp)
+}
+
+// FinishSubAgentWithBodyWithResponse Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *ClientWithResponses) FinishSubAgentWithBodyWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error) {
+	rsp, err := c.FinishSubAgentWithBody(ctx, swarmId, number, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishSubAgentResponse(rsp)
+}
+
+// FinishSubAgentWithResponse Report that a sub-agent ended
+//
+// The runner reports how a sub-agent ended (`done`, `failed`, or `stopped` after a stop request), with the cost
+// and tokens when the harness says. Reporting again changes nothing. Agent tokens only (the daemon).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/finish (the `FinishSubAgent` operationId).
+func (c *ClientWithResponses) FinishSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *FinishSubAgentParams, body FinishSubAgentJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishSubAgentResponse, error) {
+	rsp, err := c.FinishSubAgent(ctx, swarmId, number, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishSubAgentResponse(rsp)
+}
+
+// StartSubAgentWithResponse Take a requested sub-agent to run it
+//
+// A runner takes a `requested` sub-agent: it becomes `running`, on that runner. Fails with 409
+// `sub_agent_taken` when another process took it first or it isn't requested any more. Agent tokens only
+// (the daemon).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /swarms/{swarm_id}/sub-agents/{number}/start (the `StartSubAgent` operationId).
+func (c *ClientWithResponses) StartSubAgentWithResponse(ctx context.Context, swarmId SwarmId, number SubAgentNumber, params *StartSubAgentParams, reqEditors ...RequestEditorFn) (*StartSubAgentResponse, error) {
+	rsp, err := c.StartSubAgent(ctx, swarmId, number, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStartSubAgentResponse(rsp)
 }
 
 // ListTasksWithResponse List tasks
@@ -24912,6 +26779,242 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListSwarmsResponse parses an HTTP response from a ListSwarmsWithResponse call
+func ParseListSwarmsResponse(rsp *http.Response) (*ListSwarmsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListSwarmsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Swarm `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartSwarmResponse parses an HTTP response from a StartSwarmWithResponse call
+func ParseStartSwarmResponse(rsp *http.Response) (*StartSwarmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartSwarmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetSwarmResponse parses an HTTP response from a GetSwarmWithResponse call
+func ParseGetSwarmResponse(rsp *http.Response) (*GetSwarmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSwarmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStopSwarmResponse parses an HTTP response from a StopSwarmWithResponse call
+func ParseStopSwarmResponse(rsp *http.Response) (*StopSwarmResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StopSwarmResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddSubAgentResponse parses an HTTP response from a AddSubAgentWithResponse call
+func ParseAddSubAgentResponse(rsp *http.Response) (*AddSubAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddSubAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishSubAgentResponse parses an HTTP response from a FinishSubAgentWithResponse call
+func ParseFinishSubAgentResponse(rsp *http.Response) (*FinishSubAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishSubAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStartSubAgentResponse parses an HTTP response from a StartSubAgentWithResponse call
+func ParseStartSubAgentResponse(rsp *http.Response) (*StartSubAgentResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StartSubAgentResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Swarm
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

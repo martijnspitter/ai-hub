@@ -35,6 +35,7 @@ type Space struct {
 	CreatedAt      time.Time
 	LastActivityAt *time.Time
 	LastSeq        int64
+	ArchivedAt     *time.Time
 }
 
 type Thread struct {

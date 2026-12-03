@@ -23,8 +23,9 @@ import (
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
 		harness, home, workdir, bin, permissionMode, isolation, claudeTokenFile string
+		model, subAgentModel                                                    string
 		allowDomains                                                            []string
-		maxParallel                                                             int
+		maxParallel, maxSubAgents                                               int
 		freshFor                                                                time.Duration
 	)
 	cmd := &cobra.Command{
@@ -135,7 +136,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
 				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
-				RunnerID: creds.runnerID, Repo: repo,
+				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
 		},
@@ -153,6 +154,11 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 		"with --isolation and claude-code: a file holding the token from `claude setup-token` (or an API key) (env HUB_DAEMON_CLAUDE_TOKEN_FILE)")
 	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv("HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
 		"a host sandboxed sessions may reach besides their model provider and the hub (repeatable)")
+	cmd.Flags().StringVar(&model, "model", envOr("HUB_DAEMON_MODEL", ""),
+		"the model your agent's own sessions run on, as the harness names it (env HUB_DAEMON_MODEL; default: the harness's own)")
+	cmd.Flags().StringVar(&subAgentModel, "sub-agent-model", envOr("HUB_DAEMON_SUB_AGENT_MODEL", ""),
+		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
+	cmd.Flags().IntVar(&maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
@@ -479,4 +485,14 @@ func claudeCredential(file string) (string, error) {
 		return "ANTHROPIC_API_KEY=" + token, nil
 	}
 	return "CLAUDE_CODE_OAUTH_TOKEN=" + token, nil
+}
+
+// swarmKeyFile is where the daemon remembers the swarm keys it issued (their SHA-256 only), so a restart keeps running
+// the sub-agents of its swarms (#175). Empty when there is no user cache directory: then a restart forgets them.
+func swarmKeyFile() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "ai-hub", "swarm-keys.json")
 }

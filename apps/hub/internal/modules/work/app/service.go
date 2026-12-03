@@ -64,6 +64,7 @@ type Handoff struct {
 // Thread is what the messaging module says about a thread.
 type Thread struct {
 	Title, ChannelID, ChannelName string
+	Swarm                         bool // a thread in a swarm channel: a sub-agent's, which the web can't open yet (#175)
 	Status                        *cards.Card
 }
 
@@ -142,6 +143,7 @@ func (s *Service) Status(ctx context.Context, a auth.Actor) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
+	items = slices.DeleteFunc(items, func(it Item) bool { return threads[it.ThreadID].Swarm })
 	for i, it := range items {
 		t := threads[it.ThreadID]
 		items[i].ChannelID, items[i].ChannelName, items[i].Status = t.ChannelID, t.ChannelName, t.Status

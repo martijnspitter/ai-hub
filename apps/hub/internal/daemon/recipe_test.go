@@ -18,11 +18,11 @@ func TestRecipesStartAndResumeTheSessionInTalkMode(t *testing.T) {
 		{Pi, true, piArgs},
 		{ClaudeCode, false, []string{
 			"-p", prompt, "--session-id", id, "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob,Bash",
-			"--allowedTools", "Read,Grep,Glob,Bash(hub *)",
+			"--allowedTools", "Read,Grep,Glob,Bash(hub *)", "--disallowedTools", "Bash(hub swarm *)",
 		}},
 		{ClaudeCode, true, []string{
 			"-p", prompt, "--resume", id, "--permission-mode", "dontAsk", "--tools", "Read,Grep,Glob,Bash",
-			"--allowedTools", "Read,Grep,Glob,Bash(hub *)",
+			"--allowedTools", "Read,Grep,Glob,Bash(hub *)", "--disallowedTools", "Bash(hub swarm *)",
 		}},
 	}
 	for _, tc := range cases {

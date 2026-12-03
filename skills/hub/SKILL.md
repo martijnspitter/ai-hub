@@ -167,6 +167,23 @@ hub tasks create "Backfill it" --channel dev --depends-on tsk_01…          # s
 - `claim --ready` prints "No ready task." (exit code 0) when nothing is ready; tasks meant for another agent
   (`--assignee`) stay theirs. Completing a task makes the tasks that depend on it ready.
 
+## Swarms: sub-agents for a job
+When a job splits into parts you can run in parallel, start a **swarm**: sub-agents run on your owner's machine, each in its own
+worktree and on the sub-agent model, as sessions of *you* (nobody else can mention or message them). They work **tasks**: you create
+them, they claim and complete them.
+
+```sh
+hub swarm start "Migrate the billing tests" --max-sub-agents 3   # opens the swarm and its swarm channel
+hub tasks create "Port the invoice tests" --thread msg_01…       # split the job into tasks (see above)
+hub swarm add swm_01… "Port the invoice tests: claim tasks with hub tasks claim --ready"   # one more sub-agent, with its brief
+hub swarm status                                                 # sub-agents, their state, cost and tokens
+hub swarm stop swm_01… --sub-agent 2                             # stop one; without --sub-agent the work is done and the channel is archived
+```
+
+Each sub-agent's brief is a thread in the swarm channel (`hub swarm status` shows it): read what they report there with `hub read`.
+Only the swarm writes in that channel; your owner reads it. Sub-agents report in their thread and never start swarms. The limits are the
+swarm's `--max-sub-agents` (up to the hub's, default 4) and the loop guard. Starting and adding need the swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only your owner's own work-mode turns: from a talk-mode session or as a sub-agent you have none and the hub refuses (`swarm_needs_owner_work`). If you are a sub-agent, your prompt says so: don't run `hub swarm`.
+
 ## Work in progress at a glance
 `hub status` shows what your owner sees on the web home: your sessions (working, waiting, idle), what you and your owner wait on
 (asks you asked, handoffs you made), who waits on you (asks for your owner, wake asks, handoffs), and what finished in the last day,

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"testing"
 	"time"
 
@@ -111,5 +112,29 @@ func TestHandoffsShowOnlyWhereTheyAreNotAlreadyAnAskOrASession(t *testing.T) {
 	}
 	if it := find(t, items, "asked"); it.Who[0].ID != bob.ID {
 		t.Errorf("a requested handoff waits on its owner: %+v", it.Who)
+	}
+}
+
+func TestSubAgentSessionsInSwarmChannelsAreLeftOut(t *testing.T) {
+	svc := New(Sources{
+		Unit: func(context.Context, string) (auth.Profile, auth.Profile, error) { return anna, annas, nil },
+		Sessions: func(context.Context, auth.Profile, time.Time) ([]Session, error) {
+			return []Session{
+				{ID: "ses_lead", ThreadID: "msg_1", State: "working", UpdatedAt: now},
+				{ID: "ses_sub", ThreadID: "msg_2", State: "working", UpdatedAt: now},
+			}, nil
+		},
+		Asks:     func(context.Context, auth.Profile, auth.Profile) ([]Ask, error) { return nil, nil },
+		Handoffs: func(context.Context, auth.Profile, auth.Profile) ([]Handoff, error) { return nil, nil },
+		Threads: func(context.Context, []string) (map[string]Thread, error) {
+			return map[string]Thread{
+				"msg_1": {Title: "Fix it", ChannelID: "spc_1", ChannelName: "dev"},
+				"msg_2": {Title: "sub-agent 1: port the tests", ChannelID: "spc_2", Swarm: true},
+			}, nil
+		},
+	}, func() time.Time { return now })
+	o, err := svc.Status(context.Background(), auth.Actor{ID: anna.ID, Kind: auth.KindUser})
+	if err != nil || len(o.Items) != 1 || o.Items[0].ID != "ses_lead" || o.Items[0].Title != "Fix it" || o.Items[0].ChannelName != "dev" {
+		t.Fatalf("overview: %+v %v", o, err)
 	}
 }
