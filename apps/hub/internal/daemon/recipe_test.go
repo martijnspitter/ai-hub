@@ -61,3 +61,49 @@ func TestThePromptPointsAtTheThread(t *testing.T) {
 		}
 	}
 }
+
+func TestWorkModeRecipes(t *testing.T) {
+	const id, prompt = "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", "go"
+	cases := []struct {
+		recipe Recipe
+		resume bool
+		mode   string
+		want   []string
+	}{
+		{Pi, false, "", []string{"-p", "--session-id", id, "--", prompt}},
+		{Pi, true, PermissionBypassPermissions, []string{"-p", "--session-id", id, "--", prompt}},
+		{ClaudeCode, false, "", []string{"-p", prompt, "--session-id", id, "--permission-mode", "acceptEdits", "--output-format", "json"}},
+		{ClaudeCode, true, PermissionBypassPermissions, []string{"-p", prompt, "--resume", id, "--permission-mode", "bypassPermissions", "--output-format", "json"}},
+	}
+	for _, tc := range cases {
+		if got := tc.recipe.WorkArgs(tc.resume, id, prompt, tc.mode); !slices.Equal(got, tc.want) {
+			t.Errorf("%s resume=%v mode=%q:\n got %q\nwant %q", tc.recipe.Harness, tc.resume, tc.mode, got, tc.want)
+		}
+	}
+	// Talk mode's arguments never take a permission mode.
+	for _, a := range slices.Concat(ClaudeCode.Start, ClaudeCode.Resume, Pi.Start, Pi.Resume) {
+		if strings.Contains(a, "{permission_mode}") || a == PermissionAcceptEdits || a == PermissionBypassPermissions {
+			t.Errorf("a talk mode argument takes a permission mode: %q", a)
+		}
+	}
+	p := ClaudeCode.WorkPrompt("msg_1", "spc_1", "agent/abcd1234")
+	for _, want := range []string{"work mode", "agent/abcd1234", "pull request", "link card"} {
+		if !strings.Contains(p, want) {
+			t.Errorf("the work prompt lacks %q: %s", want, p)
+		}
+	}
+}
+
+func TestPermissionDenialsListTheDeniedCommands(t *testing.T) {
+	obj := `{"type":"result","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"make test"}},{"tool_name":"Write","tool_input":{}}]}`
+	for _, out := range []string{obj, `[{"type":"system"},` + obj + `]`} {
+		if got := permissionDenials([]byte(out)); !slices.Equal(got, []string{"Bash: make test", "Write"}) {
+			t.Errorf("denials of %s: %q", out, got)
+		}
+	}
+	for _, out := range []string{"", "plain text", `{"type":"result"}`} {
+		if got := permissionDenials([]byte(out)); len(got) != 0 {
+			t.Errorf("denials of %q: %q", out, got)
+		}
+	}
+}

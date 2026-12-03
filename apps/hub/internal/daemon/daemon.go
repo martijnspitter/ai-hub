@@ -24,9 +24,14 @@ type Config struct {
 	Server    string                      // the hub's base URL, for woken sessions (HUB_SERVER)
 	TokenFile string                      // a file holding the agent token, for woken sessions (HUB_TOKEN_FILE)
 	Recipe    Recipe
-	Workdir   string   // where sessions run (talk mode reads this checkout)
-	Env       []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
-	Holder    string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
+	Home      string // the home folder: where talk sessions run; work sessions get a worktree of it when it is a git repo
+	// ClaudePermissionMode is Claude Code's permission mode for work: acceptEdits (default, "") or bypassPermissions,
+	// the owner's opt-in. It applies only to work mode, which is only ever the owner's own.
+	ClaudePermissionMode string
+	// WorktreeRoot is where work sessions' worktrees live; default <user cache dir>/ai-hub/worktrees.
+	WorktreeRoot string
+	Env          []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
+	Holder       string   // this process's name on the hub's session holds; default hub-daemon@<host>/<pid>-<random>
 
 	MaxParallel int           // turns that run at once, in different threads (default 2)
 	FreshFor    time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
@@ -41,7 +46,7 @@ type Config struct {
 	StatusEvery time.Duration // default 30s: the hub marks a runner offline after 90s without a request
 	RunnerID    string        // the runner's id (run_…) when it runs as one: it resumes only the sessions it started
 
-	// Repo is the repo sessions work in: the workdir's remote, normalised (github.com/acme/web-app; "" for none).
+	// Repo is the repo sessions work in: the home folder's remote, normalised (github.com/acme/web-app; "" for none).
 	// The hub records it on the sessions this daemon starts; woken sessions get it as HUB_REPO, so what they post
 	// says where it came from (#139). A runner's Repo is one of its inventory's repos.
 	Repo string
@@ -90,10 +95,11 @@ type Daemon struct {
 	slots chan struct{} // one per turn that may run at once
 
 	mu       sync.Mutex
-	tracked  map[string]bool         // items taken and not yet settled: a redelivery of one starts nothing new
-	threads  map[string]*threadQueue // threads with items waiting for, or in, a turn
-	attempts map[string]int          // failed turns per item
-	turns    int                     // turns running now: the runner is working while there are any
+	tracked  map[string]bool            // items taken and not yet settled: a redelivery of one starts nothing new
+	modes    map[string]client.WakeMode // the mode each admitted item wakes the agent in
+	threads  map[string]*threadQueue    // threads with items waiting for, or in, a turn
+	attempts map[string]int             // failed turns per item
+	turns    int                        // turns running now: the runner is working while there are any
 	wg       sync.WaitGroup
 
 	turnsChanged chan struct{} // signals the status reporter that turns started or ended
@@ -111,7 +117,7 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	return &Daemon{
 		cfg: cfg, log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		tracked: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
+		tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
 	}
 }
 
@@ -124,7 +130,7 @@ var errStop = errors.New("stop")
 // Run takes items from the agent's inbox until ctx is cancelled, then waits for running turns to end (cancelling
 // ctx stops them). It fails at once when the hub refuses the token.
 func (d *Daemon) Run(ctx context.Context) error {
-	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "workdir", d.cfg.Workdir, "repo", d.cfg.Repo)
+	d.log.InfoContext(ctx, "hub daemon running", "holder", d.cfg.Holder, "max_parallel", d.cfg.MaxParallel, "home", d.cfg.Home, "repo", d.cfg.Repo)
 	stopReporting := func() {}
 	if d.cfg.Runner != nil {
 		d.report(ctx, d.presence()) // before the first turn: its sessions' repo must be in the reported inventory
@@ -141,6 +147,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		stopReporting()
 		d.log.Info("hub daemon stopped")
 	}()
+	d.cleanWorktrees(ctx)
 	retry := time.Second
 	for ctx.Err() == nil {
 		it, err := d.next(ctx)
@@ -210,6 +217,7 @@ func problemError(op string, status int, p *client.Problem) error {
 func (d *Daemon) settle(id string) {
 	d.mu.Lock()
 	delete(d.tracked, id)
+	delete(d.modes, id)
 	d.mu.Unlock()
 }
 
@@ -218,7 +226,7 @@ func (d *Daemon) settle(id string) {
 // pending, the item waits here and other threads keep flowing.
 func (d *Daemon) admit(ctx context.Context, it client.InboxItem) {
 	log := d.log.With("item", it.Id, "thread", it.ThreadId)
-	approved, err := d.wake(ctx, it)
+	mode, approved, err := d.wake(ctx, it)
 	switch {
 	case ctx.Err() != nil:
 		return // shutting down: the item's lease runs out and it comes back after a restart
@@ -230,29 +238,49 @@ func (d *Daemon) admit(ctx context.Context, it client.InboxItem) {
 		d.transition(ctx, it.Id, "dismiss")
 		d.settle(it.Id)
 	default:
+		d.mu.Lock()
+		d.modes[it.Id] = mode
+		d.mu.Unlock()
 		d.enqueue(ctx, it)
 	}
 }
 
-// wake requests a talk-mode wake-up for the item and, when the owner is asked, waits for the answer.
-func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (bool, error) {
-	resp, err := d.cfg.API.RequestWakeWithResponse(ctx, &client.RequestWakeParams{IdempotencyKey: "wake-" + it.Id + "-talk"},
-		client.RequestWakeRequest{ItemId: it.Id, Mode: client.WakeModeTalk})
+// wake decides the mode the item wakes the agent in, and whether it may. It asks for talk mode first and, when
+// that is approved because the owner (or the agent) wrote the message (#68, #171), for work mode: the owner's own
+// message gets the harness's full rights, anyone else's stays talk mode. A refused work mode falls back to talk.
+func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (client.WakeMode, bool, error) {
+	w, approved, err := d.requestWake(ctx, it, client.WakeModeTalk)
+	if err != nil || !approved {
+		return client.WakeModeTalk, false, err
+	}
+	if w.Reason != client.WakeRequestReasonOwnTrigger {
+		return client.WakeModeTalk, true, nil
+	}
+	if work, ok, err := d.requestWake(ctx, it, client.WakeModeWork); err == nil && ok && work.Reason == client.WakeRequestReasonOwnTrigger {
+		return client.WakeModeWork, true, nil
+	}
+	return client.WakeModeTalk, true, nil
+}
+
+// requestWake requests a wake-up for the item in mode and, when the owner is asked, waits for the answer.
+func (d *Daemon) requestWake(ctx context.Context, it client.InboxItem, mode client.WakeMode) (*client.WakeRequest, bool, error) {
+	resp, err := d.cfg.API.RequestWakeWithResponse(ctx, &client.RequestWakeParams{IdempotencyKey: "wake-" + it.Id + "-" + string(mode)},
+		client.RequestWakeRequest{ItemId: it.Id, Mode: mode})
 	if err != nil {
-		return false, err
+		return nil, false, err
 	}
 	if resp.JSON200 == nil {
-		return false, problemError("request_wake", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+		return nil, false, problemError("request_wake", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
 	w := resp.JSON200
 	switch w.Decision {
 	case client.WakeRuleAuto:
-		return true, nil
+		return w, true, nil
 	case client.WakeRuleDeny:
-		return false, nil
+		return w, false, nil
 	}
 	if w.Ask == nil {
-		return false, fmt.Errorf("request_wake: ask_owner without an ask")
+		return w, false, fmt.Errorf("request_wake: ask_owner without an ask")
 	}
 	d.log.InfoContext(ctx, "waiting for the owner's approval", "item", it.Id, "ask", w.Ask.Id)
 	ask := *w.Ask
@@ -261,21 +289,21 @@ func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (bool, error) {
 		r, err := d.cfg.API.GetAskWithResponse(ctx, ask.Id, &client.GetAskParams{Wait: &wait})
 		if err != nil {
 			if ctx.Err() != nil {
-				return false, err
+				return w, false, err
 			}
 			d.log.WarnContext(ctx, "waiting for the wake ask failed; retrying", "ask", ask.Id, "error", err)
 			sleep(ctx, 5*time.Second)
 			continue
 		}
 		if r.JSON200 == nil {
-			return false, problemError("get_ask", r.StatusCode(), r.ApplicationproblemJSONDefault)
+			return w, false, problemError("get_ask", r.StatusCode(), r.ApplicationproblemJSONDefault)
 		}
 		ask = *r.JSON200
 	}
 	// approve wakes in the requested mode (talk), approve_talk in talk mode, approve_thread too (and grants the
 	// thread's follow-ups from the same sender, #156); deny or no answer in time: no wake-up.
 	approved := ask.Answer != nil && (*ask.Answer == "approve" || *ask.Answer == "approve_talk" || *ask.Answer == "approve_thread")
-	return ask.State == client.AskStateAnswered && approved, nil
+	return w, ask.State == client.AskStateAnswered && approved, nil
 }
 
 // transition moves an item along (ack, done or dismiss), logging failures: the item stays open, nothing is lost.
@@ -378,10 +406,14 @@ const (
 func (d *Daemon) turn(ctx context.Context, threadID string, items []client.InboxItem) {
 	log := d.log.With("thread", threadID, "items", len(items))
 	d.countTurn(1)
-	res, err := d.runTurn(ctx, threadID, items[len(items)-1])
+	mode := d.modeOf(items)
+	res, err := d.runTurn(ctx, threadID, items[len(items)-1], mode)
 	d.countTurn(-1)
 	if ctx.Err() != nil {
 		return // shutting down: the items' leases run out and they come back after a restart
+	}
+	if mode == client.WakeModeWork {
+		d.cleanWorktrees(ctx)
 	}
 	switch res {
 	case turnDone:
@@ -410,6 +442,18 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 			d.settle(it.Id)
 		}
 	}
+}
+
+// modeOf is the mode a turn for these items runs in: work only when every item woke the agent in work mode.
+func (d *Daemon) modeOf(items []client.InboxItem) client.WakeMode {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, it := range items {
+		if d.modes[it.Id] != client.WakeModeWork {
+			return client.WakeModeTalk
+		}
+	}
+	return client.WakeModeWork
 }
 
 // countTurn records that a turn started (1) or ended (-1), for the runner's status.

@@ -45,7 +45,7 @@ describe("agent view models", () => {
 		expect(before.map((v) => v.id)).toEqual(["ses_1", "ses_0"]);
 		expect(before[0]).toMatchObject({
 			heldBy: "held by hub-daemon@laptop/1",
-			harness: "pi · talk",
+			harness: "pi · talk mode",
 			repo: "acme/web-app",
 			state: "working",
 		});
@@ -53,6 +53,9 @@ describe("agent view models", () => {
 			sessionsViewModel([{ ...s, repo: null }], Date.parse("2026-12-01T10:04:00Z"))[0]?.repo,
 		).toBeNull();
 		expect(sessionsViewModel([s], Date.parse("2026-12-01T10:06:00Z"))[0]?.heldBy).toBeNull();
+		expect(
+			sessionsViewModel([{ ...s, mode: "work" }], Date.parse("2026-12-01T10:04:00Z"))[0]?.harness,
+		).toBe("pi · work mode");
 	});
 
 	it("lists the thread grants that still count, the soonest to expire first", () => {

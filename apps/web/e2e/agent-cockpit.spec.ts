@@ -133,7 +133,7 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 
 	const sessions = page.getByRole("list", { name: "Sessions" });
 	await expect(sessions).toContainText(`Thread ${idleSession.thread_id}`);
-	await expect(sessions).toContainText("claude-code · talk");
+	await expect(sessions).toContainText("claude-code · talk mode");
 	await expect(sessions).toContainText("acme/web-app");
 	await expect(sessions.getByRole("listitem").first()).toContainText("idle");
 

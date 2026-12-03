@@ -22,9 +22,9 @@ import (
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
-		harness, workdir, bin string
-		maxParallel           int
-		freshFor              time.Duration
+		harness, home, workdir, bin, permissionMode string
+		maxParallel                                 int
+		freshFor                                    time.Duration
 	)
 	cmd := &cobra.Command{
 		Use:   "daemon [--harness pi|claude-code]",
@@ -32,7 +32,19 @@ func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cob
 		Long: `Run your agent's runner (ADR-0006): take items from its inbox, ask its wake policy (and you, when the policy
 says so) whether it may wake up, and run one headless turn of the harness per thread: a new session for a new
 thread, the thread's session resumed for a follow-up. The session reads the thread with hub read and answers with
-hub reply; its own final output reaches nobody. Sessions run in talk mode (read-only) in --workdir.
+hub reply; its own final output reaches nobody.
+
+Talking to your own agent is using its harness directly (ADR-0029): a message from you (or from your agent itself)
+wakes it in work mode, with the harness's normal tools and your own setup, in a git worktree of --home (branch
+agent/<thread>) when that is a git repo, so parallel threads don't collide. A message from anyone else wakes it in
+talk mode (read-only) in --home itself. Worktrees live in your user cache dir; those of finished sessions whose
+branch is merged or deleted are removed.
+Claude Code in work mode: your own Claude settings and permission rules apply. Headless runs can't prompt, so under
+--claude-permission-mode acceptEdits (the default) file edits are allowed and bash commands only as your allow rules
+in ~/.claude/settings.json say: allow the test and build commands your agent uses there, or opt in to
+bypassPermissions knowingly. That option applies to your own work-mode sessions only, never to talk mode.
+Commands denied in a work turn leave the session waiting and show in the log. pi in work mode loads your own
+extensions and MCP tools like pi does when you use it directly.
 
 The daemon acts as your agent, never with your own sign-in (ADR-0027). Register this machine as a runner once:
   hub daemon login
@@ -45,9 +57,9 @@ Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS, HUB_
 workdir's origin remote, normalised) to say who answered and in which repo. With several runners, a thread stays
 with the runner that started its session while that runner is connected.
 
-Every harness reaches the hub through the hub CLI only (ADR-0029). Claude Code sessions may run bash for hub
+Every harness reaches the hub through the hub CLI only (ADR-0029). In talk mode, Claude Code sessions may run bash for hub
 commands only. pi can't narrow bash, so a woken pi session has bash: your wake approval is the control
-(ADR-0029). pi sessions load none of your pi extensions or MCP tools.
+(ADR-0029). Talk-mode pi sessions load none of your pi extensions or MCP tools.
 
 One turn per thread at a time (a message that arrives during a turn joins the thread's session in the next one),
 --max-parallel threads at once. A thread's session idle longer than --fresh-for is replaced by a new one that
@@ -70,7 +82,13 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			if _, err := exec.LookPath(recipe.Bin); err != nil {
 				return &exitError{code: ExitConfig, msg: fmt.Sprintf("can't find %s: %v", recipe.Bin, err), hint: "install it, or pass its path with --harness-bin"}
 			}
-			dir, err := filepath.Abs(workdir)
+			if permissionMode != "" && permissionMode != daemon.PermissionAcceptEdits && permissionMode != daemon.PermissionBypassPermissions {
+				return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + permissionMode, hint: "use acceptEdits or bypassPermissions"}
+			}
+			if workdir != "" {
+				home = workdir
+			}
+			dir, err := filepath.Abs(home)
 			if err != nil {
 				return &exitError{code: ExitUsage, msg: err.Error()}
 			}
@@ -99,7 +117,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{
-				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Workdir: dir, Env: os.Environ(),
+				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode, Env: os.Environ(),
 				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
 				RunnerID: creds.runnerID, Repo: repo,
 			})
@@ -108,7 +126,11 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 	}
 	cmd.Flags().StringVar(&harness, "harness", daemon.Pi.Harness, "the harness to run: "+strings.Join(daemon.HarnessNames(), " or "))
 	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
-	cmd.Flags().StringVar(&workdir, "workdir", ".", "the checkout sessions run in")
+	cmd.Flags().StringVar(&home, "home", envOr("HUB_DAEMON_HOME", "."), "your agent's home folder: where it works from (env HUB_DAEMON_HOME; --workdir is the old name)")
+	cmd.Flags().StringVar(&permissionMode, "claude-permission-mode", envOr("HUB_DAEMON_CLAUDE_PERMISSION_MODE", ""),
+		"Claude Code's permission mode in work mode: acceptEdits (default) or bypassPermissions (env HUB_DAEMON_CLAUDE_PERMISSION_MODE)")
+	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
+	_ = cmd.Flags().MarkHidden("workdir")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
@@ -335,4 +357,12 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 			when(&s.UpdatedAt), held, s.ResumeId)
 	}
 	return nil
+}
+
+// envOr is the environment variable's value, or fallback when it is unset or empty.
+func envOr(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
 }

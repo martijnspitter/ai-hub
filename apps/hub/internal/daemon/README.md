@@ -26,7 +26,7 @@ HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 ([ADR-0029](../../../../docs/adr/0029-harness-agnostic-access-isolation-later.md)), so a harness is a recipe of
 flags and `hub daemon --harness pi` needs no other flag. Woken sessions get the token through `HUB_TOKEN_FILE`
 (never in argv or the prompt; with `HUB_TOKEN` or a runner key the daemon writes a private copy and removes it on
-exit), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the workdir's repo), so
+exit), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the home folder's repo), so
 their replies say which harness answered and in which repo (`via.repo`, "Anna's agent · claude-code · acme/web-app"),
 and `HUB_TRIGGER` for the loop guard (below).
 
@@ -40,10 +40,10 @@ and `HUB_TRIGGER` for the loop guard (below).
   file. The tokens act only as your agent, and every event they write records the runner (`via.runner_id`).
 - **Presence:** every 30 seconds and whenever turns start or end, the daemon reports `working` (a turn runs) or
   `idle`, and `offline` when it stops (`report_runner_status`), with its inventory: the harnesses on `PATH` and the
-  workdir's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
+  home folder's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
   machine. A runner the hub hasn't heard from for 90 seconds is marked offline. The agent's presence (working,
   idle, offline) is the best of its runners' (`get_agent_presence`, `runner.presence_changed` on the stream).
-- **Repos (#139):** the daemon's sessions work in `--workdir`'s repo: its `origin` remote, normalised (else its first
+- **Repos (#139):** the daemon's sessions work in `--home`'s repo: its `origin` remote, normalised (else its first
   remote; none outside a git checkout). The daemon records it on the sessions it starts (`start_thread_session`
   `repo`, shown in `hub sessions` and the web cockpit) and gives it to woken sessions as `HUB_REPO`, which the hub CLI
   sends as `Hub-Repo`. With a runner's token the hub accepts only repos that runner reported; the
@@ -72,9 +72,21 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    (`hub sessions restart <thread>` does that on demand). It **holds** the session while the turn runs (a lease of 2
    minutes, renewed), so one process runs a session at a time; a session another process holds is never resumed: the
    thread is busy and its items wait.
-3. **Turn:** the recipe's command, in `--workdir`, with a prompt that **points at the thread** ("there's new activity in
+3. **Turn:** the recipe's command, in `--home`, with a prompt that **points at the thread** ("there's new activity in
    hub thread msg_…; read it with `hub read`; only what you post with `hub` reaches people"), never the message text.
    Exit code 0 is success; the session's own final output reaches nobody.
+   **Mode (#171):** the daemon asks for talk mode, and for work mode when the message is the owner's own (or the
+   agent's): talking to your own agent is using its harness directly (ADR-0029 amendment). Work mode (`Recipe.WorkStart`,
+   `WorkResume`): the harness's normal tools and your own setup (pi without `--no-mcp`/`--no-extensions`; Claude Code
+   without `--tools`/`--allowedTools`, under `--permission-mode` `acceptEdits`, or `bypassPermissions` when you opt in with
+   `--claude-permission-mode` / `HUB_DAEMON_CLAUDE_PERMISSION_MODE`; that option never reaches talk mode or anyone else's
+   session). Headless Claude can't prompt: under `acceptEdits`, bash commands follow your own allow rules in
+   `~/.claude/settings.json`, so allow the test and build commands it uses, or opt in knowingly. A work turn that was denied
+   commands leaves the session `waiting` and logs them. A session resumes only in its own mode.
+   When `--home` is a git repo, a work session runs in its own worktree (`<user cache dir>/ai-hub/worktrees`, branch
+   `agent/<last 8 characters of the thread id>`); talk sessions use `--home`. At start and after work turns, worktrees of
+   threads without a live session or running turn are removed when clean and their branch is merged into HEAD or its
+   upstream is gone.
 4. **Settle:** the items are marked done; the session is released `idle`.
 
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
@@ -120,7 +132,7 @@ minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica
 ## Limits
 - One turn per wake-up: long work belongs in tasks (later), not in a woken session.
 - "Context too large" isn't detected: restart the thread's session with `hub sessions restart <thread>`.
-- Repo selection: sessions run in `--workdir`; messages don't carry repo refs yet.
+- Repo selection: sessions run in `--home`; messages don't carry repo refs yet.
 - Run one daemon per agent: a harness keeps its sessions on the machine that ran them, so a second daemon (another
   machine) could take a thread whose session it doesn't have. Runners are registered and visible (#11), but the
   hub doesn't route a thread to the runner that has its session yet.

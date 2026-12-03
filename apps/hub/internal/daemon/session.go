@@ -3,8 +3,10 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os/exec"
 	"slices"
 	"strings"
@@ -27,8 +29,9 @@ var errBusy = errors.New("the thread's session is held elsewhere")
 
 // claim takes the thread's session for a turn: it resumes the open session when it runs on this harness, has been
 // idle less than FreshFor and no other runner started it (its harness session is on that machine), and otherwise
-// starts a new one (which ends the old one). Either way this process holds it until it releases it.
-func (d *Daemon) claim(ctx context.Context, threadID string) (claimed, error) {
+// starts a new one (which ends the old one). A session resumes only in its own mode: work mode's rights never carry
+// over to a talk turn, nor the other way round. Either way this process holds it until it releases it.
+func (d *Daemon) claim(ctx context.Context, threadID string, mode client.WakeMode) (claimed, error) {
 	resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{ThreadId: &threadID})
 	if err != nil {
 		return claimed{}, err
@@ -42,7 +45,7 @@ func (d *Daemon) claim(ctx context.Context, threadID string) (claimed, error) {
 			return claimed{}, errBusy
 		}
 		otherRunner := s.RunnerId != nil && *s.RunnerId != d.cfg.RunnerID
-		if s.Harness == d.cfg.Recipe.Harness && time.Since(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
+		if s.Harness == d.cfg.Recipe.Harness && s.Mode == mode && time.Since(s.UpdatedAt) < d.cfg.FreshFor && !otherRunner {
 			held, err := d.hold(ctx, s.Id, client.HoldThreadSessionStateWorking)
 			if err == nil {
 				return claimed{session: held, resume: true}, nil
@@ -52,14 +55,14 @@ func (d *Daemon) claim(ctx context.Context, threadID string) (claimed, error) {
 			}
 		}
 	}
-	return d.start(ctx, threadID)
+	return d.start(ctx, threadID, mode)
 }
 
-func (d *Daemon) start(ctx context.Context, threadID string) (claimed, error) {
+func (d *Daemon) start(ctx context.Context, threadID string, mode client.WakeMode) (claimed, error) {
 	hold := int(d.cfg.Hold.Seconds())
 	resp, err := d.cfg.API.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: uuid.NewString()},
 		client.StartThreadSessionRequest{
-			ThreadId: threadID, Harness: d.cfg.Recipe.Harness, ResumeId: uuid.NewString(), Mode: client.WakeModeTalk,
+			ThreadId: threadID, Harness: d.cfg.Recipe.Harness, ResumeId: uuid.NewString(), Mode: mode,
 			Holder: d.cfg.Holder, HoldSeconds: &hold, Repo: optional(d.cfg.Repo),
 		})
 	if err != nil {
@@ -125,8 +128,8 @@ func (d *Daemon) release(id string, state client.ReleaseThreadSessionRequestStat
 
 // runTurn claims the thread's session, runs the harness on it, keeps the hold alive while it runs, and releases
 // it: idle after a turn, ended when a new session's first turn failed (the harness may never have created it).
-func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.InboxItem) (outcome, error) {
-	c, err := d.claim(ctx, threadID)
+func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.InboxItem, mode client.WakeMode) (outcome, error) {
+	c, err := d.claim(ctx, threadID, mode)
 	if errors.Is(err, errBusy) {
 		return turnBusy, err
 	}
@@ -134,7 +137,14 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 		return turnFailed, err
 	}
 	s := c.session
-	log := d.log.With("thread", threadID, "session", s.Id, "resume_id", s.ResumeId, "resume", c.resume)
+	log := d.log.With("thread", threadID, "session", s.Id, "resume_id", s.ResumeId, "resume", c.resume, "mode", mode)
+	dir, branch := d.cfg.Home, ""
+	if mode == client.WakeModeWork {
+		if dir, branch, err = d.worktree(ctx, threadID); err != nil {
+			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
+			return turnFailed, err
+		}
+	}
 	log.InfoContext(ctx, "turn starting")
 
 	renewed, stopRenewing := context.WithCancel(ctx)
@@ -154,9 +164,21 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 		}
 	}()
 
-	err = d.exec(ctx, c.resume, s.ResumeId, threadID, latest.ChannelId, latest.MessageId)
+	denied, err := d.exec(ctx, execTurn{
+		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
+		mode: mode, dir: dir, branch: branch,
+	})
 	stopRenewing()
 	switch {
+	case err == nil && len(denied) > 0:
+		// Work stalled on commands the owner's permission rules don't allow: leave the session waiting, so the owner
+		// can see why, instead of idle.
+		log.WarnContext(ctx, "the harness was denied commands in work mode; allow them in your own Claude settings, or opt in to bypassPermissions",
+			"denied", denied)
+		if _, herr := d.hold(ctx, s.Id, client.HoldThreadSessionStateWaiting); herr != nil {
+			log.WarnContext(ctx, "couldn't mark the session as waiting", "error", herr)
+		}
+		return turnDone, nil
 	case err == nil:
 		d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 		return turnDone, nil
@@ -171,19 +193,39 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
 var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO"}
 
-// exec runs one turn of the harness. The session acts as the agent through the token file (never the token in
-// argv or the prompt), and its replies say which harness and thread session answered. HUB_TRIGGER is the message
-// that woke it: hub sends it with every write, so the loop guard counts from it (#95).
-func (d *Daemon) exec(ctx context.Context, resume bool, sessionID, threadID, spaceID, trigger string) error {
+// execTurn is one turn of the harness.
+type execTurn struct {
+	resume    bool
+	sessionID string // the harness's own session id
+	threadID  string
+	spaceID   string
+	trigger   string // the message that woke it
+	mode      client.WakeMode
+	dir       string // where it runs: the home folder, or a work session's worktree
+	branch    string // the worktree's branch; "" when it runs in the home folder
+}
+
+// exec runs one turn of the harness and returns the commands it was denied, when the harness says so. The session
+// acts as the agent through the token file (never the token in argv or the prompt), and its replies say which
+// harness and thread session answered. HUB_TRIGGER is the message that woke it: hub sends it with every write, so
+// the loop guard counts from it (#95).
+func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err error) {
 	r := d.cfg.Recipe
-	cmd := exec.CommandContext(ctx, r.Bin, r.Args(resume, sessionID, r.Prompt(threadID, spaceID))...)
-	cmd.Dir = d.cfg.Workdir
+	var args []string
+	if t.mode == client.WakeModeWork {
+		// Only work mode gets the permission mode: it is only ever the owner's own.
+		args = r.WorkArgs(t.resume, t.sessionID, r.WorkPrompt(t.threadID, t.spaceID, t.branch), d.cfg.ClaudePermissionMode)
+	} else {
+		args = r.Args(t.resume, t.sessionID, r.Prompt(t.threadID, t.spaceID))
+	}
+	cmd := exec.CommandContext(ctx, r.Bin, args...)
+	cmd.Dir = t.dir
 	cmd.Env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
 		return slices.Contains(hubEnv, name)
 	})
 	cmd.Env = append(cmd.Env, "HUB_SERVER="+d.cfg.Server, "HUB_TOKEN_FILE="+d.cfg.TokenFile, "HUB_HARNESS="+r.Harness,
-		"HUB_SESSION_LABEL=thread "+threadID, "HUB_TRIGGER="+trigger)
+		"HUB_SESSION_LABEL=thread "+t.threadID, "HUB_TRIGGER="+t.trigger)
 	if d.cfg.Repo != "" {
 		cmd.Env = append(cmd.Env, "HUB_REPO="+d.cfg.Repo)
 	}
@@ -191,11 +233,58 @@ func (d *Daemon) exec(ctx context.Context, resume bool, sessionID, threadID, spa
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
 	var out tail
-	cmd.Stdout, cmd.Stderr = &out, &out
+	var stdout capped
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &stdout), &out
 	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("%s: %w; output ends with: %s", r.Bin, err, out.String())
+		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, err, out.String())
 	}
-	return nil
+	if t.mode == client.WakeModeWork {
+		denied = permissionDenials(stdout.buf.Bytes())
+	}
+	return denied, nil
+}
+
+// capped keeps the first bytes written to it.
+type capped struct{ buf bytes.Buffer }
+
+const cappedSize = 4 << 20
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := cappedSize - c.buf.Len(); room > 0 {
+		c.buf.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+
+// permissionDenials reads the commands Claude Code's `--output-format json` says it was denied: the result object
+// (or the result in an array of messages) has permission_denials. Anything else, like pi's output, has none.
+func permissionDenials(out []byte) []string {
+	type result struct {
+		Denials []struct {
+			Tool  string `json:"tool_name"`
+			Input struct {
+				Command string `json:"command"`
+			} `json:"tool_input"`
+		} `json:"permission_denials"`
+	}
+	var results []result
+	var one result
+	if json.Unmarshal(out, &one) == nil {
+		results = []result{one}
+	} else if json.Unmarshal(out, &results) != nil {
+		return nil
+	}
+	var denied []string
+	for _, r := range results {
+		for _, d := range r.Denials {
+			what := d.Tool
+			if d.Input.Command != "" {
+				what += ": " + d.Input.Command
+			}
+			denied = append(denied, what)
+		}
+	}
+	return denied
 }
 
 // tail keeps the last bytes written to it: a failed turn's output, for the log.
