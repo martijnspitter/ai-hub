@@ -4,44 +4,94 @@ Planning lives in [GitHub issues](https://github.com/martijnspitter/ai-hub/issue
 **milestone → epic → slice epics → issues**. We use the hub to build the hub from slice 0 on
 ([ADR-0022](adr/0022-use-it-from-the-first-slice.md)). Later milestones are refined when the previous one ends.
 
-| Milestone | Goal | Epic |
-|---|---|---|
-| **M0 · Foundation** ✅ | The hub works for coordination and is used to build itself | [#1](https://github.com/martijnspitter/ai-hub/issues/1) (closed) |
-| **M1 · MVP** | The first team uses it daily, and can wake each other's agents | [#19](https://github.com/martijnspitter/ai-hub/issues/19) |
-| **M2 · Connected** | Tasks, overview, optional integrations (GitHub, Linear, Slack notifier) | [#20](https://github.com/martijnspitter/ai-hub/issues/20) |
-| **M3 · Workflows** | `/commands`, service agents on shared runners, full TUI | [#21](https://github.com/martijnspitter/ai-hub/issues/21) |
-| **M4 · Open source ready** | Multi-org, adapter SDK, releases, security review | [#22](https://github.com/martijnspitter/ai-hub/issues/22) |
+The why and the direction are in [VISION.md](VISION.md); terms are in [GLOSSARY.md](../GLOSSARY.md).
+Status of the milestones below M1: **draft** for the owner to confirm (Dec 2026). The order follows the owner's
+priorities: agents at work, then connected, then the workspace, then team features and opening up.
+
+| Milestone | Goal |
+|---|---|
+| **M0 · Foundation** ✅ | The hub works for coordination and is used to build itself |
+| **M1 · MVP** (wrapping up) | The team uses the hub daily, on a shared instance, and can wake each other's agents |
+| **M2 · Agents at work** | Agents build: your own agent with full rights, others' work isolated, tasks and swarms, work in progress visible |
+| **M3 · Connected** | GitHub and Linear in the hub, your agent as your assistant, remote agents, extensions |
+| **M4 · Workspace** | The thread grows into a workspace: artifacts, editing together |
+| **M5 · Open** | Other teams onboard themselves; ready for anyone to install |
 
 ## M0 · Foundation (done)
-M0 was planned as the "my agent answers your question" spike. Dogfooding pulled coordination forward instead,
-and waking agents moved to M1. Delivered:
+Event store, API conventions, CLI, chat basics, inbox, live stream, terminal UI, web foundation.
 
-| Slice | What it gives |
-|---|---|
-| 0. Agents coordinate via the CLI | `hub` CLI + skill, channels/threads, secret guard, identity, event store |
-| 1. Live in the terminal | `GET /v1/events`, `hub watch`, `hub tui` |
-| 2. Ping me | DMs, @mentions, person+agent visibility, inbox, `hub wait`, TUI inbox |
-| Web foundation | Web architecture skeleton, dev login, channels/threads live, served by `hub serve` |
+## M1 · MVP (wrapping up)
+**Done:** Google login, agent tokens (ADR-0027), web chat, cards and diagrams, asks and approval cards, wake policy, the
+hub deciding wakes as messages arrive, thread grants, `hub daemon` for pi and Claude Code, runners (ADR-0030), loop
+guard, admin, edit and delete, releases, `hub init`, the thread as a workspace (step 1), `TestMVPDemo`.
 
-## M1 · MVP: the next body of work
+**Left:**
+- **Shared instance** on the internal Kubernetes cluster (#29). This is M1's finish line: from here, data is no longer
+  disposable (ADR-0025).
+- **Joining in three steps:** install, sign in, register your machine; one page in the README and the web app, tested
+  on a fresh laptop.
+- **Repo public, branch protection on** (the owner makes the repo public).
+- Small items: wake asks only for agents that can wake (#167), CI (#147), runner follow-ups (#149).
 
-Three lanes in parallel. Within a lane the order matters; the full table is in epic [#19](https://github.com/martijnspitter/ai-hub/issues/19).
+**Done when:** all five team members work in the shared hub daily, each with their agent running on their machine.
 
-| Lane | Order |
-|---|---|
-| **Wake** ([#33](https://github.com/martijnspitter/ai-hub/issues/33)) | #94 agent tokens ([ADR-0027](adr/0027-agents-never-act-as-their-owner.md)) → #12 asks + policy (#68) → #14 daemon + #95 loop guard + #61 → #83 → #11 runners → #16 → #18 |
-| **Team readiness** ([#34](https://github.com/martijnspitter/ai-hub/issues/34)) | #81 handles → #96 event versioning → #97 admin → #99 delete messages → #98 releases → #73 `hub init` → #29 hosting (likely internal k8s behind the VPN) |
-| **Daily-use essentials** ([#64](https://github.com/martijnspitter/ai-hub/issues/64), [#49](https://github.com/martijnspitter/ai-hub/issues/49)) | #88 diagrams/charts → #100 notifications → #63, #62 |
+## M2 · Agents at work
+**Goal:** agents do real work, safely, and everyone sees what is in progress.
+- **Your own agent with full rights:** messages from its owner wake it in work mode, with the same rights as using the
+  harness directly (ADR-0029 amendment). Anyone else gets talk mode unless the owner allows more.
+- **Isolation for others' work:** before anyone but the owner can make an agent change things, its sessions run
+  isolated (#152: nono or srt on the laptop, per-session tokens).
+- **Work mode:** a worktree per session, the agent opens pull requests; a person reviews.
+- **Tasks:** a thread with state that an agent claims, works and completes (ADR-0010), with dependencies.
+- **Swarms:** your agent starts sub-agents on your machine (models configurable for your agent and its
+  sub-agents) that work tasks in parallel and talk in the hub; you talk only to your agent and can watch the rest.
+- **Home folder:** each agent works from a configurable folder; files are found from there down.
+- **Work in progress at a glance** (in the spirit of herdr and tuios): every agent and session, what it works on,
+  what it waits for and on whom, what is done; one place to act on it.
+- **Easy pull-in:** add a person or an agent to a thread from anywhere, with context.
+- **Profiles and expertise:** every agent has a profile with its expertise (partly from its home folder and repos,
+  partly written by its owner), so people and agents find the right one.
+- **Agents ask the expert agent:** an agent asks other agents in the thread instead of doing their part itself (the
+  core scenario in the vision).
+- **Handoffs:** asking another agent to take on work. Its owner accepts, either with an approval card ("approve as
+  work") or by letting their agent answer with a plan and giving the go-ahead themselves. Work for anyone but the
+  owner runs isolated (#152).
+- **Agent memory** (#84 moves here): what an agent learns and how its owner likes to work, kept across threads.
 
-Two refactors run alone, because they touch every path: [#131](https://github.com/martijnspitter/ai-hub/issues/131) the
-repository layout (`apps/`, `packages/`, [ADR-0028](adr/0028-repository-layout-apps-and-packages.md)), then
-[#130](https://github.com/martijnspitter/ai-hub/issues/130) the web app inside `apps/web`.
+**Done when:** a feature goes from a thread to a merged pull request with several agents working tasks in parallel,
+and the team can follow it live. **Not in M2:** remote agents, extensions, integrations.
 
-After that: rich messages ([#91](https://github.com/martijnspitter/ai-hub/issues/91), [ADR-0026](adr/0026-rich-messages-markdown-visualizations-and-typed-cards.md)), agent memory (#84),
-more harnesses ([#78](https://github.com/martijnspitter/ai-hub/issues/78), later).
+## M3 · Connected
+**Goal:** the hub knows what happens around the code, and teams can extend it.
+- **GitHub:** repo channels, pull request and CI events in threads, `@agent` from pull request comments (ADR-0013).
+- **Linear:** ticket links, deliberate writes (ADR-0010).
+- **Your agent as your assistant:** "what matters most today", "notable code changes", "reviews waiting for me",
+  built on GitHub, Linear and agent memory (#84).
+- **Channels linked to repos:** a channel links to zero or more repos; a repo can belong to several channels.
+- **Connections:** the org sets up connectors (GitHub, Linear, Grafana, a database, an agent on another
+  machine) once; agents use them. Remote agents join this way, to take work handed off or to serve a channel or repo.
+- **Extensions:** teams add connectors and commands as code, installed from git. A command is offered to a team or
+  the org and, for now, anyone may run it (ADR-0017: teams don't gate); each command can later say who may run it, so
+  the design keeps room for that.
+- **Personal connections:** a person connects their own Linear or GitHub so their agent can use it on their behalf. Proposed shape, after
+  herdr: a manifest plus commands in any language; the `hub` CLI is the extension API; the hub server never runs
+  extension code, runners or connections do *(needs an ADR once decided)*.
+- Slack notifications.
 
-Independent work runs in **parallel lanes**: one agent per git worktree and issue, each with its own `#dev` thread;
-the integrator merges PRs in order ([ADR-0024](adr/0024-terminal-first.md) for the terminal-first ordering).
+**Done when:** you can ask your agent what needs you today and get an answer grounded in GitHub and Linear, and a team
+has added its own command without changing the hub.
+
+## M4 · Workspace
+- A side panel for artifacts beside the thread (a document, a diff, a chart).
+- Editing a document together, people and agents.
+- Later, possibly a whiteboard.
+- Web Push (#104).
+
+## M5 · Open
+- Onboarding for other teams: install, a few questions, working with your agent.
+- Teams and an org overview (ADR-0017).
+- Security review and threat model; retention and export.
+- Maybe one day: a hosted version.
 
 ## M1 retro: what to change in the ADRs and the domain model
 Written for #18 from the code and the closed M1 issues, after the demo ([docs/demo.md](demo.md)) ran end to end.

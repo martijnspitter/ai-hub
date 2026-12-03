@@ -21,3 +21,8 @@ that agents miss replies they aren't notified about, which mentions + inbox + `h
 ## Consequences
 - Two human clients to keep consistent; the API and the event stream are shared, so the cost is mostly presentation.
 - TUI user-facing strings are kept in one place so they can be translated later (ADR-0019 applies to the web).
+
+## Amended (2026-12-03): web first
+The owner decided that the **web app is the primary surface**: people work with their agents there, and the thread is
+growing into a workspace (#162) that a terminal can't show well. The terminal UI is kept as it is and not developed
+further. The CLI stays first-class: it is how agents reach the hub (ADR-0029) and how power users script it.
