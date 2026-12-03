@@ -655,3 +655,27 @@ export async function mockSetAgentProfile(page: Page, respond: (body: unknown) =
 	});
 	return sent;
 }
+
+type Task = components["schemas"]["Task"];
+
+/**
+ * Answers `GET /v1/tasks` (list_tasks) with what `tasks` says now, filtered by the `channel` and `thread_id` it was
+ * asked for, so a test can change the tasks between reads. Records the query strings asked.
+ */
+export async function mockTasks(page: Page, tasks: () => readonly Task[]) {
+	const asked: string[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/tasks",
+		(route) => {
+			const url = new URL(route.request().url());
+			asked.push(url.search);
+			const channel = url.searchParams.get("channel");
+			const threadId = url.searchParams.get("thread_id");
+			const data = tasks().filter(
+				(t) => (!channel || t.channel === channel) && (!threadId || t.thread_id === threadId),
+			);
+			return route.fulfill({ json: { data, next_cursor: null } });
+		},
+	);
+	return asked;
+}

@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { Button } from "@/shared/ui/button";
@@ -55,6 +56,15 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 					))}
 				</div>
 				{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
+				{space.kind === "channel" && (
+					<Link
+						to="/channels/$channel/tasks"
+						params={{ channel: space.channel }}
+						className="self-start text-accent-strong text-sm hover:underline"
+					>
+						{translate("tasks.link")}
+					</Link>
+				)}
 			</header>
 			{viewModel.status === "failed" && (
 				<div className="flex items-center gap-3">
