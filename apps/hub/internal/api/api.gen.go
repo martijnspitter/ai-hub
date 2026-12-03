@@ -594,6 +594,7 @@ const (
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
 	WakeRequestReasonSenderNotAllowed    WakeRequestReason = "sender_not_allowed"
+	WakeRequestReasonThreadGrant         WakeRequestReason = "thread_grant"
 )
 
 // Valid indicates whether the value is a known member of the WakeRequestReason enum.
@@ -610,6 +611,8 @@ func (e WakeRequestReason) Valid() bool {
 	case WakeRequestReasonPolicy:
 		return true
 	case WakeRequestReasonSenderNotAllowed:
+		return true
+	case WakeRequestReasonThreadGrant:
 		return true
 	default:
 		return false
@@ -857,7 +860,8 @@ type Ask struct {
 	Irreversible *bool `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-	// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+	// deny).
 	Kind AskKind `json:"kind"`
 
 	// MessageId The question, posted as a message.
@@ -881,7 +885,8 @@ type Ask struct {
 }
 
 // AskKind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+// deny).
 type AskKind string
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
@@ -1742,6 +1747,29 @@ type Via struct {
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
 type ViaCredential string
 
+// WakeGrant A thread grant (#156, ADR-0008): the owner approved one sender's follow-ups in one thread, so they wake the
+// agent in talk mode without a new ask until `expires_at`. Deny rules and the loop guard still apply.
+type WakeGrant struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId The wake ask whose `approve_thread` answer made it.
+	AskId     string    `json:"ask_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt 24 hours after it was made.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `wgr_…`
+	Id string `json:"id"`
+
+	// Sender The one sender it covers; anyone else in the thread is asked about as usual.
+	Sender Actor `json:"sender"`
+
+	// ThreadId The thread it covers (its root message's id).
+	ThreadId string `json:"thread_id"`
+}
+
 // WakeMode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 type WakeMode string
 
@@ -1767,7 +1795,8 @@ type WakeRequest struct {
 	// Reason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 	// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-	// thread budget, so it isn't woken.
+	// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+	// (a thread grant), so the talk wake-up needs no ask.
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -1775,7 +1804,8 @@ type WakeRequest struct {
 // WakeRequestReason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 // `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 // `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-// thread budget, so it isn't woken.
+// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+// (a thread grant), so the talk wake-up needs no ask.
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
@@ -2299,6 +2329,15 @@ type SetAgentPolicyParams struct {
 	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
 	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ListWakeGrantsParams defines parameters for ListWakeGrants.
+type ListWakeGrantsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // DeleteMessageParams defines parameters for DeleteMessage.
@@ -3018,6 +3057,12 @@ type ServerInterface interface {
 	// SetAgentPolicy Change my agent's wake policy
 	// (POST /me/agent/policy)
 	SetAgentPolicy(w http.ResponseWriter, r *http.Request, params SetAgentPolicyParams)
+	// ListWakeGrants My agent's thread grants
+	// (GET /me/agent/wake-grants)
+	ListWakeGrants(w http.ResponseWriter, r *http.Request, params ListWakeGrantsParams)
+	// RevokeWakeGrant Revoke a thread grant
+	// (DELETE /me/agent/wake-grants/{grant_id})
+	RevokeWakeGrant(w http.ResponseWriter, r *http.Request, grantId string)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params DeleteMessageParams)
@@ -6206,6 +6251,78 @@ func (siw *ServerInterfaceWrapper) SetAgentPolicy(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// ListWakeGrants operation middleware
+func (siw *ServerInterfaceWrapper) ListWakeGrants(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListWakeGrantsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListWakeGrants(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RevokeWakeGrant operation middleware
+func (siw *ServerInterfaceWrapper) RevokeWakeGrant(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "grant_id" -------------
+	var grantId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "grant_id", r.PathValue("grant_id"), &grantId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "grant_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeWakeGrant(w, r, grantId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMessage operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 
@@ -7641,6 +7758,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/asks/{ask_id}", wrapper.GetAsk)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/asks/{ask_id}/answer", wrapper.AnswerAsk)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/wake-requests", wrapper.RequestWake)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/wake-grants", wrapper.ListWakeGrants)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/wake-grants/{grant_id}", wrapper.RevokeWakeGrant)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/policy", wrapper.SetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
@@ -9701,6 +9820,83 @@ func (response SetAgentPolicydefaultApplicationProblemPlusJSONResponse) VisitSet
 	return err
 }
 
+type ListWakeGrantsRequestObject struct {
+	Params ListWakeGrantsParams
+}
+
+type ListWakeGrantsResponseObject interface {
+	VisitListWakeGrantsResponse(w http.ResponseWriter) error
+}
+
+type ListWakeGrants200JSONResponse struct {
+	Data []WakeGrant `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListWakeGrants200JSONResponse) VisitListWakeGrantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListWakeGrantsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListWakeGrantsdefaultApplicationProblemPlusJSONResponse) VisitListWakeGrantsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RevokeWakeGrantRequestObject struct {
+	GrantId string `json:"grant_id"`
+}
+
+type RevokeWakeGrantResponseObject interface {
+	VisitRevokeWakeGrantResponse(w http.ResponseWriter) error
+}
+
+type RevokeWakeGrant204Response struct {
+}
+
+func (response RevokeWakeGrant204Response) VisitRevokeWakeGrantResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeWakeGrantdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeWakeGrantdefaultApplicationProblemPlusJSONResponse) VisitRevokeWakeGrantResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMessageRequestObject struct {
 	MessageId MessageId `json:"message_id"`
 	Params    DeleteMessageParams
@@ -10538,6 +10734,12 @@ type StrictServerInterface interface {
 	// SetAgentPolicy Change my agent's wake policy
 	// (POST /me/agent/policy)
 	SetAgentPolicy(ctx context.Context, request SetAgentPolicyRequestObject) (SetAgentPolicyResponseObject, error)
+	// ListWakeGrants My agent's thread grants
+	// (GET /me/agent/wake-grants)
+	ListWakeGrants(ctx context.Context, request ListWakeGrantsRequestObject) (ListWakeGrantsResponseObject, error)
+	// RevokeWakeGrant Revoke a thread grant
+	// (DELETE /me/agent/wake-grants/{grant_id})
+	RevokeWakeGrant(ctx context.Context, request RevokeWakeGrantRequestObject) (RevokeWakeGrantResponseObject, error)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
@@ -11970,6 +12172,58 @@ func (sh *strictHandler) SetAgentPolicy(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetAgentPolicyResponseObject); ok {
 		if err := validResponse.VisitSetAgentPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListWakeGrants operation middleware
+func (sh *strictHandler) ListWakeGrants(w http.ResponseWriter, r *http.Request, params ListWakeGrantsParams) {
+	var request ListWakeGrantsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListWakeGrants(ctx, request.(ListWakeGrantsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListWakeGrants")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListWakeGrantsResponseObject); ok {
+		if err := validResponse.VisitListWakeGrantsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeWakeGrant operation middleware
+func (sh *strictHandler) RevokeWakeGrant(w http.ResponseWriter, r *http.Request, grantId string) {
+	var request RevokeWakeGrantRequestObject
+
+	request.GrantId = grantId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeWakeGrant(ctx, request.(RevokeWakeGrantRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeWakeGrant")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeWakeGrantResponseObject); ok {
+		if err := validResponse.VisitRevokeWakeGrantResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

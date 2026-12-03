@@ -41,7 +41,7 @@ func TestTheHubDecidesWakeUpsAsItemsArrive(t *testing.T) {
 	}
 	asks := wakeAsks()
 	if len(asks) != 1 || asks[0].Ask.Id != *w.AskId || asks[0].Ask.Wake == nil || asks[0].Ask.Wake.ItemId != fromBob.Id ||
-		asks[0].Ask.Wake.Mode != client.WakeModeTalk || !slices.Equal(asks[0].Ask.Options, []string{"approve", "deny"}) {
+		asks[0].Ask.Wake.Mode != client.WakeModeTalk || !slices.Equal(asks[0].Ask.Options, []string{"approve", "approve_thread", "deny"}) {
 		t.Fatalf("Anna's wake asks: %v", summary(asks))
 	}
 

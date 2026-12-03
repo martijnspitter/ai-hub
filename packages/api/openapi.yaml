@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.2.1
+  version: 0.3.0
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -1908,7 +1908,9 @@ paths:
         ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
         fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
         `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-        answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+        answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+        `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+        that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
         has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
         the question's author).
       parameters:
@@ -1946,7 +1948,7 @@ paths:
         The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
         with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
         owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-        `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+        `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
         deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
         per item and mode: asking again returns the first decision, with the wake ask as it is now.
         The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -1986,6 +1988,78 @@ paths:
                 decision: auto
                 reason: own_trigger
                 created_at: "2026-12-01T10:31:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/agent/wake-grants:
+    get:
+      operationId: list_wake_grants
+      tags: [asks]
+      x-person-only: true
+      summary: My agent's thread grants
+      description: |
+        The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+        sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+        Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+        token gets 403 `person_only`.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of grants.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WakeGrant"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: wgr_01jd7k6n9fexbr5q2w8y3zt4hg
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hm
+                    sender:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hb
+                      handle: bob
+                      display_name: Bob
+                    ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ha
+                    created_at: "2026-12-01T10:00:00Z"
+                    expires_at: "2026-12-02T10:00:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/agent/wake-grants/{grant_id}:
+    delete:
+      operationId: revoke_wake_grant
+      tags: [asks]
+      x-person-only: true
+      summary: Revoke a thread grant
+      description: |
+        Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+        revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+        an agent token gets 403 `person_only`.
+      parameters:
+        - name: grant_id
+          in: path
+          required: true
+          description: Grant id (`wgr_…`) from list_wake_grants.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
         default:
           $ref: "#/components/responses/Problem"
   /me/agent/policy:
@@ -3809,7 +3883,8 @@ components:
       x-enum-varnames: [AskKindText, AskKindChoice, AskKindApprove, AskKindWake]
       description: |
         `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-        wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+        wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+        deny).
     AskState:
       type: string
       enum: [open, answered, expired, cancelled]
@@ -3989,19 +4064,49 @@ components:
           $ref: "#/components/schemas/WakeRule"
         reason:
           type: string
-          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded]
-          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded]
+          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded, thread_grant]
+          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded, WakeRequestReasonThreadGrant]
           description: |
             `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
             `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
             `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-            thread budget, so it isn't woken.
+            thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+            (a thread grant), so the talk wake-up needs no ask.
         ask:
           $ref: "#/components/schemas/Ask"
           description: With `ask_owner`, the wake ask as it is now.
         created_at:
           type: string
           format: date-time
+    WakeGrant:
+      type: object
+      description: |
+        A thread grant (#156, ADR-0008): the owner approved one sender's follow-ups in one thread, so they wake the
+        agent in talk mode without a new ask until `expires_at`. Deny rules and the loop guard still apply.
+      additionalProperties: false
+      required: [id, agent, thread_id, sender, ask_id, created_at, expires_at]
+      properties:
+        id:
+          type: string
+          description: "`wgr_…`"
+        agent:
+          $ref: "#/components/schemas/Actor"
+        thread_id:
+          type: string
+          description: The thread it covers (its root message's id).
+        sender:
+          $ref: "#/components/schemas/Actor"
+          description: The one sender it covers; anyone else in the thread is asked about as usual.
+        ask_id:
+          type: string
+          description: The wake ask whose `approve_thread` answer made it.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+          description: 24 hours after it was made.
     AgentPolicy:
       type: object
       description: An agent's wake policy (ADR-0008).

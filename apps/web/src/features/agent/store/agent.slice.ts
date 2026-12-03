@@ -2,7 +2,13 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
-import type { AgentPresence, AgentSession, Presence, Runner } from "../types/agent.types";
+import type {
+	AgentPresence,
+	AgentSession,
+	Presence,
+	Runner,
+	WakeGrant,
+} from "../types/agent.types";
 import {
 	RUNNER_INVENTORY_REPORTED,
 	RUNNER_PRESENCE_CHANGED,
@@ -18,6 +24,10 @@ import {
 	type ThreadSessionHeldPayload,
 	type ThreadSessionReleasedPayload,
 	type ThreadSessionStartedPayload,
+	WAKE_GRANT_CREATED,
+	WAKE_GRANT_REVOKED,
+	type WakeGrantCreatedPayload,
+	type WakeGrantRevokedPayload,
 } from "./agent-events";
 
 /** An agent's presence as last read, and whether a runner's change since means it must be read again. */
@@ -35,11 +45,22 @@ export interface AgentState {
 	readonly runners: Record<string, Runner> | null;
 	/** Your agent's thread sessions by id; null until listed. */
 	readonly sessions: Record<string, AgentSession> | null;
+	/** Your thread grants by id (#156); null until listed. */
+	readonly grants: Record<string, WakeGrant> | null;
+	/** A grant was made since they were listed: read them again (the event names the sender only by id). */
+	readonly grantsStale: boolean;
 }
 
-const initialState: AgentState = { myAgentId: null, presence: {}, runners: null, sessions: null };
+const initialState: AgentState = {
+	myAgentId: null,
+	presence: {},
+	runners: null,
+	sessions: null,
+	grants: null,
+	grantsStale: false,
+};
 
-// Projects runner.* and thread_session.* events (ADR-0018). A runner's presence change marks its agent's presence
+// Projects runner.*, thread_session.* and wake.grant_* events (ADR-0018). A runner's presence change marks its agent's presence
 // stale: the agent's presence is the best of all its runners', so it is read again rather than guessed.
 const agentSlice = createSlice({
 	name: "agent",
@@ -57,6 +78,10 @@ const agentSlice = createSlice({
 					known && compareTimestamps(known.presenceChangedAt, r.presenceChangedAt) > 0 ? known : r;
 			}
 			state.runners = runners;
+		},
+		wakeGrantsLoaded(state, action: PayloadAction<readonly WakeGrant[]>) {
+			state.grants = Object.fromEntries(action.payload.map((g) => [g.id, g]));
+			state.grantsStale = false;
 		},
 		threadSessionsLoaded(state, action: PayloadAction<readonly AgentSession[]>) {
 			const sessions: Record<string, AgentSession> = { ...(state.sessions ?? {}) };
@@ -144,6 +169,14 @@ const agentSlice = createSlice({
 								updatedAt: at,
 							};
 						}
+					} else if (isEventOfType<WakeGrantCreatedPayload>(event, WAKE_GRANT_CREATED)) {
+						if (state.grants && event.payload.agent_id === state.myAgentId) {
+							state.grantsStale = true;
+						}
+					} else if (isEventOfType<WakeGrantRevokedPayload>(event, WAKE_GRANT_REVOKED)) {
+						if (state.grants) {
+							delete state.grants[event.payload.grant_id];
+						}
 					} else if (isEventOfType<ThreadSessionReleasedPayload>(event, THREAD_SESSION_RELEASED)) {
 						const p = event.payload;
 						const session = state.sessions?.[p.session_id];
@@ -162,7 +195,8 @@ const agentSlice = createSlice({
 	},
 });
 
-export const { agentPresenceReceived, runnersLoaded, threadSessionsLoaded } = agentSlice.actions;
+export const { agentPresenceReceived, runnersLoaded, threadSessionsLoaded, wakeGrantsLoaded } =
+	agentSlice.actions;
 export const agentReducer = agentSlice.reducer;
 
 export interface AgentRootState {
@@ -174,3 +208,5 @@ export const selectPresence = (state: AgentRootState, agentId: string | null) =>
 	agentId ? state.agent.presence[agentId] : undefined;
 export const selectRunners = (state: AgentRootState) => state.agent.runners;
 export const selectSessions = (state: AgentRootState) => state.agent.sessions;
+export const selectWakeGrants = (state: AgentRootState) => state.agent.grants;
+export const selectWakeGrantsStale = (state: AgentRootState) => state.agent.grantsStale;

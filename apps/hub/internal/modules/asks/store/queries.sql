@@ -79,3 +79,26 @@ SELECT * FROM agent_policies WHERE agent_id = $1;
 SELECT w.item_id, w.decision, w.ask_id, a.state AS ask_state, a.answer AS ask_answer
 FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
 WHERE w.item_id = ANY(sqlc.arg(item_ids)::text[]) AND w.mode = sqlc.arg(mode);
+
+-- name: InsertGrant :exec
+INSERT INTO wake_grants (id, agent_id, owner_id, thread_id, sender_id, ask_id, created_at, expires_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9);
+
+-- name: SetGrantRevoked :exec
+UPDATE wake_grants SET revoked_at = $2 WHERE id = $1;
+
+-- name: GrantsOfThread :many
+-- An agent's thread grants in a thread, revoked and expired ones too: the domain decides which one counts.
+SELECT * FROM wake_grants WHERE agent_id = $1 AND thread_id = $2;
+
+-- name: LockGrant :one
+-- Locks a grant for its revocation, before the append lock.
+SELECT * FROM wake_grants WHERE id = $1 FOR UPDATE;
+
+-- name: ActiveGrantsOf :many
+-- The owner's grants that are neither revoked nor expired, newest first.
+SELECT * FROM wake_grants
+WHERE owner_id = sqlc.arg(owner_id) AND revoked_at IS NULL AND expires_at > sqlc.arg(now)::timestamptz
+  AND seq < sqlc.arg(before_seq)::bigint
+ORDER BY seq DESC
+LIMIT sqlc.arg(max_rows);

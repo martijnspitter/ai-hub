@@ -91,6 +91,11 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 			return nil, "", err
 		}
 	}
+	if r.Trigger.Exists && mode == domain.ModeTalk {
+		if r.GrantID, err = grantFor(ctx, q, agentID, r.Trigger.ThreadID, r.Trigger.AuthorID, now); err != nil {
+			return nil, "", err
+		}
+	}
 	profiles, err := w.profiles(ctx, tx, []string{agentID, r.Trigger.AuthorID})
 	if err != nil {
 		return nil, "", err
@@ -140,6 +145,27 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 		events = append(events, placed.Events...)
 	}
 	return events, requestID, nil
+}
+
+// grantFor returns the id of the thread grant that lets senderID wake agentID in threadID at now (#156), "" for none.
+func grantFor(ctx context.Context, q *store.Queries, agentID, threadID, senderID string, now time.Time) (string, error) {
+	rows, err := q.GrantsOfThread(ctx, store.GrantsOfThreadParams{AgentID: agentID, ThreadID: threadID})
+	if err != nil {
+		return "", err
+	}
+	grants := make([]domain.Grant, len(rows))
+	for i, row := range rows {
+		grants[i] = toGrant(row)
+	}
+	g, _ := domain.GrantFor(grants, agentID, threadID, senderID, now)
+	return g.ID, nil
+}
+
+func toGrant(row store.WakeGrant) domain.Grant {
+	return domain.Grant{
+		Exists: true, ID: row.ID, AgentID: row.AgentID, OwnerID: row.OwnerID, ThreadID: row.ThreadID, SenderID: row.SenderID,
+		ExpiresAt: row.ExpiresAt, Revoked: row.RevokedAt != nil,
+	}
 }
 
 // trigger reads the inbox item a wake request is about, and who wrote its message.
@@ -254,7 +280,7 @@ func (s *Service) wakeView(ctx context.Context, a auth.Actor, r store.WakeReques
 // wakeQuestion is the wake ask's question, posted by the agent to its owner.
 func wakeQuestion(author auth.Profile, threadID, mode, askID string) string {
 	what := "to answer it in talk mode (read-only)"
-	answers := "approve | deny"
+	answers := "approve | approve-thread | deny"
 	if mode == domain.ModeWork {
 		what = "to work on it in work mode (may change code)"
 		answers = "approve | approve-talk | deny"

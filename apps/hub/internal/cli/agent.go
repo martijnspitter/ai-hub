@@ -21,10 +21,11 @@ import (
 func newAgentCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "agent",
-		Short: "Your personal agent: issue it a token, set its wake policy",
+		Short: "Your personal agent: issue it a token, set its wake policy, revoke its thread grants",
 		Args:  cobra.NoArgs,
 	}
-	cmd.AddCommand(newAgentTokenCmd(opts, stdin, stdout, stderr), newAgentPolicyCmd(opts, stdin, stdout, stderr))
+	cmd.AddCommand(newAgentTokenCmd(opts, stdin, stdout, stderr), newAgentPolicyCmd(opts, stdin, stdout, stderr),
+		newAgentGrantsCmd(opts, stdin, stdout, stderr))
 	return cmd
 }
 

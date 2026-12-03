@@ -18,6 +18,7 @@ type LoginProvider = components["schemas"]["LoginProvider"];
 type RunnerPresence = components["schemas"]["RunnerPresence"];
 type Runner = components["schemas"]["Runner"];
 type ThreadSession = components["schemas"]["ThreadSession"];
+type WakeGrant = components["schemas"]["WakeGrant"];
 
 /** The `get_server_info` example from packages/api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -204,6 +205,25 @@ export async function mockThreadSessions(page: Page, sessions: readonly ThreadSe
 		(url) => url.pathname === "/v1/thread-sessions",
 		(route) => route.fulfill({ json: { data: sessions, next_cursor: null } }),
 	);
+}
+
+/**
+ * Answers `GET /v1/me/agent/wake-grants` (list_wake_grants) with `grants()` as it is at the time, and
+ * `DELETE /v1/me/agent/wake-grants/{id}` (revoke_wake_grant) with 204. Returns the revoked ids.
+ */
+export async function mockWakeGrants(page: Page, grants: () => readonly WakeGrant[] = () => []) {
+	const revoked: string[] = [];
+	await page.route(
+		(url) => url.pathname.startsWith("/v1/me/agent/wake-grants"),
+		(route) => {
+			if (route.request().method() === "DELETE") {
+				revoked.push(route.request().url().split("/").pop() ?? "");
+				return route.fulfill({ status: 204 });
+			}
+			return route.fulfill({ json: { data: grants(), next_cursor: null } });
+		},
+	);
+	return revoked;
 }
 
 export const devLoginProvider: LoginProvider = { id: "dev", name: "Dev login" };

@@ -4,7 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
 import { AgentPresenceView } from "./agent-presence.view";
 
-/** My agent: its presence, the runners it runs on and its thread sessions. Only you see this (ADR-0006). */
+/** My agent: its presence, the runners it runs on, its thread sessions and your thread grants. Only you see this (ADR-0006). */
 export function AgentCockpitView() {
 	const { viewModel, handlers } = useAgentCockpit();
 	return (
@@ -95,6 +95,47 @@ export function AgentCockpitView() {
 								{session.heldBy && <span>{session.heldBy}</span>}
 								<span>{session.updated}</span>
 							</div>
+						</li>
+					))}
+				</ul>
+			</section>
+
+			<section aria-labelledby="agent-grants" className="flex flex-col gap-2">
+				<h2
+					id="agent-grants"
+					className="font-semibold text-ink-muted text-sm uppercase tracking-wide"
+				>
+					{translate("agent.grants.title")}
+				</h2>
+				<p className="text-ink-muted text-sm">{translate("agent.grants.description")}</p>
+				{viewModel.grants.status === "loading" && (
+					<p className="text-ink-muted">{translate("agent.loading")}</p>
+				)}
+				{viewModel.grants.status === "failed" && (
+					<div className="flex items-center gap-3">
+						<p className="text-danger">{translate("agent.grants.failed")}</p>
+						<Button onClick={handlers.onRetryGrants}>{translate("common.retry")}</Button>
+					</div>
+				)}
+				{viewModel.grants.status === "ready" && viewModel.grants.list.length === 0 && (
+					<p className="text-ink-muted">{translate("agent.grants.empty")}</p>
+				)}
+				<ul aria-label={translate("agent.grants.title")} className="flex flex-col gap-2">
+					{viewModel.grants.list.map((grant) => (
+						<li
+							key={grant.id}
+							className="flex items-center justify-between gap-3 rounded-panel border border-line bg-surface p-3"
+						>
+							<div className="flex flex-col gap-1">
+								<span className="font-medium">{grant.sender}</span>
+								<div className="flex flex-wrap items-center gap-2 text-ink-muted text-sm">
+									<span>{grant.thread}</span>
+									<span>{grant.expires}</span>
+								</div>
+							</div>
+							<Button onClick={() => handlers.onRevokeGrant(grant.id)}>
+								{translate("agent.grants.revoke")}
+							</Button>
 						</li>
 					))}
 				</ul>

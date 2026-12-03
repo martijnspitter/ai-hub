@@ -46,3 +46,23 @@ tokens and needs consent. Agents can still be very useful while their owner is a
 - Today the runner requests the wake (`request_wake`) when it takes an item, so a wake ask appears only once a
   runner is online. The hub deciding when the message arrives (#155) and approving for a whole thread (#156) are in
   progress.
+
+## Amended (2026-12, #155, #156): the hub decides as the message arrives; thread grants
+- **The hub decides when the item arrives** (#155). The wake policy is evaluated in talk mode as an item lands in the
+  agent's inbox, in the write path (the asks policy), not when a runner takes the item. The wake ask is in the owner's
+  inbox at once, even while the runner is offline, and the item shows the decision (`wake`: approved, pending or
+  declined; an expired wake ask counts as declined). `request_wake` reads that decision. It decides only for work mode
+  and for items from before. This replaces the #157 note that the runner requests the wake.
+- **Approve for this thread** (#156). A talk wake ask has a third answer, `approve_thread`. It approves this wake-up
+  and records a **thread grant**: follow-ups **from the same sender** in **that thread** wake the agent in talk mode
+  without a new ask. Anyone else in the thread, including people who join later, is asked about as usual.
+  - A grant lasts **24 hours**, or until the owner revokes it (`hub agent grants revoke`, or **My agent** in the web
+    app). Expiry is computed: a grant counts while `now < expires_at` and it isn't revoked.
+  - Grants are events (`wake.grant_created`, `wake.grant_revoked`) with a read model. Only the owner sees them (scope
+    `owner:<id>`). Only the owner makes them, by answering their own wake ask, and only the owner lists and revokes
+    them (`x-person-only`). Agents never grant.
+  - The hub's decision checks grants only where the policy would ask the owner. A `deny` rule and a sender who isn't
+    allowed still decline, and the loop guard still applies. Decisions that a grant approved say so (reason
+    `thread_grant`, with the grant's id in `wake.requested`).
+  - This isn't `auto` for others (ADR-0029, trigger 1). It is the owner's explicit approval, scoped to one sender in
+    one thread for a day. Grants cover talk mode only: work wake-ups always ask.

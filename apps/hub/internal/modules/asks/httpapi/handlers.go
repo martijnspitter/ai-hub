@@ -175,6 +175,49 @@ func (h *Asks) SetAgentPolicy(ctx context.Context, req api.SetAgentPolicyRequest
 	return api.SetAgentPolicy200JSONResponse(toPolicy(v)), nil
 }
 
+// ListWakeGrants implements list_wake_grants. Owner-only: the spec marks it x-person-only.
+func (h *Asks) ListWakeGrants(ctx context.Context, req api.ListWakeGrantsRequestObject) (api.ListWakeGrantsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 50
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	after := ""
+	if req.Params.After != nil {
+		after = *req.Params.After
+	}
+	views, next, err := h.svc.Grants(ctx, a, after, limit)
+	if err != nil {
+		return nil, err
+	}
+	out := api.ListWakeGrants200JSONResponse{Data: make([]api.WakeGrant, len(views))}
+	for i, v := range views {
+		out.Data[i] = api.WakeGrant{
+			Id: v.Grant.ID, Agent: toActor(v.Agent), ThreadId: v.Grant.ThreadID, Sender: toActor(v.Sender), AskId: v.Grant.AskID,
+			CreatedAt: v.Grant.CreatedAt, ExpiresAt: v.Grant.ExpiresAt,
+		}
+	}
+	if next != "" {
+		out.NextCursor = &next
+	}
+	return out, nil
+}
+
+// RevokeWakeGrant implements revoke_wake_grant. Owner-only: the spec marks it x-person-only.
+func (h *Asks) RevokeWakeGrant(ctx context.Context, req api.RevokeWakeGrantRequestObject) (api.RevokeWakeGrantResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.RevokeGrant(ctx, a, req.GrantId); err != nil {
+		return nil, err
+	}
+	return api.RevokeWakeGrant204Response{}, nil
+}
+
 func toPolicy(v app.PolicyView) api.AgentPolicy {
 	out := api.AgentPolicy{
 		Agent: toActor(v.Agent), AnyoneMayWake: v.Policy.AnyoneMayWake, AllowedSenders: make([]api.Actor, len(v.AllowedSenders)),

@@ -10,6 +10,58 @@ import (
 	"time"
 )
 
+const activeGrantsOf = `-- name: ActiveGrantsOf :many
+SELECT id, agent_id, owner_id, thread_id, sender_id, ask_id, created_at, expires_at, revoked_at, seq FROM wake_grants
+WHERE owner_id = $1 AND revoked_at IS NULL AND expires_at > $2::timestamptz
+  AND seq < $3::bigint
+ORDER BY seq DESC
+LIMIT $4
+`
+
+type ActiveGrantsOfParams struct {
+	OwnerID   string
+	Now       time.Time
+	BeforeSeq int64
+	MaxRows   int32
+}
+
+// The owner's grants that are neither revoked nor expired, newest first.
+func (q *Queries) ActiveGrantsOf(ctx context.Context, arg ActiveGrantsOfParams) ([]WakeGrant, error) {
+	rows, err := q.db.Query(ctx, activeGrantsOf,
+		arg.OwnerID,
+		arg.Now,
+		arg.BeforeSeq,
+		arg.MaxRows,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WakeGrant
+	for rows.Next() {
+		var i WakeGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.SenderID,
+			&i.AskID,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const askByID = `-- name: AskByID :one
 SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE id = $1
 `
@@ -183,6 +235,47 @@ func (q *Queries) DueAsks(ctx context.Context, arg DueAsksParams) ([]string, err
 	return items, nil
 }
 
+const grantsOfThread = `-- name: GrantsOfThread :many
+SELECT id, agent_id, owner_id, thread_id, sender_id, ask_id, created_at, expires_at, revoked_at, seq FROM wake_grants WHERE agent_id = $1 AND thread_id = $2
+`
+
+type GrantsOfThreadParams struct {
+	AgentID  string
+	ThreadID string
+}
+
+// An agent's thread grants in a thread, revoked and expired ones too: the domain decides which one counts.
+func (q *Queries) GrantsOfThread(ctx context.Context, arg GrantsOfThreadParams) ([]WakeGrant, error) {
+	rows, err := q.db.Query(ctx, grantsOfThread, arg.AgentID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []WakeGrant
+	for rows.Next() {
+		var i WakeGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.AgentID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.SenderID,
+			&i.AskID,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertAsk = `-- name: InsertAsk :exec
 INSERT INTO asks (id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at,
                   wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq,
@@ -238,6 +331,38 @@ func (q *Queries) InsertAsk(ctx context.Context, arg InsertAskParams) error {
 		arg.Seq,
 		arg.Consequence,
 		arg.Irreversible,
+	)
+	return err
+}
+
+const insertGrant = `-- name: InsertGrant :exec
+INSERT INTO wake_grants (id, agent_id, owner_id, thread_id, sender_id, ask_id, created_at, expires_at, seq)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+`
+
+type InsertGrantParams struct {
+	ID        string
+	AgentID   string
+	OwnerID   string
+	ThreadID  string
+	SenderID  string
+	AskID     string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	Seq       int64
+}
+
+func (q *Queries) InsertGrant(ctx context.Context, arg InsertGrantParams) error {
+	_, err := q.db.Exec(ctx, insertGrant,
+		arg.ID,
+		arg.AgentID,
+		arg.OwnerID,
+		arg.ThreadID,
+		arg.SenderID,
+		arg.AskID,
+		arg.CreatedAt,
+		arg.ExpiresAt,
+		arg.Seq,
 	)
 	return err
 }
@@ -421,6 +546,29 @@ func (q *Queries) LockAskOfQuestion(ctx context.Context, messageID string) (Ask,
 	return i, err
 }
 
+const lockGrant = `-- name: LockGrant :one
+SELECT id, agent_id, owner_id, thread_id, sender_id, ask_id, created_at, expires_at, revoked_at, seq FROM wake_grants WHERE id = $1 FOR UPDATE
+`
+
+// Locks a grant for its revocation, before the append lock.
+func (q *Queries) LockGrant(ctx context.Context, id string) (WakeGrant, error) {
+	row := q.db.QueryRow(ctx, lockGrant, id)
+	var i WakeGrant
+	err := row.Scan(
+		&i.ID,
+		&i.AgentID,
+		&i.OwnerID,
+		&i.ThreadID,
+		&i.SenderID,
+		&i.AskID,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.Seq,
+	)
+	return i, err
+}
+
 const policyOf = `-- name: PolicyOf :one
 SELECT agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at, max_agent_hops, agent_thread_budget FROM agent_policies WHERE agent_id = $1
 `
@@ -478,6 +626,20 @@ UPDATE asks SET state = 'expired' WHERE id = $1
 
 func (q *Queries) SetAskExpired(ctx context.Context, id string) error {
 	_, err := q.db.Exec(ctx, setAskExpired, id)
+	return err
+}
+
+const setGrantRevoked = `-- name: SetGrantRevoked :exec
+UPDATE wake_grants SET revoked_at = $2 WHERE id = $1
+`
+
+type SetGrantRevokedParams struct {
+	ID        string
+	RevokedAt *time.Time
+}
+
+func (q *Queries) SetGrantRevoked(ctx context.Context, arg SetGrantRevokedParams) error {
+	_, err := q.db.Exec(ctx, setGrantRevoked, arg.ID, arg.RevokedAt)
 	return err
 }
 

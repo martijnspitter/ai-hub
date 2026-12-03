@@ -113,12 +113,16 @@ with `hub read` and answered with `hub reply`.
 ```sh
 anna reply msg_… "And when should I run it?"
 ```
-Bob approves again (step 3): every wake-up from someone else is a separate ask. The daemon logs `resume=true` with
-the same `resume_id`, and `hub sessions` still shows **one** session for the thread:
+Bob is asked again: every wake-up from someone else is a separate ask, unless he approves for the thread. This time
+he does (#156): `hub ask answer ask_… approve-thread`, the TUI's `w`, or **Approve for this thread** on the card. The
+daemon logs `resume=true` with the same `resume_id`, and `hub sessions` still shows **one** session for the thread:
 
 ```
 ses_… · thread msg_… · claude-code talk · idle · 17:11 · resume id 0ba21787-…
 ```
+
+Anna's next follow-up in that thread wakes Bob's agent without a new ask, for 24 hours. `hub agent grants` lists the
+grant and `hub agent grants revoke wgr_…` ends it early; **My agent** in the web app lists and revokes them too.
 
 ## 6. Bob's own message needs no approval
 ```sh

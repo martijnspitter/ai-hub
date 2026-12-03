@@ -122,3 +122,49 @@ test("someone the ask isn't for sees whom it waits for, and no buttons", async (
 	await expect(card).toContainText("Waiting for Bob · expires");
 	await expect(card.getByRole("button")).toHaveCount(0);
 });
+
+test("a wake ask's card offers approve for this thread (#156)", async ({ page }) => {
+	const stream = await mockLiveEventStream(page);
+	const answers = await mockAnswerAsk(page);
+	const wake = approval({
+		kind: "wake",
+		consequence:
+			"Anna's agent wakes up in talk mode (read-only) for Bob's message in thread msg_1.",
+		options: [{ answer: "approve" }, { answer: "approve_thread" }, { answer: "deny" }],
+	});
+	const question = {
+		...message("msg_ask", "msg_ask", annasAgent, "May I wake up?", "2026-12-01T10:01:00Z"),
+		cards: [wake],
+	};
+	await mockChannelThreads(page, dev, [thread(question, 0, question.created_at)]);
+	await page.goto("/channels/dev");
+
+	const card = page.getByRole("region", { name: "Approval" }).first();
+	const buttons = card.getByRole("group", { name: "Answer" }).getByRole("button");
+	await expect(buttons).toHaveText(["Approve", "Approve for this thread", "Deny"]);
+	await buttons.nth(1).click();
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve_thread" });
+
+	stream.publish(
+		messageCardUpdated(
+			1,
+			{
+				...question,
+				cards: [
+					approval({
+						...wake.data,
+						state: "answered",
+						answer: "approve_thread",
+						answered_by: { id: anna.id, handle: anna.handle, display_name: anna.display_name },
+						answered_at: "2026-12-01T10:40:00Z",
+					}),
+				],
+				version: 2,
+			},
+			anna,
+			"2026-12-01T10:40:00Z",
+		),
+	);
+	await expect(card).toContainText("Approved for this thread by Anna");
+});

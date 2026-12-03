@@ -212,12 +212,14 @@ function toStatusV1(data: unknown, key: string): CardViewModel | null {
 const approvalAnswers = {
 	approve: "card.approval.approve",
 	approve_talk: "card.approval.approve_talk",
+	approve_thread: "card.approval.approve_thread",
 	deny: "card.approval.deny",
 } as const;
 
 const approvalOutcomes = {
 	approve: { label: "card.approval.approved", tone: "success" },
 	approve_talk: { label: "card.approval.approvedTalk", tone: "success" },
+	approve_thread: { label: "card.approval.approvedThread", tone: "success" },
 	deny: { label: "card.approval.denied", tone: "danger" },
 } as const;
 

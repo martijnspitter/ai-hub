@@ -592,6 +592,7 @@ const (
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
 	WakeRequestReasonSenderNotAllowed    WakeRequestReason = "sender_not_allowed"
+	WakeRequestReasonThreadGrant         WakeRequestReason = "thread_grant"
 )
 
 // Valid indicates whether the value is a known member of the WakeRequestReason enum.
@@ -608,6 +609,8 @@ func (e WakeRequestReason) Valid() bool {
 	case WakeRequestReasonPolicy:
 		return true
 	case WakeRequestReasonSenderNotAllowed:
+		return true
+	case WakeRequestReasonThreadGrant:
 		return true
 	default:
 		return false
@@ -855,7 +858,8 @@ type Ask struct {
 	Irreversible *bool `json:"irreversible,omitempty"`
 
 	// Kind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-	// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+	// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+	// deny).
 	Kind AskKind `json:"kind"`
 
 	// MessageId The question, posted as a message.
@@ -879,7 +883,8 @@ type Ask struct {
 }
 
 // AskKind `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
-// wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+// wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
+// deny).
 type AskKind string
 
 // AskState `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
@@ -1740,6 +1745,29 @@ type Via struct {
 // ViaCredential The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
 type ViaCredential string
 
+// WakeGrant A thread grant (#156, ADR-0008): the owner approved one sender's follow-ups in one thread, so they wake the
+// agent in talk mode without a new ask until `expires_at`. Deny rules and the loop guard still apply.
+type WakeGrant struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId The wake ask whose `approve_thread` answer made it.
+	AskId     string    `json:"ask_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// ExpiresAt 24 hours after it was made.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `wgr_…`
+	Id string `json:"id"`
+
+	// Sender The one sender it covers; anyone else in the thread is asked about as usual.
+	Sender Actor `json:"sender"`
+
+	// ThreadId The thread it covers (its root message's id).
+	ThreadId string `json:"thread_id"`
+}
+
 // WakeMode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 type WakeMode string
 
@@ -1765,7 +1793,8 @@ type WakeRequest struct {
 	// Reason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 	// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-	// thread budget, so it isn't woken.
+	// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+	// (a thread grant), so the talk wake-up needs no ask.
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -1773,7 +1802,8 @@ type WakeRequest struct {
 // WakeRequestReason `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
 // `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 // `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
-// thread budget, so it isn't woken.
+// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
+// (a thread grant), so the talk wake-up needs no ask.
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
@@ -2297,6 +2327,15 @@ type SetAgentPolicyParams struct {
 	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
 	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ListWakeGrantsParams defines parameters for ListWakeGrants.
+type ListWakeGrantsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
 // DeleteMessageParams defines parameters for DeleteMessage.
@@ -3123,7 +3162,9 @@ type ClientInterface interface {
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -3138,7 +3179,9 @@ type ClientInterface interface {
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -3609,6 +3652,25 @@ type ClientInterface interface {
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListWakeGrants My agent's thread grants
+	//
+	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+	// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+	// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+	// token gets 403 `person_only`.
+	//
+	// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+	ListWakeGrants(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeWakeGrant Revoke a thread grant
+	//
+	// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+	// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+	// an agent token gets 403 `person_only`.
+	//
+	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+	RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// DeleteMessage Delete a message
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -3922,7 +3984,7 @@ type ClientInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -3939,7 +4001,7 @@ type ClientInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -4281,7 +4343,9 @@ func (c *Client) GetAsk(ctx context.Context, askId AskId, params *GetAskParams, 
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -4306,7 +4370,9 @@ func (c *Client) AnswerAskWithBody(ctx context.Context, askId AskId, params *Ans
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -5237,6 +5303,45 @@ func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParam
 	return c.Client.Do(req)
 }
 
+// ListWakeGrants My agent's thread grants
+//
+// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+// token gets 403 `person_only`.
+//
+// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+func (c *Client) ListWakeGrants(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListWakeGrantsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeWakeGrant Revoke a thread grant
+//
+// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+// an agent token gets 403 `person_only`.
+//
+// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeWakeGrantRequest(c.Server, grantId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // DeleteMessage Delete a message
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -5790,7 +5895,7 @@ func (c *Client) ListUsers(ctx context.Context, params *ListUsersParams, reqEdit
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -5817,7 +5922,7 @@ func (c *Client) RequestWakeWithBody(ctx context.Context, params *RequestWakePar
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -8962,6 +9067,106 @@ func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParam
 	return req, nil
 }
 
+// NewListWakeGrantsRequest constructs an http.Request for the ListWakeGrants method
+func NewListWakeGrantsRequest(server string, params *ListWakeGrantsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/wake-grants"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRevokeWakeGrantRequest constructs an http.Request for the RevokeWakeGrant method
+func NewRevokeWakeGrantRequest(server string, grantId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "grant_id", grantId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/wake-grants/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
 func NewDeleteMessageRequest(server string, messageId MessageId, params *DeleteMessageParams) (*http.Request, error) {
 	var err error
@@ -10431,7 +10636,9 @@ type ClientWithResponsesInterface interface {
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -10446,7 +10653,9 @@ type ClientWithResponsesInterface interface {
 	// ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 	// fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 	// `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-	// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+	// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+	// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+	// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 	// has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 	// the question's author).
 	//
@@ -10967,6 +11176,29 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicyWithResponse(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error)
 
+	// ListWakeGrantsWithResponse My agent's thread grants
+	//
+	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+	// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+	// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+	// token gets 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+	ListWakeGrantsWithResponse(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*ListWakeGrantsResponse, error)
+
+	// RevokeWakeGrantWithResponse Revoke a thread grant
+	//
+	// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+	// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+	// an agent token gets 403 `person_only`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+	RevokeWakeGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeWakeGrantResponse, error)
+
 	// DeleteMessageWithResponse Delete a message
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -11296,7 +11528,7 @@ type ClientWithResponsesInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -11313,7 +11545,7 @@ type ClientWithResponsesInterface interface {
 	// The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 	// with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 	// owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-	// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+	// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 	// deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 	// per item and mode: asking again returns the first decision, with the wake ask as it is now.
 	// The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -13702,6 +13934,105 @@ func (r SetAgentPolicyResponse) ContentType() string {
 	return ""
 }
 
+type ListWakeGrantsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []WakeGrant `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListWakeGrantsResponse) GetJSON200() *struct {
+	Data []WakeGrant `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListWakeGrantsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListWakeGrantsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListWakeGrantsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListWakeGrantsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListWakeGrantsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RevokeWakeGrantResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeWakeGrantResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeWakeGrantResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeWakeGrantResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeWakeGrantResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeWakeGrantResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteMessageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -14840,7 +15171,9 @@ func (c *ClientWithResponses) GetAskWithResponse(ctx context.Context, askId AskI
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -14861,7 +15194,9 @@ func (c *ClientWithResponses) AnswerAskWithBodyWithResponse(ctx context.Context,
 // ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
 // fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
 // `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
-// answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+// answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
+// `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
+// that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
 // has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
 // the question's author).
 //
@@ -15658,6 +15993,41 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 	return ParseSetAgentPolicyResponse(rsp)
 }
 
+// ListWakeGrantsWithResponse My agent's thread grants
+//
+// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
+// sender's follow-ups in one thread wake your agent without a new ask, for 24 hours or until you revoke it.
+// Only grants that still count, newest first; revoked and expired ones are left out. Owner-only: an agent
+// token gets 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/wake-grants (the `ListWakeGrants` operationId).
+func (c *ClientWithResponses) ListWakeGrantsWithResponse(ctx context.Context, params *ListWakeGrantsParams, reqEditors ...RequestEditorFn) (*ListWakeGrantsResponse, error) {
+	rsp, err := c.ListWakeGrants(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListWakeGrantsResponse(rsp)
+}
+
+// RevokeWakeGrantWithResponse Revoke a thread grant
+//
+// Revokes one of your thread grants (#156): the sender's next follow-up in the thread asks you again. Revoking a
+// revoked or expired grant changes nothing; another person's grant is 404 `wake_grant_not_found`. Owner-only:
+// an agent token gets 403 `person_only`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
+func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeWakeGrantResponse, error) {
+	rsp, err := c.RevokeWakeGrant(ctx, grantId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeWakeGrantResponse(rsp)
+}
+
 // DeleteMessageWithResponse Delete a message
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -16131,7 +16501,7 @@ func (c *ClientWithResponses) ListUsersWithResponse(ctx context.Context, params 
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -16154,7 +16524,7 @@ func (c *ClientWithResponses) RequestWakeWithBodyWithResponse(ctx context.Contex
 // The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
 // with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
 // owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
-// `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+// `approve_talk` in talk mode, `approve_thread` in talk mode too (#156), `deny` not at all, and an `expired` or `cancelled` ask (its question was
 // deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
 // per item and mode: asking again returns the first decision, with the wake ask as it is now.
 // The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
@@ -17833,6 +18203,73 @@ func ParseSetAgentPolicyResponse(rsp *http.Response) (*SetAgentPolicyResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListWakeGrantsResponse parses an HTTP response from a ListWakeGrantsWithResponse call
+func ParseListWakeGrantsResponse(rsp *http.Response) (*ListWakeGrantsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListWakeGrantsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []WakeGrant `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeWakeGrantResponse parses an HTTP response from a RevokeWakeGrantWithResponse call
+func ParseRevokeWakeGrantResponse(rsp *http.Response) (*RevokeWakeGrantResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeWakeGrantResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

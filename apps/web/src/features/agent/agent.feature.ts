@@ -12,9 +12,17 @@ import {
 	createListThreadSessionsHandler,
 	ListThreadSessionsCommand,
 } from "./commands/list-thread-sessions.command";
+import {
+	createListWakeGrantsHandler,
+	ListWakeGrantsCommand,
+} from "./commands/list-wake-grants.command";
+import {
+	createRevokeWakeGrantHandler,
+	RevokeWakeGrantCommand,
+} from "./commands/revoke-wake-grant.command";
 import { AgentService, AgentServiceToken } from "./services/agent.service";
 
-/** Wires the agent feature (presence, the "my agent" cockpit) into the app container and bus. */
+/** Wires the agent feature (presence, the "my agent" cockpit, thread grants) into the app container and bus. */
 export function registerAgentFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(AgentAdapterToken, (c) => createAgentAdapter(c.resolve(HubApiClientToken)))
@@ -23,4 +31,6 @@ export function registerAgentFeature(container: Container, bus: CommandBus): voi
 	bus.register(GetAgentPresenceCommand, createGetAgentPresenceHandler(adapter));
 	bus.register(ListRunnersCommand, createListRunnersHandler(adapter));
 	bus.register(ListThreadSessionsCommand, createListThreadSessionsHandler(adapter));
+	bus.register(ListWakeGrantsCommand, createListWakeGrantsHandler(adapter));
+	bus.register(RevokeWakeGrantCommand, createRevokeWakeGrantHandler(adapter));
 }

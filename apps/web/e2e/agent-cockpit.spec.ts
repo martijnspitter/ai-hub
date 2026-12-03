@@ -17,6 +17,7 @@ import {
 	mockSession,
 	mockThreadSessions,
 	mockUsers,
+	mockWakeGrants,
 	user,
 } from "./hub-mocks";
 
@@ -24,6 +25,7 @@ type Actor = components["schemas"]["Actor"];
 type Runner = components["schemas"]["Runner"];
 type ThreadSession = components["schemas"]["ThreadSession"];
 type RunnerPresence = components["schemas"]["RunnerPresence"];
+type WakeGrant = components["schemas"]["WakeGrant"];
 
 const bobsAgent: Actor = {
 	type: "agent",
@@ -115,6 +117,7 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 	await mockAgentPresence(page, () => "idle");
 	await mockRunners(page, [laptop]);
 	await mockThreadSessions(page, [idleSession]);
+	await mockWakeGrants(page);
 
 	await page.goto("/");
 	await page.getByRole("link", { name: "My agent" }).click();
@@ -176,4 +179,66 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 	await expect(
 		page.getByText("No runners yet. Register a machine with hub daemon login."),
 	).toBeVisible();
+});
+
+test("the cockpit lists your thread grants and revokes one; a new grant is read again (#156)", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	await mockAgentPresence(page, () => "idle");
+	await mockRunners(page, []);
+	await mockThreadSessions(page, []);
+	const fromBob: WakeGrant = {
+		id: "wgr_bob",
+		agent: annasAgent,
+		thread_id: "msg_flaky",
+		sender: bob,
+		ask_id: "ask_1",
+		created_at: new Date().toISOString(),
+		expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+	};
+	let grants: WakeGrant[] = [fromBob];
+	const revoked = await mockWakeGrants(page, () => grants);
+
+	await page.goto("/agent");
+	const list = page.getByRole("list", { name: "Thread grants" });
+	await expect(list.getByRole("listitem")).toHaveCount(1);
+	await expect(list).toContainText("Bob (@bob)");
+	await expect(list).toContainText("Thread msg_flaky");
+	await expect(list).toContainText("expires");
+
+	// Revoking asks the hub; the grant leaves the list when the stream says it was revoked.
+	await list.getByRole("button", { name: "Revoke" }).click();
+	await expect.poll(() => revoked).toEqual(["wgr_bob"]);
+	stream.publish(
+		hubEvent(1, "wake.grant_revoked", "wake_grant:wgr_bob", {
+			grant_id: "wgr_bob",
+			agent_id: annasAgent.id,
+			owner_id: anna.id,
+		}),
+	);
+	await expect(
+		page.getByText("No thread grants. Approve a wake-up for its thread to make one."),
+	).toBeVisible();
+
+	// A new grant names its sender by id only: the cockpit reads the grants again.
+	grants = [
+		{
+			...fromBob,
+			id: "wgr_carol",
+			sender: { ...bob, id: "usr_carol", handle: "carol", display_name: "Carol" },
+		},
+	];
+	stream.publish(
+		hubEvent(2, "wake.grant_created", "wake_grant:wgr_carol", {
+			grant_id: "wgr_carol",
+			agent_id: annasAgent.id,
+			owner_id: anna.id,
+			thread_id: "msg_flaky",
+			sender_id: "usr_carol",
+			ask_id: "ask_2",
+			expires_at: fromBob.expires_at,
+		}),
+	);
+	await expect(list).toContainText("Carol (@carol)");
 });

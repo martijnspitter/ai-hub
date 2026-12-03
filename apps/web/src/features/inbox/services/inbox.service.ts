@@ -12,8 +12,8 @@ export interface IInboxService {
 	/** Marks items done; done items stay done, so completing one twice is harmless. */
 	complete(itemIds: readonly string[]): Promise<void>;
 	/**
-	 * Answers an ask: approve, deny, approve_talk or one of a choice's options. From an inbox item (its id), or from
-	 * an approval card in a chat (#90, null).
+	 * Answers an ask: approve, deny, approve_talk, approve_thread or one of a choice's options. From an inbox item (its
+	 * id), or from an approval card in a chat (#90, null).
 	 */
 	answer(itemId: string | null, askId: string, answer: string): Promise<CommandResult<void>>;
 	/** An answer that can't be undone waits for its confirmation in a view scope; null when none does any more. */

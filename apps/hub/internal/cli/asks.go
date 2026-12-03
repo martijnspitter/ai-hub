@@ -5,6 +5,7 @@ import (
 	"io"
 	"math"
 	"strings"
+	"text/tabwriter"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -152,9 +153,11 @@ func newAskAnswerCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *
 	var key string
 	cmd := &cobra.Command{
 		Use:   "answer <ask-id> <answer…>",
-		Short: "Answer an ask that is for you: approve, deny, approve-talk, a choice or text (owner-only)",
+		Short: "Answer an ask that is for you: approve, deny, approve-talk, approve-thread, a choice or text (owner-only)",
 		Long: `Answer an ask that is for you. Approve and wake asks take approve or deny (wake-ups for work also
-approve-talk: wake up, but read-only); choice asks one of their options; text asks any text.
+approve-talk: wake up, but read-only; wake-ups for talk also approve-thread: wake up, and let the same sender's
+follow-ups in that thread wake your agent without asking, for 24 hours or until you revoke it with
+hub agent grants revoke); choice asks one of their options; text asks any text.
 
   hub ask answer ask_… approve
   hub ask answer ask_… "after lunch"
@@ -282,12 +285,13 @@ func renderAsk(w io.Writer, a client.Ask) error {
 	return nil
 }
 
-// answerWords spells options the way `hub ask answer` takes them: approve_talk as approve-talk.
+// answerWords spells options the way `hub ask answer` takes them: approve_talk as approve-talk, approve_thread as
+// approve-thread.
 func answerWords(options []string) []string {
 	out := make([]string, len(options))
 	for i, o := range options {
-		if o == "approve_talk" {
-			o = "approve-talk"
+		if o == "approve_talk" || o == "approve_thread" {
+			o = strings.ReplaceAll(o, "_", "-")
 		}
 		out[i] = o
 	}
@@ -430,5 +434,87 @@ func renderPolicy(w io.Writer, p client.AgentPolicy) error {
 	_, err := fmt.Fprintf(w, "Wake policy of %s (@%s), %s\n  who may wake it:  %s\n  wake for talk:    %s\n  wake for work:    %s\n  away cover:       %s\n"+
 		"(your own messages and your agent's never need your approval · change it with hub agent policy set)\n",
 		p.Agent.DisplayName, p.Agent.Handle, changed, senders, p.WakeTalk, p.WakeWork, away)
+	return err
+}
+
+func newAgentGrantsCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "grants",
+		Short: "List the thread grants that let a sender wake your agent in a thread without asking you (owner-only)",
+		Long: `List your thread grants (#156): you answered a talk wake ask with approve-thread, so that sender's
+follow-ups in that thread wake your agent without a new ask, for 24 hours or until you revoke the grant. Anyone
+else in the thread is asked about as usual. Revoked and expired grants are left out.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			var all []client.WakeGrant
+			var after *string
+			for {
+				resp, err := s.api.ListWakeGrantsWithResponse(cmd.Context(), &client.ListWakeGrantsParams{After: after, Limit: intp(200)})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				if resp.JSON200 == nil {
+					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+				}
+				all = append(all, resp.JSON200.Data...)
+				if after = resp.JSON200.NextCursor; after == nil {
+					break
+				}
+			}
+			if opts.json {
+				return encode(stdout, all)
+			}
+			return renderGrants(stdout, all)
+		},
+	}
+	revoke := &cobra.Command{
+		Use:   "revoke <grant-id>",
+		Short: "Revoke a thread grant: the sender's next follow-up asks you again (owner-only)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			if err := confirmOwnerAction(opts, stdin, stderr, "hub agent grants revoke", "Revoke thread grant "+args[0]+" on "+s.server+"?"); err != nil {
+				return err
+			}
+			resp, err := s.api.RevokeWakeGrantWithResponse(cmd.Context(), args[0])
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.StatusCode() != client.StatusNoContent {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, map[string]string{"revoked": args[0]})
+			}
+			_, err = fmt.Fprintf(stdout, "Revoked %s.\n", args[0])
+			return err
+		},
+	}
+	cmd.AddCommand(revoke)
+	return cmd
+}
+
+func renderGrants(w io.Writer, grants []client.WakeGrant) error {
+	if len(grants) == 0 {
+		_, err := fmt.Fprintln(w, "No thread grants. Answer a talk wake ask with approve-thread to make one.")
+		return err
+	}
+	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
+	_, _ = fmt.Fprintln(tw, "ID\tSENDER\tTHREAD\tEXPIRES")
+	for _, g := range grants {
+		_, _ = fmt.Fprintf(tw, "%s\t%s (@%s)\t%s\t%s\n", g.Id, g.Sender.DisplayName, g.Sender.Handle, g.ThreadId,
+			g.ExpiresAt.Local().Format("2006-01-02 15:04"))
+	}
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	_, err := fmt.Fprintln(w, "\n(hub agent grants revoke <grant-id> to revoke one · hub read <thread-id> for the thread)")
 	return err
 }

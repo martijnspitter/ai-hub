@@ -166,7 +166,7 @@ func TestAnAskShowsAsAnApprovalCard(t *testing.T) {
 		t.Fatalf("request_wake: %+v", wake)
 	}
 	_, wakeCard := approvalOf(t, getMessage(t, anna, wake.Ask.MessageId))
-	if wakeCard.Kind != "wake" || !strings.Contains(wakeCard.Consequence, "talk mode (read-only") || len(wakeCard.Options) != 2 {
+	if wakeCard.Kind != "wake" || !strings.Contains(wakeCard.Consequence, "talk mode (read-only") || len(wakeCard.Options) != 3 {
 		t.Fatalf("the wake card: %+v", wakeCard)
 	}
 

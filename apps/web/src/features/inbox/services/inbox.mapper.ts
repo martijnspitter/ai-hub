@@ -14,6 +14,7 @@ const kinds: Record<InboxItemKind, TranslationKey> = {
 const answerLabels: Record<string, TranslationKey> = {
 	approve: "inbox.ask.approve",
 	approve_talk: "inbox.ask.approveTalk",
+	approve_thread: "inbox.ask.approveThread",
 	deny: "inbox.ask.deny",
 };
 

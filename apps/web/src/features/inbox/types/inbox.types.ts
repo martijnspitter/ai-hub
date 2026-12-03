@@ -9,7 +9,7 @@ export interface InboxAsk {
 	readonly id: string;
 	readonly kind: AskKind;
 	readonly state: AskState;
-	/** The answers it takes (`approve`, `approve_talk`, `deny`, or a choice's options); empty for text asks. */
+	/** The answers it takes (`approve`, `approve_talk`, `approve_thread`, `deny`, or a choice's options); empty for text asks. */
 	readonly options: readonly string[];
 	/** The question, posted as this message. */
 	readonly messageId: string;

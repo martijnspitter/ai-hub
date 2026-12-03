@@ -272,8 +272,10 @@ func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (bool, error) {
 		}
 		ask = *r.JSON200
 	}
-	// approve wakes in the requested mode (talk), approve_talk in talk mode; deny or no answer in time: no wake-up.
-	return ask.State == client.AskStateAnswered && ask.Answer != nil && (*ask.Answer == "approve" || *ask.Answer == "approve_talk"), nil
+	// approve wakes in the requested mode (talk), approve_talk in talk mode, approve_thread too (and grants the
+	// thread's follow-ups from the same sender, #156); deny or no answer in time: no wake-up.
+	approved := ask.Answer != nil && (*ask.Answer == "approve" || *ask.Answer == "approve_talk" || *ask.Answer == "approve_thread")
+	return ask.State == client.AskStateAnswered && approved, nil
 }
 
 // transition moves an item along (ack, done or dismiss), logging failures: the item stays open, nothing is lost.

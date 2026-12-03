@@ -82,6 +82,21 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			AskID: askID, MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, TriggerAuthorID: ev.TriggerAuthorID,
 			CreatedAt: e.OccurredAt,
 		})
+	case domain.TypeGrantCreated:
+		var ev domain.GrantCreated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertGrant(ctx, InsertGrantParams{
+			ID: ev.GrantID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID, SenderID: ev.SenderID, AskID: ev.AskID,
+			CreatedAt: e.OccurredAt, ExpiresAt: ev.ExpiresAt, Seq: e.Seq,
+		})
+	case domain.TypeGrantRevoked:
+		var ev domain.GrantRevoked
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetGrantRevoked(ctx, SetGrantRevokedParams{ID: ev.GrantID, RevokedAt: &e.OccurredAt})
 	case domain.TypePolicyChanged:
 		var ev domain.PolicyChanged
 		if err := e.Decode(&ev); err != nil {
@@ -109,7 +124,8 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
 		DELETE FROM asks;
 		DELETE FROM wake_requests;
-		DELETE FROM agent_policies`)
+		DELETE FROM agent_policies;
+		DELETE FROM wake_grants`)
 	return err
 }
 

@@ -264,7 +264,7 @@ func TestWakeRequestsFollowTheOwnersPolicy(t *testing.T) {
 	// Anna denies the next wake-up: Bob is told in his thread, by the hub, and only Bob.
 	second := dmItem(t, bob, "anna/agent", annasAgent, "And the other flaky test?")
 	denied := requestWake(t, annasAgent, second.Id, client.WakeModeTalk)
-	if !slices.Equal(denied.Ask.Options, []string{"approve", "deny"}) {
+	if !slices.Equal(denied.Ask.Options, []string{"approve", "approve_thread", "deny"}) {
 		t.Fatalf("a talk wake ask: %+v", denied.Ask)
 	}
 	if r := answerAsk(anna, denied.Ask.Id, "deny"); r.JSON200 == nil {

@@ -3,7 +3,7 @@ import { translate } from "@/core/i18n/translate";
 import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { BadgeTone } from "@/shared/ui/badge";
-import type { AgentSession, Presence, Runner, SessionState } from "../types/agent.types";
+import type { AgentSession, Presence, Runner, SessionState, WakeGrant } from "../types/agent.types";
 
 export interface PresenceViewModel {
 	readonly label: string;
@@ -118,5 +118,32 @@ export function sessionsViewModel(
 					: null,
 			repo: s.repo ? shortRepo(s.repo) : null,
 			updated: formatDateTime(s.updatedAt),
+		}));
+}
+
+export interface WakeGrantViewModel {
+	readonly id: string;
+	/** Who may wake your agent: "Bob (@bob)". */
+	readonly sender: string;
+	readonly thread: string;
+	readonly expires: string;
+}
+
+/** Your thread grants that still count at `now`, the soonest to expire first. */
+export function wakeGrantsViewModel(
+	grants: readonly WakeGrant[],
+	now: number,
+): WakeGrantViewModel[] {
+	return grants
+		.filter((g) => Date.parse(g.expiresAt) > now)
+		.sort((a, b) => compareTimestamps(a.expiresAt, b.expiresAt))
+		.map((g) => ({
+			id: g.id,
+			sender: translate("agent.grant.sender", {
+				name: g.sender.displayName,
+				handle: g.sender.handle,
+			}),
+			thread: translate("agent.session.thread", { thread: g.threadId }),
+			expires: translate("agent.grant.expires", { time: formatDateTime(g.expiresAt) }),
 		}));
 }

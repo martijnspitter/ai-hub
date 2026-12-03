@@ -7,13 +7,17 @@ import {
 	useMyAgentIdRepository,
 	useRunnersRepository,
 	useSessionsRepository,
+	useWakeGrantsRepository,
+	useWakeGrantsStaleRepository,
 } from "../repositories/use-cockpit.repository";
-import { runnersViewModel, sessionsViewModel } from "../services/agent.mapper";
+import { runnersViewModel, sessionsViewModel, wakeGrantsViewModel } from "../services/agent.mapper";
 import { AgentServiceToken } from "../services/agent.service";
 
 /**
  * Your agent's cockpit (ADR-0006): where it runs (its runners, with presence, harnesses and repos) and what it runs
- * (its thread sessions, with state and holder). Visible only to you. Listed once, then kept current by events.
+ * (its thread sessions, with state and holder), and your thread grants (#156: who may wake it in a thread without
+ * asking you), which you can revoke. Visible only to you. Listed once, then kept current by events; a new grant is
+ * read again.
  */
 export function useAgentCockpit() {
 	const service = useInjected(AgentServiceToken);
@@ -24,14 +28,25 @@ export function useAgentCockpit() {
 	const sessions = useSessionsRepository();
 	const runnersLoad = useLoadStatusRepository(scope, "runners");
 	const sessionsLoad = useLoadStatusRepository(scope, "sessions");
+	const grants = useWakeGrantsRepository();
+	const grantsStale = useWakeGrantsStaleRepository();
+	const grantsLoad = useLoadStatusRepository(scope, "grants");
 	const loadRunners = () => void scopes.track(scope, "runners", () => service.loadRunners());
 	const loadSessions = () => void scopes.track(scope, "sessions", () => service.loadSessions());
+	const loadGrants = () => void scopes.track(scope, "grants", () => service.loadGrants());
 
 	useEffect(() => {
 		void scopes.track(scope, "runners", () => service.loadRunners());
 		void scopes.track(scope, "sessions", () => service.loadSessions());
+		void scopes.track(scope, "grants", () => service.loadGrants());
 		return () => void scopes.end(scope);
 	}, [scopes, scope, service]);
+
+	useEffect(() => {
+		if (grantsStale) {
+			void scopes.track(scope, "grants", () => service.loadGrants());
+		}
+	}, [grantsStale, scopes, scope, service]);
 
 	return {
 		viewModel: {
@@ -45,10 +60,16 @@ export function useAgentCockpit() {
 				status: sessions ? ("ready" as const) : sessionsLoad,
 				list: sessionsViewModel(Object.values(sessions ?? {}), Date.now()),
 			},
+			grants: {
+				status: grants ? ("ready" as const) : grantsLoad,
+				list: wakeGrantsViewModel(Object.values(grants ?? {}), Date.now()),
+			},
 		},
 		handlers: {
 			onRetryRunners: loadRunners,
 			onRetrySessions: loadSessions,
+			onRetryGrants: loadGrants,
+			onRevokeGrant: (grantId: string) => void service.revokeGrant(grantId),
 		},
 	};
 }
