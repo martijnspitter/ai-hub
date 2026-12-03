@@ -1,0 +1,54 @@
+#!/bin/sh
+# make dev: the local hub with everything you need to use it. The Makefile builds and installs `hub` (web app
+# embedded) first, so the CLI you use and the server that runs are the same build. This script loads your hub.env,
+# starts `hub serve --dev`, waits until it's ready, and, when HUB_DAEMON_HARNESS is set (pi or claude-code), starts your
+# agent's daemon too. Ctrl-C stops both.
+#
+# Usage: dev.sh <hub binary> <hub.env> <database URL> <listen address>
+set -eu
+bin=$1 env_file=$2 database_url=$3 addr=$4
+
+if [ -f "$env_file" ]; then
+	echo "loading $env_file"
+	set -a
+	# shellcheck disable=SC1090
+	. "$env_file"
+	set +a
+fi
+
+serve="" daemon=""
+stop() {
+	trap - INT TERM EXIT
+	[ -n "$daemon" ] && kill "$daemon" 2>/dev/null || true
+	[ -n "$serve" ] && kill "$serve" 2>/dev/null || true
+	wait 2>/dev/null || true
+}
+trap stop INT TERM EXIT
+
+HUB_DATABASE_URL=$database_url "$bin" serve --dev --addr "$addr" &
+serve=$!
+
+tries=0
+until curl -fsS "http://$addr/readyz" >/dev/null 2>&1; do
+	kill -0 "$serve" 2>/dev/null || { echo "dev: hub serve stopped before it was ready" >&2; exit 1; }
+	tries=$((tries + 1))
+	[ "$tries" -le 240 ] || { echo "dev: hub serve wasn't ready after 2 minutes" >&2; exit 1; }
+	sleep 0.5
+done
+echo "dev: hub is ready at http://$addr ($("$bin" version | head -1))"
+
+case "${HUB_DAEMON_HARNESS:-}" in
+"")
+	echo "dev: no agent daemon. Set HUB_DAEMON_HARNESS=pi (or claude-code) in $env_file to run it with make dev."
+	;;
+pi | claude-code)
+	echo "dev: starting hub daemon --harness $HUB_DAEMON_HARNESS (workdir ${HUB_DAEMON_WORKDIR:-$PWD})"
+	HUB_SERVER="http://$addr" "$bin" daemon --harness "$HUB_DAEMON_HARNESS" --workdir "${HUB_DAEMON_WORKDIR:-$PWD}" &
+	daemon=$!
+	;;
+*)
+	echo "dev: HUB_DAEMON_HARNESS must be pi or claude-code, not '$HUB_DAEMON_HARNESS'; not starting the daemon" >&2
+	;;
+esac
+
+wait "$serve"

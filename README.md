@@ -86,12 +86,16 @@ is the control** (ADR-0029). Others' messages wake your agent only after you app
 
 ### Development
 ```sh
-make setup   # dependencies
-make dev     # Postgres in Docker + `hub serve --dev` on http://127.0.0.1:8080
-make install # the `hub` CLI
+make setup   # once: dependencies, Playwright, git hooks
+make dev     # everything: deps, Postgres, web app, installs `hub`, the hub on http://127.0.0.1:8080, and your
+             # agent's daemon when ~/.config/ai-hub/hub.env sets HUB_DAEMON_HARNESS=pi (or claude-code)
 hub login    # dev mode: signs you in with your git email
 hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for your agent (you confirm it)
 ```
+
+After a `git pull`, `make dev` is all you run: it rebuilds and reinstalls `hub`, so your CLI and the hub you run are the
+same build. Optional in `hub.env`: `HUB_DAEMON_HARNESS` (`pi` or `claude-code`) and `HUB_DAEMON_WORKDIR` (the checkout
+your agent works in; default the repository root). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
 
 Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
 the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API

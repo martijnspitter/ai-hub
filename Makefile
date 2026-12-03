@@ -78,7 +78,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh
+SHELL_SCRIPTS := deploy/install.sh apps/hub/scripts/dev.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
@@ -149,9 +149,15 @@ dist: assets build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; de
 	cp deploy/install.sh $(DIST)/
 	cd $(DIST) && shasum -a 256 *.tar.gz install.sh > checksums.txt
 
-dev: assets db build-web ## Run hub serve --dev from source with the web app at http://127.0.0.1:8080 (loads $(HUB_ENV_FILE) if it exists)
-	@if [ -f "$(HUB_ENV_FILE)" ]; then echo "loading $(HUB_ENV_FILE)"; set -a; . "$(HUB_ENV_FILE)"; set +a; fi; \
-	HUB_DATABASE_URL="$(DEV_DATABASE_URL)" $(GO) run -tags webembed ./cmd/hub serve --dev
+# make dev does everything for local use: dependencies, Postgres, the web app, `hub` built once (web app embedded) and
+# installed as your CLI, so the CLI and the server are always the same build, then the hub, and your agent's daemon
+# when HUB_DAEMON_HARNESS is set in $(HUB_ENV_FILE). Ctrl-C stops both (apps/hub/scripts/dev.sh).
+DEV_ADDR ?= 127.0.0.1:8080
+dev: assets db ## Run everything locally: deps, Postgres, web app, install `hub`, hub serve --dev on :8080, your agent's daemon (HUB_DAEMON_HARNESS)
+	pnpm install --frozen-lockfile --prefer-offline --reporter=silent
+	$(MAKE) build-web
+	$(GO) install -trimpath -tags webembed -ldflags "$(LDFLAGS)" ./cmd/hub
+	@sh $(HUB_DIR)/scripts/dev.sh "$$($(GO) env GOBIN | grep . || echo $$($(GO) env GOPATH)/bin)/hub" "$(HUB_ENV_FILE)" "$(DEV_DATABASE_URL)" "$(DEV_ADDR)"
 
 dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; use dev login there, Google redirects back to :8080)
 	$(PNPM) dev

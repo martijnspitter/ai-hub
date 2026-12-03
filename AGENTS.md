@@ -126,7 +126,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make build` | web build (copied into `apps/hub/internal/webembed`) + `bin/hub` with the web app embedded (`hub serve` serves it at `/`) |
   | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` for macOS/Linux × arm64/amd64, `install.sh`, `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
-  | `make dev` | Postgres in Docker, builds the web app, runs `hub serve --dev` from source with the web app on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`) |
+  | `make dev` | Everything for local use: deps, Postgres, web app, installs `hub` (same build as the server), runs the hub on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`), and the agent's daemon when `HUB_DAEMON_HARNESS` is set |
   | `make dev-web` | web dev server |
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
   | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |
