@@ -335,6 +335,19 @@ func (s *Service) ConnectedRunners(ctx context.Context, agentID string) ([]strin
 	return s.q.ConnectedRunnersOfAgent(ctx, agentID)
 }
 
+// RequireIsolatedRunner is the guard for work for someone else (#152, ADR-0029): it fails with
+// domain.ErrIsolatedRunnerRequired unless the agent has a connected runner that reports isolation (nono or srt).
+func (s *Service) RequireIsolatedRunner(ctx context.Context, agentID string) error {
+	ok, err := s.q.HasIsolatedRunner(ctx, agentID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrIsolatedRunnerRequired
+	}
+	return nil
+}
+
 // MarkStaleRunnersOffline marks connected runners offline that haven't used any of their tokens for
 // RunnerStaleAfter: they stopped without saying so. It also forgets expired assertion ids.
 func (s *Service) MarkStaleRunnersOffline(ctx context.Context) (int, error) {

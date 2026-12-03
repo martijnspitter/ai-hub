@@ -146,6 +146,21 @@ func (q *Queries) DeleteExpiredRunnerTokens(ctx context.Context, cutoff time.Tim
 	return result.RowsAffected(), nil
 }
 
+const hasIsolatedRunner = `-- name: HasIsolatedRunner :one
+SELECT EXISTS (
+  SELECT 1 FROM runners
+  WHERE agent_id = $1 AND revoked_at IS NULL AND presence <> 'offline' AND isolation IN ('nono', 'srt')
+)
+`
+
+// Whether the agent has a runner that isn't revoked or offline and reports a sandbox (nono or srt, #152).
+func (q *Queries) HasIsolatedRunner(ctx context.Context, agentID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasIsolatedRunner, agentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertRunner = `-- name: InsertRunner :exec
 INSERT INTO runners (id, agent_id, user_id, name, public_key, presence, presence_changed_at, registered_at)
 VALUES ($1, $2, $3, $4, $5, 'offline', $6, $6)
