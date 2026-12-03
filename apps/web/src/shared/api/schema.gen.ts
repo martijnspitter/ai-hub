@@ -2518,6 +2518,7 @@ export interface components {
             harnesses: string[];
             /** @description Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013). */
             repos: string[];
+            isolation: components["schemas"]["RunnerIsolation"];
             /** Format: date-time */
             registered_at: string;
             /**
@@ -2542,6 +2543,17 @@ export interface components {
             harnesses?: string[];
             /** @description Its repos as normalised remotes. Omit to keep what it reported before. */
             repos?: string[];
+            isolation?: components["schemas"]["RunnerIsolation"];
+        };
+        /**
+         * @description The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+         *     Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+         */
+        RunnerIsolation: {
+            /** @enum {string} */
+            name: "none" | "nono" | "srt";
+            /** @description The sandbox's version, e.g. `0.83.0`; empty for `none`. */
+            version?: string;
         };
         AgentPresence: {
             agent_id: string;
@@ -5764,6 +5776,10 @@ export interface operations {
                      *           "repos": [
                      *             "github.com/acme/web-app"
                      *           ],
+                     *           "isolation": {
+                     *             "name": "nono",
+                     *             "version": "0.83.0"
+                     *           },
                      *           "registered_at": "2026-12-01T10:00:00Z",
                      *           "last_seen_at": "2026-12-01T10:31:00Z"
                      *         }
@@ -5817,6 +5833,10 @@ export interface operations {
                      *       "presence_changed_at": "2026-12-01T10:00:00Z",
                      *       "harnesses": [],
                      *       "repos": [],
+                     *       "isolation": {
+                     *         "name": "none",
+                     *         "version": ""
+                     *       },
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": null
                      *     }
@@ -5915,7 +5935,11 @@ export interface operations {
                  *       ],
                  *       "repos": [
                  *         "github.com/acme/web-app"
-                 *       ]
+                 *       ],
+                 *       "isolation": {
+                 *         "name": "nono",
+                 *         "version": "0.83.0"
+                 *       }
                  *     }
                  */
                 "application/json": components["schemas"]["RunnerStatusRequest"];
@@ -5942,6 +5966,10 @@ export interface operations {
                      *       "repos": [
                      *         "github.com/acme/web-app"
                      *       ],
+                     *       "isolation": {
+                     *         "name": "nono",
+                     *         "version": "0.83.0"
+                     *       },
                      *       "registered_at": "2026-12-01T10:00:00Z",
                      *       "last_seen_at": "2026-12-01T10:30:00Z"
                      *     }

@@ -129,6 +129,25 @@ minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica
   ended, since the harness may never have created it.
 - A thread busy elsewhere: its items come back after their lease and are tried again.
 
+## Isolation (#152, ADR-0029)
+`--isolation none|nono|srt` (`HUB_DAEMON_ISOLATION`, default none) wraps the harness of every turn that isn't the owner's
+own work mode (today: talk turns; later work for others, #173) in an OS sandbox, built per turn (`sandbox.go`):
+- **Files:** nono denies reads and writes by default; srt reads everywhere, so the user's home is denied and the plan's
+  paths re-allowed. Readable: the system, the harness and node, `hub`, git, the home folder (talk) and the agent token
+  file. Writable: the harness's own HOME (`<user cache dir>/ai-hub/sandbox/<harness>`, holding its sessions so they resume) and,
+  in work mode, the session's worktree. The owner's `~/.ssh`, keychain, `~/.config` and harness config are not reachable.
+- **Network:** the harness's model providers, the hub (HUB_SERVER's host, or its loopback port) and `--isolation-allow-domain`.
+- **Environment:** built from scratch (`env`), not the daemon's. pi gets a copy of its `auth.json` in its own config dir
+  for the turn and the copy is deleted after it. Claude Code's login is in the keychain, which a sandbox can't read, so it needs
+  its own token (`claude setup-token`, in a 0600 file via `--claude-token-file`/`HUB_DAEMON_CLAUDE_TOKEN_FILE`, or in
+  `CLAUDE_CODE_OAUTH_TOKEN`/`ANTHROPIC_API_KEY`); the daemon refuses to start with `--isolation` and claude-code without one.
+- **Fail closed:** a missing sandbox binary at start refuses to start; a wrap that fails at a turn fails the turn.
+- The runner reports its isolation (name, version) with its inventory: `hub runners`, the cockpit.
+- Install: `brew install nono` (macOS; Linux see nono.sh) or `npm i -g @anthropic-ai/sandbox-runtime`.
+- Known gaps: nono on macOS leaves temp dirs (`/tmp`, `/var/folders`) readable; srt on macOS opens every loopback port when
+  the hub runs on this machine (`allowLocalBinding`); the model login of pi is a copy, not nono's credential proxy; per-session
+  hub tokens (#149) and the hub-side guard ("requires a runner that reports isolation") are not built.
+
 ## Limits
 - One turn per wake-up: long work belongs in tasks (later), not in a woken session.
 - "Context too large" isn't detected: restart the thread's session with `hub sessions restart <thread>`.

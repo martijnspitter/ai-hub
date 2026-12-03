@@ -6,7 +6,7 @@ VALUES ($1, $2, $3, $4, $5, 'offline', $6, $6);
 UPDATE runners SET presence = $2, presence_changed_at = $3 WHERE id = $1;
 
 -- name: SetRunnerInventory :exec
-UPDATE runners SET harnesses = $2, repos = $3 WHERE id = $1;
+UPDATE runners SET harnesses = $2, repos = $3, isolation = $4, isolation_version = $5 WHERE id = $1;
 
 -- name: SetRunnerRevoked :exec
 UPDATE runners SET revoked_at = $2, presence = 'offline', presence_changed_at = $2 WHERE id = $1;

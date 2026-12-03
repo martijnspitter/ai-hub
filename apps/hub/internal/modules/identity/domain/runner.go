@@ -65,6 +65,9 @@ type RunnerInventoryReported struct {
 	AgentID   string   `json:"agent_id"`
 	Harnesses []string `json:"harnesses"`
 	Repos     []string `json:"repos"`
+	// Isolation is the sandbox the runner wraps sessions in (#152): none, nono or srt; absent before #152: none.
+	Isolation        string `json:"isolation,omitempty"`
+	IsolationVersion string `json:"isolation_version,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -82,13 +85,15 @@ func (RunnerRevoked) EventType() string { return TypeRunnerRevoked }
 
 // Runner is what runner decisions need to know about one.
 type Runner struct {
-	Exists    bool
-	ID        string
-	AgentID   string
-	Presence  string
-	Revoked   bool
-	Harnesses []string
-	Repos     []string
+	Exists           bool
+	ID               string
+	AgentID          string
+	Presence         string
+	Revoked          bool
+	Harnesses        []string
+	Repos            []string
+	Isolation        string
+	IsolationVersion string
 }
 
 // Errors of runners.
@@ -105,6 +110,8 @@ var (
 		"Report working while a turn runs, idle otherwise, and offline when it stops.")
 	errInvalidRunnerHarness = kernel.Invalid("invalid_harness", "a harness must be a short lowercase name, at most 20 of them",
 		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
+	errInvalidIsolation = kernel.Invalid("invalid_isolation", "a runner's isolation is none, nono or srt, with a version of at most 50 characters",
+		"Report the sandbox hub daemon --isolation wraps sessions in, and its version.")
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a repo must be a normalised git remote (host/owner/name), at most 200 of them",
 		"Report e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
 )
@@ -142,7 +149,19 @@ func ValidPublicKey(key string) bool {
 type Inventory struct {
 	Harnesses []string
 	Repos     []string
+	// Isolation (none, nono or srt) and its version; "" leaves what it reported before.
+	Isolation        string
+	IsolationVersion string
 }
+
+// Isolations a runner may report (#152).
+const (
+	IsolationNone = "none"
+	IsolationNono = "nono"
+	IsolationSrt  = "srt"
+)
+
+var isolationVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+_-]{0,50}$`)
 
 // ReportStatus records a runner's presence (working, idle or offline) and, when given, its inventory. Only changes
 // are recorded: a report that changes nothing is a heartbeat.
@@ -164,9 +183,19 @@ func ReportStatus(r Runner, presence string, inv Inventory) ([]kernel.Event, err
 			return nil, errInvalidRepo
 		}
 	}
+	isolation, version := r.Isolation, r.IsolationVersion
+	if inv.Isolation != "" {
+		if !slices.Contains([]string{IsolationNone, IsolationNono, IsolationSrt}, inv.Isolation) || !isolationVersionPattern.MatchString(inv.IsolationVersion) {
+			return nil, errInvalidIsolation
+		}
+		isolation, version = inv.Isolation, inv.IsolationVersion
+	}
 	var out []kernel.Event
-	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) {
-		out = append(out, RunnerInventoryReported{RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos)})
+	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) || isolation != r.Isolation || version != r.IsolationVersion {
+		out = append(out, RunnerInventoryReported{
+			RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos),
+			Isolation: isolation, IsolationVersion: version,
+		})
 	}
 	if presence != r.Presence {
 		out = append(out, RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: presence})

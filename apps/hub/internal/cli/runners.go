@@ -255,14 +255,14 @@ func renderRunners(w io.Writer, runners []client.Runner, this string) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(w, 0, 2, 2, ' ', 0)
-	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tLAST SEEN\tHARNESSES\tREPOS")
+	_, _ = fmt.Fprintln(tw, "  ID\tNAME\tPRESENCE\tLAST SEEN\tHARNESSES\tISOLATION\tREPOS")
 	for _, r := range runners {
 		mark := " "
 		if r.Id == this {
 			mark = "*"
 		}
-		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, when(r.LastSeenAt),
-			orDash(strings.Join(r.Harnesses, ", ")), orDash(strings.Join(r.Repos, ", ")))
+		_, _ = fmt.Fprintf(tw, "%s %s\t%s\t%s\t%s\t%s\t%s\t%s\n", mark, r.Id, r.Name, r.Presence, when(r.LastSeenAt),
+			orDash(strings.Join(r.Harnesses, ", ")), isolationLabel(r.Isolation), orDash(strings.Join(r.Repos, ", ")))
 	}
 	if err := tw.Flush(); err != nil {
 		return err
@@ -314,4 +314,12 @@ func workdirRepos(ctx context.Context, workdir string) []string {
 		}
 	}
 	return repos
+}
+
+// isolationLabel is a runner's isolation as "nono 0.83.0", or "none".
+func isolationLabel(i client.RunnerIsolation) string {
+	if i.Version == nil || *i.Version == "" {
+		return string(i.Name)
+	}
+	return string(i.Name) + " " + *i.Version
 }

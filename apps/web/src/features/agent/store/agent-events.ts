@@ -39,6 +39,9 @@ export interface RunnerInventoryReportedPayload {
 	readonly runner_id: string;
 	readonly harnesses: readonly string[];
 	readonly repos: readonly string[];
+	/** Absent before #152: none. */
+	readonly isolation?: "none" | "nono" | "srt";
+	readonly isolation_version?: string;
 }
 
 export interface RunnerRevokedPayload {

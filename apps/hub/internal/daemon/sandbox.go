@@ -1,0 +1,346 @@
+package daemon
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Isolation (#152, ADR-0029): the daemon runs the harness of a turn inside an OS sandbox, a process wrapper that
+// limits reads, writes and network, and never runs such a turn unisolated: when the sandbox can't be set up the turn
+// fails. A turn is isolated unless it is the owner's own work mode (the amendment to ADR-0029), so today every talk
+// turn, and work for others once handoffs land (#173).
+const (
+	IsolationNone = "none"
+	IsolationNono = "nono" // https://nono.sh: Seatbelt on macOS, Landlock on Linux
+	IsolationSrt  = "srt"  // Anthropic's sandbox-runtime
+)
+
+// IsolationNames are the --isolation values.
+var IsolationNames = []string{IsolationNone, IsolationNono, IsolationSrt}
+
+// modelDomains are the model providers' hosts each harness may reach, besides the hub and Config.AllowDomains.
+var modelDomains = map[string][]string{
+	"claude-code": {"api.anthropic.com"},
+	"pi":          {"api.anthropic.com", "api.openai.com", "generativelanguage.googleapis.com", "openrouter.ai"},
+}
+
+// systemReadDirs are what any program needs to run; those that don't exist on this OS are left out.
+var systemReadDirs = []string{"/usr", "/bin", "/sbin", "/lib", "/lib64", "/System", "/opt/homebrew", "/private/etc", "/etc", "/dev", "/private/var/db/timezone"}
+
+// sandboxPlan is what a sandboxed turn may touch.
+type sandboxPlan struct {
+	harnessBin string   // the harness's executable, resolved
+	readDirs   []string // read-only
+	readFiles  []string // read-only files: the agent token file
+	writeDirs  []string // read and write: the turn's own home and, in work mode, its worktree
+	domains    []string // hosts the network may reach (model providers, the hub, extras)
+	openPorts  []string // loopback ports (a hub on this machine)
+}
+
+// planSandbox works out what the turn may touch. The harness gets its own HOME with its own config (never the
+// owner's), the home folder or worktree it works in, and the agent token file.
+func (d *Daemon) planSandbox(t execTurn, turnHome string) (sandboxPlan, error) {
+	r := d.cfg.Recipe
+	bin, err := exec.LookPath(r.Bin)
+	if err != nil {
+		return sandboxPlan{}, fmt.Errorf("can't find %s: %w", r.Bin, err)
+	}
+	p := sandboxPlan{harnessBin: bin}
+	for _, dir := range systemReadDirs {
+		if _, err := os.Stat(dir); err == nil {
+			p.readDirs = append(p.readDirs, dir)
+		}
+	}
+	p.readDirs = append(p.readDirs, programDirs(bin)...)
+	for _, name := range []string{"node", "hub", "git", "gh"} { // the harness runs node; its sessions run hub (and git)
+		if path, err := exec.LookPath(name); err == nil {
+			p.readDirs = append(p.readDirs, programDirs(path)...)
+		}
+	}
+	p.readDirs = append(p.readDirs, t.dir)
+	p.readFiles = []string{d.cfg.TokenFile}
+	p.writeDirs = []string{turnHome}
+	if t.mode == "work" {
+		p.writeDirs = append(p.writeDirs, t.dir) // the session's own worktree
+		p.readDirs = slices.DeleteFunc(p.readDirs, func(dir string) bool { return dir == t.dir })
+	}
+	p.domains = slices.Concat(modelDomains[r.Harness], d.cfg.AllowDomains)
+	u, err := url.Parse(d.cfg.Server)
+	if err != nil || u.Hostname() == "" {
+		return sandboxPlan{}, fmt.Errorf("the hub's address %q isn't a URL", d.cfg.Server)
+	}
+	if ip := net.ParseIP(u.Hostname()); u.Hostname() == "localhost" || (ip != nil && ip.IsLoopback()) {
+		port := u.Port()
+		if port == "" {
+			port = map[string]string{"https": "443"}[u.Scheme]
+			if port == "" {
+				port = "80"
+			}
+		}
+		p.openPorts = append(p.openPorts, port)
+	} else {
+		p.domains = append(p.domains, u.Hostname())
+	}
+	p.readDirs, p.domains = uniq(p.readDirs), uniq(p.domains)
+	return p, nil
+}
+
+// programDirs are the directories a program needs to read to run: where it is found, where its symlinks lead, and,
+// for a package manager's install (…/node_modules/…), that install's root.
+func programDirs(path string) []string {
+	dirs := []string{filepath.Dir(path)}
+	if i := strings.Index(path, "/pnpm/"); i >= 0 { // pnpm's shims start a node it keeps under its home
+		dirs = append(dirs, path[:i+len("/pnpm")])
+	}
+	real, err := filepath.EvalSymlinks(path)
+	if err != nil {
+		return dirs
+	}
+	dirs = append(dirs, filepath.Dir(real))
+	if i := strings.Index(real, "/node_modules/"); i >= 0 {
+		dirs = append(dirs, real[:i])
+	}
+	// A versioned install (…/share/claude/versions/2.1.0, …/bin/node): its prefix.
+	if i := strings.Index(real, "/share/"); i >= 0 {
+		dirs = append(dirs, real[:i]+"/share/"+strings.SplitN(real[i+len("/share/"):], "/", 2)[0])
+	}
+	return dirs
+}
+
+func uniq(in []string) []string {
+	var out []string
+	for _, s := range in {
+		if !slices.Contains(out, s) {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// nonoCommand is the harness command run by nono: default-deny reads and writes except what the plan lists, and
+// the network through nono's allowlisting proxy.
+func (p sandboxPlan) nonoCommand(nono string, inner []string) (string, []string) {
+	out := []string{"run", "--silent"}
+	for _, dir := range p.readDirs {
+		out = append(out, "--read", dir)
+	}
+	for _, file := range p.readFiles {
+		out = append(out, "--read-file", file)
+	}
+	for _, dir := range p.writeDirs {
+		out = append(out, "--allow", dir)
+	}
+	for _, domain := range p.domains {
+		out = append(out, "--allow-domain", domain)
+	}
+	for _, port := range p.openPorts {
+		out = append(out, "--open-port", port)
+	}
+	return nono, append(append(out, "--"), inner...)
+}
+
+// srtSettings is srt's settings file for the plan. srt reads everywhere unless told otherwise, so the user's whole
+// home is denied and the plan's paths re-allowed. On macOS a hub on this machine needs allowLocalBinding, which
+// opens every loopback port.
+func (p sandboxPlan) srtSettings(home string) ([]byte, error) {
+	deny := []string{home}
+	if lib := "/Library/Keychains"; dirExists(lib) {
+		deny = append(deny, lib)
+	}
+	type network struct {
+		AllowedDomains    []string `json:"allowedDomains"`
+		DeniedDomains     []string `json:"deniedDomains"`
+		AllowLocalBinding bool     `json:"allowLocalBinding,omitempty"`
+	}
+	type filesystem struct {
+		DenyRead   []string `json:"denyRead"`
+		AllowRead  []string `json:"allowRead"`
+		AllowWrite []string `json:"allowWrite"`
+		DenyWrite  []string `json:"denyWrite"`
+	}
+	domains := slices.Clone(p.domains)
+	if len(p.openPorts) > 0 {
+		domains = append(domains, "localhost")
+	}
+	return json.Marshal(struct {
+		Network    network    `json:"network"`
+		Filesystem filesystem `json:"filesystem"`
+	}{
+		network{AllowedDomains: domains, DeniedDomains: []string{}, AllowLocalBinding: len(p.openPorts) > 0},
+		filesystem{
+			DenyRead:   deny,
+			AllowRead:  slices.Concat(p.readDirs, p.readFiles, p.writeDirs),
+			AllowWrite: p.writeDirs,
+			DenyWrite:  []string{},
+		},
+	})
+}
+
+func dirExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
+}
+
+// shellQuote quotes s for sh: srt takes one command string.
+func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
+
+var errNoCredential = errors.New("no Claude Code credential for an isolated session")
+
+func (d *Daemon) sandboxRoot() string {
+	if d.cfg.SandboxRoot != "" {
+		return d.cfg.SandboxRoot
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		cache = os.TempDir()
+	}
+	return filepath.Join(cache, "ai-hub", "sandbox")
+}
+
+// isolated is whether the turn runs in the sandbox: always when --isolation is set, except for the owner's own work
+// mode, which is the owner using the harness directly (ADR-0029 amendment). Work mode is the owner's own until
+// handoffs (#173) give others work sessions.
+func (d *Daemon) isolated(mode string) bool {
+	return d.cfg.Isolation != "" && d.cfg.Isolation != IsolationNone && mode != "work"
+}
+
+// isolate wraps the harness command (args after its name) for a sandboxed turn: the program to run, its
+// arguments and its environment, and a cleanup to run after the turn. The environment is built from scratch, not
+// inherited: the harness gets a HOME of its own (persistent per harness, so its sessions resume), the hub's
+// variables and its model credential, and nothing else of the daemon's.
+func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name string, argv, env []string, cleanup func(), err error) {
+	cleanup = func() {}
+	r := d.cfg.Recipe
+	turnHome := filepath.Join(d.sandboxRoot(), r.Harness)
+	if err = os.MkdirAll(turnHome, 0o700); err != nil {
+		return "", nil, nil, cleanup, err
+	}
+	plan, err := d.planSandbox(t, turnHome)
+	if err != nil {
+		return "", nil, nil, cleanup, err
+	}
+	env = []string{
+		"HOME=" + turnHome, "TMPDIR=" + filepath.Join(turnHome, "tmp"), "PATH=" + envValue(d.cfg.Env, "PATH"),
+		"LANG=" + envValue(d.cfg.Env, "LANG"), "TERM=dumb",
+	}
+	if err = os.MkdirAll(filepath.Join(turnHome, "tmp"), 0o700); err != nil {
+		return "", nil, nil, cleanup, err
+	}
+	env = append(env, hubVars...)
+	switch r.Harness {
+	case "claude-code":
+		if d.cfg.ClaudeCredential == "" {
+			return "", nil, nil, cleanup, errNoCredential
+		}
+		// Claude Code's own login lives in the owner's keychain, which the sandbox can't (and mustn't) read.
+		env = append(env, "CLAUDE_CONFIG_DIR="+filepath.Join(turnHome, "claude"), d.cfg.ClaudeCredential)
+	case "pi":
+		dir := filepath.Join(turnHome, "pi")
+		if err = os.MkdirAll(dir, 0o700); err != nil {
+			return "", nil, nil, cleanup, err
+		}
+		auth := filepath.Join(dir, "auth.json")
+		if err = copyPiAuth(d.cfg.Env, auth); err != nil {
+			return "", nil, nil, cleanup, err
+		}
+		cleanup = func() { _ = os.Remove(auth) } // the copy lives only as long as the turn
+		env = append(env, "PI_CODING_AGENT_DIR="+dir)
+	}
+	// The sandbox program runs with the daemon's own environment (it keeps its state under the real HOME and adds its
+	// proxy settings for the harness); the harness inside it gets exactly env: env sets that and removes every other
+	// variable of the daemon's, except proxy and certificate settings, which are the sandbox's.
+	inner := []string{"/usr/bin/env"}
+	for _, kv := range d.cfg.Env {
+		k, _, _ := strings.Cut(kv, "=")
+		if !sandboxOwnVar.MatchString(k) && !slices.ContainsFunc(env, func(e string) bool { return strings.HasPrefix(e, k+"=") }) {
+			inner = append(inner, "-u", k)
+		}
+	}
+	inner = slices.Concat(inner, env, []string{plan.harnessBin}, args)
+	env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
+		k, _, _ := strings.Cut(kv, "=")
+		return slices.Contains(hubEnv, k) || k == "CLAUDE_CODE_OAUTH_TOKEN" || k == "ANTHROPIC_API_KEY"
+	})
+	switch d.cfg.Isolation {
+	case IsolationNono:
+		bin, lerr := exec.LookPath("nono")
+		if lerr != nil {
+			cleanup()
+			return "", nil, nil, func() {}, fmt.Errorf("can't find nono: %w", lerr)
+		}
+		name, argv = plan.nonoCommand(bin, inner)
+	case IsolationSrt:
+		bin, lerr := exec.LookPath("srt")
+		if lerr != nil {
+			cleanup()
+			return "", nil, nil, func() {}, fmt.Errorf("can't find srt: %w", lerr)
+		}
+		home, _ := os.UserHomeDir()
+		settings, merr := plan.srtSettings(home)
+		if merr != nil {
+			cleanup()
+			return "", nil, nil, func() {}, merr
+		}
+		dir, merr := os.MkdirTemp("", "hub-srt-")
+		if merr != nil {
+			cleanup()
+			return "", nil, nil, func() {}, merr
+		}
+		file := filepath.Join(dir, "settings.json")
+		if merr = os.WriteFile(file, settings, 0o600); merr != nil {
+			cleanup()
+			_ = os.RemoveAll(dir)
+			return "", nil, nil, func() {}, merr
+		}
+		piAuthCleanup := cleanup
+		cleanup = func() { piAuthCleanup(); _ = os.RemoveAll(dir) }
+		quoted := make([]string, 0, len(inner))
+		for _, a := range inner {
+			quoted = append(quoted, shellQuote(a))
+		}
+		name, argv = bin, []string{"--settings", file, "-c", strings.Join(quoted, " ")}
+	default:
+		cleanup()
+		return "", nil, nil, func() {}, fmt.Errorf("unknown isolation %q", d.cfg.Isolation)
+	}
+	return name, argv, env, cleanup, nil
+}
+
+// sandboxOwnVar are the variables a sandbox sets for the harness itself.
+var sandboxOwnVar = regexp.MustCompile(`(?i)proxy|^(ssl_cert_file|node_extra_ca_certs|requests_ca_bundle|curl_ca_bundle)$|^(nono|srt)_`)
+
+func envValue(env []string, name string) string {
+	for _, kv := range slices.Backward(env) {
+		if k, v, ok := strings.Cut(kv, "="); ok && k == name {
+			return v
+		}
+	}
+	return ""
+}
+
+// copyPiAuth copies the owner's pi login into the harness's own config dir, mode 0600; the sandbox never sees the
+// owner's pi directory.
+func copyPiAuth(env []string, dst string) error {
+	src := envValue(env, "PI_CODING_AGENT_DIR")
+	if src == "" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return err
+		}
+		src = filepath.Join(home, ".pi", "agent")
+	}
+	raw, err := os.ReadFile(filepath.Join(src, "auth.json"))
+	if err != nil {
+		return fmt.Errorf("pi's login: %w", err)
+	}
+	return os.WriteFile(dst, raw, 0o600)
+}

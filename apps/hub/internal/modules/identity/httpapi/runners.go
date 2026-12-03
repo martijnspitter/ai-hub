@@ -86,6 +86,12 @@ func (h *Identity) ReportRunnerStatus(ctx context.Context, req api.ReportRunnerS
 	if req.Body.Repos != nil {
 		inv.Repos = append([]string{}, *req.Body.Repos...)
 	}
+	if req.Body.Isolation != nil {
+		inv.Isolation = string(req.Body.Isolation.Name)
+		if req.Body.Isolation.Version != nil {
+			inv.IsolationVersion = *req.Body.Isolation.Version
+		}
+	}
 	r, err := h.svc.ReportRunnerStatus(ctx, a, string(req.Body.Presence), inv)
 	if err != nil {
 		return nil, err
@@ -109,7 +115,7 @@ func toAPIRunner(v app.RunnerView) api.Runner {
 	r := v.Runner
 	return api.Runner{
 		Id: r.ID, AgentId: r.AgentID, Name: r.Name, Presence: api.RunnerPresence(r.Presence), PresenceChangedAt: r.PresenceChangedAt,
-		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
+		Harnesses: nonNil(r.Harnesses), Repos: nonNil(r.Repos), Isolation: api.RunnerIsolation{Name: api.RunnerIsolationName(r.Isolation), Version: &r.IsolationVersion}, RegisteredAt: r.RegisteredAt, LastSeenAt: v.LastSeenAt,
 	}
 }
 

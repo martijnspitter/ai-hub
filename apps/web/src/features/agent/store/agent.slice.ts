@@ -123,18 +123,20 @@ const agentSlice = createSlice({
 								presenceChangedAt: at,
 								harnesses: [],
 								repos: [],
+								isolation: { name: "none", version: "" },
 							};
 						}
 					} else if (
 						isEventOfType<RunnerInventoryReportedPayload>(event, RUNNER_INVENTORY_REPORTED)
 					) {
-						const { runner_id, harnesses, repos } = event.payload;
+						const { runner_id, harnesses, repos, isolation, isolation_version } = event.payload;
 						const runner = state.runners?.[runner_id];
 						if (state.runners && runner) {
 							state.runners[runner_id] = {
 								...runner,
 								harnesses: [...harnesses],
 								repos: [...repos],
+								isolation: { name: isolation ?? "none", version: isolation_version ?? "" },
 							};
 						}
 					} else if (isEventOfType<RunnerRevokedPayload>(event, RUNNER_REVOKED)) {

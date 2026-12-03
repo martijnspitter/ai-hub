@@ -382,6 +382,27 @@ func (e ReleaseThreadSessionRequestState) Valid() bool {
 	}
 }
 
+// Defines values for RunnerIsolationName.
+const (
+	IsolationNone RunnerIsolationName = "none"
+	IsolationNono RunnerIsolationName = "nono"
+	IsolationSrt  RunnerIsolationName = "srt"
+)
+
+// Valid indicates whether the value is a known member of the RunnerIsolationName enum.
+func (e RunnerIsolationName) Valid() bool {
+	switch e {
+	case IsolationNone:
+		return true
+	case IsolationNono:
+		return true
+	case IsolationSrt:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for RunnerPresence.
 const (
 	RunnerPresenceIdle    RunnerPresence = "idle"
@@ -1475,6 +1496,10 @@ type Runner struct {
 	// Id `run_…`
 	Id string `json:"id"`
 
+	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+	Isolation RunnerIsolation `json:"isolation"`
+
 	// LastSeenAt When it last used one of its tokens; null if never.
 	LastSeenAt *time.Time `json:"last_seen_at"`
 
@@ -1490,6 +1515,18 @@ type Runner struct {
 	Repos []string `json:"repos"`
 }
 
+// RunnerIsolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+type RunnerIsolation struct {
+	Name RunnerIsolationName `json:"name"`
+
+	// Version The sandbox's version, e.g. `0.83.0`; empty for `none`.
+	Version *string `json:"version,omitempty"`
+}
+
+// RunnerIsolationName defines model for RunnerIsolation.Name.
+type RunnerIsolationName string
+
 // RunnerPresence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 type RunnerPresence string
 
@@ -1497,6 +1534,10 @@ type RunnerPresence string
 type RunnerStatusRequest struct {
 	// Harnesses The harnesses it can run. Omit to keep what it reported before.
 	Harnesses *[]string `json:"harnesses,omitempty"`
+
+	// Isolation The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+	// Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+	Isolation *RunnerIsolation `json:"isolation,omitempty"`
 
 	// Presence `working`: connected, running a turn. `idle`: connected. `offline`: not connected.
 	Presence RunnerPresence `json:"presence"`

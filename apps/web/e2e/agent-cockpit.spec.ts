@@ -43,6 +43,7 @@ const laptop: Runner = {
 	presence_changed_at: "2026-12-01T10:30:00Z",
 	harnesses: ["claude-code", "pi"],
 	repos: ["github.com/acme/web-app"],
+	isolation: { name: "nono", version: "0.83.0" },
 	registered_at: "2026-12-01T10:00:00Z",
 	last_seen_at: "2026-12-01T10:31:00Z",
 };
@@ -129,6 +130,7 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 	await expect(runners.getByRole("listitem")).toHaveCount(1);
 	await expect(runners).toContainText("hub daemon on anna-mbp");
 	await expect(runners).toContainText("claude-code, pi");
+	await expect(runners).toContainText("nono 0.83.0");
 	await expect(runners).toContainText("github.com/acme/web-app");
 
 	const sessions = page.getByRole("list", { name: "Sessions" });

@@ -258,6 +258,8 @@ export const en = {
 	"agent.runners.empty": "No runners yet. Register a machine with hub daemon login.",
 	"agent.runners.failed": "Couldn't load your agent's runners.",
 	"agent.runner.since": "since {time}",
+	"agent.runner.isolation": "{name} {version}",
+	"agent.runner.isolation.none": "no isolation",
 	"agent.sessions.title": "Sessions",
 	"agent.sessions.empty": "No sessions yet: they start when your agent is woken in a thread.",
 	"agent.sessions.failed": "Couldn't load your agent's sessions.",

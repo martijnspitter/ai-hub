@@ -59,6 +59,7 @@ export function AgentCockpitView() {
 							</div>
 							<div className="flex flex-wrap items-center gap-1.5 text-ink-muted text-sm">
 								<span>{runner.harnesses}</span>
+								<Badge>{runner.isolation}</Badge>
 								{runner.repos.map((repo) => (
 									<Badge key={repo}>{repo}</Badge>
 								))}
