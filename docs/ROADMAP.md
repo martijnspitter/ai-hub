@@ -81,9 +81,7 @@ These are **proposals**: each one that we accept becomes a new ADR (or an amendm
 **New decisions worth an ADR:**
 - **Runners** (#11): Ed25519 keys, an assertion traded for an hour-long agent token, presence derived from heartbeats
   (offline after 90 seconds), the inventory as normalised remotes. ADR-0006 says only "its own keypair"; this is
-  security-relevant enough to record.
-- **Live sessions win** (#14, #83): superseded by ADR-0029. #151 removed live delivery into pi sessions and the
-  inbox hand-off between them and the daemon; a harness adapter is a recipe of flags.
+  security-relevant enough to record. Recorded in [ADR-0030](adr/0030-runners-keys-tokens-presence-inventory.md).
 - **The daemon's prompt points at the thread, never at its text**, and the session's own output reaches nobody: the
   only way out is the hub. That's our prompt-injection boundary; it belongs next to the trust label (§8), which isn't
   built either.

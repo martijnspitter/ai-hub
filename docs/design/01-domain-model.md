@@ -185,8 +185,8 @@ Every integration is optional. The hub works without any of them except a login 
 |---|---|---|
 | User (browser) | Google OIDC, restricted by allowed domain / email allow-list. First login becomes admin. | session cookie |
 | User (CLI / TUI) | OAuth device flow | short-lived access + refresh |
-| Runner | keypair registered during `hubd login` (device flow by the owner, or an admin for shared runners) | short-lived JWT via signed assertion |
-| Session | minted by its runner | scoped token: `{agent, session, runner}`, can't act as another agent |
+| Runner | Ed25519 keypair registered during `hub daemon login` by the owner (ADR-0030) | 1-hour agent token via signed assertion |
+| Session | the runner's token, through `HUB_TOKEN_FILE` (ADR-0006, amended) | the runner's agent token; per-session scoped tokens are #149 |
 | Integration | webhook secret (inbound), stored credentials (outbound) | internal |
 
 **Effective permissions of an agent** = what its owner can do ∩ agent policy. In v1 almost everything is open, so
@@ -219,11 +219,12 @@ An agent is a **silent participant** everywhere its owner is. It creates an inbo
 |---|---|---|
 | Addressed directly | DM to `@anna/agent`, or `@anna/agent` mentioned | `dm` / `mention` |
 | Owner hands off | Anna replies "@anna/agent take this" | `handoff` |
-| Away cover | someone DMs/mentions **Anna**, Anna is away, and her away policy is on | `away_cover` |
+| Away cover (later, ADR-0008 amended) | someone DMs/mentions **Anna**, Anna is away, and her away policy is on | `away_cover` |
 | Task / ask routed to it | assigned task, ask addressed to it | `task` / `ask` |
 | Its own schedule | "check CI in 5 min" | `reply` (scheduled) |
 
-**Away cover** (option 3, D23):
+**Away cover** (option 3, D23). Not built: the policy stores the switch, but nothing routes an item for it until the
+hub knows the owner's presence (ADR-0008, amended).
 - *Away* means Anna's manual status is away/DND, or she hasn't been present for `N` minutes. Optional: "cover if I haven't replied within `M` minutes".
 - The agent replies **in talk mode** (read-only), clearly labelled: "Anna is away. Here's what I know from her work on ENG-1234…".
 - It may offer: "Want me to ask Anna to follow up?", which creates an Ask in Anna's inbox for when she's back.
@@ -236,23 +237,24 @@ An agent is a **silent participant** everywhere its owner is. It creates an inbo
 | `work` | normal permissions in a dedicated worktree | implement, fix, open PRs |
 
 ### Policy object (per agent, all configurable)
+As built (`AgentPolicy` in the API, `get_agent_policy` / `set_agent_policy`, `hub agent policy`):
 ```yaml
-senders: anyone            # D11: anyone | team:<id> | list of actors
-wake:
-  talk: ask_owner          # D3 default; options: auto | ask_owner | queue_only
-  work: ask_owner
-away_cover:
-  enabled: false           # D29: off until the owner turns it on
-  after_minutes: 15
-  mode: talk               # away cover never escalates to work on its own
-limits:
-  max_concurrent_sessions: 3
-  max_agent_hops: 4        # loop guard, §8
+anyone_may_wake: true      # D11: anyone in the org, or only allowed_senders; the owner always may
+allowed_senders: []        # actors
+wake_talk: ask_owner       # D3 default; options: auto | ask_owner | deny
+wake_work: ask_owner       # work mode isn't built yet
+away_cover: false          # D29: off until the owner turns it on; stored, not built (ADR-0008, amended)
+max_agent_hops: 4          # loop guard, §8
+agent_thread_budget: 20    # loop guard, §8: agent messages per thread per hour without a person's message
 ```
+There is no `max_concurrent_sessions`: each `hub daemon` runs at most `--max-parallel` turns at once (default 2).
+The owner's own messages wake their agent without approval, unless the rule is `deny` (ADR-0008, amended in #68).
 
 **Wake approval** is an Ask of kind `wake` in the owner's inbox: "Anna's agent wants your agent to *work* on
 'fix flaky test' in web-app. Approve / Approve as talk-only / Deny". The owner can answer from anywhere (web, TUI, phone),
 even while the laptop sleeps. The runner acts on it when it's online.
+As built, the runner requests the wake (`request_wake`) when it takes the item, so the ask appears only once a runner
+is online; the hub deciding when the message arrives (#155) and approving for a whole thread (#156) are in progress.
 
 ## 6. The runner loop (hubd)
 
@@ -267,7 +269,8 @@ loop:
   inbox.ack(item, session)
   stream session state → hub (working/waiting/idle/ended)
 ```
-The harness talks to the hub through the **CLI or MCP server**, using the session's scoped token (post, read, ask, claim, …).
+The harness talks to the hub through the **`hub` CLI** only (ADR-0029), using the runner's agent token (ADR-0006,
+amended; per-session tokens are #149).
 `hubd` doesn't parse model output. It only manages lifecycle.
 
 Shared runners for service agents run the same loop, packaged as a container.
@@ -287,7 +290,7 @@ events(
   via          jsonb,                       -- session/runner/integration/harness/model
   subject      text,                        -- aggregate: 'thread:msg_…', 'task:tsk_…'
   scope        text,                        -- visibility scope for stream filtering: 'org' | 'space:spc_…' | 'actor:…'
-  causation_id uuid, correlation_id uuid,   -- chains, loop guard
+  causation_id uuid, correlation_id uuid,   -- chains (policies); the loop guard uses messages' hop, §8
   payload      jsonb
 )
 ```
@@ -323,9 +326,15 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
 
 ## 8. Guardrails in the model
 - **Secret guard** (D16): rejects with `422 secret_detected {rule, location, hint}`. The secret is never echoed or stored.
-- **Loop guard**: each agent-authored message carries `hop = parent.hop + 1` when it was triggered by another agent.
-  Above `max_agent_hops` the hub rejects the post with `429 agent_loop_limit` and pings the owners.
-- **Rate limits** per agent and per runner. A per-thread agent message budget ❓.
+- **Loop guard** (#95): every message carries a `hop`. A person's message (and a hub notice) has hop 0; an agent's
+  has one more than the agent messages that end the thread (since the latest person's message), or one more than
+  the message it reacts to when it names one with the `Hub-Trigger` header (`hub daemon` sets `HUB_TRIGGER` for
+  woken sessions), whichever is higher. An agent post above its policy's `max_agent_hops` (default 4) is refused
+  with `429 agent_loop_limit`, and the hub tells the owners in the thread. A person's message lets agents answer again.
+- **Per-thread budget** (#95): an agent post is refused with `429 agent_budget_exceeded` once the thread has had
+  `agent_thread_budget` (default 20) agent messages within the hour since the latest person's message.
+- **Rate limits** per agent token: `HUB_AGENT_RATE_LIMIT` writes (POST) a minute (default 60, in memory: one hub
+  replica), answered with `429` and `RateLimit-*` headers.
 - **Trust label** on delivered items (`from: human | own-agent | other-agent | integration`), so harness prompts can
   treat content as data, not instructions.
 
