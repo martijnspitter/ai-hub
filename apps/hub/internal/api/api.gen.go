@@ -1547,6 +1547,9 @@ type FinishSubAgentRequest struct {
 	InputTokens  *int     `json:"input_tokens,omitempty"`
 	OutputTokens *int     `json:"output_tokens,omitempty"`
 
+	// Reason Why it failed, e.g. that the runner never issued the swarm's key.
+	Reason *string `json:"reason,omitempty"`
+
 	// State How a sub-agent ended.
 	State SubAgentEndState `json:"state"`
 }
@@ -2097,6 +2100,9 @@ type SubAgent struct {
 	Number       int  `json:"number"`
 	OutputTokens *int `json:"output_tokens"`
 
+	// Reason Why it failed, when the runner says.
+	Reason *string `json:"reason"`
+
 	// RunnerId The runner that runs it; null until one took it.
 	RunnerId *string `json:"runner_id"`
 
@@ -2127,6 +2133,9 @@ type Swarm struct {
 
 	// Id `swm_…`
 	Id string `json:"id"`
+
+	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
+	KeyHash string `json:"key_hash"`
 
 	// MaxSubAgents How many sub-agents may be at work at once.
 	MaxSubAgents int `json:"max_sub_agents"`
@@ -2527,6 +2536,9 @@ type SubAgentNumber = int
 
 // SwarmId defines model for SwarmId.
 type SwarmId = string
+
+// SwarmKey defines model for SwarmKey.
+type SwarmKey = string
 
 // TaskId defines model for TaskId.
 type TaskId = string
@@ -3270,6 +3282,11 @@ type StartSwarmParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
 }
 
 // GetSwarmParams defines parameters for GetSwarm.
@@ -3303,6 +3320,11 @@ type AddSubAgentParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
 }
 
 // FinishSubAgentParams defines parameters for FinishSubAgent.
@@ -9194,6 +9216,25 @@ func (siw *ServerInterfaceWrapper) StartSwarm(w http.ResponseWriter, r *http.Req
 
 	}
 
+	// ------------- Optional header parameter "Hub-Swarm-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Swarm-Key")]; found {
+		var HubSwarmKey SwarmKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Swarm-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Swarm-Key", valueList[0], &HubSwarmKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Swarm-Key", Err: err})
+			return
+		}
+
+		params.HubSwarmKey = &HubSwarmKey
+
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.StartSwarm(w, r, params)
 	}))
@@ -9444,6 +9485,25 @@ func (siw *ServerInterfaceWrapper) AddSubAgent(w http.ResponseWriter, r *http.Re
 		}
 
 		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Swarm-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Swarm-Key")]; found {
+		var HubSwarmKey SwarmKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Swarm-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Swarm-Key", valueList[0], &HubSwarmKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Swarm-Key", Err: err})
+			return
+		}
+
+		params.HubSwarmKey = &HubSwarmKey
 
 	}
 

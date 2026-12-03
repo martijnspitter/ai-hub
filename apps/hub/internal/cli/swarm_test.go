@@ -23,6 +23,11 @@ func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
 	}
 
 	t.Setenv("HUB_TOKEN", agentToken)
+	// Without the swarm key only an owner's work-mode turn has, even the agent can't start one.
+	if code, _, errOut := run(t, "swarm", "start", "Migrate the billing tests"); code == ExitOK || !strings.Contains(errOut, "swarm_needs_owner_work") {
+		t.Fatalf("starting without a swarm key: %d %q", code, errOut)
+	}
+	t.Setenv("HUB_SWARM_KEY", "lead-key")
 	code, out, errOut := run(t, "--json", "swarm", "start", "Migrate the billing tests", "--max-sub-agents", "2")
 	if code != ExitOK {
 		t.Fatalf("swarm start: %d %s", code, errOut)

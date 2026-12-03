@@ -1860,7 +1860,7 @@ export interface paths {
          * Start a swarm
          * @description Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
          *     hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-         *     add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+         *     add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
          */
         post: operations["start_swarm"];
         delete?: never;
@@ -1903,7 +1903,7 @@ export interface paths {
          * @description Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
          *     thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
          *     it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-         *     (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+         *     (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
          */
         post: operations["add_sub_agent"];
         delete?: never;
@@ -3322,6 +3322,8 @@ export interface components {
             thread_id: string;
             brief: string;
             state: components["schemas"]["SubAgentState"];
+            /** @description Why it failed, when the runner says. */
+            reason: string | null;
             /** @description The runner that runs it; null until one took it. */
             runner_id: string | null;
             /**
@@ -3347,6 +3349,8 @@ export interface components {
             state: components["schemas"]["SwarmState"];
             /** @description How many sub-agents may be at work at once. */
             max_sub_agents: number;
+            /** @description The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued. */
+            key_hash: string;
             sub_agents: components["schemas"]["SubAgent"][];
             /** Format: date-time */
             created_at: string;
@@ -3369,6 +3373,8 @@ export interface components {
         };
         FinishSubAgentRequest: {
             state: components["schemas"]["SubAgentEndState"];
+            /** @description Why it failed, e.g. that the runner never issued the swarm's key. */
+            reason?: string;
             /** Format: double */
             cost_usd?: number;
             input_tokens?: number;
@@ -3428,6 +3434,12 @@ export interface components {
         Trigger: string;
         /** @description A short label for the agent session, for provenance. */
         SessionLabel: string;
+        /**
+         * @description The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+         *     a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+         *     hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+         */
+        SwarmKey: string;
         /**
          * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
          *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
@@ -8130,6 +8142,7 @@ export interface operations {
                      *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4ht",
                      *           "state": "working",
                      *           "max_sub_agents": 3,
+                     *           "key_hash": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
                      *           "sub_agents": [
                      *             {
                      *               "number": 1,
@@ -8137,6 +8150,7 @@ export interface operations {
                      *               "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hu",
                      *               "brief": "Port the invoice tests to the new fixtures.",
                      *               "state": "running",
+                     *               "reason": null,
                      *               "runner_id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
                      *               "cost_usd": null,
                      *               "input_tokens": null,
@@ -8171,6 +8185,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+                 *     a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+                 *     hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+                 */
+                "Hub-Swarm-Key"?: components["parameters"]["SwarmKey"];
             };
             path?: never;
             cookie?: never;
@@ -8238,6 +8258,12 @@ export interface operations {
                 "Hub-Harness"?: components["parameters"]["Harness"];
                 /** @description A short label for the agent session, for provenance. */
                 "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+                 *     a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+                 *     hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+                 */
+                "Hub-Swarm-Key"?: components["parameters"]["SwarmKey"];
             };
             path: {
                 /** @description Swarm id (`swm_…`). */

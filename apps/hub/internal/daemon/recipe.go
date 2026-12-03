@@ -51,17 +51,19 @@ var (
 		WorkResume: piWorkArgs,
 	}
 	// ClaudeCode is Claude Code's recipe (tested with Claude Code 2.1.322). Talk mode: only Read, Grep, Glob and
-	// Bash are available, Bash only for `hub …`, and anything else is denied without asking (dontAsk). The prompt
+	// Bash are available, Bash only for `hub …` but never `hub swarm` (#175: talk mode must not start sub-agents), and anything else is denied without asking (dontAsk). The prompt
 	// goes right after -p: --tools and --allowedTools take several values.
 	ClaudeCode = Recipe{
 		Harness: "claude-code", Bin: "claude", ModelFlag: "--model",
 		Start: []string{
 			"-p", "{prompt}", "--session-id", "{session}", "--permission-mode", "dontAsk",
 			"--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(hub *)",
+			"--disallowedTools", "Bash(hub swarm *)",
 		},
 		Resume: []string{
 			"-p", "{prompt}", "--resume", "{session}", "--permission-mode", "dontAsk",
 			"--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(hub *)",
+			"--disallowedTools", "Bash(hub swarm *)",
 		},
 		// Work mode: no tool restriction, the owner's own Claude settings and permission rules apply. JSON output
 		// lists the commands that were denied (permission_denials).

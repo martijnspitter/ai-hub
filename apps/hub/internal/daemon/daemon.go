@@ -46,6 +46,7 @@ type Config struct {
 	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default
 	MaxSubAgents  int           // sub-agents that run at once on this machine (default 4)
 	SwarmPoll     time.Duration // how often it looks for sub-agents to start or stop (default 5s)
+	SwarmKeyFile  string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
 	MaxParallel   int           // turns that run at once, in different threads (default 2)
 	FreshFor      time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
 	Hold          time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
@@ -121,6 +122,7 @@ type Daemon struct {
 	threads   map[string]*threadQueue       // threads with items waiting for, or in, a turn
 	attempts  map[string]int                // failed turns per item
 	turns     int                           // turns running now: the runner is working while there are any
+	swarmKeys map[string]bool               // SHA-256 (hex) of the swarm keys issued to owner work-mode turns (#175)
 	subAgents map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg        sync.WaitGroup
 
@@ -137,10 +139,12 @@ type threadQueue struct {
 // New creates a daemon.
 func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
-	return &Daemon{
+	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
 	}
+	d.loadSwarmKeys()
+	return d
 }
 
 // Holder is this process's name on the hub's session holds.

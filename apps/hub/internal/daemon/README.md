@@ -103,6 +103,12 @@ thread, never start sub-agents). A sub-agent is a **session of your agent**, not
 "Anna's agent › sub-agent 2" (`HUB_SESSION_LABEL`), and nobody can mention, message or wake it, because it has no handle. It
 runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swarm stop` makes the daemon stop the harness
 (`stopped`). Cost and tokens are reported when the harness says (Claude Code's JSON output; pi gives none).
+- **Swarm key (ADR-0029):** a sub-agent runs with your rights, so only **your own work-mode turn** may start one. The daemon gives
+  exactly those turns a random `HUB_SWARM_KEY` (env, never argv or logs; never talk mode, a handoff's work or a sub-agent); `hub swarm
+  start` and `add` send it (`Hub-Swarm-Key`), the hub refuses `start_swarm` without one (403 `swarm_needs_owner_work`), keeps only its
+  SHA-256 on the swarm and accepts `add_sub_agent` only with that same key. The daemon runs sub-agents **only for swarms whose hash is a
+  key it issued** (remembered as hashes in `<user cache dir>/ai-hub/swarm-keys.json`, 0600, so a restart keeps them); any other
+  requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode also denies `Bash(hub swarm *)`.
 - **Models:** `--model` / `HUB_DAEMON_MODEL` for your agent's own sessions, `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` for
   sub-agents (the harness's `--model`; the daemon is per harness, so these are per harness). Unset: the harness's default.
 - **Limits:** the hub allows `HUB_MAX_SUB_AGENTS` (default 4) sub-agents at work per swarm, and the swarm may ask for fewer;

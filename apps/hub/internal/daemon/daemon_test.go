@@ -63,6 +63,10 @@ type Turn struct {
 	Home         string    `json:"home"`
 	SecretInEnv  bool      `json:"secret_in_env"`
 	Canary       bool      `json:"canary"`
+	SwarmKey     bool      `json:"swarm_key"`
+	SwarmStart   int       `json:"swarm_start"`
+	SwarmAdd     int       `json:"swarm_add"`
+	SwarmSecret  bool      `json:"swarm_secret"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -252,7 +256,7 @@ func (r rig) config(recipe daemon.Recipe, env ...string) daemon.Config {
 	return daemon.Config{
 		API: r.agent, Server: r.base, TokenFile: r.tokenFile, Recipe: recipe, Home: r.workdir,
 		Env:  append(append(os.Environ(), "HUB_TOKEN="+r.token, "FAKE_HARNESS_LOG="+r.log), env...),
-		Poll: 5 * time.Second, Hold: 30 * time.Second,
+		Poll: 5 * time.Second, Hold: 30 * time.Second, SwarmKeyFile: filepath.Join(filepath.Dir(r.log), "swarm-keys.json"),
 	}
 }
 

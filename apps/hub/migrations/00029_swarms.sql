@@ -12,6 +12,7 @@ CREATE TABLE swarms (
     channel_id     text        NOT NULL,                    -- its swarm channel (spc_…): not a foreign key, another module's read model
     state          text        NOT NULL CHECK (state IN ('working', 'stopped')),
     max_sub_agents integer     NOT NULL,
+    key_hash       text        NOT NULL,                    -- SHA-256 (hex) of the swarm key of the owner's work-mode turn that started it
     created_at     timestamptz NOT NULL,
     updated_at     timestamptz NOT NULL,
     seq            bigint      NOT NULL                     -- seq of swarm.started: order + cursor
@@ -23,6 +24,7 @@ CREATE TABLE swarm_sub_agents (
     number        integer     NOT NULL,                     -- "sub-agent 2"
     thread_id     text        NOT NULL,                     -- its brief's thread in the swarm channel
     brief         text        NOT NULL,
+    reason        text,                                     -- why it failed, when the runner says
     state         text        NOT NULL CHECK (state IN ('requested', 'running', 'stopping', 'done', 'failed', 'stopped')),
     runner_id     text,                                     -- the runner that runs it
     cost_usd      double precision,                                 -- reported by the harness, when it says

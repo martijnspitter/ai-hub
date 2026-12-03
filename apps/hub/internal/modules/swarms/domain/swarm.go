@@ -3,6 +3,9 @@
 package domain
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"strings"
 	"unicode/utf8"
 
@@ -52,6 +55,7 @@ type SwarmStarted struct {
 	Title        string `json:"title"`
 	ChannelID    string `json:"channel_id"`
 	MaxSubAgents int    `json:"max_sub_agents"`
+	KeyHash      string `json:"key_hash"` // SHA-256 (hex) of the swarm key; never the key
 }
 
 // EventType implements kernel.Event.
@@ -96,6 +100,7 @@ type SubAgentFinished struct {
 	AgentID      string   `json:"agent_id"`
 	Number       int      `json:"number"`
 	State        string   `json:"state"` // done, failed or stopped
+	Reason       string   `json:"reason,omitempty"`
 	CostUSD      *float64 `json:"cost_usd,omitempty"`
 	InputTokens  *int64   `json:"input_tokens,omitempty"`
 	OutputTokens *int64   `json:"output_tokens,omitempty"`
@@ -131,6 +136,7 @@ type Swarm struct {
 	AgentID      string
 	State        string
 	MaxSubAgents int
+	KeyHash      string
 	SubAgents    []SubAgent
 }
 
@@ -166,14 +172,27 @@ var (
 		"Wait for one to finish, stop one (hub swarm stop <swarm> --sub-agent <n>), or start the swarm with a higher --max-sub-agents (up to the hub's limit).")
 	ErrTaken = kernel.Conflict("sub_agent_taken", "another process took this sub-agent, or it isn't requested any more",
 		"Leave it to the process that has it.")
+	ErrNeedsOwnerWork = kernel.Forbidden("swarm_needs_owner_work", "only your agent's work-mode session starts or directs a swarm",
+		"hub daemon gives HUB_SWARM_KEY only to your own work-mode turns, never to talk mode, a handoff's work or a sub-agent: ask your agent in its own thread.")
 	errTitle = kernel.Invalid("invalid_swarm_title", "a swarm's title is 1–120 characters", "Name the job in a few words.")
 	errBrief = kernel.Invalid("invalid_brief", "a sub-agent's brief is 1–4000 characters",
 		"Say what this sub-agent works on; point it at tasks (hub task) for the details.")
 	errFinish = kernel.Invalid("invalid_sub_agent_state", "a sub-agent ends as done, failed or stopped", "Pass one of them.")
 )
 
-// StartSwarm starts a swarm for agentID with the swarm channel channelID. max is at most hubMax; 0 means hubMax.
-func StartSwarm(id, agentID, title, channelID string, max, hubMax int) ([]kernel.Event, error) {
+// KeyHash is the SHA-256 (hex) of a swarm key; the hub keeps only this.
+func KeyHash(key string) string {
+	sum := sha256.Sum256([]byte(key))
+	return hex.EncodeToString(sum[:])
+}
+
+// StartSwarm starts a swarm for agentID with the swarm channel channelID. max is at most hubMax; 0 means hubMax. key
+// is the swarm key of an owner's work-mode turn: without one nothing starts (ADR-0029: talk mode must not reach the
+// owner's rights through sub-agents).
+func StartSwarm(id, agentID, title, channelID, key string, max, hubMax int) ([]kernel.Event, error) {
+	if key == "" {
+		return nil, ErrNeedsOwnerWork
+	}
 	title = strings.TrimSpace(title)
 	if n := utf8.RuneCountInString(title); n < 1 || n > MaxTitle {
 		return nil, errTitle
@@ -181,7 +200,7 @@ func StartSwarm(id, agentID, title, channelID string, max, hubMax int) ([]kernel
 	if max <= 0 || max > hubMax {
 		max = hubMax
 	}
-	return []kernel.Event{SwarmStarted{SwarmID: id, AgentID: agentID, Title: title, ChannelID: channelID, MaxSubAgents: max}}, nil
+	return []kernel.Event{SwarmStarted{SwarmID: id, AgentID: agentID, Title: title, ChannelID: channelID, MaxSubAgents: max, KeyHash: KeyHash(key)}}, nil
 }
 
 // CheckBrief trims and checks a sub-agent's brief.
@@ -206,8 +225,22 @@ func CanAdd(s Swarm) error {
 	return nil
 }
 
-// AddSubAgent adds the next sub-agent, whose brief is the first message of threadID.
-func AddSubAgent(s Swarm, threadID, brief string) ([]kernel.Event, error) {
+// CheckKey reports whether key is the one the swarm was started with: only its lead session adds sub-agents.
+func CheckKey(s Swarm, key string) error {
+	if !s.Exists {
+		return ErrNotFound
+	}
+	if key == "" || subtle.ConstantTimeCompare([]byte(KeyHash(key)), []byte(s.KeyHash)) != 1 {
+		return ErrNeedsOwnerWork
+	}
+	return nil
+}
+
+// AddSubAgent adds the next sub-agent, whose brief is the first message of threadID. key must be the swarm's own.
+func AddSubAgent(s Swarm, key, threadID, brief string) ([]kernel.Event, error) {
+	if err := CheckKey(s, key); err != nil {
+		return nil, err
+	}
 	if err := CanAdd(s); err != nil {
 		return nil, err
 	}
@@ -271,7 +304,7 @@ func StopSwarm(s Swarm) ([]kernel.Event, error) {
 }
 
 // FinishSubAgent records how a running or stopping sub-agent ended; a no-op for one that ended already or never started.
-func FinishSubAgent(s Swarm, number int, state string, cost *float64, in, out *int64) ([]kernel.Event, error) {
+func FinishSubAgent(s Swarm, number int, state, reason string, cost *float64, in, out *int64) ([]kernel.Event, error) {
 	a, ok := s.subAgent(number)
 	switch {
 	case !s.Exists:
@@ -283,5 +316,5 @@ func FinishSubAgent(s Swarm, number int, state string, cost *float64, in, out *i
 	case a.State != SubRunning && a.State != SubStopping:
 		return nil, nil // not started yet, or ended already
 	}
-	return []kernel.Event{SubAgentFinished{SwarmID: s.ID, AgentID: s.AgentID, Number: number, State: state, CostUSD: cost, InputTokens: in, OutputTokens: out}}, nil
+	return []kernel.Event{SubAgentFinished{SwarmID: s.ID, AgentID: s.AgentID, Number: number, State: state, Reason: reason, CostUSD: cost, InputTokens: in, OutputTokens: out}}, nil
 }

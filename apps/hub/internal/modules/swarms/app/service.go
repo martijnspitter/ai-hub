@@ -160,11 +160,11 @@ func (s *Service) views(ctx context.Context, agentID string, rows []store.Swarm)
 }
 
 // Start starts a swarm for a's agent: it opens the swarm channel, then the swarm at work. Agent tokens only.
-func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, title string, max int) (SwarmView, error) {
+func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, key, title string, max int) (SwarmView, error) {
 	if a.Kind != auth.KindAgent {
 		return SwarmView{}, domain.ErrAgentsOnly
 	}
-	if _, err := domain.StartSwarm("", a.ID, title, "", max, s.maxSubAgents); err != nil {
+	if _, err := domain.StartSwarm("", a.ID, title, "", key, max, s.maxSubAgents); err != nil {
 		return SwarmView{}, err // checked before the channel is opened
 	}
 	channelID, err := s.channels.OpenSwarmChannel(ctx, a, idemKey+"/channel", title)
@@ -174,7 +174,7 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, title string
 	id := kernel.NewID("swm")
 	out, err := eventstore.Execute(ctx, s.events, a.Command("start_swarm", idemKey, eventstore.HashRequest(title, max)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			events, err := domain.StartSwarm(id, a.ID, title, channelID, max, s.maxSubAgents)
+			events, err := domain.StartSwarm(id, a.ID, title, channelID, key, max, s.maxSubAgents)
 			return decision(a.ID, id, events, err)
 		})
 	if err != nil {
@@ -184,13 +184,16 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, title string
 }
 
 // Add adds a sub-agent whose brief starts a thread in the swarm channel. Agent tokens only.
-func (s *Service) Add(ctx context.Context, a auth.Actor, idemKey, swarmID, brief string) (SwarmView, error) {
+func (s *Service) Add(ctx context.Context, a auth.Actor, idemKey, key, swarmID, brief string) (SwarmView, error) {
 	if a.Kind != auth.KindAgent {
 		return SwarmView{}, domain.ErrAgentsOnly
 	}
 	cur, err := s.Swarm(ctx, a, swarmID)
 	if err != nil {
 		return SwarmView{}, err
+	}
+	if err := domain.CheckKey(toSwarm(cur.Swarm, cur.SubAgents), key); err != nil {
+		return SwarmView{}, err // before the brief is posted
 	}
 	if brief, err = domain.CheckBrief(brief); err != nil {
 		return SwarmView{}, err
@@ -203,7 +206,7 @@ func (s *Service) Add(ctx context.Context, a auth.Actor, idemKey, swarmID, brief
 		return SwarmView{}, err
 	}
 	return s.change(ctx, a, "add_sub_agent", idemKey, eventstore.HashRequest(swarmID, brief), swarmID,
-		func(sw domain.Swarm) ([]kernel.Event, error) { return domain.AddSubAgent(sw, threadID, brief) })
+		func(sw domain.Swarm) ([]kernel.Event, error) { return domain.AddSubAgent(sw, key, threadID, brief) })
 }
 
 // Stop stops sub-agent number of the swarm, or the whole swarm when number is 0, and archives its channel then.
@@ -235,13 +238,13 @@ func (s *Service) StartSubAgent(ctx context.Context, a auth.Actor, idemKey, swar
 }
 
 // Finish records how a sub-agent ended. Agent tokens only.
-func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, swarmID string, number int, state string, cost *float64, in, out *int64) (SwarmView, error) {
+func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, swarmID string, number int, state, reason string, cost *float64, in, out *int64) (SwarmView, error) {
 	if a.Kind != auth.KindAgent {
 		return SwarmView{}, domain.ErrAgentsOnly
 	}
-	return s.change(ctx, a, "finish_sub_agent", idemKey, eventstore.HashRequest(swarmID, number, state, cost, in, out), swarmID,
+	return s.change(ctx, a, "finish_sub_agent", idemKey, eventstore.HashRequest(swarmID, number, state, reason, cost, in, out), swarmID,
 		func(sw domain.Swarm) ([]kernel.Event, error) {
-			return domain.FinishSubAgent(sw, number, state, cost, in, out)
+			return domain.FinishSubAgent(sw, number, state, reason, cost, in, out)
 		})
 }
 
@@ -271,7 +274,7 @@ func (s *Service) change(ctx context.Context, a auth.Actor, op, idemKey, hash, s
 }
 
 func toSwarm(row store.Swarm, subs []store.SwarmSubAgent) domain.Swarm {
-	sw := domain.Swarm{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State, MaxSubAgents: int(row.MaxSubAgents)}
+	sw := domain.Swarm{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State, MaxSubAgents: int(row.MaxSubAgents), KeyHash: row.KeyHash}
 	for _, sub := range subs {
 		sw.SubAgents = append(sw.SubAgents, domain.SubAgent{Number: int(sub.Number), State: sub.State})
 	}

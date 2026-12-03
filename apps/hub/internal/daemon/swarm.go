@@ -39,12 +39,33 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 	}
 	for _, sw := range resp.JSON200.Data {
 		for _, sub := range sw.SubAgents {
-			if sub.State == client.SubAgentStateRequested {
-				d.takeSubAgent(ctx, sw, sub)
+			if sub.State != client.SubAgentStateRequested {
+				continue
 			}
+			if !d.issuedSwarmKey(sw.KeyHash) {
+				d.refuseSwarm(ctx, sw, sub)
+				continue
+			}
+			d.takeSubAgent(ctx, sw, sub)
 		}
 	}
 	d.stopSubAgents(ctx)
+}
+
+// refuseSwarm refuses a sub-agent of a swarm whose key this daemon never issued (a forged key, or a swarm started
+// from elsewhere): nothing runs, the sub-agent fails with the reason and the swarm stops.
+func (d *Daemon) refuseSwarm(ctx context.Context, sw client.Swarm, sub client.SubAgent) {
+	log := d.log.With("swarm", sw.Id, "sub_agent", sub.Number)
+	log.WarnContext(ctx, "refusing a sub-agent: its swarm wasn't started by an owner work-mode turn of this daemon")
+	taken, err := d.cfg.API.StartSubAgentWithResponse(ctx, sw.Id, sub.Number, &client.StartSubAgentParams{IdempotencyKey: uuid.NewString()})
+	if err != nil || taken.JSON200 == nil {
+		return // someone else has it; try again next poll if it is still requested
+	}
+	d.finishSubAgent(sw.Id, sub.Number, client.SubAgentEndStateFailed, Usage{}, "refused: the swarm key wasn't issued by this daemon to an owner work-mode turn", log)
+	stopped, err := d.cfg.API.StopSwarmWithResponse(ctx, sw.Id, &client.StopSwarmParams{IdempotencyKey: uuid.NewString()}, client.StopSwarmJSONRequestBody{})
+	if err != nil || stopped.JSON200 == nil {
+		log.WarnContext(ctx, "couldn't stop the refused swarm", "error", err)
+	}
 }
 
 // takeSubAgent starts the sub-agent here when there is room and no other process took it first.
@@ -114,7 +135,7 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		d.mu.Unlock()
 	}()
 	state, usage := client.SubAgentEndStateFailed, Usage{}
-	defer func() { d.finishSubAgent(sw.Id, sub.Number, state, usage, log) }()
+	defer func() { d.finishSubAgent(sw.Id, sub.Number, state, usage, "", log) }()
 
 	c, err := d.start(runCtx, sub.ThreadId, client.WakeModeWork)
 	if err != nil {
@@ -150,10 +171,10 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 
 // finishSubAgent reports how a sub-agent ended, on its own context: a sub-agent that ended because the daemon itself
 // stops still reports.
-func (d *Daemon) finishSubAgent(swarmID string, number int, state client.SubAgentEndState, u Usage, log *slog.Logger) {
+func (d *Daemon) finishSubAgent(swarmID string, number int, state client.SubAgentEndState, u Usage, reason string, log *slog.Logger) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	req := client.FinishSubAgentRequest{State: state, CostUsd: u.CostUSD, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens}
+	req := client.FinishSubAgentRequest{State: state, CostUsd: u.CostUSD, InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, Reason: optional(reason)}
 	resp, err := d.cfg.API.FinishSubAgentWithResponse(ctx, swarmID, number, &client.FinishSubAgentParams{IdempotencyKey: uuid.NewString()}, req)
 	if err == nil && resp.JSON200 == nil {
 		err = fmt.Errorf("finish_sub_agent: %w", problemError("finish_sub_agent", resp.StatusCode(), resp.ApplicationproblemJSONDefault))

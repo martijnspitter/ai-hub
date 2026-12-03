@@ -153,7 +153,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 
 	denied, err := d.exec(ctx, execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.cfg.Model,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.cfg.Model, swarmKey: d.swarmKeyFor(mode, forOthers),
 	})
 	stopRenewing()
 	switch {
@@ -236,7 +236,7 @@ func harnessUsage(out []byte) Usage {
 }
 
 // hubEnv are the variables a woken session gets from the daemon instead of the daemon's environment.
-var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO"}
+var hubEnv = []string{"HUB_TOKEN", "HUB_TOKEN_FILE", "HUB_AS", "HUB_SERVER", "HUB_HARNESS", "HUB_SESSION_LABEL", "HUB_TRIGGER", "HUB_REPO", "HUB_SWARM_KEY"}
 
 // execTurn is one turn of the harness.
 type execTurn struct {
@@ -246,6 +246,7 @@ type execTurn struct {
 	spaceID   string
 	trigger   string // the message that woke it
 	mode      client.WakeMode
+	swarmKey  string // HUB_SWARM_KEY: only an owner's own work-mode turn gets one (#175); never in argv or logs
 	forOthers bool   // work mode for someone else (a handoff, #173): always isolated, never with the owner's permission opt-in
 	dir       string // where it runs: the home folder, or a work session's worktree
 	branch    string // the worktree's branch; "" when it runs in the home folder
@@ -288,6 +289,9 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	}
 	if d.cfg.Repo != "" {
 		hubVars = append(hubVars, "HUB_REPO="+d.cfg.Repo)
+	}
+	if t.swarmKey != "" {
+		hubVars = append(hubVars, "HUB_SWARM_KEY="+t.swarmKey)
 	}
 	name, argv := r.Bin, args
 	var env []string

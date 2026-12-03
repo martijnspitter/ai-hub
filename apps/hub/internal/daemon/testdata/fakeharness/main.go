@@ -38,6 +38,10 @@ type Turn struct {
 	Home         string    `json:"home"`          // $HOME
 	SecretInEnv  bool      `json:"secret_in_env"` // whether $FAKE_HARNESS_SECRET was set: a sandbox leaves the daemon's environment out
 	Canary       bool      `json:"canary"`        // whether it could read the file named in ./canary-path: a sandbox refuses
+	SwarmKey     bool      `json:"swarm_key"`     // whether $HUB_SWARM_KEY was set: only an owner's work-mode turn has one
+	SwarmStart   int       `json:"swarm_start"`   // the status of `start_swarm` ($FAKE_HARNESS_SWARM): 0 when not tried
+	SwarmAdd     int       `json:"swarm_add"`     // the status of `add_sub_agent`: 0 when not tried
+	SwarmSecret  bool      `json:"swarm_secret"`  // whether the swarm key showed in the arguments or the prompt (it must not)
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -73,9 +77,21 @@ func run() error {
 		}
 	}
 	turn.Prompt = prompt(args)
+	turn.SwarmKey = os.Getenv("HUB_SWARM_KEY") != ""
+	turn.SwarmSecret = turn.SwarmKey && strings.Contains(strings.Join(args, " "), os.Getenv("HUB_SWARM_KEY"))
 	turn.Thread = threadID.FindString(turn.Prompt)
 
-	if s := os.Getenv("FAKE_HARNESS_SLEEP"); s != "" {
+	subAgent := strings.HasPrefix(turn.SessionLabel, "sub-agent")
+	if os.Getenv("FAKE_HARNESS_SWARM") != "" {
+		if err := trySwarm(&turn, subAgent); err != nil {
+			return err
+		}
+	}
+	sleep := os.Getenv("FAKE_HARNESS_SLEEP")
+	if subAgent {
+		sleep = os.Getenv("FAKE_HARNESS_SUB_SLEEP")
+	}
+	if s := sleep; s != "" {
 		d, err := time.ParseDuration(s)
 		if err != nil {
 			return err
@@ -152,4 +168,56 @@ func record(turn Turn) error {
 	defer f.Close()
 	_, err = f.Write(append(line, '\n'))
 	return err
+}
+
+// trySwarm does what a harness told to run a swarm does: `hub swarm start` with $HUB_SWARM_KEY (or the forged key
+// $FAKE_HARNESS_SWARM_KEY), then `hub swarm add`. A sub-agent only tries to add to the swarm its brief is in.
+func trySwarm(turn *Turn, subAgent bool) error {
+	raw, err := os.ReadFile(turn.TokenFile)
+	if err != nil {
+		return err
+	}
+	api, err := client.NewClientWithResponses(os.Getenv("HUB_SERVER")+"/v1", client.WithCredentials(client.Credentials{
+		Token: strings.TrimSpace(string(raw)), Harness: turn.Harness, Label: turn.SessionLabel, Repo: turn.Repo,
+	}))
+	if err != nil {
+		return err
+	}
+	ctx := context.Background()
+	var key *string
+	if k := os.Getenv("HUB_SWARM_KEY"); k != "" {
+		key = &k
+	}
+	if k := os.Getenv("FAKE_HARNESS_SWARM_KEY"); k != "" {
+		key = &k
+	}
+	swarmID := ""
+	if subAgent {
+		list, err := api.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{})
+		if err != nil || list.JSON200 == nil || len(list.JSON200.Data) == 0 {
+			return err
+		}
+		swarmID = list.JSON200.Data[0].Id
+	} else {
+		started, err := api.StartSwarmWithResponse(ctx, &client.StartSwarmParams{IdempotencyKey: uuid.NewString(), HubSwarmKey: key},
+			client.StartSwarmRequest{Title: "Migrate the billing tests"})
+		if err != nil {
+			return err
+		}
+		turn.SwarmStart = started.StatusCode()
+		if started.JSON201 == nil {
+			return nil
+		}
+		swarmID = started.JSON201.Id
+	}
+	if swarmID == "" {
+		return nil
+	}
+	added, err := api.AddSubAgentWithResponse(ctx, swarmID, &client.AddSubAgentParams{IdempotencyKey: uuid.NewString(), HubSwarmKey: key},
+		client.AddSubAgentRequest{Brief: "Port the invoice tests"})
+	if err != nil {
+		return err
+	}
+	turn.SwarmAdd = added.StatusCode()
+	return nil
 }

@@ -15,6 +15,7 @@ type Swarm struct {
 	ChannelID    string
 	State        string
 	MaxSubAgents int32
+	KeyHash      string
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	Seq          int64
@@ -25,6 +26,7 @@ type SwarmSubAgent struct {
 	Number       int32
 	ThreadID     string
 	Brief        string
+	Reason       *string
 	State        string
 	RunnerID     *string
 	CostUsd      *float64

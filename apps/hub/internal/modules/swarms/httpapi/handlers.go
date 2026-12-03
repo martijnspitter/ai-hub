@@ -61,7 +61,7 @@ func (h *Swarms) StartSwarm(ctx context.Context, req api.StartSwarmRequestObject
 	if req.Body.MaxSubAgents != nil {
 		max = *req.Body.MaxSubAgents
 	}
-	v, err := h.svc.Start(ctx, a, req.Params.IdempotencyKey, req.Body.Title, max)
+	v, err := h.svc.Start(ctx, a, req.Params.IdempotencyKey, deref(req.Params.HubSwarmKey), req.Body.Title, max)
 	if err != nil {
 		return nil, err
 	}
@@ -87,7 +87,7 @@ func (h *Swarms) AddSubAgent(ctx context.Context, req api.AddSubAgentRequestObje
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.Add(ctx, a, req.Params.IdempotencyKey, req.SwarmId, req.Body.Brief)
+	v, err := h.svc.Add(ctx, a, req.Params.IdempotencyKey, deref(req.Params.HubSwarmKey), req.SwarmId, req.Body.Brief)
 	if err != nil {
 		return nil, err
 	}
@@ -140,7 +140,7 @@ func (h *Swarms) FinishSubAgent(ctx context.Context, req api.FinishSubAgentReque
 		n := int64(*b.OutputTokens)
 		out = &n
 	}
-	v, err := h.svc.Finish(ctx, a, req.Params.IdempotencyKey, req.SwarmId, req.Number, string(b.State), b.CostUsd, in, out)
+	v, err := h.svc.Finish(ctx, a, req.Params.IdempotencyKey, req.SwarmId, req.Number, string(b.State), deref(b.Reason), b.CostUsd, in, out)
 	if err != nil {
 		return nil, err
 	}
@@ -151,13 +151,13 @@ func toSwarm(v app.SwarmView) api.Swarm {
 	s := v.Swarm
 	agent := toActor(v.Agent)
 	out := api.Swarm{
-		Id: s.ID, Agent: agent, Title: s.Title, ChannelId: s.ChannelID, State: api.SwarmState(s.State), MaxSubAgents: int(s.MaxSubAgents),
+		Id: s.ID, Agent: agent, Title: s.Title, ChannelId: s.ChannelID, State: api.SwarmState(s.State), MaxSubAgents: int(s.MaxSubAgents), KeyHash: s.KeyHash,
 		SubAgents: make([]api.SubAgent, len(v.SubAgents)), CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 	}
 	for i, sub := range v.SubAgents {
 		a := api.SubAgent{
 			Number: int(sub.Number), Label: agent.DisplayName + " › sub-agent " + strconv.Itoa(int(sub.Number)), ThreadId: sub.ThreadID,
-			Brief: sub.Brief, State: api.SubAgentState(sub.State), RunnerId: sub.RunnerID, CostUsd: sub.CostUsd,
+			Brief: sub.Brief, State: api.SubAgentState(sub.State), Reason: sub.Reason, RunnerId: sub.RunnerID, CostUsd: sub.CostUsd,
 			CreatedAt: sub.CreatedAt, UpdatedAt: sub.UpdatedAt,
 		}
 		if sub.InputTokens != nil {
@@ -171,6 +171,13 @@ func toSwarm(v app.SwarmView) api.Swarm {
 		out.SubAgents[i] = a
 	}
 	return out
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func toActor(p auth.Profile) api.Actor {

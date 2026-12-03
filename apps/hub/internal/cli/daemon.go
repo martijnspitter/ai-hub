@@ -136,7 +136,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
 				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
-				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents,
+				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
 		},
@@ -485,4 +485,14 @@ func claudeCredential(file string) (string, error) {
 		return "ANTHROPIC_API_KEY=" + token, nil
 	}
 	return "CLAUDE_CODE_OAUTH_TOKEN=" + token, nil
+}
+
+// swarmKeyFile is where the daemon remembers the swarm keys it issued (their SHA-256 only), so a restart keeps running
+// the sub-agents of its swarms (#175). Empty when there is no user cache directory: then a restart forgets them.
+func swarmKeyFile() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "ai-hub", "swarm-keys.json")
 }

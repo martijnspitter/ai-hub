@@ -1545,6 +1545,9 @@ type FinishSubAgentRequest struct {
 	InputTokens  *int     `json:"input_tokens,omitempty"`
 	OutputTokens *int     `json:"output_tokens,omitempty"`
 
+	// Reason Why it failed, e.g. that the runner never issued the swarm's key.
+	Reason *string `json:"reason,omitempty"`
+
 	// State How a sub-agent ended.
 	State SubAgentEndState `json:"state"`
 }
@@ -2095,6 +2098,9 @@ type SubAgent struct {
 	Number       int  `json:"number"`
 	OutputTokens *int `json:"output_tokens"`
 
+	// Reason Why it failed, when the runner says.
+	Reason *string `json:"reason"`
+
 	// RunnerId The runner that runs it; null until one took it.
 	RunnerId *string `json:"runner_id"`
 
@@ -2125,6 +2131,9 @@ type Swarm struct {
 
 	// Id `swm_…`
 	Id string `json:"id"`
+
+	// KeyHash The SHA-256 (hex) of the swarm key it was started with. A runner runs sub-agents only for swarms whose hash matches a key it issued.
+	KeyHash string `json:"key_hash"`
 
 	// MaxSubAgents How many sub-agents may be at work at once.
 	MaxSubAgents int `json:"max_sub_agents"`
@@ -2525,6 +2534,9 @@ type SubAgentNumber = int
 
 // SwarmId defines model for SwarmId.
 type SwarmId = string
+
+// SwarmKey defines model for SwarmKey.
+type SwarmKey = string
 
 // TaskId defines model for TaskId.
 type TaskId = string
@@ -3268,6 +3280,11 @@ type StartSwarmParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
 }
 
 // GetSwarmParams defines parameters for GetSwarm.
@@ -3301,6 +3318,11 @@ type AddSubAgentParams struct {
 
 	// HubSessionLabel A short label for the agent session, for provenance.
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubSwarmKey The swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only an owner's work-mode turn (never a talk-mode session,
+	// a handoff's work or a sub-agent). `start_swarm` refuses a request without one (403 `swarm_needs_owner_work`), the
+	// hub keeps only its SHA-256, and `add_sub_agent` accepts only the key the swarm was started with.
+	HubSwarmKey *SwarmKey `json:"Hub-Swarm-Key,omitempty"`
 }
 
 // FinishSubAgentParams defines parameters for FinishSubAgent.
@@ -5215,7 +5237,7 @@ type ClientInterface interface {
 	//
 	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5226,7 +5248,7 @@ type ClientInterface interface {
 	//
 	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5267,7 +5289,7 @@ type ClientInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5279,7 +5301,7 @@ type ClientInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -7688,7 +7710,7 @@ func (c *Client) ListSwarms(ctx context.Context, params *ListSwarmsParams, reqEd
 //
 // Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 // hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 //
 // Takes any type of body and a specified content type.
 //
@@ -7709,7 +7731,7 @@ func (c *Client) StartSwarmWithBody(ctx context.Context, params *StartSwarmParam
 //
 // Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 // hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -7790,7 +7812,7 @@ func (c *Client) StopSwarm(ctx context.Context, swarmId SwarmId, params *StopSwa
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes any type of body and a specified content type.
 //
@@ -7812,7 +7834,7 @@ func (c *Client) AddSubAgentWithBody(ctx context.Context, swarmId SwarmId, param
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -13319,6 +13341,17 @@ func NewStartSwarmRequestWithBody(server string, params *StartSwarmParams, conte
 			req.Header.Set("Hub-Session-Label", headerParam2)
 		}
 
+		if params.HubSwarmKey != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Swarm-Key", *params.HubSwarmKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Swarm-Key", headerParam3)
+		}
+
 	}
 
 	return req, nil
@@ -13541,6 +13574,17 @@ func NewAddSubAgentRequestWithBody(server string, swarmId SwarmId, params *AddSu
 			}
 
 			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubSwarmKey != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Swarm-Key", *params.HubSwarmKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Swarm-Key", headerParam3)
 		}
 
 	}
@@ -16591,7 +16635,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16602,7 +16646,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 	// hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+	// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16645,7 +16689,7 @@ type ClientWithResponsesInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16657,7 +16701,7 @@ type ClientWithResponsesInterface interface {
 	// Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 	// thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 	// it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+	// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -23611,7 +23655,7 @@ func (c *ClientWithResponses) ListSwarmsWithResponse(ctx context.Context, params
 //
 // Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 // hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23628,7 +23672,7 @@ func (c *ClientWithResponses) StartSwarmWithBodyWithResponse(ctx context.Context
 //
 // Your agent starts a swarm for a job: the hub opens a **swarm channel** (only the swarm writes there; it is
 // hidden from channel lists and archived when the swarm stops) and the swarm at work. Add sub-agents with
-// add_sub_agent. Agent tokens only (403 `swarms_agents_only`): nobody but a personal agent runs sub-agents.
+// add_sub_agent. Agent tokens only (403 `swarms_agents_only`), and only with a swarm key (`Hub-Swarm-Key`): 403 `swarm_needs_owner_work` without one. Only an owner's work-mode turn has one, so a talk-mode session can't start sub-agents that run with the owner's rights (ADR-0029).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23695,7 +23739,7 @@ func (c *ClientWithResponses) StopSwarmWithResponse(ctx context.Context, swarmId
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23713,7 +23757,7 @@ func (c *ClientWithResponses) AddSubAgentWithBodyWithResponse(ctx context.Contex
 // Asks for one more sub-agent. The hub posts its `brief` as a thread in the swarm channel (the sub-agent's own
 // thread: it works in a worktree, on its own model, as a session of your agent's runner) and the runner starts
 // it. Fails with 409 `sub_agent_limit` while the swarm has as many sub-agents at work as it may
-// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only.
+// (`max_sub_agents`), and with 409 `swarm_stopped` once the swarm stopped. Agent tokens only, with the key the swarm was started with (403 `swarm_needs_owner_work` otherwise): only the lead session that started it adds sub-agents.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

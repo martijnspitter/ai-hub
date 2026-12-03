@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"os"
 	"strconv"
 
 	"github.com/spf13/cobra"
@@ -29,10 +30,21 @@ which is in no channel list and archived when the swarm stops; you read it from 
   hub swarm stop swm_… --sub-agent 2                                  # your agent: stop one sub-agent
   hub swarm stop swm_…                                                # your agent: the work is done
 
-Starting, adding and stopping need your agent's token (sub-agents are your agent's: nobody else directs them).`,
+Starting, adding and stopping need your agent's token (sub-agents are your agent's: nobody else directs them). Starting and
+adding also need the swarm key (HUB_SWARM_KEY) that hub daemon gives only your agent's own work-mode turns: talk mode,
+handoff work and sub-agents have none, so they can't start sub-agents that run with your rights.`,
 	}
 	cmd.AddCommand(newSwarmStartCmd(opts, stdout), newSwarmAddCmd(opts, stdout), newSwarmStatusCmd(opts, stdout), newSwarmStopCmd(opts, stdout))
 	return cmd
+}
+
+// swarmKey is the swarm key hub daemon gives only an agent's own work-mode turns (HUB_SWARM_KEY): the hub refuses to
+// start a swarm, or add to one, without the right one.
+func swarmKey() *string {
+	if key := os.Getenv("HUB_SWARM_KEY"); key != "" {
+		return &key
+	}
+	return nil
 }
 
 func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
@@ -51,7 +63,7 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if max > 0 {
 				req.MaxSubAgents = &max
 			}
-			resp, err := s.api.StartSwarmWithResponse(cmd.Context(), &client.StartSwarmParams{IdempotencyKey: newKey(key)}, req)
+			resp, err := s.api.StartSwarmWithResponse(cmd.Context(), &client.StartSwarmParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey()}, req)
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -77,7 +89,7 @@ func newSwarmAddCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.AddSubAgentWithResponse(cmd.Context(), args[0], &client.AddSubAgentParams{IdempotencyKey: newKey(key)},
+			resp, err := s.api.AddSubAgentWithResponse(cmd.Context(), args[0], &client.AddSubAgentParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey()},
 				client.AddSubAgentRequest{Brief: args[1]})
 			if err != nil {
 				return unreachable(s.server, err)

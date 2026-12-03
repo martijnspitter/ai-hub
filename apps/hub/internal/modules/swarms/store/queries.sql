@@ -1,6 +1,6 @@
 -- name: InsertSwarm :exec
-INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, created_at, updated_at, seq)
-VALUES ($1, $2, $3, $4, 'working', $5, $6, $6, $7);
+INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq)
+VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8);
 
 -- name: SetSwarmStopped :exec
 UPDATE swarms SET state = 'stopped', updated_at = $2 WHERE id = $1;
@@ -16,7 +16,7 @@ UPDATE swarm_sub_agents SET state = 'running', runner_id = $3, updated_at = $4 W
 UPDATE swarm_sub_agents SET state = 'stopping', updated_at = $3 WHERE swarm_id = $1 AND number = $2;
 
 -- name: SetSubAgentFinished :exec
-UPDATE swarm_sub_agents SET state = $3, cost_usd = $4, input_tokens = $5, output_tokens = $6, updated_at = $7
+UPDATE swarm_sub_agents SET state = $3, reason = $8, cost_usd = $4, input_tokens = $5, output_tokens = $6, updated_at = $7
 WHERE swarm_id = $1 AND number = $2;
 
 -- name: SwarmByID :one

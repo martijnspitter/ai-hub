@@ -9,7 +9,7 @@ import (
 
 func startSwarm(t *testing.T, c *client.ClientWithResponses, title string, max *int) client.Swarm {
 	t.Helper()
-	r, err := c.StartSwarmWithResponse(context.Background(), &client.StartSwarmParams{IdempotencyKey: key()},
+	r, err := c.StartSwarmWithResponse(context.Background(), &client.StartSwarmParams{IdempotencyKey: key(), HubSwarmKey: ptr("lead-key")},
 		client.StartSwarmRequest{Title: title, MaxSubAgents: max})
 	if err != nil || r.JSON201 == nil {
 		t.Fatalf("start_swarm: %v %s", err, r.Body)
@@ -18,7 +18,7 @@ func startSwarm(t *testing.T, c *client.ClientWithResponses, title string, max *
 }
 
 func addSubAgent(c *client.ClientWithResponses, swarmID, brief string) *client.AddSubAgentResponse {
-	r, _ := c.AddSubAgentWithResponse(context.Background(), swarmID, &client.AddSubAgentParams{IdempotencyKey: key()}, client.AddSubAgentRequest{Brief: brief})
+	r, _ := c.AddSubAgentWithResponse(context.Background(), swarmID, &client.AddSubAgentParams{IdempotencyKey: key(), HubSwarmKey: ptr("lead-key")}, client.AddSubAgentRequest{Brief: brief})
 	return r
 }
 
@@ -41,6 +41,11 @@ func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
 	if r, _ := anna.StartSwarmWithResponse(ctx, &client.StartSwarmParams{IdempotencyKey: key()}, client.StartSwarmRequest{Title: "x"}); r.StatusCode() != 403 ||
 		problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "swarms_agents_only" {
 		t.Fatalf("a person starting a swarm: %d %s", r.StatusCode(), r.Body)
+	}
+	// Without the swarm key an owner's work-mode turn has (a talk-mode session, a sub-agent), even the agent can't.
+	if r, _ := annasAgent.StartSwarmWithResponse(ctx, &client.StartSwarmParams{IdempotencyKey: key()}, client.StartSwarmRequest{Title: "x"}); r.StatusCode() != 403 ||
+		problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "swarm_needs_owner_work" {
+		t.Fatalf("starting a swarm without a key: %d %s", r.StatusCode(), r.Body)
 	}
 	two := 2
 	swarm := startSwarm(t, annasAgent, "Migrate the billing tests", &two)
@@ -68,6 +73,13 @@ func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
 	}
 	if r := addSubAgent(bobsAgent, swarm.Id, "nope"); r.StatusCode() != 404 {
 		t.Fatalf("another agent adding a sub-agent: %d %s", r.StatusCode(), r.Body)
+	}
+	// Only the lead session with the swarm's own key adds sub-agents: not one without a key, not a forged one.
+	for name, k := range map[string]*string{"no key": nil, "a forged key": ptr("forged")} {
+		if r, _ := annasAgent.AddSubAgentWithResponse(ctx, swarm.Id, &client.AddSubAgentParams{IdempotencyKey: key(), HubSwarmKey: k}, client.AddSubAgentRequest{Brief: "x"}); r.StatusCode() != 403 ||
+			problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "swarm_needs_owner_work" {
+			t.Fatalf("add_sub_agent with %s: %d %s", name, r.StatusCode(), r.Body)
+		}
 	}
 	one := addSubAgent(annasAgent, swarm.Id, "Port the invoice tests")
 	if one.JSON201 == nil || len(one.JSON201.SubAgents) != 1 {

@@ -27,7 +27,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.InsertSwarm(ctx, InsertSwarmParams{
-			ID: ev.SwarmID, AgentID: ev.AgentID, Title: ev.Title, ChannelID: ev.ChannelID, MaxSubAgents: int32(ev.MaxSubAgents),
+			ID: ev.SwarmID, AgentID: ev.AgentID, Title: ev.Title, ChannelID: ev.ChannelID, MaxSubAgents: int32(ev.MaxSubAgents), KeyHash: ev.KeyHash,
 			CreatedAt: e.OccurredAt, Seq: e.Seq,
 		})
 	case domain.TypeSubAgentAdded:
@@ -60,7 +60,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetSubAgentFinished(ctx, SetSubAgentFinishedParams{
-			SwarmID: ev.SwarmID, Number: int32(ev.Number), State: ev.State, CostUsd: ev.CostUSD,
+			SwarmID: ev.SwarmID, Number: int32(ev.Number), State: ev.State, Reason: optional(ev.Reason), CostUsd: ev.CostUSD,
 			InputTokens: ev.InputTokens, OutputTokens: ev.OutputTokens, UpdatedAt: e.OccurredAt,
 		})
 	case domain.TypeSwarmStopped:
@@ -71,6 +71,13 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return q.SetSwarmStopped(ctx, SetSwarmStoppedParams{ID: ev.SwarmID, UpdatedAt: e.OccurredAt})
 	}
 	return nil
+}
+
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 // Reset implements eventstore.Projector.

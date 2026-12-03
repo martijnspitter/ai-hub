@@ -35,8 +35,8 @@ func (q *Queries) InsertSubAgent(ctx context.Context, arg InsertSubAgentParams) 
 }
 
 const insertSwarm = `-- name: InsertSwarm :exec
-INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, created_at, updated_at, seq)
-VALUES ($1, $2, $3, $4, 'working', $5, $6, $6, $7)
+INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq)
+VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8)
 `
 
 type InsertSwarmParams struct {
@@ -45,6 +45,7 @@ type InsertSwarmParams struct {
 	Title        string
 	ChannelID    string
 	MaxSubAgents int32
+	KeyHash      string
 	CreatedAt    time.Time
 	Seq          int64
 }
@@ -56,6 +57,7 @@ func (q *Queries) InsertSwarm(ctx context.Context, arg InsertSwarmParams) error 
 		arg.Title,
 		arg.ChannelID,
 		arg.MaxSubAgents,
+		arg.KeyHash,
 		arg.CreatedAt,
 		arg.Seq,
 	)
@@ -63,7 +65,7 @@ func (q *Queries) InsertSwarm(ctx context.Context, arg InsertSwarmParams) error 
 }
 
 const listSwarms = `-- name: ListSwarms :many
-SELECT id, agent_id, title, channel_id, state, max_sub_agents, created_at, updated_at, seq FROM swarms
+SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms
 WHERE agent_id = $1::text AND state = ANY($2::text[]) AND seq < $3::bigint
 ORDER BY seq DESC
 LIMIT $4
@@ -98,6 +100,7 @@ func (q *Queries) ListSwarms(ctx context.Context, arg ListSwarmsParams) ([]Swarm
 			&i.ChannelID,
 			&i.State,
 			&i.MaxSubAgents,
+			&i.KeyHash,
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
@@ -113,7 +116,7 @@ func (q *Queries) ListSwarms(ctx context.Context, arg ListSwarmsParams) ([]Swarm
 }
 
 const lockSwarm = `-- name: LockSwarm :one
-SELECT id, agent_id, title, channel_id, state, max_sub_agents, created_at, updated_at, seq FROM swarms WHERE id = $1 FOR UPDATE
+SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms WHERE id = $1 FOR UPDATE
 `
 
 // Locks the swarm for a change, before the append lock, so two changes to one swarm queue up.
@@ -127,6 +130,7 @@ func (q *Queries) LockSwarm(ctx context.Context, id string) (Swarm, error) {
 		&i.ChannelID,
 		&i.State,
 		&i.MaxSubAgents,
+		&i.KeyHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
@@ -135,7 +139,7 @@ func (q *Queries) LockSwarm(ctx context.Context, id string) (Swarm, error) {
 }
 
 const setSubAgentFinished = `-- name: SetSubAgentFinished :exec
-UPDATE swarm_sub_agents SET state = $3, cost_usd = $4, input_tokens = $5, output_tokens = $6, updated_at = $7
+UPDATE swarm_sub_agents SET state = $3, reason = $8, cost_usd = $4, input_tokens = $5, output_tokens = $6, updated_at = $7
 WHERE swarm_id = $1 AND number = $2
 `
 
@@ -147,6 +151,7 @@ type SetSubAgentFinishedParams struct {
 	InputTokens  *int64
 	OutputTokens *int64
 	UpdatedAt    time.Time
+	Reason       *string
 }
 
 func (q *Queries) SetSubAgentFinished(ctx context.Context, arg SetSubAgentFinishedParams) error {
@@ -158,6 +163,7 @@ func (q *Queries) SetSubAgentFinished(ctx context.Context, arg SetSubAgentFinish
 		arg.InputTokens,
 		arg.OutputTokens,
 		arg.UpdatedAt,
+		arg.Reason,
 	)
 	return err
 }
@@ -213,7 +219,7 @@ func (q *Queries) SetSwarmStopped(ctx context.Context, arg SetSwarmStoppedParams
 }
 
 const subAgentsOfSwarms = `-- name: SubAgentsOfSwarms :many
-SELECT swarm_id, number, thread_id, brief, state, runner_id, cost_usd, input_tokens, output_tokens, created_at, updated_at FROM swarm_sub_agents WHERE swarm_id = ANY($1::text[]) ORDER BY swarm_id, number
+SELECT swarm_id, number, thread_id, brief, reason, state, runner_id, cost_usd, input_tokens, output_tokens, created_at, updated_at FROM swarm_sub_agents WHERE swarm_id = ANY($1::text[]) ORDER BY swarm_id, number
 `
 
 func (q *Queries) SubAgentsOfSwarms(ctx context.Context, swarmIds []string) ([]SwarmSubAgent, error) {
@@ -230,6 +236,7 @@ func (q *Queries) SubAgentsOfSwarms(ctx context.Context, swarmIds []string) ([]S
 			&i.Number,
 			&i.ThreadID,
 			&i.Brief,
+			&i.Reason,
 			&i.State,
 			&i.RunnerID,
 			&i.CostUsd,
@@ -249,7 +256,7 @@ func (q *Queries) SubAgentsOfSwarms(ctx context.Context, swarmIds []string) ([]S
 }
 
 const swarmByID = `-- name: SwarmByID :one
-SELECT id, agent_id, title, channel_id, state, max_sub_agents, created_at, updated_at, seq FROM swarms WHERE id = $1
+SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms WHERE id = $1
 `
 
 func (q *Queries) SwarmByID(ctx context.Context, id string) (Swarm, error) {
@@ -262,6 +269,7 @@ func (q *Queries) SwarmByID(ctx context.Context, id string) (Swarm, error) {
 		&i.ChannelID,
 		&i.State,
 		&i.MaxSubAgents,
+		&i.KeyHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,

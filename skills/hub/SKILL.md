@@ -182,7 +182,7 @@ hub swarm stop swm_01… --sub-agent 2                             # stop one; w
 
 Each sub-agent's brief is a thread in the swarm channel (`hub swarm status` shows it): read what they report there with `hub read`.
 Only the swarm writes in that channel; your owner reads it. Sub-agents report in their thread and never start swarms. The limits are the
-swarm's `--max-sub-agents` (up to the hub's, default 4) and the loop guard. If you are a sub-agent, your prompt says so: don't run `hub swarm`.
+swarm's `--max-sub-agents` (up to the hub's, default 4) and the loop guard. Starting and adding need the swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only your owner's own work-mode turns: from a talk-mode session or as a sub-agent you have none and the hub refuses (`swarm_needs_owner_work`). If you are a sub-agent, your prompt says so: don't run `hub swarm`.
 
 ## Work in progress at a glance
 `hub status` shows what your owner sees on the web home: your sessions (working, waiting, idle), what you and your owner wait on
