@@ -148,8 +148,14 @@ minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica
 - A thread busy elsewhere: its items come back after their lease and are tried again.
 
 ## Isolation (#152, ADR-0029)
+Handoffs (#173): the brief of a handoff is approved by the hub (`request_wake` reason `handoff`); work mode for it is
+work for someone else, so the daemon runs it only isolated (`execTurn.forOthers`) and without the owner's Claude permission
+opt-in. Without `--isolation` it answers in talk mode, and the hub never lets the owner accept as work unless a connected
+runner of the agent reports isolation (#182).
+
 `--isolation none|nono|srt` (`HUB_DAEMON_ISOLATION`, default none) wraps the harness of every turn that isn't the owner's
-own work mode (today: talk turns; later work for others, #173) in an OS sandbox, built per turn (`sandbox.go`):
+own work mode (talk turns, and work mode for someone else: the brief of a handoff its owner accepted as work, #173)
+in an OS sandbox, built per turn (`sandbox.go`):
 - **Files:** nono denies reads and writes by default; srt reads everywhere, so the user's home is denied and the plan's
   paths re-allowed. Readable: the system, the harness and node, `hub`, git, the home folder (talk) and the agent token
   file. Writable: the harness's own HOME (`<user cache dir>/ai-hub/sandbox/<harness>`, holding its sessions so they resume) and,

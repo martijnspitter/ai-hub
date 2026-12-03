@@ -66,7 +66,11 @@ type Deps struct {
 	// Mentions resolves the handles mentioned in a question (messaging).
 	Mentions func(ctx context.Context, body string) ([]string, error)
 	Wake     *eventstore.Listener // wakes waiting Get calls when events are committed
-	Clock    kernel.Clock
+	// ThreadOf and Isolation are for handoffs (#173, #182): the thread a handoff is made in, and the guard that
+	// work for someone else needs a connected isolated runner.
+	ThreadOf  ThreadOf
+	Isolation Isolation
+	Clock     kernel.Clock
 }
 
 // Service is the asks module's application service.
@@ -280,6 +284,19 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events := []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}
+			// A handoff's approval card (#173): the answer decides the handoff.
+			handoff, err := store.New(tx).LockHandoffOfAsk(ctx, row.ID)
+			isHandoff := err == nil
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return eventstore.Decision[string]{}, err
+			}
+			if isHandoff {
+				decided, err := s.answerHandoff(ctx, tx, handoff, a.ID, answered.Answer)
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				events = append(events, decided...)
+			}
 			if row.Kind == domain.KindWake {
 				// Approve for this thread (#156): the sender's follow-ups in the thread wake the agent without an ask.
 				if grant, ok := domain.GrantThread(answered, wakeContextOfRow(row), kernel.NewID("wgr"), a.UserID, now); ok {
@@ -296,7 +313,7 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events = append(events, updated...)
-			if row.Kind != domain.KindWake {
+			if row.Kind != domain.KindWake && !isHandoff {
 				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID, answerBody(row.Kind, answered.Answer), nil, nil)
 				if err != nil {
 					return eventstore.Decision[string]{}, err

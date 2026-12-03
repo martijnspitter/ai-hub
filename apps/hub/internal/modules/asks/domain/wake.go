@@ -210,7 +210,8 @@ type WakeRequested struct {
 	ThreadID        string `json:"thread_id"`
 	SpaceID         string `json:"space_id"`
 	TriggerAuthorID string `json:"trigger_author_id"`
-	GrantID         string `json:"grant_id,omitempty"` // the thread grant that approved it (#156)
+	GrantID         string `json:"grant_id,omitempty"`   // the thread grant that approved it (#156)
+	HandoffID       string `json:"handoff_id,omitempty"` // the handoff whose accepted brief decided it (#173)
 }
 
 // EventType implements kernel.Event.
@@ -252,6 +253,9 @@ type WakeRequest struct {
 	// GrantID is the thread grant that lets the trigger's author wake the agent in its thread (#156, GrantFor), "" for
 	// none. It approves a talk wake-up the policy would ask the owner about; deny rules and the loop guard still win.
 	GrantID string
+	// Handoff is the handoff the trigger hands the agent the work of (#173), nil for none: the owner accepted it, so
+	// it decides instead of the policy (deny rules and the loop guard still win).
+	Handoff *HandoffBrief
 }
 
 // RequestWake decides a wake request with the agent's policy: it records the request, and with ask_owner a wake ask
@@ -269,6 +273,12 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 	if granted {
 		out = Outcome{Decision: WakeAuto, Reason: ReasonThreadGrant}
 	}
+	handoff := false
+	if r.Handoff != nil && (out.Decision != WakeDeny || out.Reason != ReasonPolicy) { // the owner's deny rule wins
+		if o, ok := briefOutcome(*r.Handoff, r.Mode); ok {
+			out, handoff = o, true
+		}
+	}
 	if r.LoopGuard != "" {
 		out = Outcome{Decision: WakeDeny, Reason: r.LoopGuard}
 	}
@@ -279,6 +289,9 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 	}
 	if granted && r.LoopGuard == "" {
 		requested.GrantID = r.GrantID
+	}
+	if handoff && r.LoopGuard == "" {
+		requested.HandoffID = r.Handoff.ID
 	}
 	if out.Decision != WakeAskOwner {
 		return requested, nil, out, nil

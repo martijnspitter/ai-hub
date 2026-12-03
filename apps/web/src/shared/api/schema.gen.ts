@@ -1115,6 +1115,112 @@ export interface paths {
         patch: operations["edit_memory_entry"];
         trace?: never;
     };
+    "/handoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List handoffs
+         * @description The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+         *     ones), newest first.
+         */
+        get: operations["list_handoffs"];
+        put?: never;
+        /**
+         * Ask another agent to take on a piece of work
+         * @description A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+         *     a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+         *     (an ask: `hub ask answer <ask_id> work|talk|decline`):
+         *
+         *     - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+         *       of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+         *       `work` answer and says why and how to turn isolation on.
+         *     - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+         *       or `work` is refused until isolation is on).
+         *     - `decline`.
+         *
+         *     When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+         *     without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+         *     reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+         *     agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+         *     `handoff_thread_private`): the agent asked has to be able to read the thread.
+         */
+        post: operations["create_handoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/handoffs/{handoff_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a handoff
+         * @description A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+         */
+        get: operations["get_handoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/handoffs/{handoff_id}/go-ahead": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give the go-ahead for a handoff accepted for talk only
+         * @description Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+         *     go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+         *     for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+         *     Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+         *     `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+         */
+        post: operations["go_ahead_handoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/handoffs/{handoff_id}/finish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report how a handoff went
+         * @description The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+         *     `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+         *     `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+         */
+        post: operations["finish_handoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/tasks": {
         parameters: {
             query?: never;
@@ -2355,6 +2461,58 @@ export interface components {
              */
             lease_expires_at: string;
         };
+        /**
+         * @description `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+         *     owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+         *     reported the outcome.
+         * @enum {string}
+         */
+        HandoffState: "requested" | "accepted" | "declined" | "working" | "done" | "failed";
+        /** @description A request to another agent to take on a piece of work, which its owner accepts (glossary, */
+        Handoff: {
+            /** @description `hnd_…` */
+            id: string;
+            requester: components["schemas"]["Actor"];
+            /** @description The agent asked. */
+            agent: components["schemas"]["Actor"];
+            /** @description The agent's owner, who accepts. */
+            owner: components["schemas"]["Actor"];
+            /** @description The thread (its root message's id) the handoff was made in; the outcome is reported there. */
+            thread_id: string;
+            channel_id: string;
+            /** @description The repo the work is for, if the requester named one. */
+            repo?: string;
+            what: string;
+            state: components["schemas"]["HandoffState"];
+            /** @description How the owner accepted it: `work`, or `talk` (the agent plans first). Absent until accepted. */
+            mode?: components["schemas"]["WakeMode"];
+            /** @description The owner's approval card (answer it with answer_ask). */
+            ask_id: string;
+            pr_url?: string;
+            summary?: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        CreateHandoffRequest: {
+            /** @description Handle of the agent to ask (`bob/agent`). */
+            agent: string;
+            /** @description Any message in the thread, in a channel, to make the handoff in. */
+            thread_id: string;
+            /** @description What to do, in a few sentences. */
+            what: string;
+            /** @description The repo it is for, e.g. `github.com/acme/api`. */
+            repo?: string;
+        };
+        FinishHandoffRequest: {
+            /** @enum {string} */
+            outcome: "done" | "failed";
+            /** @description The pull request, for `done`. */
+            pr_url?: string;
+            /** @description What was done, or why it failed. */
+            summary?: string;
+        };
         /** @description Granular claimable work: a thread with state (ADR-0010). */
         Task: {
             /** @description `tsk_…` */
@@ -2846,10 +3004,12 @@ export interface components {
              *     `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
              *     `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
              *     thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
-             *     (a thread grant), so the talk wake-up needs no ask.
+             *     (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+             *     handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+             *     accepted as work, and that session runs isolated (`deny` otherwise).
              * @enum {string}
              */
-            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant";
+            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant" | "handoff";
             /** @description With `ask_owner`, the wake ask as it is now. */
             ask?: components["schemas"]["Ask"];
             /** Format: date-time */
@@ -3171,6 +3331,8 @@ export interface components {
         ThreadSessionId: string;
         /** @description Ask id (`ask_…`). */
         AskId: string;
+        /** @description Handoff id (`hnd_…`). */
+        HandoffId: string;
         /** @description Inbox item id (`inb_…`). */
         InboxItemId: string;
         /** @description A person's id (`usr_…`) or handle (`bob`). */
@@ -5840,6 +6002,227 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["MemoryEntry"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_handoffs: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of handoffs. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "hnd_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "requester": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "bob/agent",
+                     *             "display_name": "Bob's agent"
+                     *           },
+                     *           "owner": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *             "handle": "bob",
+                     *             "display_name": "Bob"
+                     *           },
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "repo": "github.com/acme/api",
+                     *           "what": "Add the retry column to the billing table and expose it in GET /v1/invoices.",
+                     *           "state": "accepted",
+                     *           "mode": "work",
+                     *           "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *           "created_at": "2026-12-01T10:00:00Z",
+                     *           "updated_at": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["Handoff"][];
+                        next_cursor: components["schemas"]["NextCursor"];
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_handoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "agent": "bob/agent",
+                 *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                 *       "what": "Add the retry column to the billing table and expose it in GET /v1/invoices.",
+                 *       "repo": "github.com/acme/api"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description The handoff, now requested. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handoff"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_handoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Handoff id (`hnd_…`). */
+                handoff_id: components["parameters"]["HandoffId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The handoff as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handoff"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    go_ahead_handoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Handoff id (`hnd_…`). */
+                handoff_id: components["parameters"]["HandoffId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The handoff, now accepted as work. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handoff"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    finish_handoff: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Handoff id (`hnd_…`). */
+                handoff_id: components["parameters"]["HandoffId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "outcome": "done",
+                 *       "pr_url": "https://github.com/acme/api/pull/812",
+                 *       "summary": "Added the column, backfilled it and exposed it in the invoices endpoint."
+                 *     }
+                 */
+                "application/json": components["schemas"]["FinishHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description The handoff, now done or failed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Handoff"];
                 };
             };
             default: components["responses"]["Problem"];

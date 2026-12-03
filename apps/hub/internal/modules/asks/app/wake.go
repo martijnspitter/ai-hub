@@ -96,6 +96,13 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 			return nil, "", err
 		}
 	}
+	var handoff *store.Handoff
+	if r.Trigger.Exists {
+		// The brief of a handoff its owner accepted (#173) decides instead of the policy.
+		if r.Handoff, handoff, err = briefOf(ctx, q, agentID, r.Trigger.MessageID); err != nil {
+			return nil, "", err
+		}
+	}
 	profiles, err := w.profiles(ctx, tx, []string{agentID, r.Trigger.AuthorID})
 	if err != nil {
 		return nil, "", err
@@ -111,6 +118,11 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 		return nil, "", err
 	}
 	events = []eventstore.NewEvent{agentEvent(agentID, requested)}
+	if requested.HandoffID != "" && mode == domain.ModeWork && outcome.Decision == domain.WakeAuto {
+		for _, started := range domain.StartWork(toHandoff(*handoff)) {
+			events = append(events, handoffEvent(handoff.ID, agentID, started))
+		}
+	}
 	if ask != nil {
 		// The owner's wake ask goes to the direct conversation between them and their agent.
 		hubCards, err := openCard(*ask, wakeProfiles(agent))

@@ -157,7 +157,8 @@ func newAskAnswerCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *
 		Long: `Answer an ask that is for you. Approve and wake asks take approve or deny (wake-ups for work also
 approve-talk: wake up, but read-only; wake-ups for talk also approve-thread: wake up, and let the same sender's
 follow-ups in that thread wake your agent without asking, for 24 hours or until you revoke it with
-hub agent grants revoke); choice asks one of their options; text asks any text.
+hub agent grants revoke); a handoff's card (hub handoff) takes work, talk or decline; other choice asks one of their
+options; text asks any text.
 
   hub ask answer ask_… approve
   hub ask answer ask_… "after lunch"

@@ -136,6 +136,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newTokensCmd(opts, stdin, stdout, stderr),
 		newAsksCmd(opts, stdout),
 		newAskCmd(opts, stdin, stdout, stderr),
+		newHandoffCmd(opts, stdin, stdout, stderr),
 		newInitCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
 	)

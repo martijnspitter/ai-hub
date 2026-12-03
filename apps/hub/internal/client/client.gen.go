@@ -206,6 +206,54 @@ func (e DeviceLoginPendingStatus) Valid() bool {
 	}
 }
 
+// Defines values for FinishHandoffRequestOutcome.
+const (
+	FinishHandoffOutcomeDone   FinishHandoffRequestOutcome = "done"
+	FinishHandoffOutcomeFailed FinishHandoffRequestOutcome = "failed"
+)
+
+// Valid indicates whether the value is a known member of the FinishHandoffRequestOutcome enum.
+func (e FinishHandoffRequestOutcome) Valid() bool {
+	switch e {
+	case FinishHandoffOutcomeDone:
+		return true
+	case FinishHandoffOutcomeFailed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandoffState.
+const (
+	HandoffStateAccepted  HandoffState = "accepted"
+	HandoffStateDeclined  HandoffState = "declined"
+	HandoffStateDone      HandoffState = "done"
+	HandoffStateFailed    HandoffState = "failed"
+	HandoffStateRequested HandoffState = "requested"
+	HandoffStateWorking   HandoffState = "working"
+)
+
+// Valid indicates whether the value is a known member of the HandoffState enum.
+func (e HandoffState) Valid() bool {
+	switch e {
+	case HandoffStateAccepted:
+		return true
+	case HandoffStateDeclined:
+		return true
+	case HandoffStateDone:
+		return true
+	case HandoffStateFailed:
+		return true
+	case HandoffStateRequested:
+		return true
+	case HandoffStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HoldThreadSessionRequestState.
 const (
 	HoldThreadSessionStateIdle     HoldThreadSessionRequestState = "idle"
@@ -729,6 +777,7 @@ func (e WakeMode) Valid() bool {
 const (
 	WakeRequestReasonAgentBudgetExceeded WakeRequestReason = "agent_budget_exceeded"
 	WakeRequestReasonAgentLoopLimit      WakeRequestReason = "agent_loop_limit"
+	WakeRequestReasonHandoff             WakeRequestReason = "handoff"
 	WakeRequestReasonNoOwner             WakeRequestReason = "no_owner"
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
@@ -742,6 +791,8 @@ func (e WakeRequestReason) Valid() bool {
 	case WakeRequestReasonAgentBudgetExceeded:
 		return true
 	case WakeRequestReasonAgentLoopLimit:
+		return true
+	case WakeRequestReasonHandoff:
 		return true
 	case WakeRequestReasonNoOwner:
 		return true
@@ -1230,6 +1281,21 @@ type CreateDirectConversationRequest struct {
 	Participants []string `json:"participants"`
 }
 
+// CreateHandoffRequest defines model for CreateHandoffRequest.
+type CreateHandoffRequest struct {
+	// Agent Handle of the agent to ask (`bob/agent`).
+	Agent string `json:"agent"`
+
+	// Repo The repo it is for, e.g. `github.com/acme/api`.
+	Repo *string `json:"repo,omitempty"`
+
+	// ThreadId Any message in the thread, in a channel, to make the handoff in.
+	ThreadId string `json:"thread_id"`
+
+	// What What to do, in a few sentences.
+	What string `json:"what"`
+}
+
 // CreateTaskRequest defines model for CreateTaskRequest.
 type CreateTaskRequest struct {
 	// AssigneeHint A handle (`bob`, `bob/agent`).
@@ -1384,6 +1450,20 @@ type FieldError struct {
 	Field string `json:"field"`
 }
 
+// FinishHandoffRequest defines model for FinishHandoffRequest.
+type FinishHandoffRequest struct {
+	Outcome FinishHandoffRequestOutcome `json:"outcome"`
+
+	// PrUrl The pull request, for `done`.
+	PrUrl *string `json:"pr_url,omitempty"`
+
+	// Summary What was done, or why it failed.
+	Summary *string `json:"summary,omitempty"`
+}
+
+// FinishHandoffRequestOutcome defines model for FinishHandoffRequest.Outcome.
+type FinishHandoffRequestOutcome string
+
 // FinishSubAgentRequest defines model for FinishSubAgentRequest.
 type FinishSubAgentRequest struct {
 	CostUsd      *float64 `json:"cost_usd,omitempty"`
@@ -1393,6 +1473,49 @@ type FinishSubAgentRequest struct {
 	// State How a sub-agent ended.
 	State SubAgentEndState `json:"state"`
 }
+
+// Handoff A request to another agent to take on a piece of work, which its owner accepts (glossary,
+type Handoff struct {
+	// Agent The agent asked.
+	Agent Actor `json:"agent"`
+
+	// AskId The owner's approval card (answer it with answer_ask).
+	AskId     string    `json:"ask_id"`
+	ChannelId string    `json:"channel_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Id `hnd_…`
+	Id string `json:"id"`
+
+	// Mode How the owner accepted it: `work`, or `talk` (the agent plans first). Absent until accepted.
+	Mode *WakeMode `json:"mode,omitempty"`
+
+	// Owner The agent's owner, who accepts.
+	Owner Actor   `json:"owner"`
+	PrUrl *string `json:"pr_url,omitempty"`
+
+	// Repo The repo the work is for, if the requester named one.
+	Repo *string `json:"repo,omitempty"`
+
+	// Requester Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Requester Actor `json:"requester"`
+
+	// State `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+	// owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+	// reported the outcome.
+	State   HandoffState `json:"state"`
+	Summary *string      `json:"summary,omitempty"`
+
+	// ThreadId The thread (its root message's id) the handoff was made in; the outcome is reported there.
+	ThreadId  string    `json:"thread_id"`
+	UpdatedAt time.Time `json:"updated_at"`
+	What      string    `json:"what"`
+}
+
+// HandoffState `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+// owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+// reported the outcome.
+type HandoffState string
 
 // HoldThreadSessionRequest defines model for HoldThreadSessionRequest.
 type HoldThreadSessionRequest struct {
@@ -2199,7 +2322,9 @@ type WakeRequest struct {
 	// `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 	// `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
 	// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
-	// (a thread grant), so the talk wake-up needs no ask.
+	// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+	// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+	// accepted as work, and that session runs isolated (`deny` otherwise).
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -2208,7 +2333,9 @@ type WakeRequest struct {
 // `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
 // `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
 // thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
-// (a thread grant), so the talk wake-up needs no ask.
+// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+// accepted as work, and that session runs isolated (`deny` otherwise).
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.
@@ -2225,6 +2352,9 @@ type ChannelRef = string
 
 // ConversationId defines model for ConversationId.
 type ConversationId = string
+
+// HandoffId defines model for HandoffId.
+type HandoffId = string
 
 // Harness defines model for Harness.
 type Harness = string
@@ -2628,6 +2758,66 @@ type StreamEventsParams struct {
 
 	// LastEventID The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
 	LastEventID *string `json:"Last-Event-ID,omitempty"`
+}
+
+// ListHandoffsParams defines parameters for ListHandoffs.
+type ListHandoffsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// CreateHandoffParams defines parameters for CreateHandoff.
+type CreateHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// FinishHandoffParams defines parameters for FinishHandoff.
+type FinishHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GoAheadHandoffParams defines parameters for GoAheadHandoff.
+type GoAheadHandoffParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListInboxParams defines parameters for ListInbox.
@@ -3332,6 +3522,12 @@ type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
 // PostDirectMessageJSONRequestBody defines body for PostDirectMessage for application/json ContentType.
 type PostDirectMessageJSONRequestBody = PostMessageRequest
+
+// CreateHandoffJSONRequestBody defines body for CreateHandoff for application/json ContentType.
+type CreateHandoffJSONRequestBody = CreateHandoffRequest
+
+// FinishHandoffJSONRequestBody defines body for FinishHandoff for application/json ContentType.
+type FinishHandoffJSONRequestBody = FinishHandoffRequest
 
 // AddMemoryEntryJSONRequestBody defines body for AddMemoryEntry for application/json ContentType.
 type AddMemoryEntryJSONRequestBody = MemoryEntryRequest
@@ -4367,6 +4563,102 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListHandoffs List handoffs
+	//
+	// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+	// ones), newest first.
+	//
+	// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+	ListHandoffs(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateHandoffWithBody Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoffWithBody(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateHandoff Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoff(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetHandoff Get a handoff
+	//
+	// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+	//
+	// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+	GetHandoff(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishHandoffWithBody Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoffWithBody(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// FinishHandoff Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoff(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GoAheadHandoff Give the go-ahead for a handoff accepted for talk only
+	//
+	// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+	// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+	// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+	// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+	// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+	GoAheadHandoff(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListInbox List my inbox
 	//
@@ -6313,6 +6605,172 @@ func (c *Client) ListDirectConversationThreads(ctx context.Context, conversation
 // Corresponds with GET /events (the `StreamEvents` operationId).
 func (c *Client) StreamEvents(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewStreamEventsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListHandoffs List handoffs
+//
+// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+// ones), newest first.
+//
+// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+func (c *Client) ListHandoffs(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListHandoffsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateHandoffWithBody Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *Client) CreateHandoffWithBody(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateHandoffRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateHandoff Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *Client) CreateHandoff(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateHandoffRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetHandoff Get a handoff
+//
+// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+//
+// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+func (c *Client) GetHandoff(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetHandoffRequest(c.Server, handoffId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishHandoffWithBody Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *Client) FinishHandoffWithBody(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishHandoffRequestWithBody(c.Server, handoffId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// FinishHandoff Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *Client) FinishHandoff(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewFinishHandoffRequest(c.Server, handoffId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GoAheadHandoff Give the go-ahead for a handoff accepted for talk only
+//
+// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+//
+// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+func (c *Client) GoAheadHandoff(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGoAheadHandoffRequest(c.Server, handoffId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -10447,6 +10905,365 @@ func NewStreamEventsRequest(server string, params *StreamEventsParams) (*http.Re
 			}
 
 			req.Header.Set("Last-Event-ID", headerParam0)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewListHandoffsRequest constructs an http.Request for the ListHandoffs method
+func NewListHandoffsRequest(server string, params *ListHandoffsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewCreateHandoffRequest calls the generic CreateHandoff builder with application/json body
+func NewCreateHandoffRequest(server string, params *CreateHandoffParams, body CreateHandoffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateHandoffRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewCreateHandoffRequestWithBody constructs an http.Request for the CreateHandoff method, with any body, and a specified content type
+func NewCreateHandoffRequestWithBody(server string, params *CreateHandoffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetHandoffRequest constructs an http.Request for the GetHandoff method
+func NewGetHandoffRequest(server string, handoffId HandoffId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "handoff_id", handoffId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewFinishHandoffRequest calls the generic FinishHandoff builder with application/json body
+func NewFinishHandoffRequest(server string, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewFinishHandoffRequestWithBody(server, handoffId, params, "application/json", bodyReader)
+}
+
+// NewFinishHandoffRequestWithBody constructs an http.Request for the FinishHandoff method, with any body, and a specified content type
+func NewFinishHandoffRequestWithBody(server string, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "handoff_id", handoffId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs/" + pathParam0 + "/finish"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGoAheadHandoffRequest constructs an http.Request for the GoAheadHandoff method
+func NewGoAheadHandoffRequest(server string, handoffId HandoffId, params *GoAheadHandoffParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "handoff_id", handoffId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/handoffs/" + pathParam0 + "/go-ahead"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -14994,6 +15811,108 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /events (the `StreamEvents` operationId).
 	StreamEventsWithResponse(ctx context.Context, params *StreamEventsParams, reqEditors ...RequestEditorFn) (*StreamEventsResponse, error)
 
+	// ListHandoffsWithResponse List handoffs
+	//
+	// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+	// ones), newest first.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+	ListHandoffsWithResponse(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*ListHandoffsResponse, error)
+
+	// CreateHandoffWithBodyWithResponse Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoffWithBodyWithResponse(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error)
+
+	// CreateHandoffWithResponse Ask another agent to take on a piece of work
+	//
+	// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+	// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+	// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+	//
+	// - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+	//   of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+	//   `work` answer and says why and how to turn isolation on.
+	// - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+	//   or `work` is refused until isolation is on).
+	// - `decline`.
+	//
+	// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+	// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+	// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+	// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+	// `handoff_thread_private`): the agent asked has to be able to read the thread.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+	CreateHandoffWithResponse(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error)
+
+	// GetHandoffWithResponse Get a handoff
+	//
+	// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+	GetHandoffWithResponse(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*GetHandoffResponse, error)
+
+	// FinishHandoffWithBodyWithResponse Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoffWithBodyWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error)
+
+	// FinishHandoffWithResponse Report how a handoff went
+	//
+	// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+	// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+	// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+	FinishHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error)
+
+	// GoAheadHandoffWithResponse Give the go-ahead for a handoff accepted for talk only
+	//
+	// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+	// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+	// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+	// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+	// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+	GoAheadHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*GoAheadHandoffResponse, error)
+
 	// ListInboxWithResponse List my inbox
 	//
 	// Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
@@ -17911,6 +18830,256 @@ func (r StreamEventsResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r StreamEventsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ListHandoffsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Handoff `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListHandoffsResponse) GetJSON200() *struct {
+	Data []Handoff `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListHandoffsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListHandoffsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListHandoffsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListHandoffsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListHandoffsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type CreateHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateHandoffResponse) GetJSON201() *Handoff {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetHandoffResponse) GetJSON200() *Handoff {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type FinishHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r FinishHandoffResponse) GetJSON200() *Handoff {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r FinishHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r FinishHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r FinishHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r FinishHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r FinishHandoffResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GoAheadHandoffResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Handoff
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GoAheadHandoffResponse) GetJSON200() *Handoff {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GoAheadHandoffResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GoAheadHandoffResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GoAheadHandoffResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GoAheadHandoffResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GoAheadHandoffResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -21354,6 +22523,150 @@ func (c *ClientWithResponses) StreamEventsWithResponse(ctx context.Context, para
 	return ParseStreamEventsResponse(rsp)
 }
 
+// ListHandoffsWithResponse List handoffs
+//
+// The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+// ones), newest first.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /handoffs (the `ListHandoffs` operationId).
+func (c *ClientWithResponses) ListHandoffsWithResponse(ctx context.Context, params *ListHandoffsParams, reqEditors ...RequestEditorFn) (*ListHandoffsResponse, error) {
+	rsp, err := c.ListHandoffs(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListHandoffsResponse(rsp)
+}
+
+// CreateHandoffWithBodyWithResponse Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *ClientWithResponses) CreateHandoffWithBodyWithResponse(ctx context.Context, params *CreateHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error) {
+	rsp, err := c.CreateHandoffWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateHandoffResponse(rsp)
+}
+
+// CreateHandoffWithResponse Ask another agent to take on a piece of work
+//
+// A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+// a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+// (an ask: `hub ask answer <ask_id> work|talk|decline`):
+//
+//   - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+//     of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+//     `work` answer and says why and how to turn isolation on.
+//   - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+//     or `work` is refused until isolation is on).
+//   - `decline`.
+//
+// When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+// without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+// reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+// agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+// `handoff_thread_private`): the agent asked has to be able to read the thread.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs (the `CreateHandoff` operationId).
+func (c *ClientWithResponses) CreateHandoffWithResponse(ctx context.Context, params *CreateHandoffParams, body CreateHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateHandoffResponse, error) {
+	rsp, err := c.CreateHandoff(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateHandoffResponse(rsp)
+}
+
+// GetHandoffWithResponse Get a handoff
+//
+// A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /handoffs/{handoff_id} (the `GetHandoff` operationId).
+func (c *ClientWithResponses) GetHandoffWithResponse(ctx context.Context, handoffId HandoffId, reqEditors ...RequestEditorFn) (*GetHandoffResponse, error) {
+	rsp, err := c.GetHandoff(ctx, handoffId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetHandoffResponse(rsp)
+}
+
+// FinishHandoffWithBodyWithResponse Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *ClientWithResponses) FinishHandoffWithBodyWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error) {
+	rsp, err := c.FinishHandoffWithBody(ctx, handoffId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishHandoffResponse(rsp)
+}
+
+// FinishHandoffWithResponse Report how a handoff went
+//
+// The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+// `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+// `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs/{handoff_id}/finish (the `FinishHandoff` operationId).
+func (c *ClientWithResponses) FinishHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *FinishHandoffParams, body FinishHandoffJSONRequestBody, reqEditors ...RequestEditorFn) (*FinishHandoffResponse, error) {
+	rsp, err := c.FinishHandoff(ctx, handoffId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseFinishHandoffResponse(rsp)
+}
+
+// GoAheadHandoffWithResponse Give the go-ahead for a handoff accepted for talk only
+//
+// Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+// go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+// for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+// Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+// `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /handoffs/{handoff_id}/go-ahead (the `GoAheadHandoff` operationId).
+func (c *ClientWithResponses) GoAheadHandoffWithResponse(ctx context.Context, handoffId HandoffId, params *GoAheadHandoffParams, reqEditors ...RequestEditorFn) (*GoAheadHandoffResponse, error) {
+	rsp, err := c.GoAheadHandoff(ctx, handoffId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGoAheadHandoffResponse(rsp)
+}
+
 // ListInboxWithResponse List my inbox
 //
 // Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
@@ -24102,6 +25415,176 @@ func ParseStreamEventsResponse(rsp *http.Response) (*StreamEventsResponse, error
 	}
 
 	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListHandoffsResponse parses an HTTP response from a ListHandoffsWithResponse call
+func ParseListHandoffsResponse(rsp *http.Response) (*ListHandoffsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListHandoffsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Handoff `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateHandoffResponse parses an HTTP response from a CreateHandoffWithResponse call
+func ParseCreateHandoffResponse(rsp *http.Response) (*CreateHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetHandoffResponse parses an HTTP response from a GetHandoffWithResponse call
+func ParseGetHandoffResponse(rsp *http.Response) (*GetHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseFinishHandoffResponse parses an HTTP response from a FinishHandoffWithResponse call
+func ParseFinishHandoffResponse(rsp *http.Response) (*FinishHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &FinishHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGoAheadHandoffResponse parses an HTTP response from a GoAheadHandoffWithResponse call
+func ParseGoAheadHandoffResponse(rsp *http.Response) (*GoAheadHandoffResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GoAheadHandoffResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Handoff
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {

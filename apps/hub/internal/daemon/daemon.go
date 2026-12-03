@@ -117,6 +117,7 @@ type Daemon struct {
 	mu        sync.Mutex
 	tracked   map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
 	modes     map[string]client.WakeMode    // the mode each admitted item wakes the agent in
+	handoffs  map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
 	threads   map[string]*threadQueue       // threads with items waiting for, or in, a turn
 	attempts  map[string]int                // failed turns per item
 	turns     int                           // turns running now: the runner is working while there are any
@@ -138,7 +139,7 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	return &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
 	}
 }
 
@@ -246,6 +247,7 @@ func (d *Daemon) settle(id string) {
 	d.mu.Lock()
 	delete(d.tracked, id)
 	delete(d.modes, id)
+	delete(d.handoffs, id)
 	d.mu.Unlock()
 }
 
@@ -254,7 +256,7 @@ func (d *Daemon) settle(id string) {
 // pending, the item waits here and other threads keep flowing.
 func (d *Daemon) admit(ctx context.Context, it client.InboxItem) {
 	log := d.log.With("item", it.Id, "thread", it.ThreadId)
-	mode, approved, err := d.wake(ctx, it)
+	mode, forOthers, approved, err := d.wake(ctx, it)
 	switch {
 	case ctx.Err() != nil:
 		return // shutting down: the item's lease runs out and it comes back after a restart
@@ -268,26 +270,37 @@ func (d *Daemon) admit(ctx context.Context, it client.InboxItem) {
 	default:
 		d.mu.Lock()
 		d.modes[it.Id] = mode
+		d.handoffs[it.Id] = forOthers
 		d.mu.Unlock()
 		d.enqueue(ctx, it)
 	}
 }
 
-// wake decides the mode the item wakes the agent in, and whether it may. It asks for talk mode first and, when
-// that is approved because the owner (or the agent) wrote the message (#68, #171), for work mode: the owner's own
-// message gets the harness's full rights, anyone else's stays talk mode. A refused work mode falls back to talk.
-func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (client.WakeMode, bool, error) {
+// wake decides the mode the item wakes the agent in, whether that work is for someone else, and whether it may. It
+// asks for talk mode first and, when that is approved because the owner (or the agent) wrote the message (#68, #171),
+// for work mode: the owner's own message gets the harness's full rights, anyone else's stays talk mode. The brief of
+// a handoff the owner accepted (#173) is approved for talk, and for work when it was accepted as work: that is work
+// for someone else, which runs only isolated, so without --isolation it stays talk mode. A refused work mode falls
+// back to talk.
+func (d *Daemon) wake(ctx context.Context, it client.InboxItem) (mode client.WakeMode, forOthers, approved bool, err error) {
 	w, approved, err := d.requestWake(ctx, it, client.WakeModeTalk)
 	if err != nil || !approved {
-		return client.WakeModeTalk, false, err
+		return client.WakeModeTalk, false, false, err
 	}
-	if w.Reason != client.WakeRequestReasonOwnTrigger {
-		return client.WakeModeTalk, true, nil
+	switch w.Reason {
+	case client.WakeRequestReasonOwnTrigger:
+		if work, ok, err := d.requestWake(ctx, it, client.WakeModeWork); err == nil && ok && work.Reason == client.WakeRequestReasonOwnTrigger {
+			return client.WakeModeWork, false, true, nil
+		}
+	case client.WakeRequestReasonHandoff:
+		if !d.isolating() {
+			return client.WakeModeTalk, false, true, nil
+		}
+		if work, ok, err := d.requestWake(ctx, it, client.WakeModeWork); err == nil && ok && work.Reason == client.WakeRequestReasonHandoff {
+			return client.WakeModeWork, true, true, nil
+		}
 	}
-	if work, ok, err := d.requestWake(ctx, it, client.WakeModeWork); err == nil && ok && work.Reason == client.WakeRequestReasonOwnTrigger {
-		return client.WakeModeWork, true, nil
-	}
-	return client.WakeModeTalk, true, nil
+	return client.WakeModeTalk, false, true, nil
 }
 
 // requestWake requests a wake-up for the item in mode and, when the owner is asked, waits for the answer.
@@ -434,8 +447,8 @@ const (
 func (d *Daemon) turn(ctx context.Context, threadID string, items []client.InboxItem) {
 	log := d.log.With("thread", threadID, "items", len(items))
 	d.countTurn(1)
-	mode := d.modeOf(items)
-	res, err := d.runTurn(ctx, threadID, items[len(items)-1], mode)
+	mode, forOthers := d.modeOf(items)
+	res, err := d.runTurn(ctx, threadID, items[len(items)-1], mode, forOthers)
 	d.countTurn(-1)
 	if ctx.Err() != nil {
 		return // shutting down: the items' leases run out and they come back after a restart
@@ -472,16 +485,19 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 	}
 }
 
-// modeOf is the mode a turn for these items runs in: work only when every item woke the agent in work mode.
-func (d *Daemon) modeOf(items []client.InboxItem) client.WakeMode {
+// modeOf is the mode a turn for these items runs in: work only when every item woke the agent in work mode. The
+// work is for someone else (it must run isolated) when any item is the brief of a handoff.
+func (d *Daemon) modeOf(items []client.InboxItem) (mode client.WakeMode, forOthers bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	mode = client.WakeModeWork
 	for _, it := range items {
 		if d.modes[it.Id] != client.WakeModeWork {
-			return client.WakeModeTalk
+			mode = client.WakeModeTalk
 		}
+		forOthers = forOthers || d.handoffs[it.Id]
 	}
-	return client.WakeModeWork
+	return mode, forOthers && mode == client.WakeModeWork
 }
 
 // countTurn records that a turn started (1) or ended (-1), for the runner's status.

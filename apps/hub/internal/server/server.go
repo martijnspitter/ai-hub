@@ -136,6 +136,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	asks := asksapp.New(events, pool, asksapp.Deps{
 		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
 		Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Wake: wake,
+		ThreadOf: handoffThreadOf(messaging), Isolation: identity,
 	})
 	asksHandlers := askshttp.New(asks)
 	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
@@ -195,6 +196,17 @@ func threadOf(messaging *messagingapp.Service) tasksapp.ThreadOf {
 			return tasksapp.Thread{}, err
 		}
 		return tasksapp.Thread{ID: t.Thread.ID, SpaceID: t.Thread.SpaceID, Channel: t.ChannelName, Direct: t.Kind != "channel"}, nil
+	}
+}
+
+// handoffThreadOf resolves a message to its thread for handoffs (asks), through messaging: the requester must see it.
+func handoffThreadOf(messaging *messagingapp.Service) asksapp.ThreadOf {
+	return func(ctx context.Context, a auth.Actor, ref string) (asksapp.Thread, error) {
+		t, _, _, err := messaging.Thread(ctx, a, ref, "", 1)
+		if err != nil {
+			return asksapp.Thread{}, err
+		}
+		return asksapp.Thread{ID: t.Thread.ID, SpaceID: t.Thread.SpaceID, Direct: t.Kind != "channel"}, nil
 	}
 }
 

@@ -61,6 +61,8 @@ tags:
     description: The machines that run an agent's sessions, their keys, tokens and presence (ADR-0006).
   - name: memory
     description: What an agent remembers across threads, read by its unit and written by its owner and itself (#84).
+  - name: handoffs
+    description: "Asking another agent to take on work, which its owner accepts (glossary: Handoff, #173)."
   - name: tasks
     description: "Granular claimable work, a thread with state: claim with a lease, complete with evidence (ADR-0010, #174)."
 security:
@@ -2295,6 +2297,199 @@ paths:
       responses:
         "204":
           description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
+  /handoffs:
+    get:
+      operationId: list_handoffs
+      tags: [handoffs]
+      summary: List handoffs
+      description: |
+        The handoffs you made, were asked, or whose agent you own (your unit's: you and your agent see the same
+        ones), newest first.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of handoffs.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Handoff"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: hnd_01jd7k6n9fexbr5q2w8y3zt4hr
+                    requester:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: bob/agent
+                      display_name: Bob's agent
+                    owner:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hp
+                      handle: bob
+                      display_name: Bob
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hs
+                    repo: github.com/acme/api
+                    what: Add the retry column to the billing table and expose it in GET /v1/invoices.
+                    state: accepted
+                    mode: work
+                    ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
+                    created_at: "2026-12-01T10:00:00Z"
+                    updated_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_handoff
+      tags: [handoffs]
+      summary: Ask another agent to take on a piece of work
+      description: |
+        A handoff (glossary): you ask an agent to take on `what` in a thread of a channel, and its owner accepts. You can be
+        a person or an agent. The agent's owner gets an approval card in their direct conversation with their agent
+        (an ask: `hub ask answer <ask_id> work|talk|decline`):
+
+        - `work`: the agent works on it, in work mode, **isolated**. Work for someone else needs a connected runner
+          of the agent that reports isolation (`nono` or `srt`, ADR-0029, #182): while it doesn't, the card has no
+          `work` answer and says why and how to turn isolation on.
+        - `talk`: the agent only answers in the thread with a plan; the owner then gives the go-ahead (go_ahead_handoff,
+          or `work` is refused until isolation is on).
+        - `decline`.
+
+        When it is accepted, the hub posts the brief in the thread (a notice that mentions the agent, so it wakes
+        without a second approval); when it is declined, finished or failed, it tells you in the thread. The agent
+        reports the outcome with finish_handoff. A handoff whose card expires counts as declined. A handoff to your own
+        agent is refused (400 `handoff_own_agent`), and so is one in a direct conversation (400
+        `handoff_thread_private`): the agent asked has to be able to read the thread.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateHandoffRequest"
+            example:
+              agent: bob/agent
+              thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+              what: Add the retry column to the billing table and expose it in GET /v1/invoices.
+              repo: github.com/acme/api
+      responses:
+        "201":
+          description: The handoff, now requested.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Handoff"
+              examples:
+                accepted:
+                  $ref: "#/components/examples/Handoff"
+        default:
+          $ref: "#/components/responses/Problem"
+  /handoffs/{handoff_id}:
+    get:
+      operationId: get_handoff
+      tags: [handoffs]
+      summary: Get a handoff
+      description: A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
+      parameters:
+        - $ref: "#/components/parameters/HandoffId"
+      responses:
+        "200":
+          description: The handoff as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Handoff"
+              examples:
+                accepted:
+                  $ref: "#/components/examples/Handoff"
+        default:
+          $ref: "#/components/responses/Problem"
+  /handoffs/{handoff_id}/go-ahead:
+    post:
+      operationId: go_ahead_handoff
+      tags: [handoffs]
+      x-person-only: true
+      summary: Give the go-ahead for a handoff accepted for talk only
+      description: |
+        Plan first: after the owner accepted a handoff for `talk` and the agent answered with a plan, the owner gives the
+        go-ahead and the agent works on it. Owner-only (403 `person_only` for agent tokens, 403 `handoff_owner_only`
+        for anyone but the agent's owner). Only a handoff accepted for talk only takes it (409 `handoff_not_talk_only`).
+        Like accepting as work, it needs a connected isolated runner of the agent: without one it fails with 409
+        `isolated_runner_required` and a hint how to turn isolation on. The hub posts the brief in the thread again.
+      parameters:
+        - $ref: "#/components/parameters/HandoffId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The handoff, now accepted as work.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Handoff"
+              examples:
+                accepted:
+                  $ref: "#/components/examples/Handoff"
+        default:
+          $ref: "#/components/responses/Problem"
+  /handoffs/{handoff_id}/finish:
+    post:
+      operationId: finish_handoff
+      tags: [handoffs]
+      summary: Report how a handoff went
+      description: |
+        The agent that was asked reports the outcome of a handoff its owner accepted: `done` (with the pull request) or
+        `failed` (with why). Only that agent (403 `handoff_agent_only`), and only before it is done or failed (409
+        `handoff_not_accepted`). The hub tells the requester in the handoff's thread.
+      parameters:
+        - $ref: "#/components/parameters/HandoffId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FinishHandoffRequest"
+            example:
+              outcome: done
+              pr_url: https://github.com/acme/api/pull/812
+              summary: Added the column, backfilled it and exposed it in the invoices endpoint.
+      responses:
+        "200":
+          description: The handoff, now done or failed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Handoff"
+              examples:
+                accepted:
+                  $ref: "#/components/examples/Handoff"
         default:
           $ref: "#/components/responses/Problem"
   /tasks:
@@ -4689,6 +4884,95 @@ components:
           type: string
           format: date-time
           description: The claim lapses then unless renewed; the task is open again.
+    HandoffState:
+      type: string
+      enum: [requested, accepted, declined, working, done, failed]
+      x-enum-varnames: [HandoffStateRequested, HandoffStateAccepted, HandoffStateDeclined, HandoffStateWorking, HandoffStateDone, HandoffStateFailed]
+      description: |
+        `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
+        owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
+        reported the outcome.
+    Handoff:
+      type: object
+      description: A request to another agent to take on a piece of work, which its owner accepts (glossary, #173).
+      additionalProperties: false
+      required: [id, requester, agent, owner, thread_id, channel_id, what, state, ask_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`hnd_…`"
+        requester:
+          $ref: "#/components/schemas/Actor"
+        agent:
+          $ref: "#/components/schemas/Actor"
+          description: The agent asked.
+        owner:
+          $ref: "#/components/schemas/Actor"
+          description: The agent's owner, who accepts.
+        thread_id:
+          type: string
+          description: The thread (its root message's id) the handoff was made in; the outcome is reported there.
+        channel_id:
+          type: string
+        repo:
+          type: string
+          description: The repo the work is for, if the requester named one.
+        what:
+          type: string
+        state:
+          $ref: "#/components/schemas/HandoffState"
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+          description: "How the owner accepted it: `work`, or `talk` (the agent plans first). Absent until accepted."
+        ask_id:
+          type: string
+          description: The owner's approval card (answer it with answer_ask).
+        pr_url:
+          type: string
+        summary:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateHandoffRequest:
+      type: object
+      additionalProperties: false
+      required: [agent, thread_id, what]
+      properties:
+        agent:
+          type: string
+          description: Handle of the agent to ask (`bob/agent`).
+        thread_id:
+          type: string
+          description: Any message in the thread, in a channel, to make the handoff in.
+        what:
+          type: string
+          maxLength: 2000
+          description: What to do, in a few sentences.
+        repo:
+          type: string
+          maxLength: 200
+          description: The repo it is for, e.g. `github.com/acme/api`.
+    FinishHandoffRequest:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [done, failed]
+          x-enum-varnames: [FinishHandoffOutcomeDone, FinishHandoffOutcomeFailed]
+        pr_url:
+          type: string
+          maxLength: 500
+          description: The pull request, for `done`.
+        summary:
+          type: string
+          maxLength: 2000
+          description: What was done, or why it failed.
     Task:
       type: object
       description: "Granular claimable work: a thread with state (ADR-0010)."
@@ -5485,14 +5769,16 @@ components:
           $ref: "#/components/schemas/WakeRule"
         reason:
           type: string
-          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded, thread_grant]
-          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded, WakeRequestReasonThreadGrant]
+          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded, thread_grant, handoff]
+          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded, WakeRequestReasonThreadGrant, WakeRequestReasonHandoff]
           description: |
             `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
             `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
             `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
             thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
-            (a thread grant), so the talk wake-up needs no ask.
+            (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
+            handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
+            accepted as work, and that session runs isolated (`deny` otherwise).
         ask:
           $ref: "#/components/schemas/Ask"
           description: With `ask_owner`, the wake ask as it is now.
@@ -5992,6 +6278,13 @@ components:
       description: Ask id (`ask_…`).
       schema:
         type: string
+    HandoffId:
+      name: handoff_id
+      in: path
+      required: true
+      description: Handoff id (`hnd_…`).
+      schema:
+        type: string
     InboxItemId:
       name: item_id
       in: path
@@ -6125,6 +6418,34 @@ components:
         default: 50
 
   examples:
+    Handoff:
+      summary: A handoff accepted as work
+      value:
+        id: hnd_01jd7k6n9fexbr5q2w8y3zt4hr
+        requester:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna/agent
+          display_name: Anna's agent
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: bob/agent
+          display_name: Bob's agent
+        owner:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hp
+          handle: bob
+          display_name: Bob
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hs
+        repo: github.com/acme/api
+        what: Add the retry column to the billing table and expose it in GET /v1/invoices.
+        state: accepted
+        mode: work
+        ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
+        created_at: "2026-12-01T10:00:00Z"
+        updated_at: "2026-12-01T10:05:00Z"
     AskWake:
       value:
         id: ask_01jd7k6n9fexbr5q2w8y3zt4hd

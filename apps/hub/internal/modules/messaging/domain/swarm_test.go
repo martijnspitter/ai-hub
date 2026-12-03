@@ -22,7 +22,9 @@ var swarmOpened = SwarmChannelOpened{SpaceID: "spc_1", AgentID: "agt_anna", Titl
 func TestOnlyTheSwarmWritesInASwarmChannelAndItsUnitReadsIt(t *testing.T) {
 	annasUnit := []string{"usr_anna", "agt_anna"}
 	post := func(unit []string, actor string) func(SwarmChannel) ([]kernel.Event, error) {
-		return func(c SwarmChannel) ([]kernel.Event, error) { return PostSwarm(c, unit, actor, "msg_1", " hi ", nil, 0) }
+		return func(c SwarmChannel) ([]kernel.Event, error) {
+			return PostSwarm(c, unit, actor, "msg_1", " hi ", nil, 0)
+		}
 	}
 	kerneltest.Given(t, SwarmChannel{}, applySwarmChannel, swarmOpened).When(post(annasUnit, "agt_anna")).
 		Then(MessagePosted{MessageID: "msg_1", ThreadID: "msg_1", SpaceID: "spc_1", AuthorID: "agt_anna", Body: "hi"})

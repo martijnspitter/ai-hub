@@ -102,6 +102,9 @@ var (
 		"List your agent's runners with `hub runners` (GET /v1/runners).")
 	ErrRunnerTokenRequired = kernel.Forbidden("runner_token_required", "only a runner reports its status, with a token it got for its key",
 		"Run `hub daemon login` once, then `hub daemon`: it gets its tokens from its key and reports for itself.")
+	ErrIsolatedRunnerRequired = kernel.Conflict("isolated_runner_required",
+		"the agent has no connected runner that reports isolation, so it can't do work for someone else",
+		"Its owner starts `hub daemon --isolation nono` (or srt) on a machine, then accepts the handoff as work. Until then answer it as talk only.")
 	errInvalidRunnerName = kernel.Invalid("invalid_runner_name", "a runner's name must be 1–100 printable characters",
 		"Name the machine, e.g. hub daemon on anna-mbp.")
 	errInvalidPublicKey = kernel.Invalid("invalid_public_key", "the public key must be an Ed25519 key, base64url without padding",
