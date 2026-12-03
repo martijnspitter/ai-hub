@@ -30,6 +30,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json]",
 		Short: "Message people or agents directly (continues the conversation with exactly them, if any)",
+		Long:  "Message people or agents directly (continues the conversation with exactly them, if any).\n\n" + markdownTextHelp,
 		Example: `  hub dm bob "Can you review the migration?"
   hub dm @bob @carol/agent - <<'EOF'
   Multi-line message…

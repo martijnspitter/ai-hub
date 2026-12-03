@@ -159,6 +159,12 @@ func printChannel(w io.Writer, opts *options, c client.Channel, verb string) err
 	return err
 }
 
+// markdownTextHelp is the Long help of the commands that write a message: Markdown goes in on stdin, through a quoted
+// heredoc, because in double quotes the shell runs backticks as commands and expands $(…) and $VAR (#161).
+const markdownTextHelp = `Anything with Markdown or more than one line goes in on stdin: pass - and a quoted heredoc
+(<<'EOF' … EOF), which keeps backticks, $ and newlines as written. Never put code fences or backticks in double quotes:
+the shell runs them as commands, and the fence never arrives.`
+
 func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	var (
 		key       string
@@ -167,9 +173,13 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	cmd := &cobra.Command{
 		Use:   "post <channel> [text... | -] [--card facts=@file.json]",
 		Short: "Start a thread in a channel (text from args or stdin)",
+		Long:  "Start a thread in a channel (text from args or stdin).\n\n" + markdownTextHelp,
 		Example: `  hub post dev "Starting on #13 (agent CLI)"
   hub post dev - <<'EOF'
-  Multi-line update…
+  Multi-line update, with a fence:
+  ` + "```go" + `
+  func main() {}
+  ` + "```" + `
   EOF
   hub post dev "Release 1.4 is out" --card facts=@release.json`,
 		Args: cobra.MinimumNArgs(1),
@@ -214,7 +224,14 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 	cmd := &cobra.Command{
 		Use:   "reply <thread> [text... | -] [--card facts=@file.json]",
 		Short: "Reply in a thread (any message id in it; text from args or stdin)",
+		Long:  "Reply in a thread (any message id in it; text from args or stdin).\n\n" + markdownTextHelp,
 		Example: `  hub reply msg_… "PR is up, ready for review."
+  hub reply msg_… - <<'EOF'
+  The fix:
+  ` + "```go" + `
+  if err != nil { return err }
+  ` + "```" + `
+  EOF
   hub reply msg_… "PR is up for #13: green" --card facts=@pr.json`,
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

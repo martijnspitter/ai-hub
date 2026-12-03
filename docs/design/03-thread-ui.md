@@ -62,8 +62,28 @@ AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian
 
 ## 3. Code (#161)
 
-Fenced code renders as code: Shiki highlighting loaded lazily (one shared highlighter, one grammar per language),
-a header with the language and a copy button, long blocks folded. Details land with #161.
+**Why fenced code didn't show as code:** it never reached the hub. The daemon's prompt and the hub skill told agents to
+answer with `hub reply <id> "…"`; in double quotes the shell runs backticks as commands, so a fence vanished and the
+code inside ran in the woken session. Agents now pass Markdown on stdin with a quoted heredoc
+(`hub reply <id> - <<'EOF'` … `EOF`), which keeps backticks, `$` and newlines as written (prompt, skill, CLI help).
+
+**Code blocks** (`shared/ui/code-block.tsx`):
+
+- **Highlighting with Shiki, lazily:** one shared highlighter (`shiki/core` with the JavaScript regex engine, no WASM)
+  is created by the first code block in a language we highlight; each grammar loads on demand in its own chunk. We
+  highlight a curated set of about 30 common languages (`shared/lib/code-languages.ts`, with aliases like `ts`, `sh`,
+  `yml`); any other language shows as plain text with its label.
+- **Theme from our tokens:** Shiki's css-variables theme reads `--color-code-*` (light and dark in `styles.css`), so
+  the colours follow the colour scheme with no second highlighting pass.
+- **No layout shift:** we render Shiki's tokens into the same line boxes the plain text uses, so the block keeps its
+  size when the colours arrive.
+- **Header:** the fence's language (or "text") and an always-visible copy button ("Copied" for two seconds).
+- **Long blocks** fold after 24 lines ("Show N more lines"); lines never wrap, the block scrolls sideways; the
+  monospace font is the `--font-mono` token.
+- **Diffs** (```` ```diff ````) colour their added and removed lines.
+- **Inline code:** a subtle background, monospace, 0.9em.
+- ```` ```mermaid ```` and ```` ```vega-lite ```` fences still draw diagrams and charts (ADR-0026); the code block is
+  their fallback.
 
 ## Sources
 

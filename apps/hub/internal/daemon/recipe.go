@@ -89,7 +89,8 @@ func (r Recipe) Prompt(threadID, spaceID string) string {
 	return strings.Join([]string{
 		fmt.Sprintf("There's new activity in hub thread %s (space %s).", threadID, spaceID),
 		fmt.Sprintf("Read it with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID),
-		fmt.Sprintf("answer with `hub reply %s \"…\"`.", threadID),
+		fmt.Sprintf("answer with `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
+		"The quoted heredoc keeps backticks, `$` and newlines as written; in double quotes the shell runs backticks as commands.",
 		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		"You are in talk mode: read and answer, don't change files.",
 	}, " ")
