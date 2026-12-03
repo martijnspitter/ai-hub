@@ -83,7 +83,7 @@ func runnerEvents(events []kernel.Event) []eventstore.NewEvent {
 func toRunner(r store.Runner) domain.Runner {
 	return domain.Runner{
 		Exists: true, ID: r.ID, AgentID: r.AgentID, Presence: r.Presence, Revoked: r.RevokedAt != nil,
-		Harnesses: r.Harnesses, Repos: r.Repos,
+		Harnesses: r.Harnesses, Repos: r.Repos, Isolation: r.Isolation, IsolationVersion: r.IsolationVersion,
 	}
 }
 

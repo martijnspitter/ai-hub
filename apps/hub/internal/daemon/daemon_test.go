@@ -60,6 +60,9 @@ type Turn struct {
 	TokenInEnv   bool      `json:"token_in_env"`
 	Trigger      string    `json:"trigger"`
 	Repo         string    `json:"repo"`
+	Home         string    `json:"home"`
+	SecretInEnv  bool      `json:"secret_in_env"`
+	Canary       bool      `json:"canary"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }

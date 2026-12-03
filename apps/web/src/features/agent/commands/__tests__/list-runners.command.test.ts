@@ -11,6 +11,7 @@ const runner: Runner = {
 	presenceChangedAt: "2026-12-01T10:00:00Z",
 	harnesses: ["pi"],
 	repos: ["github.com/acme/web-app"],
+	isolation: { name: "none", version: "" },
 };
 
 describe("ListRunnersCommand handler", () => {

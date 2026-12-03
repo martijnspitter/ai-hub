@@ -218,17 +218,33 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	} else {
 		args = r.Args(t.resume, t.sessionID, r.Prompt(t.threadID, t.spaceID))
 	}
-	cmd := exec.CommandContext(ctx, r.Bin, args...)
-	cmd.Dir = t.dir
-	cmd.Env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
-		name, _, _ := strings.Cut(kv, "=")
-		return slices.Contains(hubEnv, name)
-	})
-	cmd.Env = append(cmd.Env, "HUB_SERVER="+d.cfg.Server, "HUB_TOKEN_FILE="+d.cfg.TokenFile, "HUB_HARNESS="+r.Harness,
-		"HUB_SESSION_LABEL=thread "+t.threadID, "HUB_TRIGGER="+t.trigger)
-	if d.cfg.Repo != "" {
-		cmd.Env = append(cmd.Env, "HUB_REPO="+d.cfg.Repo)
+	hubVars := []string{
+		"HUB_SERVER=" + d.cfg.Server, "HUB_TOKEN_FILE=" + d.cfg.TokenFile, "HUB_HARNESS=" + r.Harness,
+		"HUB_SESSION_LABEL=thread " + t.threadID, "HUB_TRIGGER=" + t.trigger,
 	}
+	if d.cfg.Repo != "" {
+		hubVars = append(hubVars, "HUB_REPO="+d.cfg.Repo)
+	}
+	name, argv := r.Bin, args
+	var env []string
+	if d.isolated(string(t.mode)) {
+		// Fail closed: a turn that must be isolated never runs without its sandbox.
+		var cleanup func()
+		var err error
+		if name, argv, env, cleanup, err = d.isolate(t, args, hubVars); err != nil {
+			return nil, fmt.Errorf("isolation (%s) failed, the turn was not run: %w", d.cfg.Isolation, err)
+		}
+		defer cleanup()
+	} else {
+		env = slices.DeleteFunc(slices.Clone(d.cfg.Env), func(kv string) bool {
+			k, _, _ := strings.Cut(kv, "=")
+			return slices.Contains(hubEnv, k)
+		})
+		env = append(env, hubVars...)
+	}
+	cmd := exec.CommandContext(ctx, name, argv...)
+	cmd.Dir = t.dir
+	cmd.Env = env
 	// Stopping a turn: SIGTERM, then kill if it hasn't exited after a while.
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second

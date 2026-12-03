@@ -17,7 +17,7 @@ func applyRunner(r Runner, e kernel.Event) Runner {
 	case RunnerPresenceChanged:
 		r.Presence = ev.Presence
 	case RunnerInventoryReported:
-		r.Harnesses, r.Repos = ev.Harnesses, ev.Repos
+		r.Harnesses, r.Repos, r.Isolation, r.IsolationVersion = ev.Harnesses, ev.Repos, ev.Isolation, ev.IsolationVersion
 	case RunnerRevoked:
 		r.Revoked, r.Presence = true, PresenceOffline
 	}
@@ -122,4 +122,21 @@ func TestDeactivateAndRevokeCredentialsRevokeTheAgentsRunners(t *testing.T) {
 		TokensRevoked{UserID: "usr_bob", TokenIDs: []string{"tok_cli"}},
 	}, runnersRevoked...)...)
 	kerneltest.Given(t, with(1), applyPerson, bobJoined).When(RevokeCredentials).ThenNothing()
+}
+
+// A runner reports the sandbox it wraps sessions in (#152): it is recorded when it changes, and checked.
+func TestReportStatusRecordsTheRunnersIsolation(t *testing.T) {
+	nono := Inventory{Isolation: IsolationNono, IsolationVersion: "0.83.0"}
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, nono)).Then(
+		RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}, Isolation: IsolationNono, IsolationVersion: "0.83.0"},
+		connected,
+	)
+	reported := RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}, Isolation: IsolationNono, IsolationVersion: "0.83.0"}
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(report(PresenceIdle, nono)).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(report(PresenceIdle, Inventory{})).ThenNothing() // omitted: kept
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(report(PresenceIdle, Inventory{Isolation: IsolationNone})).Then(
+		RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{}, Isolation: IsolationNone},
+	)
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Isolation: "docker"})).ThenError("invalid_isolation")
+	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report(PresenceIdle, Inventory{Isolation: IsolationNono, IsolationVersion: "v 1 !"})).ThenError("invalid_isolation")
 }

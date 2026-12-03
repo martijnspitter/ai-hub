@@ -45,6 +45,7 @@ export function createAgentAdapter(client: HubApiClient): IAgentAdapter {
 						presenceChangedAt: r.presence_changed_at,
 						harnesses: r.harnesses,
 						repos: r.repos,
+						isolation: { name: r.isolation.name, version: r.isolation.version ?? "" },
 					})),
 				);
 				after = page.next_cursor ?? undefined;

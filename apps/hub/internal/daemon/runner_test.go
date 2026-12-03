@@ -59,6 +59,7 @@ func TestARunnerDaemonReportsItsPresenceAndStopsWhenRevoked(t *testing.T) {
 	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SLEEP=2s")
 	cfg.API, cfg.TokenFile = runnerAPI, tokenFile
 	cfg.Runner = &daemon.RunnerInventory{Harnesses: []string{"claude-code"}, Repos: []string{"github.com/acme/web-app"}}
+	cfg.Isolation, cfg.IsolationVersion = daemon.IsolationNono, "0.83.0"
 	done := make(chan error, 1)
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -75,6 +76,10 @@ func TestARunnerDaemonReportsItsPresenceAndStopsWhenRevoked(t *testing.T) {
 		got := runner()
 		return got.Presence == client.RunnerPresenceIdle && len(got.Repos) == 1 && got.Repos[0] == "github.com/acme/web-app"
 	})
+	// The runner says which sandbox it wraps sessions in (#152).
+	if i := runner().Isolation; i.Name != client.IsolationNono || i.Version == nil || *i.Version != "0.83.0" {
+		t.Fatalf("the runner's isolation: %+v", i)
+	}
 	// The token file holds the runner's current token, readable only by Anna.
 	if st, err := os.Stat(tokenFile); err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("token file: %v %v", st, err)

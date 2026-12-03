@@ -57,6 +57,8 @@ type Runner struct {
 	Repos             []string
 	RegisteredAt      time.Time
 	RevokedAt         *time.Time
+	Isolation         string
+	IsolationVersion  string
 }
 
 type User struct {

@@ -109,7 +109,10 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos})
+		return q.SetRunnerInventory(ctx, SetRunnerInventoryParams{
+			ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
+			Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
+		})
 	case domain.TypeRunnerRevoked:
 		var ev domain.RunnerRevoked
 		if err := e.Decode(&ev); err != nil {
@@ -144,3 +147,11 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+
+// orNone is the isolation of an inventory event from before #152: none.
+func orNone(isolation string) string {
+	if isolation == "" {
+		return "none"
+	}
+	return isolation
+}

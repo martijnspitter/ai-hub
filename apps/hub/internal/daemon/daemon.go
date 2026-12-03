@@ -28,6 +28,15 @@ type Config struct {
 	// ClaudePermissionMode is Claude Code's permission mode for work: acceptEdits (default, "") or bypassPermissions,
 	// the owner's opt-in. It applies only to work mode, which is only ever the owner's own.
 	ClaudePermissionMode string
+	// Isolation (#152): none (default), nono or srt. Turns that aren't the owner's own work mode run inside that
+	// sandbox, or don't run (fail closed). IsolationVersion is what the runner reports with it.
+	Isolation        string
+	IsolationVersion string
+	AllowDomains     []string // hosts a sandboxed session may reach besides its model provider and the hub
+	// ClaudeCredential is "CLAUDE_CODE_OAUTH_TOKEN=…" or "ANTHROPIC_API_KEY=…": Claude Code's login is in the owner's
+	// keychain, out of a sandbox's reach, so a sandboxed Claude session gets this instead. Never logged.
+	ClaudeCredential string
+	SandboxRoot      string // the sandboxed harnesses' own homes; default <user cache dir>/ai-hub/sandbox
 	// WorktreeRoot is where work sessions' worktrees live; default <user cache dir>/ai-hub/worktrees.
 	WorktreeRoot string
 	Env          []string // the environment woken sessions inherit (os.Environ()); hub credentials are replaced
@@ -499,11 +508,21 @@ func (d *Daemon) reportStatus(ctx context.Context) {
 func (d *Daemon) report(ctx context.Context, presence client.RunnerPresence) {
 	harnesses, repos := append([]string{}, d.cfg.Runner.Harnesses...), append([]string{}, d.cfg.Runner.Repos...)
 	resp, err := d.cfg.API.ReportRunnerStatusWithResponse(ctx, &client.ReportRunnerStatusParams{IdempotencyKey: "status-" + uuid.NewString()},
-		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos})
+		client.RunnerStatusRequest{Presence: presence, Harnesses: &harnesses, Repos: &repos, Isolation: d.isolationReport()})
 	if err == nil && resp.JSON200 == nil {
 		err = problemError("report_runner_status", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
 	if err != nil && ctx.Err() == nil {
 		d.log.WarnContext(ctx, "couldn't report the runner's status", "presence", presence, "error", err)
 	}
+}
+
+// isolationReport is the isolation the runner reports with its inventory.
+func (d *Daemon) isolationReport() *client.RunnerIsolation {
+	name := d.cfg.Isolation
+	if name == "" {
+		name = IsolationNone
+	}
+	version := d.cfg.IsolationVersion
+	return &client.RunnerIsolation{Name: client.RunnerIsolationName(name), Version: &version}
 }

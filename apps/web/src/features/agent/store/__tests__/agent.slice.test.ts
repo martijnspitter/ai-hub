@@ -46,6 +46,7 @@ const laptop: Runner = {
 	presenceChangedAt: "2026-12-01T10:00:00Z",
 	harnesses: [],
 	repos: [],
+	isolation: { name: "none", version: "" },
 };
 const session: AgentSession = {
 	id: "ses_1",
@@ -108,6 +109,8 @@ describe("agent slice", () => {
 					agent_id: "agt_anna",
 					harnesses: ["pi"],
 					repos: ["github.com/acme/web-app"],
+					isolation: "nono",
+					isolation_version: "0.83.0",
 				}),
 				event("runner.presence_changed", {
 					runner_id: "run_laptop",
@@ -124,6 +127,7 @@ describe("agent slice", () => {
 				presenceChangedAt: "2026-12-01T10:05:00Z",
 				harnesses: ["pi"],
 				repos: ["github.com/acme/web-app"],
+				isolation: { name: "nono", version: "0.83.0" },
 			},
 		});
 	});

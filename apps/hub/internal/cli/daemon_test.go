@@ -3,7 +3,10 @@ package cli
 import (
 	"bytes"
 	"context"
+	"errors"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -102,5 +105,51 @@ func TestSessionsListsAndRestartsThreadSessions(t *testing.T) {
 	}
 	if code, _, errOut := run(t, "sessions", "restart", thread); code != ExitNotFound {
 		t.Fatalf("restarting a thread without a session: %d %q", code, errOut)
+	}
+}
+
+func TestClaudeCredentialForIsolatedSessions(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	dir := t.TempDir()
+	write := func(name, content string, mode os.FileMode) string {
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(content), mode); err != nil {
+			t.Fatal(err)
+		}
+		return path
+	}
+	if got, err := claudeCredential(write("oauth", "sk-ant-oat01-fake\n", 0o600)); err != nil || got != "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-fake" {
+		t.Errorf("a setup-token token: %q, %v", got, err)
+	}
+	if got, err := claudeCredential(write("key", "sk-ant-api03-fake", 0o600)); err != nil || got != "ANTHROPIC_API_KEY=sk-ant-api03-fake" {
+		t.Errorf("an API key: %q, %v", got, err)
+	}
+	// Refused with a hint, and never echoing the secret: nothing to log in with, an open file, an empty one.
+	for name, file := range map[string]string{"none": "", "open": write("open", "sk-ant-oat01-fake", 0o644), "empty": write("empty", "\n", 0o600)} {
+		_, err := claudeCredential(file)
+		var ee *exitError
+		if !errors.As(err, &ee) || ee.code != ExitConfig || ee.hint == "" || strings.Contains(err.Error()+ee.hint, "sk-ant") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-api03-env")
+	if got, err := claudeCredential(""); err != nil || got != "ANTHROPIC_API_KEY=sk-ant-api03-env" {
+		t.Errorf("from the environment: %q, %v", got, err)
+	}
+}
+
+func TestIsolationNeedsItsSandboxInstalled(t *testing.T) {
+	t.Setenv("PATH", t.TempDir())
+	_, err := newSandboxConfig(t.Context(), "nono", "pi", "", nil)
+	var ee *exitError
+	if !errors.As(err, &ee) || ee.code != ExitConfig || !strings.Contains(ee.hint, "brew install nono") {
+		t.Fatalf("a missing nono: %v", err)
+	}
+	if _, err := newSandboxConfig(t.Context(), "docker", "pi", "", nil); err == nil {
+		t.Fatal("an unknown isolation was accepted")
+	}
+	if cfg, err := newSandboxConfig(t.Context(), "none", "claude-code", "", nil); err != nil || cfg.name != "none" {
+		t.Fatalf("no isolation needs nothing: %+v, %v", cfg, err)
 	}
 }

@@ -3490,6 +3490,7 @@ paths:
                     presence_changed_at: "2026-12-01T10:30:00Z"
                     harnesses: [claude-code, pi]
                     repos: [github.com/acme/web-app]
+                    isolation: {name: nono, version: 0.83.0}
                     registered_at: "2026-12-01T10:00:00Z"
                     last_seen_at: "2026-12-01T10:31:00Z"
                 next_cursor: null
@@ -3530,6 +3531,7 @@ paths:
                 presence_changed_at: "2026-12-01T10:00:00Z"
                 harnesses: []
                 repos: []
+                isolation: {name: none, version: ""}
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: null
         default:
@@ -3622,6 +3624,7 @@ paths:
               presence: working
               harnesses: [claude-code, pi]
               repos: [github.com/acme/web-app]
+              isolation: {name: nono, version: 0.83.0}
       responses:
         "200":
           description: The runner.
@@ -3637,6 +3640,7 @@ paths:
                 presence_changed_at: "2026-12-01T10:30:00Z"
                 harnesses: [claude-code, pi]
                 repos: [github.com/acme/web-app]
+                isolation: {name: nono, version: 0.83.0}
                 registered_at: "2026-12-01T10:00:00Z"
                 last_seen_at: "2026-12-01T10:30:00Z"
         default:
@@ -5456,7 +5460,7 @@ components:
       type: object
       description: A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
       additionalProperties: false
-      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, registered_at, last_seen_at]
+      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, isolation, registered_at, last_seen_at]
       properties:
         id:
           type: string
@@ -5482,6 +5486,8 @@ components:
           items:
             type: string
           description: Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+        isolation:
+          $ref: "#/components/schemas/RunnerIsolation"
         registered_at:
           type: string
           format: date-time
@@ -5529,6 +5535,24 @@ components:
           items:
             type: string
           description: Its repos as normalised remotes. Omit to keep what it reported before.
+        isolation:
+          $ref: "#/components/schemas/RunnerIsolation"
+    RunnerIsolation:
+      type: object
+      description: |
+        The sandbox a runner wraps its sessions in (ADR-0029, #152): `none`, or `nono` or `srt` (process sandboxes).
+        Sessions that aren't the owner's own work mode run inside it. Omit in a status report to keep what it reported before.
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          enum: [none, nono, srt]
+          x-enum-varnames: [IsolationNone, IsolationNono, IsolationSrt]
+        version:
+          type: string
+          maxLength: 50
+          description: The sandbox's version, e.g. `0.83.0`; empty for `none`.
     AgentPresence:
       type: object
       additionalProperties: false

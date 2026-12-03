@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -34,6 +35,9 @@ type Turn struct {
 	TokenInEnv   bool      `json:"token_in_env"`  // whether $HUB_TOKEN was set (it must not be)
 	Trigger      string    `json:"trigger"`       // $HUB_TRIGGER: the message that woke the session
 	Repo         string    `json:"repo"`          // $HUB_REPO: the repo the session works in
+	Home         string    `json:"home"`          // $HOME
+	SecretInEnv  bool      `json:"secret_in_env"` // whether $FAKE_HARNESS_SECRET was set: a sandbox leaves the daemon's environment out
+	Canary       bool      `json:"canary"`        // whether it could read the file named in ./canary-path: a sandbox refuses
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -53,6 +57,13 @@ func run() error {
 		TokenFile: os.Getenv("HUB_TOKEN_FILE"), TokenInEnv: os.Getenv("HUB_TOKEN") != "", Trigger: os.Getenv("HUB_TRIGGER"),
 		Repo: os.Getenv("HUB_REPO")}
 	turn.Dir, _ = os.Getwd()
+	turn.Home, turn.SecretInEnv = os.Getenv("HOME"), os.Getenv("FAKE_HARNESS_SECRET") != ""
+	// A "canary-path" file in the working directory names a file a sandbox must not let it read.
+	if path, err := os.ReadFile("canary-path"); err == nil {
+		if _, err := os.ReadFile(strings.TrimSpace(string(path))); err == nil {
+			turn.Canary = true
+		}
+	}
 	for i, a := range args {
 		switch a {
 		case "--session-id":
@@ -130,7 +141,11 @@ func record(turn Turn) error {
 	if err != nil {
 		return err
 	}
-	f, err := os.OpenFile(os.Getenv("FAKE_HARNESS_LOG"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	path := os.Getenv("FAKE_HARNESS_LOG")
+	if path == "" { // a sandboxed turn's environment is its own: it logs in its own home
+		path = filepath.Join(os.Getenv("HOME"), "turns.jsonl")
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

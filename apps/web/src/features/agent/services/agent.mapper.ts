@@ -49,6 +49,8 @@ export interface RunnerViewModel {
 	readonly tone: BadgeTone;
 	readonly since: string;
 	readonly harnesses: string;
+	/** "nono 0.83.0", or "no isolation". */
+	readonly isolation: string;
 	readonly repos: readonly string[];
 }
 
@@ -67,6 +69,13 @@ export function runnersViewModel(runners: readonly Runner[]): RunnerViewModel[] 
 				r.harnesses.length > 0
 					? r.harnesses.join(translate("chat.separator"))
 					: translate("agent.none"),
+			isolation:
+				r.isolation.name === "none"
+					? translate("agent.runner.isolation.none")
+					: translate("agent.runner.isolation", {
+							name: r.isolation.name,
+							version: r.isolation.version,
+						}).trim(),
 			repos: r.repos,
 		}));
 }

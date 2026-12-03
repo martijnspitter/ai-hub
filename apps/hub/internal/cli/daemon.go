@@ -22,9 +22,10 @@ import (
 
 func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var (
-		harness, home, workdir, bin, permissionMode string
-		maxParallel                                 int
-		freshFor                                    time.Duration
+		harness, home, workdir, bin, permissionMode, isolation, claudeTokenFile string
+		allowDomains                                                            []string
+		maxParallel                                                             int
+		freshFor                                                                time.Duration
 	)
 	cmd := &cobra.Command{
 		Use:   "daemon [--harness pi|claude-code]",
@@ -43,6 +44,16 @@ Claude Code in work mode: your own Claude settings and permission rules apply. H
 --claude-permission-mode acceptEdits (the default) file edits are allowed and bash commands only as your allow rules
 in ~/.claude/settings.json say: allow the test and build commands your agent uses there, or opt in to
 bypassPermissions knowingly. That option applies to your own work-mode sessions only, never to talk mode.
+Isolation (ADR-0029, #152): with --isolation nono (preferred) or srt, every session that isn't your own work mode
+(today: every talk session; later work done for others) runs inside an OS sandbox: it reads the system, the harness,
+--home (the session's worktree is the only place it writes) and the agent token file, gets a HOME of its own with a
+copy of its model login (never your keychain, ~/.ssh or ~/.config), and reaches only its model provider, the hub
+(from HUB_SERVER) and --isolation-allow-domain hosts. If the sandbox can't be set up, the turn fails: it never runs
+unisolated. Install nono with: brew install nono (macOS; Linux: see nono.sh), or srt with:
+npm i -g @anthropic-ai/sandbox-runtime. Claude Code keeps its login in your keychain, out of a sandbox's reach: with
+--isolation, give it a token from claude setup-token (or an API key) in a 0600 file via --claude-token-file or
+HUB_DAEMON_CLAUDE_TOKEN_FILE, or in CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY. The runner reports its isolation
+(hub runners).
 Commands denied in a work turn leave the session waiting and show in the log. pi in work mode loads your own
 extensions and MCP tools like pi does when you use it directly.
 
@@ -88,6 +99,10 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			if workdir != "" {
 				home = workdir
 			}
+			sandbox, err := newSandboxConfig(cmd.Context(), isolation, recipe.Harness, claudeTokenFile, allowDomains)
+			if err != nil {
+				return err
+			}
 			dir, err := filepath.Abs(home)
 			if err != nil {
 				return &exitError{code: ExitUsage, msg: err.Error()}
@@ -117,7 +132,8 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{
-				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode, Env: os.Environ(),
+				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
+				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
 				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
 				RunnerID: creds.runnerID, Repo: repo,
 			})
@@ -131,6 +147,12 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 		"Claude Code's permission mode in work mode: acceptEdits (default) or bypassPermissions (env HUB_DAEMON_CLAUDE_PERMISSION_MODE)")
 	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
 	_ = cmd.Flags().MarkHidden("workdir")
+	cmd.Flags().StringVar(&isolation, "isolation", envOr("HUB_DAEMON_ISOLATION", daemon.IsolationNone),
+		"wrap sessions that aren't your own work mode in a sandbox: "+strings.Join(daemon.IsolationNames, ", ")+" (env HUB_DAEMON_ISOLATION)")
+	cmd.Flags().StringVar(&claudeTokenFile, "claude-token-file", envOr("HUB_DAEMON_CLAUDE_TOKEN_FILE", ""),
+		"with --isolation and claude-code: a file holding the token from `claude setup-token` (or an API key) (env HUB_DAEMON_CLAUDE_TOKEN_FILE)")
+	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv("HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
+		"a host sandboxed sessions may reach besides their model provider and the hub (repeatable)")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
@@ -365,4 +387,96 @@ func envOr(name, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func splitEnv(name string) []string {
+	var out []string
+	for _, v := range strings.Split(os.Getenv(name), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// sandboxConfig is the daemon's isolation, checked at start.
+type sandboxConfig struct {
+	name, version    string
+	claudeCredential string // "VAR=value"; never printed
+}
+
+// newSandboxConfig checks that the chosen sandbox is installed, reads its version and, for Claude Code, the
+// credential it runs with inside it. Anything missing fails the start with a hint: isolation never silently drops.
+func newSandboxConfig(ctx context.Context, name, harness, claudeTokenFile string, allowDomains []string) (sandboxConfig, error) {
+	switch name {
+	case daemon.IsolationNone:
+		return sandboxConfig{name: name}, nil
+	case daemon.IsolationNono, daemon.IsolationSrt:
+	default:
+		return sandboxConfig{}, &exitError{code: ExitUsage, msg: "unknown --isolation " + name, hint: "use one of: " + strings.Join(daemon.IsolationNames, ", ")}
+	}
+	bin, err := exec.LookPath(name)
+	if err != nil {
+		hint := "install it with brew install nono (see nono.sh), or choose --isolation srt"
+		if name == daemon.IsolationSrt {
+			hint = "install it with npm i -g @anthropic-ai/sandbox-runtime, or choose --isolation nono"
+		}
+		return sandboxConfig{}, &exitError{code: ExitConfig, msg: "can't find " + name + ": " + err.Error(), hint: hint}
+	}
+	out, _ := exec.CommandContext(ctx, bin, "--version").Output()
+	cfg := sandboxConfig{name: name, version: lastField(string(out))}
+	if harness != "claude-code" {
+		return cfg, nil
+	}
+	cred, err := claudeCredential(claudeTokenFile)
+	if err != nil {
+		return sandboxConfig{}, err
+	}
+	cfg.claudeCredential = cred
+	return cfg, nil
+}
+
+func lastField(s string) string {
+	f := strings.Fields(s)
+	if len(f) == 0 {
+		return ""
+	}
+	v := f[len(f)-1]
+	if len(v) > 50 {
+		return ""
+	}
+	return v
+}
+
+// claudeCredential is what a sandboxed Claude Code session logs in with: the file's token, else the daemon's
+// environment. A token file must be readable by its owner only.
+func claudeCredential(file string) (string, error) {
+	hint := "run claude setup-token, save the token in a file (chmod 600) and pass it with --claude-token-file or HUB_DAEMON_CLAUDE_TOKEN_FILE"
+	token := ""
+	switch {
+	case file != "":
+		info, err := os.Stat(file)
+		if err != nil {
+			return "", &exitError{code: ExitConfig, msg: "can't read the Claude token file: " + err.Error(), hint: hint}
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			return "", &exitError{code: ExitConfig, msg: "the Claude token file is readable by others", hint: "chmod 600 " + file}
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return "", &exitError{code: ExitConfig, msg: "can't read the Claude token file: " + err.Error(), hint: hint}
+		}
+		token = strings.TrimSpace(string(raw))
+	case os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") != "":
+		return "CLAUDE_CODE_OAUTH_TOKEN=" + os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"), nil
+	case os.Getenv("ANTHROPIC_API_KEY") != "":
+		return "ANTHROPIC_API_KEY=" + os.Getenv("ANTHROPIC_API_KEY"), nil
+	}
+	if token == "" {
+		return "", &exitError{code: ExitConfig, msg: "isolated Claude Code sessions need their own login: your keychain is out of the sandbox's reach", hint: hint}
+	}
+	if strings.HasPrefix(token, "sk-ant-api") {
+		return "ANTHROPIC_API_KEY=" + token, nil
+	}
+	return "CLAUDE_CODE_OAUTH_TOKEN=" + token, nil
 }

@@ -18,6 +18,8 @@ export interface Runner {
 	readonly presenceChangedAt: string;
 	readonly harnesses: string[];
 	readonly repos: string[];
+	/** The sandbox it wraps sessions in (#152), with its version; `none` when it runs without. */
+	readonly isolation: { readonly name: "none" | "nono" | "srt"; readonly version: string };
 }
 
 export type SessionState = components["schemas"]["ThreadSessionState"];
