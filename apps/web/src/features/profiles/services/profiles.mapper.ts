@@ -1,0 +1,36 @@
+import type { AgentProfile, ProfileChange, ProfileDraft } from "../types/profiles.types";
+
+/** Splits typed tags ("api, Payments") into a list; the hub normalises and validates them. */
+export function parseTags(typed: string): string[] {
+	return typed
+		.split(",")
+		.map((tag) => tag.trim())
+		.filter((tag) => tag !== "");
+}
+
+/** Tags as the hub keeps them (lowercase, sorted, no duplicates), to tell whether typed tags differ from a profile's. */
+function normalised(tags: readonly string[]): string {
+	return [...new Set(tags.map((tag) => tag.toLowerCase()))].sort().join(",");
+}
+
+/** The form's values: what was typed, else what the profile says. */
+export function profileForm(profile: AgentProfile, draft: ProfileDraft | null) {
+	return {
+		description: draft?.description ?? profile.description,
+		expertise: draft?.expertise ?? profile.expertise,
+		tags: draft?.tags ?? profile.tags.join(", "),
+	};
+}
+
+/** What the owner changed against the profile; empty when the draft says what the profile says already. */
+export function profileChange(profile: AgentProfile, draft: ProfileDraft | null): ProfileChange {
+	const form = profileForm(profile, draft);
+	const tags = parseTags(form.tags);
+	return {
+		...(form.description.trim() !== profile.description
+			? { description: form.description.trim() }
+			: {}),
+		...(form.expertise.trim() !== profile.expertise ? { expertise: form.expertise.trim() } : {}),
+		...(normalised(tags) !== normalised(profile.tags) ? { tags } : {}),
+	};
+}

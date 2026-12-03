@@ -722,6 +722,26 @@ type AgentPresence struct {
 	Since *time.Time `json:"since"`
 }
 
+// AgentProfile What everyone can see about an agent (glossary: Profile).
+type AgentProfile struct {
+	Agent Agent `json:"agent"`
+
+	// Description A short line about the agent, written by its owner. Empty until they write one.
+	Description string `json:"description"`
+
+	// Expertise What the agent is good at, free text written by its owner.
+	Expertise string `json:"expertise"`
+
+	// OnBehalfOf Personal agents only, the person the agent acts for.
+	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
+
+	// Repos Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013).
+	Repos []string `json:"repos"`
+
+	// Tags Expertise tags written by the owner, lowercase (`api`, `payments`, `postgres`).
+	Tags []string `json:"tags"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -1533,6 +1553,13 @@ type SetAgentPolicyRequest struct {
 	WakeWork *WakeRule `json:"wake_work,omitempty"`
 }
 
+// SetAgentProfileRequest The fields to change; the others stay.
+type SetAgentProfileRequest struct {
+	Description *string   `json:"description,omitempty"`
+	Expertise   *string   `json:"expertise,omitempty"`
+	Tags        *[]string `json:"tags,omitempty"`
+}
+
 // SetUserRoleRequest defines model for SetUserRoleRequest.
 type SetUserRoleRequest struct {
 	// Role `admin` runs the hub; `member` doesn't.
@@ -1936,6 +1963,21 @@ type ListUserTokensParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListAgentsParams defines parameters for ListAgents.
+type ListAgentsParams struct {
+	// Expertise A tag (`payments`) or text to find in the description or expertise.
+	Expertise *string `form:"expertise,omitempty" json:"expertise,omitempty"`
+
+	// Repo A repo as a normalised remote, or its last path segments.
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListAsksParams defines parameters for ListAsks.
 type ListAsksParams struct {
 	// State Only asks in these states (repeat the parameter for several). Defaults to `open`.
@@ -2331,6 +2373,23 @@ type SetAgentPolicyParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetAgentProfileParams defines parameters for SetAgentProfile.
+type SetAgentProfileParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListWakeGrantsParams defines parameters for ListWakeGrants.
 type ListWakeGrantsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -2577,6 +2636,9 @@ type PostDirectMessageJSONRequestBody = PostMessageRequest
 
 // SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
 type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
+
+// SetAgentProfileJSONRequestBody defines body for SetAgentProfile for application/json ContentType.
+type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
@@ -2934,12 +2996,18 @@ type ServerInterface interface {
 	// RevokeUserToken Revoke one of a person's tokens
 	// (DELETE /admin/users/{user}/tokens/{token_id})
 	RevokeUserToken(w http.ResponseWriter, r *http.Request, user UserRef, tokenId string)
+	// ListAgents Find agents by expertise or repo
+	// (GET /agents)
+	ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams)
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(w http.ResponseWriter, r *http.Request, agentId string)
 	// GetAgentPresence Get an agent's presence
 	// (GET /agents/{agent_id}/presence)
 	GetAgentPresence(w http.ResponseWriter, r *http.Request, agentId string)
+	// GetAgentProfile An agent's profile
+	// (GET /agents/{agent_id}/profile)
+	GetAgentProfile(w http.ResponseWriter, r *http.Request, agentId string)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(w http.ResponseWriter, r *http.Request, params ListAsksParams)
@@ -3057,6 +3125,9 @@ type ServerInterface interface {
 	// SetAgentPolicy Change my agent's wake policy
 	// (POST /me/agent/policy)
 	SetAgentPolicy(w http.ResponseWriter, r *http.Request, params SetAgentPolicyParams)
+	// SetAgentProfile Change my agent's profile
+	// (POST /me/agent/profile)
+	SetAgentProfile(w http.ResponseWriter, r *http.Request, params SetAgentProfileParams)
 	// ListWakeGrants My agent's thread grants
 	// (GET /me/agent/wake-grants)
 	ListWakeGrants(w http.ResponseWriter, r *http.Request, params ListWakeGrantsParams)
@@ -3676,6 +3747,78 @@ func (siw *ServerInterfaceWrapper) RevokeUserToken(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// ListAgents operation middleware
+func (siw *ServerInterfaceWrapper) ListAgents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListAgentsParams
+
+	// ------------- Optional query parameter "expertise" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "expertise", r.URL.Query(), &params.Expertise, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "expertise"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "expertise", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "repo" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "repo", r.URL.Query(), &params.Repo, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "repo"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "repo", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListAgents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetAgent operation middleware
 func (siw *ServerInterfaceWrapper) GetAgent(w http.ResponseWriter, r *http.Request) {
 
@@ -3719,6 +3862,32 @@ func (siw *ServerInterfaceWrapper) GetAgentPresence(w http.ResponseWriter, r *ht
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetAgentPresence(w, r, agentId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetAgentProfile operation middleware
+func (siw *ServerInterfaceWrapper) GetAgentProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "agent_id" -------------
+	var agentId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "agent_id", r.PathValue("agent_id"), &agentId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "agent_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetAgentProfile(w, r, agentId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -6251,6 +6420,108 @@ func (siw *ServerInterfaceWrapper) SetAgentPolicy(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// SetAgentProfile operation middleware
+func (siw *ServerInterfaceWrapper) SetAgentProfile(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetAgentProfileParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetAgentProfile(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWakeGrants operation middleware
 func (siw *ServerInterfaceWrapper) ListWakeGrants(w http.ResponseWriter, r *http.Request) {
 
@@ -7728,6 +7999,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me", wrapper.GetMe)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/users", wrapper.ListUsers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}", wrapper.GetAgent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents", wrapper.ListAgents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/profile", wrapper.GetAgentProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/agents/{agent_id}/presence", wrapper.GetAgentPresence)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels", wrapper.ListChannels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels", wrapper.CreateChannel)
@@ -7760,6 +8033,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/wake-requests", wrapper.RequestWake)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/wake-grants", wrapper.ListWakeGrants)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/wake-grants/{grant_id}", wrapper.RevokeWakeGrant)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/profile", wrapper.SetAgentProfile)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/policy", wrapper.SetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
@@ -8057,6 +8331,50 @@ func (response RevokeUserTokendefaultApplicationProblemPlusJSONResponse) VisitRe
 	return err
 }
 
+type ListAgentsRequestObject struct {
+	Params ListAgentsParams
+}
+
+type ListAgentsResponseObject interface {
+	VisitListAgentsResponse(w http.ResponseWriter) error
+}
+
+type ListAgents200JSONResponse struct {
+	Data []AgentProfile `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response ListAgents200JSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListAgentsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListAgentsdefaultApplicationProblemPlusJSONResponse) VisitListAgentsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetAgentRequestObject struct {
 	AgentId string `json:"agent_id"`
 }
@@ -8124,6 +8442,45 @@ type GetAgentPresencedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetAgentPresencedefaultApplicationProblemPlusJSONResponse) VisitGetAgentPresenceResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentProfileRequestObject struct {
+	AgentId string `json:"agent_id"`
+}
+
+type GetAgentProfileResponseObject interface {
+	VisitGetAgentProfileResponse(w http.ResponseWriter) error
+}
+
+type GetAgentProfile200JSONResponse AgentProfile
+
+func (response GetAgentProfile200JSONResponse) VisitGetAgentProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetAgentProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetAgentProfiledefaultApplicationProblemPlusJSONResponse) VisitGetAgentProfileResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -9820,6 +10177,46 @@ func (response SetAgentPolicydefaultApplicationProblemPlusJSONResponse) VisitSet
 	return err
 }
 
+type SetAgentProfileRequestObject struct {
+	Params SetAgentProfileParams
+	Body   *SetAgentProfileJSONRequestBody
+}
+
+type SetAgentProfileResponseObject interface {
+	VisitSetAgentProfileResponse(w http.ResponseWriter) error
+}
+
+type SetAgentProfile200JSONResponse AgentProfile
+
+func (response SetAgentProfile200JSONResponse) VisitSetAgentProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetAgentProfiledefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetAgentProfiledefaultApplicationProblemPlusJSONResponse) VisitSetAgentProfileResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWakeGrantsRequestObject struct {
 	Params ListWakeGrantsParams
 }
@@ -10611,12 +11008,18 @@ type StrictServerInterface interface {
 	// RevokeUserToken Revoke one of a person's tokens
 	// (DELETE /admin/users/{user}/tokens/{token_id})
 	RevokeUserToken(ctx context.Context, request RevokeUserTokenRequestObject) (RevokeUserTokenResponseObject, error)
+	// ListAgents Find agents by expertise or repo
+	// (GET /agents)
+	ListAgents(ctx context.Context, request ListAgentsRequestObject) (ListAgentsResponseObject, error)
 	// GetAgent Get an agent
 	// (GET /agents/{agent_id})
 	GetAgent(ctx context.Context, request GetAgentRequestObject) (GetAgentResponseObject, error)
 	// GetAgentPresence Get an agent's presence
 	// (GET /agents/{agent_id}/presence)
 	GetAgentPresence(ctx context.Context, request GetAgentPresenceRequestObject) (GetAgentPresenceResponseObject, error)
+	// GetAgentProfile An agent's profile
+	// (GET /agents/{agent_id}/profile)
+	GetAgentProfile(ctx context.Context, request GetAgentProfileRequestObject) (GetAgentProfileResponseObject, error)
 	// ListAsks List my asks
 	// (GET /asks)
 	ListAsks(ctx context.Context, request ListAsksRequestObject) (ListAsksResponseObject, error)
@@ -10734,6 +11137,9 @@ type StrictServerInterface interface {
 	// SetAgentPolicy Change my agent's wake policy
 	// (POST /me/agent/policy)
 	SetAgentPolicy(ctx context.Context, request SetAgentPolicyRequestObject) (SetAgentPolicyResponseObject, error)
+	// SetAgentProfile Change my agent's profile
+	// (POST /me/agent/profile)
+	SetAgentProfile(ctx context.Context, request SetAgentProfileRequestObject) (SetAgentProfileResponseObject, error)
 	// ListWakeGrants My agent's thread grants
 	// (GET /me/agent/wake-grants)
 	ListWakeGrants(ctx context.Context, request ListWakeGrantsRequestObject) (ListWakeGrantsResponseObject, error)
@@ -11036,6 +11442,32 @@ func (sh *strictHandler) RevokeUserToken(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// ListAgents operation middleware
+func (sh *strictHandler) ListAgents(w http.ResponseWriter, r *http.Request, params ListAgentsParams) {
+	var request ListAgentsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListAgents(ctx, request.(ListAgentsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListAgents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListAgentsResponseObject); ok {
+		if err := validResponse.VisitListAgentsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetAgent operation middleware
 func (sh *strictHandler) GetAgent(w http.ResponseWriter, r *http.Request, agentId string) {
 	var request GetAgentRequestObject
@@ -11081,6 +11513,32 @@ func (sh *strictHandler) GetAgentPresence(w http.ResponseWriter, r *http.Request
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetAgentPresenceResponseObject); ok {
 		if err := validResponse.VisitGetAgentPresenceResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetAgentProfile operation middleware
+func (sh *strictHandler) GetAgentProfile(w http.ResponseWriter, r *http.Request, agentId string) {
+	var request GetAgentProfileRequestObject
+
+	request.AgentId = agentId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetAgentProfile(ctx, request.(GetAgentProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetAgentProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetAgentProfileResponseObject); ok {
+		if err := validResponse.VisitGetAgentProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -12172,6 +12630,39 @@ func (sh *strictHandler) SetAgentPolicy(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetAgentPolicyResponseObject); ok {
 		if err := validResponse.VisitSetAgentPolicyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetAgentProfile operation middleware
+func (sh *strictHandler) SetAgentProfile(w http.ResponseWriter, r *http.Request, params SetAgentProfileParams) {
+	var request SetAgentProfileRequestObject
+
+	request.Params = params
+
+	var body SetAgentProfileJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetAgentProfile(ctx, request.(SetAgentProfileRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetAgentProfile")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetAgentProfileResponseObject); ok {
+		if err := validResponse.VisitSetAgentProfileResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

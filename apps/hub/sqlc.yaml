@@ -7,6 +7,7 @@ sql:
       - internal/modules/identity/store/queries.sql
       - internal/modules/identity/store/profiles.sql
       - internal/modules/identity/store/runners.sql
+      - internal/modules/identity/store/agent_profiles.sql
     gen:
       go:
         package: store

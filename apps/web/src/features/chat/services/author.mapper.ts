@@ -42,6 +42,10 @@ function kindOf(actor: Actor, meId: string | null): AuthorKind {
  * person's agent (or a service agent, which acts for nobody), or the hub (#160, ADR-0005, ADR-0027).
  */
 export function toAuthorViewModel(actor: Actor, meId: string | null): AuthorViewModel {
+	return { ...authorOf(actor, meId), agentId: actor.type === "agent" ? actor.id : null };
+}
+
+function authorOf(actor: Actor, meId: string | null): Omit<AuthorViewModel, "agentId"> {
 	const kind = kindOf(actor, meId);
 	const owner = actor.on_behalf_of;
 	const handle = translate("actor.handle", { handle: actor.handle });

@@ -17,6 +17,8 @@ export interface AuthorViewModel {
 	readonly initials: string | null;
 	readonly shape: "round" | "hexagon" | "square";
 	readonly isAgent: boolean;
+	/** An agent's id, to link its profile page (#172); null for people and the hub. */
+	readonly agentId: string | null;
 	/**
 	 * The unit colour (`data-unit`, "1"–"8"), derived from the person's id: an agent gets its owner's, so a person and
 	 * their agent read as one unit (ADR-0005); "system" for the hub's notices.

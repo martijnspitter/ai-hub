@@ -4,6 +4,7 @@ import { AgentCockpitView } from "@/features/agent";
 import { ChannelListView } from "@/features/channels";
 import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
+import { AgentProfileView } from "@/features/profiles";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
 
 const rootRoute = createRootRoute({
@@ -113,6 +114,16 @@ const agentRoute = createRoute({
 	component: AgentCockpitView,
 });
 
+// An agent's profile: everyone reads it; its owner can change it (#172).
+const agentProfileRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/agents/$agentId",
+	component: function AgentProfileRoute() {
+		const { agentId } = agentProfileRoute.useParams();
+		return <AgentProfileView agentId={agentId} />;
+	},
+});
+
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	meRoute,
@@ -127,6 +138,7 @@ const routeTree = rootRoute.addChildren([
 	overviewRoute,
 	inboxRoute,
 	agentRoute,
+	agentProfileRoute,
 ]);
 
 export function createAppRouter() {

@@ -12,7 +12,7 @@ page beside a compact thread list (`docs/design/03-thread-ui.md`); `features/inb
 `inbox.*`; `features/notifications` queues new `inbox.item_created` items (never a snapshot's backlog) and shows them
 through the browser notifier while the person has opted in and the app isn't in view. `features/agent` projects `runner.*`,
 `thread_session.*` and `wake.grant_*` (your thread grants, #156; a new grant is read again) into your agent's cockpit (`/agent`); others' agents' presence is read with `get_agent_presence` and read
-again when `runner.presence_changed` marks it stale (an agent's presence is the best of all its runners'). `features/shell`
+again when `runner.presence_changed` marks it stale (an agent's presence is the best of all its runners'). `features/profiles` shows an agent's profile at `/agents/$agentId` (read with `get_agent_profile`; `agent.profile_updated` changes the written part in place, the repos are derived by the hub), with the owner's edit form for their own agent. `features/shell`
 is the app's frame (sidebar, navigation, connection badge, placeholder pages); the cards a message carries are drawn
 by `features/chat/views/*-card.view.tsx`. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
 and ` ```vega-lite ` fences are drawn by `shared/ui/visualization.tsx` (ADR-0026): the libraries load only by

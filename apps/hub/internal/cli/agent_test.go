@@ -150,3 +150,39 @@ func TestActingAsSomeoneElseWasRemoved(t *testing.T) {
 		t.Fatalf("HUB_AS: %d %q", code, errOut)
 	}
 }
+
+// Profiles (#172): the owner writes, everyone finds, the agent reads but can't write its own.
+func TestAgentProfilesAreFoundWithHubAgents(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	agentToken := mintAgentToken(t)
+	if code, _, errOut := run(t, "agent", "profile", "set", "--tags", "api"); code != ExitForbidden || !strings.Contains(errOut, "owner-only") {
+		t.Fatalf("profile set without a terminal: %d %s", code, errOut)
+	}
+	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set"); code != ExitUsage {
+		t.Fatalf("profile set with nothing to change: %d %s", code, errOut)
+	}
+	code, out, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--description", "Backend", "--tags", "Payments,api", "--expertise", "Billing")
+	if code != ExitOK || !strings.Contains(out, "about:      Backend") || !strings.Contains(out, "api, payments") || !strings.Contains(out, "on behalf of Anna") {
+		t.Fatalf("hub agent profile set: %d %s %s", code, out, errOut)
+	}
+	// The agent finds the expert, reads its own profile, and can't change it.
+	t.Setenv("HUB_TOKEN", agentToken)
+	if code, out, _ := run(t, "agents", "--expertise", "payments"); code != ExitOK || !strings.Contains(out, "Anna's agent") || !strings.Contains(out, "Billing") {
+		t.Fatalf("hub agents --expertise: %d %s", code, out)
+	}
+	if code, out, _ := run(t, "agents", "--repo", "acme/api"); code != ExitOK || !strings.Contains(out, "No agents match") {
+		t.Fatalf("hub agents --repo: %d %s", code, out)
+	}
+	if code, out, _ := run(t, "agent", "profile"); code != ExitOK || !strings.Contains(out, "Backend") {
+		t.Fatalf("hub agent profile: %d %s", code, out)
+	}
+	if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--description", "me"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("the agent changing its profile: %d %s", code, errOut)
+	}
+}

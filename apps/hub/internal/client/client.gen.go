@@ -720,6 +720,26 @@ type AgentPresence struct {
 	Since *time.Time `json:"since"`
 }
 
+// AgentProfile What everyone can see about an agent (glossary: Profile).
+type AgentProfile struct {
+	Agent Agent `json:"agent"`
+
+	// Description A short line about the agent, written by its owner. Empty until they write one.
+	Description string `json:"description"`
+
+	// Expertise What the agent is good at, free text written by its owner.
+	Expertise string `json:"expertise"`
+
+	// OnBehalfOf Personal agents only, the person the agent acts for.
+	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
+
+	// Repos Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013).
+	Repos []string `json:"repos"`
+
+	// Tags Expertise tags written by the owner, lowercase (`api`, `payments`, `postgres`).
+	Tags []string `json:"tags"`
+}
+
 // AgentTokenResponse defines model for AgentTokenResponse.
 type AgentTokenResponse struct {
 	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -1531,6 +1551,13 @@ type SetAgentPolicyRequest struct {
 	WakeWork *WakeRule `json:"wake_work,omitempty"`
 }
 
+// SetAgentProfileRequest The fields to change; the others stay.
+type SetAgentProfileRequest struct {
+	Description *string   `json:"description,omitempty"`
+	Expertise   *string   `json:"expertise,omitempty"`
+	Tags        *[]string `json:"tags,omitempty"`
+}
+
 // SetUserRoleRequest defines model for SetUserRoleRequest.
 type SetUserRoleRequest struct {
 	// Role `admin` runs the hub; `member` doesn't.
@@ -1934,6 +1961,21 @@ type ListUserTokensParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// ListAgentsParams defines parameters for ListAgents.
+type ListAgentsParams struct {
+	// Expertise A tag (`payments`) or text to find in the description or expertise.
+	Expertise *string `form:"expertise,omitempty" json:"expertise,omitempty"`
+
+	// Repo A repo as a normalised remote, or its last path segments.
+	Repo *string `form:"repo,omitempty" json:"repo,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListAsksParams defines parameters for ListAsks.
 type ListAsksParams struct {
 	// State Only asks in these states (repeat the parameter for several). Defaults to `open`.
@@ -2329,6 +2371,23 @@ type SetAgentPolicyParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetAgentProfileParams defines parameters for SetAgentProfile.
+type SetAgentProfileParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListWakeGrantsParams defines parameters for ListWakeGrants.
 type ListWakeGrantsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -2575,6 +2634,9 @@ type PostDirectMessageJSONRequestBody = PostMessageRequest
 
 // SetAgentPolicyJSONRequestBody defines body for SetAgentPolicy for application/json ContentType.
 type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
+
+// SetAgentProfileJSONRequestBody defines body for SetAgentProfile for application/json ContentType.
+type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
@@ -3083,6 +3145,16 @@ type ClientInterface interface {
 	// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
 	RevokeUserToken(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ListAgents Find agents by expertise or repo
+	//
+	// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+	// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+	// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+	// `api`). Both given: agents matching both. Everyone can read profiles.
+	//
+	// Corresponds with GET /agents (the `ListAgents` operationId).
+	ListAgents(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetAgent Get an agent
 	//
 	// A personal or service agent by id.
@@ -3099,6 +3171,14 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
 	GetAgentPresence(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetAgentProfile An agent's profile
+	//
+	// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+	// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+	//
+	// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+	GetAgentProfile(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListAsks List my asks
 	//
@@ -3652,6 +3732,28 @@ type ClientInterface interface {
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SetAgentProfileWithBody Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfileWithBody(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetAgentProfile Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfile(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListWakeGrants My agent's thread grants
 	//
 	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
@@ -4204,6 +4306,26 @@ func (c *Client) RevokeUserToken(ctx context.Context, user UserRef, tokenId stri
 	return c.Client.Do(req)
 }
 
+// ListAgents Find agents by expertise or repo
+//
+// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+// `api`). Both given: agents matching both. Everyone can read profiles.
+//
+// Corresponds with GET /agents (the `ListAgents` operationId).
+func (c *Client) ListAgents(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAgentsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetAgent Get an agent
 //
 // A personal or service agent by id.
@@ -4231,6 +4353,24 @@ func (c *Client) GetAgent(ctx context.Context, agentId string, reqEditors ...Req
 // Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
 func (c *Client) GetAgentPresence(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetAgentPresenceRequest(c.Server, agentId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetAgentProfile An agent's profile
+//
+// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+//
+// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+func (c *Client) GetAgentProfile(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetAgentProfileRequest(c.Server, agentId)
 	if err != nil {
 		return nil, err
 	}
@@ -5293,6 +5433,48 @@ func (c *Client) SetAgentPolicyWithBody(ctx context.Context, params *SetAgentPol
 // Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 func (c *Client) SetAgentPolicy(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetAgentPolicyRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentProfileWithBody Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *Client) SetAgentProfileWithBody(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentProfileRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetAgentProfile Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *Client) SetAgentProfile(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetAgentProfileRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -6431,6 +6613,96 @@ func NewRevokeUserTokenRequest(server string, user UserRef, tokenId string) (*ht
 	return req, nil
 }
 
+// NewListAgentsRequest constructs an http.Request for the ListAgents method
+func NewListAgentsRequest(server string, params *ListAgentsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/agents"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Expertise != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "expertise", *params.Expertise, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Repo != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "repo", *params.Repo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewGetAgentRequest constructs an http.Request for the GetAgent method
 func NewGetAgentRequest(server string, agentId string) (*http.Request, error) {
 	var err error
@@ -6482,6 +6754,40 @@ func NewGetAgentPresenceRequest(server string, agentId string) (*http.Request, e
 	}
 
 	operationPath := "/agents/" + pathParam0 + "/presence"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetAgentProfileRequest constructs an http.Request for the GetAgentProfile method
+func NewGetAgentProfileRequest(server string, agentId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "agent_id", agentId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/agents/" + pathParam0 + "/profile"
 	if operationPath[0] == '/' {
 		operationPath = "." + operationPath
 	}
@@ -9067,6 +9373,92 @@ func NewSetAgentPolicyRequestWithBody(server string, params *SetAgentPolicyParam
 	return req, nil
 }
 
+// NewSetAgentProfileRequest calls the generic SetAgentProfile builder with application/json body
+func NewSetAgentProfileRequest(server string, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetAgentProfileRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetAgentProfileRequestWithBody constructs an http.Request for the SetAgentProfile method, with any body, and a specified content type
+func NewSetAgentProfileRequestWithBody(server string, params *SetAgentProfileParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/profile"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListWakeGrantsRequest constructs an http.Request for the ListWakeGrants method
 func NewListWakeGrantsRequest(server string, params *ListWakeGrantsParams) (*http.Request, error) {
 	var err error
@@ -10549,6 +10941,18 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /admin/users/{user}/tokens/{token_id} (the `RevokeUserToken` operationId).
 	RevokeUserTokenWithResponse(ctx context.Context, user UserRef, tokenId string, reqEditors ...RequestEditorFn) (*RevokeUserTokenResponse, error)
 
+	// ListAgentsWithResponse Find agents by expertise or repo
+	//
+	// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+	// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+	// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+	// `api`). Both given: agents matching both. Everyone can read profiles.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /agents (the `ListAgents` operationId).
+	ListAgentsWithResponse(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*ListAgentsResponse, error)
+
 	// GetAgentWithResponse Get an agent
 	//
 	// A personal or service agent by id.
@@ -10569,6 +10973,16 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /agents/{agent_id}/presence (the `GetAgentPresence` operationId).
 	GetAgentPresenceWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentPresenceResponse, error)
+
+	// GetAgentProfileWithResponse An agent's profile
+	//
+	// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+	// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+	GetAgentProfileWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentProfileResponse, error)
 
 	// ListAsksWithResponse List my asks
 	//
@@ -11175,6 +11589,28 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /me/agent/policy (the `SetAgentPolicy` operationId).
 	SetAgentPolicyWithResponse(ctx context.Context, params *SetAgentPolicyParams, body SetAgentPolicyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentPolicyResponse, error)
+
+	// SetAgentProfileWithBodyWithResponse Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfileWithBodyWithResponse(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error)
+
+	// SetAgentProfileWithResponse Change my agent's profile
+	//
+	// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+	// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+	// nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+	SetAgentProfileWithResponse(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error)
 
 	// ListWakeGrantsWithResponse My agent's thread grants
 	//
@@ -11890,6 +12326,64 @@ func (r RevokeUserTokenResponse) ContentType() string {
 	return ""
 }
 
+type ListAgentsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []AgentProfile `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAgentsResponse) GetJSON200() *struct {
+	Data []AgentProfile `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAgentsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAgentsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAgentsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAgentsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAgentsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetAgentResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -11980,6 +12474,54 @@ func (r GetAgentPresenceResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetAgentPresenceResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetAgentProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentProfile
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetAgentProfileResponse) GetJSON200() *AgentProfile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetAgentProfileResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetAgentProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetAgentProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetAgentProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetAgentProfileResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -13934,6 +14476,54 @@ func (r SetAgentPolicyResponse) ContentType() string {
 	return ""
 }
 
+type SetAgentProfileResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *AgentProfile
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetAgentProfileResponse) GetJSON200() *AgentProfile {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetAgentProfileResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetAgentProfileResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetAgentProfileResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetAgentProfileResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetAgentProfileResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListWakeGrantsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -15048,6 +15638,24 @@ func (c *ClientWithResponses) RevokeUserTokenWithResponse(ctx context.Context, u
 	return ParseRevokeUserTokenResponse(rsp)
 }
 
+// ListAgentsWithResponse Find agents by expertise or repo
+//
+// The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+// `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+// a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+// `api`). Both given: agents matching both. Everyone can read profiles.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /agents (the `ListAgents` operationId).
+func (c *ClientWithResponses) ListAgentsWithResponse(ctx context.Context, params *ListAgentsParams, reqEditors ...RequestEditorFn) (*ListAgentsResponse, error) {
+	rsp, err := c.ListAgents(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAgentsResponse(rsp)
+}
+
 // GetAgentWithResponse Get an agent
 //
 // A personal or service agent by id.
@@ -15079,6 +15687,22 @@ func (c *ClientWithResponses) GetAgentPresenceWithResponse(ctx context.Context, 
 		return nil, err
 	}
 	return ParseGetAgentPresenceResponse(rsp)
+}
+
+// GetAgentProfileWithResponse An agent's profile
+//
+// What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+// the repos its runners report. Unknown ids get 404 `agent_not_found`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /agents/{agent_id}/profile (the `GetAgentProfile` operationId).
+func (c *ClientWithResponses) GetAgentProfileWithResponse(ctx context.Context, agentId string, reqEditors ...RequestEditorFn) (*GetAgentProfileResponse, error) {
+	rsp, err := c.GetAgentProfile(ctx, agentId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetAgentProfileResponse(rsp)
 }
 
 // ListAsksWithResponse List my asks
@@ -15993,6 +16617,40 @@ func (c *ClientWithResponses) SetAgentPolicyWithResponse(ctx context.Context, pa
 	return ParseSetAgentPolicyResponse(rsp)
 }
 
+// SetAgentProfileWithBodyWithResponse Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *ClientWithResponses) SetAgentProfileWithBodyWithResponse(ctx context.Context, params *SetAgentProfileParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error) {
+	rsp, err := c.SetAgentProfileWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentProfileResponse(rsp)
+}
+
+// SetAgentProfileWithResponse Change my agent's profile
+//
+// Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+// `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+// nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
+func (c *ClientWithResponses) SetAgentProfileWithResponse(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error) {
+	rsp, err := c.SetAgentProfile(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetAgentProfileResponse(rsp)
+}
+
 // ListWakeGrantsWithResponse My agent's thread grants
 //
 // The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
@@ -16770,6 +17428,44 @@ func ParseRevokeUserTokenResponse(rsp *http.Response) (*RevokeUserTokenResponse,
 	return response, nil
 }
 
+// ParseListAgentsResponse parses an HTTP response from a ListAgentsWithResponse call
+func ParseListAgentsResponse(rsp *http.Response) (*ListAgentsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAgentsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []AgentProfile `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetAgentResponse parses an HTTP response from a GetAgentWithResponse call
 func ParseGetAgentResponse(rsp *http.Response) (*GetAgentResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -16819,6 +17515,39 @@ func ParseGetAgentPresenceResponse(rsp *http.Response) (*GetAgentPresenceRespons
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentPresence
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetAgentProfileResponse parses an HTTP response from a GetAgentProfileWithResponse call
+func ParseGetAgentProfileResponse(rsp *http.Response) (*GetAgentProfileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetAgentProfileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentProfile
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -18199,6 +18928,39 @@ func ParseSetAgentPolicyResponse(rsp *http.Response) (*SetAgentPolicyResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest AgentPolicy
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetAgentProfileResponse parses an HTTP response from a SetAgentProfileWithResponse call
+func ParseSetAgentProfileResponse(rsp *http.Response) (*SetAgentProfileResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetAgentProfileResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest AgentProfile
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

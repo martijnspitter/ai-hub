@@ -11,7 +11,7 @@ import (
 )
 
 const agentsByHandles = `-- name: AgentsByHandles :many
-SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
 FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
 WHERE agents.handle = ANY($1::text[])
 `
@@ -24,6 +24,9 @@ type AgentsByHandlesRow struct {
 	OwnerUserID      *string
 	CreatedAt        time.Time
 	DeactivatedAt    *time.Time
+	Description      string
+	Expertise        string
+	Tags             []string
 	OwnerHandle      string
 	OwnerDisplayName string
 }
@@ -45,6 +48,9 @@ func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agen
 			&i.OwnerUserID,
 			&i.CreatedAt,
 			&i.DeactivatedAt,
+			&i.Description,
+			&i.Expertise,
+			&i.Tags,
 			&i.OwnerHandle,
 			&i.OwnerDisplayName,
 		); err != nil {
@@ -59,7 +65,7 @@ func (q *Queries) AgentsByHandles(ctx context.Context, handles []string) ([]Agen
 }
 
 const agentsByIDs = `-- name: AgentsByIDs :many
-SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, coalesce(u.handle, '')::text AS owner_handle, coalesce(u.display_name, '')::text AS owner_display_name
 FROM agents LEFT JOIN users u ON u.id = agents.owner_user_id
 WHERE agents.id = ANY($1::text[])
 `
@@ -72,6 +78,9 @@ type AgentsByIDsRow struct {
 	OwnerUserID      *string
 	CreatedAt        time.Time
 	DeactivatedAt    *time.Time
+	Description      string
+	Expertise        string
+	Tags             []string
 	OwnerHandle      string
 	OwnerDisplayName string
 }
@@ -94,6 +103,9 @@ func (q *Queries) AgentsByIDs(ctx context.Context, ids []string) ([]AgentsByIDsR
 			&i.OwnerUserID,
 			&i.CreatedAt,
 			&i.DeactivatedAt,
+			&i.Description,
+			&i.Expertise,
+			&i.Tags,
 			&i.OwnerHandle,
 			&i.OwnerDisplayName,
 		); err != nil {

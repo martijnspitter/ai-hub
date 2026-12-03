@@ -21,6 +21,7 @@ import { chatEventTypes, registerChatFeature } from "@/features/chat";
 import { inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { registerNoticesFeature } from "@/features/notices";
 import { registerNotificationsFeature } from "@/features/notifications";
+import { profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { registerSessionFeature } from "@/features/session";
 import { createAppRouter } from "./router";
@@ -49,6 +50,7 @@ export function bootstrapApp() {
 					...chatEventTypes,
 					...inboxEventTypes,
 					...agentEventTypes,
+					...profilesEventTypes,
 				],
 			}),
 		)
@@ -67,6 +69,7 @@ export function bootstrapApp() {
 	registerInboxFeature(container, bus);
 	registerChatFeature(container, bus);
 	registerAgentFeature(container, bus);
+	registerProfilesFeature(container, bus);
 	const router = createAppRouter();
 	registerNotificationsFeature(container, bus, (path) => void router.navigate({ href: path }));
 

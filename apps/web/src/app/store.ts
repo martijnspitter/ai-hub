@@ -30,6 +30,7 @@ import {
 	inboxReducer,
 } from "@/features/inbox";
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
+import { type ProfilesRootState, profilesReducer } from "@/features/profiles";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
 import {
 	type DevLoginRootState,
@@ -59,7 +60,8 @@ export type RootState = SyncRootState &
 	InboxRootState &
 	AskConfirmationsRootState &
 	NotificationsRootState &
-	AgentRootState;
+	AgentRootState &
+	ProfilesRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -82,6 +84,7 @@ export function createAppStore() {
 			askConfirmations: askConfirmationsReducer,
 			notifications: notificationsReducer,
 			agent: agentReducer,
+			profiles: profilesReducer,
 		},
 	});
 }

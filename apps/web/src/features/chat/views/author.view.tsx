@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
@@ -15,7 +16,17 @@ export function AuthorView({ author }: { author: AuthorViewModel }) {
 				className={author.kind === "system" ? "font-medium text-ink-muted" : "font-medium"}
 				title={author.handle}
 			>
-				{author.name}
+				{author.agentId ? (
+					<Link
+						to="/agents/$agentId"
+						params={{ agentId: author.agentId }}
+						className="hover:underline"
+					>
+						{author.name}
+					</Link>
+				) : (
+					author.name
+				)}
 			</span>
 			{author.kind === "person" && <span className="text-ink-muted">{author.handle}</span>}
 			{author.isAgent && <Badge tone="accent">{translate("message.agent")}</Badge>}

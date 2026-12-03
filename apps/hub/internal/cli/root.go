@@ -129,6 +129,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newWaitCmd(opts, stdout, stderr),
 		newAdminCmd(opts, stdin, stdout, stderr),
 		newAgentCmd(opts, stdin, stdout, stderr),
+		newAgentsCmd(opts, stdout),
 		newTokensCmd(opts, stdin, stdout, stderr),
 		newAsksCmd(opts, stdout),
 		newAskCmd(opts, stdin, stdout, stderr),

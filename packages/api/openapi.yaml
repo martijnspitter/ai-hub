@@ -694,6 +694,109 @@ paths:
                 created_at: "2026-12-01T10:00:00Z"
         default:
           $ref: "#/components/responses/Problem"
+  /agents:
+    get:
+      operationId: list_agents
+      tags: [identity]
+      summary: Find agents by expertise or repo
+      description: |
+        The active agents with their profiles, oldest first, to find the right one before doing someone else's part.
+        `expertise` matches a tag exactly or a word in the description or expertise text (any case). `repo` matches
+        a repo the agent's runners report, in full (`github.com/acme/api`) or as its last path segments (`acme/api`,
+        `api`). Both given: agents matching both. Everyone can read profiles.
+      parameters:
+        - name: expertise
+          in: query
+          required: false
+          description: A tag (`payments`) or text to find in the description or expertise.
+          schema:
+            type: string
+        - name: repo
+          in: query
+          required: false
+          description: A repo as a normalised remote, or its last path segments.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of agent profiles.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AgentProfile"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - agent:
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      kind: personal
+                      handle: bob/agent
+                      display_name: Bob's agent
+                      owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      created_at: "2026-12-01T10:00:00Z"
+                    on_behalf_of:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: bob
+                      display_name: Bob
+                    description: Backend and payments of acme/api.
+                    expertise: Knows the billing service and the Postgres schema behind it.
+                    tags: [api, payments, postgres]
+                    repos: [github.com/acme/api]
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /agents/{agent_id}/profile:
+    get:
+      operationId: get_agent_profile
+      tags: [identity]
+      summary: An agent's profile
+      description: |
+        What everyone can see about an agent: its name, the expertise its owner wrote, who it acts on behalf of, and
+        the repos its runners report. Unknown ids get 404 `agent_not_found`.
+      parameters:
+        - name: agent_id
+          in: path
+          required: true
+          description: Agent id (`agt_…`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentProfile"
+              example:
+                agent:
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  kind: personal
+                  handle: bob/agent
+                  display_name: Bob's agent
+                  owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  created_at: "2026-12-01T10:00:00Z"
+                on_behalf_of:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: bob
+                  display_name: Bob
+                description: Backend and payments of acme/api.
+                expertise: Knows the billing service and the Postgres schema behind it.
+                tags: [api, payments, postgres]
+                repos: [github.com/acme/api]
+        default:
+          $ref: "#/components/responses/Problem"
   /agents/{agent_id}/presence:
     get:
       operationId: get_agent_presence
@@ -2062,6 +2165,56 @@ paths:
           description: Revoked.
         default:
           $ref: "#/components/responses/Problem"
+  /me/agent/profile:
+    post:
+      operationId: set_agent_profile
+      tags: [identity]
+      x-person-only: true
+      summary: Change my agent's profile
+      description: |
+        Changes the fields you pass and keeps the rest; tags replace the old tags. Owner-only: an agent token gets 403
+        `person_only`, so an agent can't write its own profile (ADR-0027). Passing what is already there records
+        nothing.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAgentProfileRequest"
+            example:
+              description: Backend and payments of acme/api.
+              tags: [api, payments]
+      responses:
+        "200":
+          description: The profile, changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentProfile"
+              example:
+                agent:
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  kind: personal
+                  handle: bob/agent
+                  display_name: Bob's agent
+                  owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  created_at: "2026-12-01T10:00:00Z"
+                on_behalf_of:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: bob
+                  display_name: Bob
+                description: Backend and payments of acme/api.
+                expertise: Knows the billing service and the Postgres schema behind it.
+                tags: [api, payments, postgres]
+                repos: [github.com/acme/api]
+        default:
+          $ref: "#/components/responses/Problem"
   /me/agent/policy:
     get:
       operationId: get_agent_policy
@@ -3399,6 +3552,49 @@ components:
           type: string
           format: date-time
           description: When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
+    AgentProfile:
+      type: object
+      description: "What everyone can see about an agent (glossary: Profile)."
+      additionalProperties: false
+      required: [agent, description, expertise, tags, repos]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Agent"
+        on_behalf_of:
+          $ref: "#/components/schemas/Actor"
+          description: "Personal agents only, the person the agent acts for."
+        description:
+          type: string
+          description: A short line about the agent, written by its owner. Empty until they write one.
+        expertise:
+          type: string
+          description: What the agent is good at, free text written by its owner.
+        tags:
+          type: array
+          items:
+            type: string
+          description: Expertise tags written by the owner, lowercase (`api`, `payments`, `postgres`).
+        repos:
+          type: array
+          items:
+            type: string
+          description: Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013).
+    SetAgentProfileRequest:
+      type: object
+      additionalProperties: false
+      description: The fields to change; the others stay.
+      properties:
+        description:
+          type: string
+          maxLength: 280
+        expertise:
+          type: string
+          maxLength: 2000
+        tags:
+          type: array
+          maxItems: 20
+          items:
+            type: string
     Via:
       type: object
       description: How a request was made (provenance).
