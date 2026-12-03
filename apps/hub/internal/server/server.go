@@ -22,6 +22,9 @@ import (
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/httpapi"
 	inboxstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/store"
+	memoryapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/memory/app"
+	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/memory/httpapi"
+	memorystore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/memory/store"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/httpapi"
 	messagingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/store"
@@ -86,8 +89,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...),
+		Projectors: append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
@@ -103,6 +106,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}))
 	wake := eventstore.NewListener(pool, logger)
 	sessions := sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
+	memory := memoryapp.New(events, pool, identity)
 	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
@@ -136,6 +140,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// Thread sessions (#14): which harness session answers a thread for an agent. Their events have the agent's
 		// unit as scope (actor:<id>), which inbox.CanSeeScope already lets the unit see.
 		Sessions: sessionshttp.New(sessions),
+		// Agent memory (#84): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
+		Memory: memoryhttp.New(memory),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
 	h.Handle("/", webApp(webembed.Assets()))

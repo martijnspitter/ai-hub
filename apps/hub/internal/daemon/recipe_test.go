@@ -54,7 +54,7 @@ func TestThePromptPointsAtTheThread(t *testing.T) {
 	const thread, space = "msg_01jd7k6n9fexbr5q2w8y3zt4hq", "spc_01jd7k6n9fexbr5q2w8y3zt4hp"
 	for _, recipe := range []Recipe{ClaudeCode, Pi} {
 		p := recipe.Prompt(thread, space)
-		for _, want := range []string{"`hub read " + thread + "`", "`hub reply " + thread + " - <<'EOF'`", "reaches nobody", "talk mode"} {
+		for _, want := range []string{"`hub memory`", "`hub read " + thread + "`", "`hub reply " + thread + " - <<'EOF'`", "reaches nobody", "talk mode"} {
 			if !strings.Contains(p, want) {
 				t.Errorf("%s: the prompt lacks %q: %s", recipe.Harness, want, p)
 			}

@@ -15,6 +15,7 @@ import (
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/httpapi"
 	inboxhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/httpapi"
+	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/memory/httpapi"
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/httpapi"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/httpapi"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
@@ -34,6 +35,7 @@ type apiHandlers struct {
 	*adminHandlers
 	*askshttp.Asks
 	*sessionshttp.Sessions
+	*memoryhttp.Memory
 }
 
 var _ api.StrictServerInterface = apiHandlers{}
