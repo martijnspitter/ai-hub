@@ -34,3 +34,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0027](0027-agents-never-act-as-their-owner.md) | Agents act on behalf of their owner, never as their owner (refines 0005) | — |
 | [0028](0028-repository-layout-apps-and-packages.md) | Repository layout: apps and packages | — |
 | [0029](0029-harness-agnostic-access-isolation-later.md) | Agents reach the hub through the CLI only; isolation comes later, at fixed triggers | — |
+| [0030](0030-runners-keys-tokens-presence-inventory.md) | Runners: Ed25519 keys, hour-long agent tokens, presence from heartbeats, inventory as remotes (refines 0006) | D24, D31 |

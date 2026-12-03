@@ -34,3 +34,15 @@ tokens and needs consent. Agents can still be very useful while their owner is a
 - Implemented in #12: the policy decision is the pure `Evaluate(policy, agent, trigger author, mode) → auto | ask_owner
   | deny` (`internal/modules/asks/domain`). A denied wake-up is reported in the trigger's thread by the hub, as a notice
   that reaches only the trigger's author.
+
+## Amended (2026-12, #157): away cover is later; limits as built
+- **Away cover is later.** The policy stores `away_cover` (`set_agent_policy`, `hub agent policy set --away-cover`),
+  but nothing acts on it: no inbox item is ever routed for away cover. Building it needs the owner's presence, which
+  the hub doesn't have (it knows only its runners' presence, ADR-0030). Until then clients must not promise it.
+- **Limits as built** (#95): the policy holds the loop guard's `max_agent_hops` (default 4) and
+  `agent_thread_budget` (agent messages a thread may get within an hour without a person's message, default 20).
+  There is no concurrent-sessions limit in the policy: each `hub daemon` runs at most `--max-parallel` turns at once
+  (default 2).
+- Today the runner requests the wake (`request_wake`) when it takes an item, so a wake ask appears only once a
+  runner is online. The hub deciding when the message arrives (#155) and approving for a whole thread (#156) are in
+  progress.
