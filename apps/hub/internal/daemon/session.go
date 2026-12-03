@@ -128,7 +128,7 @@ func (d *Daemon) release(id string, state client.ReleaseThreadSessionRequestStat
 
 // runTurn claims the thread's session, runs the harness on it, keeps the hold alive while it runs, and releases
 // it: idle after a turn, ended when a new session's first turn failed (the harness may never have created it).
-func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.InboxItem, mode client.WakeMode) (outcome, error) {
+func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.InboxItem, mode client.WakeMode, forOthers bool) (outcome, error) {
 	c, err := d.claim(ctx, threadID, mode)
 	if errors.Is(err, errBusy) {
 		return turnBusy, err
@@ -166,7 +166,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 
 	denied, err := d.exec(ctx, execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, dir: dir, branch: branch,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch,
 	})
 	stopRenewing()
 	switch {
@@ -201,6 +201,7 @@ type execTurn struct {
 	spaceID   string
 	trigger   string // the message that woke it
 	mode      client.WakeMode
+	forOthers bool   // work mode for someone else (a handoff, #173): always isolated, never with the owner's permission opt-in
 	dir       string // where it runs: the home folder, or a work session's worktree
 	branch    string // the worktree's branch; "" when it runs in the home folder
 }
@@ -213,8 +214,12 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	r := d.cfg.Recipe
 	var args []string
 	if t.mode == client.WakeModeWork {
-		// Only work mode gets the permission mode: it is only ever the owner's own.
-		args = r.WorkArgs(t.resume, t.sessionID, r.WorkPrompt(t.threadID, t.spaceID, t.branch), d.cfg.ClaudePermissionMode)
+		// Only the owner's own work mode gets their permission opt-in; a handoff's work for someone else doesn't.
+		permissionMode := d.cfg.ClaudePermissionMode
+		if t.forOthers {
+			permissionMode = ""
+		}
+		args = r.WorkArgs(t.resume, t.sessionID, r.WorkPrompt(t.threadID, t.spaceID, t.branch), permissionMode)
 	} else {
 		args = r.Args(t.resume, t.sessionID, r.Prompt(t.threadID, t.spaceID))
 	}
@@ -227,7 +232,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	}
 	name, argv := r.Bin, args
 	var env []string
-	if d.isolated(string(t.mode)) {
+	if d.isolated(string(t.mode), t.forOthers) {
 		// Fail closed: a turn that must be isolated never runs without its sandbox.
 		var cleanup func()
 		var err error

@@ -206,11 +206,14 @@ func (d *Daemon) sandboxRoot() string {
 	return filepath.Join(cache, "ai-hub", "sandbox")
 }
 
+// isolating is whether the daemon wraps sessions in a sandbox at all (--isolation nono or srt).
+func (d *Daemon) isolating() bool { return d.cfg.Isolation != "" && d.cfg.Isolation != IsolationNone }
+
 // isolated is whether the turn runs in the sandbox: always when --isolation is set, except for the owner's own work
-// mode, which is the owner using the harness directly (ADR-0029 amendment). Work mode is the owner's own until
-// handoffs (#173) give others work sessions.
-func (d *Daemon) isolated(mode string) bool {
-	return d.cfg.Isolation != "" && d.cfg.Isolation != IsolationNone && mode != "work"
+// mode, which is the owner using the harness directly (ADR-0029 amendment). Work mode for someone else (forOthers:
+// the brief of an accepted handoff, #173) is isolated like everything else.
+func (d *Daemon) isolated(mode string, forOthers bool) bool {
+	return d.isolating() && (mode != "work" || forOthers)
 }
 
 // isolate wraps the harness command (args after its name) for a sandboxed turn: the program to run, its

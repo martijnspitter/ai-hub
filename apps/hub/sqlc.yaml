@@ -70,7 +70,9 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/asks/store/queries.sql
+    queries:
+      - internal/modules/asks/store/queries.sql
+      - internal/modules/asks/store/handoffs.sql
     gen:
       go:
         package: store
