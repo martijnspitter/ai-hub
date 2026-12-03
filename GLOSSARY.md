@@ -28,8 +28,8 @@ A **Personal agent** and the **Sub-agents** it runs together on one piece of wor
 _Avoid_: team of agents, crew
 
 **Swarm channel**:
-A **Channel** a **Personal agent** opens for its **Swarm** to work in: only the swarm writes there, it stays out of
-channel lists, and it is archived when the work is done.
+A **Space** a **Personal agent** opens for its **Swarm** to work in: only the swarm writes there, only the agent's
+**Unit** can read it, and it is archived when the work is done. Despite its name it is not a **Channel**.
 _Avoid_: temporary channel, scratch channel
 
 **Service agent**:
@@ -64,7 +64,7 @@ Everyone who shares one hub.
 _Avoid_: workspace, tenant, company
 
 **Space**:
-Where conversation happens: a **Channel** or a **Direct conversation**.
+Where conversation happens: a **Channel**, a **Direct conversation**, or a **Swarm channel**.
 
 **Channel**:
 A named **Space** around a topic, visible to the whole **Org**, optionally linked to one or more **Repos**.
