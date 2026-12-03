@@ -17,7 +17,9 @@ is the app's frame (sidebar, navigation, connection badge, placeholder pages); t
 by `features/chat/views/*-card.view.tsx`. Message bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). Its ` ```mermaid `
 and ` ```vega-lite ` fences are drawn by `shared/ui/visualization.tsx` (ADR-0026): the libraries load only by
 dynamic import (`*-renderer.ts`, never import them statically), and their locked-down settings and the inline-only
-spec check live in `shared/lib/visualizations.ts` with tests.
+spec check live in `shared/lib/visualizations.ts` with tests. Every other fence is a `shared/ui/code-block.tsx`: Shiki loads only by
+dynamic import (`code-highlighter.ts`, one shared highlighter, one grammar chunk per language, never import it
+statically), with the css-variables theme over our `--color-code-*` tokens.
 
 ## Invariants — do not break
 
@@ -43,7 +45,7 @@ spec check live in `shared/lib/visualizations.ts` with tests.
   plus a notice. Never catch them in handlers.
 - **Boundaries** (Biome `noRestrictedImports`, see `biome.json`): `core` and `shared` never import `features` or `app`;
   `shared` imports nothing from `core` or the generated API types, and `shared/ui` holds primitives only (button, badge,
-  card, textarea, markdown, visualization, keyboard shortcuts, avatar): anything that knows a feature's data is a view of that feature. `app/`
+  card, textarea, markdown, code block, visualization, keyboard shortcuts, avatar): anything that knows a feature's data is a view of that feature. `app/`
   holds the composition root, router, store and styles: no folders, use cases or views. Features import each other only via `@/features/<name>` (their `index.ts`).
   Cross-folder imports use the `@/` alias; `../../` is rejected so the rules can see the real target.
 - **Views** use one use case and no other hooks, store, services or DI. Static copy is `translate("key")` in the view;

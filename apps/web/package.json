@@ -25,6 +25,7 @@
 		"react-redux": "^9.3.1",
 		"rehype-sanitize": "^6.0.0",
 		"remark-gfm": "^4.0.1",
+		"shiki": "^4.6.0",
 		"vega": "^6.4.0",
 		"vega-embed": "^7.4.0",
 		"vega-interpreter": "^2.3.2",

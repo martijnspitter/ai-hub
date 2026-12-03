@@ -134,6 +134,11 @@ export const en = {
 	"markdown.chartFailed": "This chart couldn't be drawn, so here is its source.",
 	"markdown.chartRefused":
 		"This chart isn't drawn because it loads data or links from outside the message. Charts use inline data only.",
+	"markdown.code.copy": "Copy",
+	"markdown.code.copied": "Copied",
+	"markdown.code.plainText": "text",
+	"markdown.code.showMore.one": "Show 1 more line",
+	"markdown.code.showMore.other": "Show {count} more lines",
 
 	"chat.nav": "Conversations",
 	"chat.browse": "All",

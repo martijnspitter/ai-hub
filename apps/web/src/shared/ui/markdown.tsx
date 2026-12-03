@@ -1,14 +1,19 @@
 // Message bodies are Markdown (CommonMark + GFM). Rendered with remark/rehype, sanitized with rehype-sanitize's default
 // (GitHub) schema and no raw HTML, so a message can't inject markup or scripts (ADR-0018). @mentions become chips;
-// ```mermaid and ```vega-lite fences become diagrams and charts (ADR-0026).
+// ```mermaid and ```vega-lite fences become diagrams and charts (ADR-0026); other fences become code blocks (#161).
 import { type ComponentProps, useMemo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeSanitize from "rehype-sanitize";
 import remarkGfm from "remark-gfm";
+import { fenceLanguage } from "../lib/code-languages";
 import { cx } from "../lib/cx";
 import { splitMentions } from "../lib/mentions";
 import { visualizationKind } from "../lib/visualizations";
+import { CodeBlock, type CodeBlockLabels } from "./code-block";
 import { Visualization, type VisualizationLabels } from "./visualization";
+
+/** Translated copy for what a body draws: diagrams and charts, and code blocks. */
+export interface MarkdownLabels extends VisualizationLabels, CodeBlockLabels {}
 
 /** The parts of a hast tree the mention plugin touches. */
 interface HastText {
@@ -65,8 +70,6 @@ function textOf(node: HastNode): string {
 /** Running text stops at a readable line length (#159); code, tables, cards and diagrams use the full width. */
 const reading = "max-w-reading";
 
-const codeBlockClassName = "overflow-x-auto rounded-control bg-surface-sunken p-3 text-sm";
-
 const components: Components = {
 	span: ({ node: _node, ...props }) =>
 		"data-mention" in props ? (
@@ -85,8 +88,12 @@ const components: Components = {
 			className="text-accent-strong underline"
 		/>
 	),
+	// Inline code only: fenced blocks are drawn whole by `pre` below.
 	code: ({ node: _node, className, ...props }) => (
-		<code {...props} className={cx("font-mono text-[0.9em]", className)} />
+		<code
+			{...props}
+			className={cx("rounded bg-surface-sunken px-1 py-0.5 font-mono text-[0.9em]", className)}
+		/>
 	),
 	p: ({ node: _node, ...props }) => <p {...props} className={reading} />,
 	h1: ({ node: _node, ...props }) => (
@@ -118,17 +125,20 @@ const components: Components = {
 	),
 };
 
-/** `pre` draws ```mermaid and ```vega-lite fences; every other fence stays a code block. */
-function componentsWithVisualizations(labels: VisualizationLabels): Components {
+/** `pre` draws ```mermaid and ```vega-lite fences; every other fence is a code block (with the same code as fallback). */
+function componentsWithBlocks(labels: MarkdownLabels): Components {
 	return {
 		...components,
-		pre: ({ node, ...props }) => {
+		pre: ({ node }) => {
 			const code = node?.children[0];
-			const kind =
+			const className =
 				code?.type === "element" && code.tagName === "code"
-					? visualizationKind(code.properties.className as string[] | undefined)
+					? (code.properties.className as string[] | undefined)
 					: undefined;
-			const block = <pre {...props} className={codeBlockClassName} />;
+			const kind = visualizationKind(className);
+			// The fence's final newline isn't part of the code.
+			const source = code ? textOf(code as HastNode).replace(/\n$/, "") : "";
+			const block = <CodeBlock code={source} language={fenceLanguage(className)} labels={labels} />;
 			if (!kind || !code) {
 				return block;
 			}
@@ -144,24 +154,21 @@ function componentsWithVisualizations(labels: VisualizationLabels): Components {
 export interface MarkdownProps extends Omit<ComponentProps<"div">, "children"> {
 	/** Markdown as written in the message. */
 	readonly body: string;
-	/** Translated notes for diagrams and charts that can't be drawn. */
-	readonly labels: VisualizationLabels;
+	/** Translated notes for diagrams and charts that can't be drawn, and the code blocks' copy. */
+	readonly labels: MarkdownLabels;
 }
 
 /** A message body: sanitized Markdown with mention chips, diagrams and charts. */
 export function Markdown({ body, labels, className, ...props }: MarkdownProps) {
-	const { diagramFailed, chartFailed, chartRefused } = labels;
-	// Stable while the labels are: a new `pre` component would redraw every diagram on each render.
-	const withVisualizations = useMemo(
-		() => componentsWithVisualizations({ diagramFailed, chartFailed, chartRefused }),
-		[diagramFailed, chartFailed, chartRefused],
-	);
+	// Stable while the labels are (markdownLabels() gives the same object every time): a new `pre` component would
+	// redraw every diagram and code block on each render.
+	const withBlocks = useMemo(() => componentsWithBlocks(labels), [labels]);
 	return (
 		<div className={cx("flex flex-col gap-2 break-words", className)} {...props}>
 			<ReactMarkdown
 				remarkPlugins={[remarkGfm]}
 				rehypePlugins={[rehypeSanitize, rehypeMentions]}
-				components={withVisualizations}
+				components={withBlocks}
 			>
 				{body}
 			</ReactMarkdown>
