@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Hub IA variant: C, pinned and recent</title>
+<link rel="stylesheet" href="../ia-common/ia.css"></head><body>
+<script src="../ia-common/ia.js"></script>
+<script>
+IA.remount(function(s){var I=IA.item,day=s==="dayone",h="";
+h+='<aside class="side">'+IA.ws()+IA.search();
+h+=I("✉","Inbox",{badge:day?0:4})+I("◔","Work in progress",{meta:day?"":"5 live"})+I("⬡","Me & my agent",{on:day});
+if(!day){
+ h+='<h5>Needs you<b>unread</b></h5>'+I("#","oncall",{unread:1,badge:2})+I("#","design",{unread:1,badge:1})+I("@","anna/agent",{unread:1,badge:2});
+ h+='<h5>Pinned<b>7 of 7</b></h5>'+["dev","general","releases","web-app","api"].map(function(n){return I("#",n,{on:n==="dev",unread:!!IA.unread[n],badge:IA.unread[n]})}).join("")+I("@","Bob")+IA.hex("chen/agent",2);
+ h+='<h5>Recent<b>auto</b></h5>'+I("#","infra")+I("#","docs")+IA.live("#231 IA proposal");
+ h+='<h5>Browse</h5>'+I("#","Channels",{meta:"30"})+I("@","Direct",{meta:"4"})+I("⬡","Agents",{meta:"10"})+I("◔","Swarms",{meta:"5"});
+}else{
+ h+='<h5>Pinned<b>0 of 7</b></h5><div class="empty">Pin anything with <kbd>p</kbd>.</div><h5>Browse</h5>'+I("#","Channels",{meta:"1"})+I("@","Direct")+I("⬡","Agents");
+}
+h+=IA.foot()+'</aside>'+IA.main(s);return '<div class="app">'+h+'</div>'});
+</script></body></html>
