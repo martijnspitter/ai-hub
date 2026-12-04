@@ -34,7 +34,15 @@ var modelDomains = map[string][]string{
 }
 
 // systemReadDirs are what any program needs to run; those that don't exist on this OS are left out.
-var systemReadDirs = []string{"/usr", "/bin", "/sbin", "/lib", "/lib64", "/System", "/opt/homebrew", "/private/etc", "/etc", "/dev", "/private/var/db/timezone"}
+var systemReadDirs = []string{
+	"/usr", "/bin", "/sbin", "/lib", "/lib64", "/System", "/opt/homebrew", "/private/etc", "/etc", "/dev", "/private/var/db/timezone",
+	"/private/var/select", "/Library/Developer/CommandLineTools", // macOS: /bin/sh and git are shims that look these up
+}
+
+// nonoDefaultGroups are nono's own broad groups that a turn doesn't get (#183): on macOS system_read_macos grants
+// reading /private and /Applications (so /tmp, /var/folders and /private/var), and writing /tmp and /var/folders;
+// user_tools and homebrew_macos add more. The plan lists what a turn needs instead.
+var nonoDefaultGroups = []string{"system_read_macos", "system_write_macos", "user_tools", "homebrew_macos"}
 
 // sandboxPlan is what a sandboxed turn may touch.
 type sandboxPlan struct {
@@ -126,10 +134,21 @@ func uniq(in []string) []string {
 	return out
 }
 
+// nonoProfile is the nono profile file of a turn: nono's default groups that are broader than the plan removed (they
+// don't exist on other platforms, where excluding them does nothing), and no working directory access.
+func nonoProfile() []byte {
+	raw, _ := json.Marshal(map[string]any{
+		"meta":    map[string]string{"name": "hub-turn"},
+		"groups":  map[string][]string{"exclude": nonoDefaultGroups},
+		"workdir": map[string]string{"access": "none"},
+	})
+	return raw
+}
+
 // nonoCommand is the harness command run by nono: default-deny reads and writes except what the plan lists, and
 // the network through nono's allowlisting proxy.
-func (p sandboxPlan) nonoCommand(nono string, inner []string) (string, []string) {
-	out := []string{"run", "--silent"}
+func (p sandboxPlan) nonoCommand(nono, profile string, inner []string) (string, []string) {
+	out := []string{"run", "--silent", "--profile", profile}
 	for _, dir := range p.readDirs {
 		out = append(out, "--read", dir)
 	}
@@ -296,7 +315,20 @@ func (d *Daemon) isolate(t execTurn, args []string, hubVars []string) (name stri
 			cleanup()
 			return "", nil, nil, func() {}, fmt.Errorf("can't find nono: %w", lerr)
 		}
-		name, argv = plan.nonoCommand(bin, inner)
+		dir, merr := os.MkdirTemp("", "hub-nono-")
+		if merr != nil {
+			cleanup()
+			return "", nil, nil, func() {}, merr
+		}
+		profile := filepath.Join(dir, "profile.json")
+		if merr = os.WriteFile(profile, nonoProfile(), 0o600); merr != nil {
+			cleanup()
+			_ = os.RemoveAll(dir)
+			return "", nil, nil, func() {}, merr
+		}
+		prev := cleanup
+		cleanup = func() { prev(); _ = os.RemoveAll(dir) }
+		name, argv = plan.nonoCommand(bin, profile, inner)
 	case IsolationSrt:
 		bin, lerr := exec.LookPath("srt")
 		if lerr != nil {
