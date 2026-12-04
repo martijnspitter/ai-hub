@@ -16,3 +16,7 @@ A daemon and CLI must run on every dev machine, self-hosting must be trivial, an
 - One download, one version, one install story.
 - No Node at runtime.
 - Types are shared between Go and TS through the OpenAPI spec (ADR-0016), not through a shared language.
+
+
+## Amended (2026-12-04)
+The single binary is superseded by [ADR-0031](0031-the-server-never-ships-in-the-client.md): the server ships as `hub-server`, never inside the `hub` client.
