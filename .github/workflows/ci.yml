@@ -1,14 +1,12 @@
 name: ci
 
-# Docs-only changes don't run CI (saves Actions minutes, #147). Later patterns win: Markdown and docs/ are skipped,
-# except the hub skill, which the binary embeds and tests read. If these jobs become required status checks, a
-# skipped run blocks merging: switch to a paths-filter job then.
+# Every PR and push to main runs this workflow, so the required status checks (.github/rulesets/protect-main.json)
+# always report. Docs-only changes skip the jobs instead (saves Actions minutes, #147): a skipped job counts as
+# passed for a required check, a workflow that never started would block the PR forever.
 on:
   pull_request:
-    paths: ["**", "!**/*.md", "!docs/**", "skills/**"]
   push:
     branches: [main]
-    paths: ["**", "!**/*.md", "!docs/**", "skills/**"]
 
 permissions:
   contents: read
@@ -19,7 +17,29 @@ concurrency:
 
 # Job names are required status checks (.github/rulesets/protect-main.json). Rename both together.
 jobs:
+  # Whether anything but documentation changed. Markdown and docs/ are documentation, except the hub skill, which the
+  # binary embeds and tests read.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then echo "code=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          files="$(git diff --name-only "$BASE" HEAD)"
+          code="$(printf '%s\n' "$files" | grep -vE '(\.md$|^docs/)' | grep -v '^$' || true)$(printf '%s\n' "$files" | grep -E '^skills/' || true)"
+          if [ -n "$code" ]; then echo "code=true" >> "$GITHUB_OUTPUT"; else echo "code=false" >> "$GITHUB_OUTPUT"; fi
+
   go-lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -43,6 +63,8 @@ jobs:
       - run: make lint-release
 
   go-test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -54,6 +76,8 @@ jobs:
       - run: make build-go
 
   api:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -66,6 +90,8 @@ jobs:
       - run: make gen-check
 
   web:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -93,6 +119,8 @@ jobs:
           retention-days: 7
 
   docker:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
