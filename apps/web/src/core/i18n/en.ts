@@ -172,7 +172,7 @@ export const en = {
 	"card.link.succeeded": "Succeeded",
 	"card.link.failed": "Failed",
 
-	"markdown.diagramFailed": "This diagram couldn't be drawn, so here is its source.",
+	"markdown.diagramFailed": "This diagram has an error: {reason}",
 	"markdown.chartFailed": "This chart couldn't be drawn, so here is its source.",
 	"markdown.chartRefused":
 		"This chart isn't drawn because it loads data or links from outside the message. Charts use inline data only.",
