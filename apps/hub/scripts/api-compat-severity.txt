@@ -1,0 +1,7 @@
+# oasdiff severity levels for api-compat.sh (ADR-0032, packages/api/AGENTS.md "Additive").
+# Only response-side additions that tolerant clients ignore are downgraded; every other check keeps oasdiff's default.
+# Clients must tolerate unknown enum values and card types in responses (packages/api/AGENTS.md).
+# A response enum gained a value: clients ignore or display it as is.
+response-property-enum-value-added info
+# A response anyOf gained a sub-schema: this is how a new card type or version arrives (Card.data, ADR-0026).
+response-property-any-of-added info

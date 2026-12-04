@@ -29,6 +29,11 @@ hub and the CLI alike: `apps/hub/internal/shared/buildinfo.APICompatible`. So, i
 - **Breaking** (removing or renaming an operation, field or enum value, a new required input, changed meaning): bump
   the minor while we're at 0.x (`0.1.3` → `0.2.0`), the major from 1.0.
 - **Additive** (a new operation, optional field or enum value clients may ignore): bump the patch at 0.x, the minor from 1.0.
+- Response-side additions are additive, so **clients must tolerate unknown enum values and card types in responses**: an
+  unknown card type renders as the message body only, an unknown enum value must not break decoding (the web draws what it
+  knows, the Go client decodes enums as plain strings). `make lint-api-compat` relies on it: it downgrades exactly
+  `response-property-enum-value-added` and `response-property-any-of-added` (a new card type) to non-breaking
+  (`apps/hub/scripts/api-compat-severity.txt`, tested by `make test-release`). Request-side changes stay breaking.
 - A breaking change also **keeps the previous version working** for clients that send it: see "Making a breaking change".
 - CI enforces this: `make lint-api-compat` (job `api`) runs oasdiff, pinned in `apps/hub/tools/go.mod`, against the newest
   `v*` tag (while there is none, where the branch left `origin/main`: `git fetch origin main --tags` first) and fails on a breaking change
