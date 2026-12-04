@@ -48,3 +48,7 @@ The web UI is realtime and driven by a server-side event log. It will be written
 - `shared/ui` holds primitives only; components that know a feature's data are views of that feature. The app shell is
   a feature (`features/shell`); `app/` keeps the composition root, router, store and styles.
 - The rules are checked by Biome (`apps/web/biome.json`) and `apps/web/lint/architecture.test.ts`.
+
+
+## Amended (2026-12-04)
+The component foundation is **Base UI**, not Radix ([ADR-0033](0033-design-system-foundations.md)). The command palette promised above is the **command centre** of ADR-0033: every action is registered once and runs from the command centre, its keybinding, or a button.
