@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -156,23 +155,27 @@ func (d *Daemon) cleanWorktree(ctx context.Context, path, branch string) {
 
 // liveThreads are the threads (by threadShort) that have a session that hasn't ended (or sat idle past FreshFor) or a turn that runs.
 func (d *Daemon) liveThreads(ctx context.Context) (map[string]bool, error) {
-	limit := 100
-	resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{Limit: &limit})
-	if err != nil {
-		return nil, err
-	}
-	if resp.JSON200 == nil {
-		return nil, problemError("list_thread_sessions", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
-	}
 	live := map[string]bool{}
-	for _, s := range resp.JSON200.Data {
-		if s.State == client.ThreadSessionStateIdle && time.Since(s.UpdatedAt) >= d.cfg.FreshFor {
-			continue // never resumed again: the next turn starts a new session
+	limit := 100
+	var after *string
+	for {
+		resp, err := d.cfg.API.ListThreadSessionsWithResponse(ctx, &client.ListThreadSessionsParams{Limit: &limit, After: after})
+		if err != nil {
+			return nil, err
 		}
-		live[threadShort(s.ThreadId)] = true
-	}
-	if resp.JSON200.NextCursor != nil {
-		return nil, errors.New("more open sessions than one page")
+		if resp.JSON200 == nil {
+			return nil, problemError("list_thread_sessions", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
+		}
+		for _, s := range resp.JSON200.Data {
+			if s.State == client.ThreadSessionStateIdle && time.Since(s.UpdatedAt) >= d.cfg.FreshFor {
+				continue // never resumed again: the next turn starts a new session
+			}
+			live[threadShort(s.ThreadId)] = true
+		}
+		if resp.JSON200.NextCursor == nil || *resp.JSON200.NextCursor == "" {
+			break
+		}
+		after = resp.JSON200.NextCursor
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

@@ -195,7 +195,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 		// Work stalled on commands the owner's permission rules don't allow: leave the session waiting, so the owner
 		// can see why, instead of idle.
 		log.WarnContext(ctx, "the harness was denied commands in work mode; allow them in your own Claude settings, or opt in to bypassPermissions",
-			"denied", denied)
+			"denied_count", len(denied), "denied_tools", deniedTools(denied))
 		if _, herr := d.holdWithNote(ctx, s.Id, client.HoldThreadSessionStateWaiting, deniedNote(denied)); herr != nil {
 			log.WarnContext(ctx, "couldn't mark the session as waiting", "error", herr)
 		}
@@ -446,6 +446,20 @@ func permissionDenials(out []byte) []string {
 		}
 	}
 	return denied
+}
+
+// deniedTools are the distinct tool names of the denied commands ("Bash", "Write"), for the log: never the commands,
+// whose arguments may hold a token (ADR-0012). The hub binary can't link the server's secret scanner (ADR-0031), so
+// the daemon logs what can't carry a secret instead of scanning.
+func deniedTools(denied []string) []string {
+	var tools []string
+	for _, c := range denied {
+		tool, _, _ := strings.Cut(c, ": ")
+		if !slices.Contains(tools, tool) {
+			tools = append(tools, tool)
+		}
+	}
+	return tools
 }
 
 // deniedNote is the session note for a turn that stalled on denied commands (#184). The commands may contain a token:
