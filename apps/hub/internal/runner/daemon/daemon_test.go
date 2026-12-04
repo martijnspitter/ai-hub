@@ -3,6 +3,8 @@ package daemon_test
 import (
 	"bufio"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -474,6 +476,12 @@ func TestWakeAsksWaitForTheOwnerWhileOtherThreadsFlow(t *testing.T) {
 func TestTheDaemonFollowsDecisionsMadeWhileItWasStopped(t *testing.T) {
 	r := newRig(t)
 	ctx := context.Background()
+	// Anna has a runner (the hub asks about wake-ups only then, #167); it isn't the daemon of this test.
+	pub, _, _ := ed25519.GenerateKey(nil)
+	if reg, err := r.anna.RegisterRunnerWithResponse(ctx, &client.RegisterRunnerParams{IdempotencyKey: "runner-1"},
+		client.RegisterRunnerRequest{Name: ptr("laptop"), PublicKey: base64.RawURLEncoding.EncodeToString(pub)}); err != nil || reg.JSON201 == nil {
+		t.Fatalf("register_runner: %v %s", err, reg.Body)
+	}
 	wakeAsk := func(thread string) string {
 		t.Helper()
 		resp, _ := r.anna.ListAsksWithResponse(ctx, &client.ListAsksParams{})

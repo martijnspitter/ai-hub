@@ -2,6 +2,8 @@ package cli
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"os"
 	"regexp"
@@ -217,6 +219,12 @@ func TestOwnerManagesThreadGrantsFromTheCLI(t *testing.T) {
 		t.Fatalf("hub agent grants without any: %d %s", code, out)
 	}
 
+	// Anna has a runner, so the hub asks her about wake-ups (#167).
+	pub, _, _ := ed25519.GenerateKey(nil)
+	if reg, err := person(t, "anna@acme.test", "Anna").RegisterRunnerWithResponse(ctx, &client.RegisterRunnerParams{IdempotencyKey: newKey("")},
+		client.RegisterRunnerRequest{PublicKey: base64.RawURLEncoding.EncodeToString(pub)}); err != nil || reg.JSON201 == nil {
+		t.Fatalf("register_runner: %v %s", err, reg.Body)
+	}
 	// Bob writes to Anna's agent: the hub asks Anna at once, and she approves for the thread.
 	bob := person(t, "bob@acme.test", "Bob")
 	dm, _ := bob.CreateDirectConversationWithResponse(ctx, &client.CreateDirectConversationParams{IdempotencyKey: newKey("")},

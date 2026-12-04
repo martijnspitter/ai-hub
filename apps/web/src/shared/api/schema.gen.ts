@@ -1027,6 +1027,9 @@ export interface paths {
          *     The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
          *     reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
          *     for `work`, and for items from before the hub decided.
+         *     The hub asks the owner only for an agent that has a runner that isn't revoked (#167): without one, the
+         *     decision is `ask_owner` with reason `no_runner`, pending and without an ask. Asking here (the runner's own
+         *     question) gives a `no_runner` decision of the last 24 hours its ask; an older one stays without.
          */
         post: operations["request_wake"];
         delete?: never;
@@ -3003,6 +3006,13 @@ export interface components {
             state: "approved" | "pending" | "declined";
             /** @description The wake ask (`ask_…`), when the owner was asked. */
             ask_id?: string;
+            /**
+             * @description Present while the decision waits for a runner (#167): the owner would be asked, but the agent has no
+             *     runner that isn't revoked, so nothing could act on the ask. `state` is `pending` and there is no `ask_id`
+             *     until a runner registers and asks (request_wake) within 24 hours of the message.
+             * @enum {string}
+             */
+            reason?: "no_runner";
         };
         RebuildProjectionsRequest: {
             /** @description A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names. */
@@ -3142,10 +3152,12 @@ export interface components {
              *     thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
              *     (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
              *     handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
-             *     accepted as work, and that session runs isolated (`deny` otherwise).
+             *     accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
+             *     the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
+             *     unless the decision is at most 24 hours old, in which case this call has just made it.
              * @enum {string}
              */
-            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant" | "handoff";
+            reason: "own_trigger" | "policy" | "sender_not_allowed" | "no_owner" | "agent_loop_limit" | "agent_budget_exceeded" | "thread_grant" | "handoff" | "no_runner";
             /** @description With `ask_owner`, the wake ask as it is now. */
             ask?: components["schemas"]["Ask"];
             /** Format: date-time */

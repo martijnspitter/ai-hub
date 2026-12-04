@@ -25,17 +25,21 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 	if a.Kind != auth.KindAgent {
 		return WakeView{}, domain.ErrAgentsOnly
 	}
+	now := s.Clock.Now()
 	existing, err := s.q.WakeRequestFor(ctx, store.WakeRequestForParams{AgentID: a.ID, ItemID: itemID, Mode: mode})
 	if err == nil {
-		return s.wakeView(ctx, a, existing)
+		if !waitsForRunner(existing, now) {
+			return s.wakeView(ctx, a, existing)
+		}
+		// The decision waited for a runner (#167) and a recent one: the runner asking now is the runner it needed.
+		return s.resumeWake(ctx, a, idemKey, existing, now)
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return WakeView{}, err
 	}
-	now := s.Clock.Now()
 	out, err := eventstore.Execute(ctx, s.events, a.Command("request_wake", idemKey, eventstore.HashRequest(itemID, mode)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
-			events, requestID, err := s.waker().decide(ctx, tx, a.ID, itemID, mode, now)
+			events, requestID, err := s.waker().decide(ctx, tx, a.ID, itemID, mode, now, false)
 			return eventstore.Decision[string]{Events: events, Result: requestID}, err
 		})
 	if isUniqueRace(err) {
@@ -46,6 +50,30 @@ func (s *Service) RequestWake(ctx context.Context, a auth.Actor, idemKey, itemID
 		return WakeView{}, err
 	}
 	row, err := s.q.WakeRequestByID(ctx, out.Result)
+	if err != nil {
+		return WakeView{}, err
+	}
+	return s.wakeView(ctx, a, row)
+}
+
+// waitsForRunner reports whether a decision waits for a runner (#167) and is recent enough to get its ask.
+func waitsForRunner(r store.WakeRequest, now time.Time) bool {
+	return r.AskID == nil && r.Decision == domain.WakeAskOwner && r.Reason == domain.ReasonNoRunner &&
+		now.Sub(r.CreatedAt) <= domain.WakeRecent
+}
+
+// resumeWake gives a decision that waited for a runner its wake ask, as the agent's runner asks about it (#167).
+// Idempotent: once the ask is there, the decision no longer waits.
+func (s *Service) resumeWake(ctx context.Context, a auth.Actor, idemKey string, row store.WakeRequest, now time.Time) (WakeView, error) {
+	_, err := eventstore.Execute(ctx, s.events, a.Command("request_wake", idemKey, eventstore.HashRequest(row.ItemID, row.Mode, "resume")),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			events, err := s.waker().resume(ctx, tx, row.ID, now)
+			return eventstore.Decision[string]{Events: events, Result: row.ID}, err
+		})
+	if err != nil {
+		return WakeView{}, err
+	}
+	row, err = s.q.WakeRequestByID(ctx, row.ID)
 	if err != nil {
 		return WakeView{}, err
 	}
@@ -68,7 +96,9 @@ type waker struct {
 // decide decides whether agentID may wake up in mode for itemID with the agent's policy, at now, and returns the
 // events that record it: the wake request; with ask_owner the wake ask, posted to the owner; with deny a notice in
 // the item's thread. Nothing when the item already has a decision for mode; requestID is that decision's id.
-func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode string, now time.Time) (events []eventstore.NewEvent, requestID string, err error) {
+// hubDecides is for the Policy deciding as the item lands, not for a runner's question: an agent without a
+// non-revoked runner gets no ask yet (#167, domain.ReasonNoRunner).
+func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode string, now time.Time, hubDecides bool) (events []eventstore.NewEvent, requestID string, err error) {
 	q := store.New(tx)
 	if existing, err := q.WakeRequestFor(ctx, store.WakeRequestForParams{AgentID: agentID, ItemID: itemID, Mode: mode}); err == nil {
 		return nil, existing.ID, nil
@@ -82,6 +112,13 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 	requestID, askID := kernel.NewID("wak"), kernel.NewID("ask")
 	expiresAt := now.Add(WakeAskExpiry)
 	r := domain.WakeRequest{RequestID: requestID, AskID: askID, Agent: domain.Wakee{AgentID: agentID}, Mode: mode, ExpiresAt: &expiresAt}
+	if hubDecides {
+		hasRunner, err := w.actors.HasRunner(ctx, tx, agentID)
+		if err != nil {
+			return nil, "", err
+		}
+		r.NoRunner = !hasRunner
+	}
 	if r.Trigger, err = w.trigger(ctx, tx, itemID); err != nil {
 		return nil, "", err
 	}
@@ -140,17 +177,11 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 		}
 	}
 	if ask != nil {
-		// The owner's wake ask goes to the direct conversation between them and their agent.
-		hubCards, err := openCard(*ask, wakeProfiles(agent))
+		asked, err := w.postAsk(ctx, tx, agent, *ask, requested)
 		if err != nil {
 			return nil, "", err
 		}
-		placed, err := w.threads.PostDirectAs(ctx, tx, agentID, ask.AskedFor, kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
-		if err != nil {
-			return nil, "", err
-		}
-		created := ask.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, domain.WakeContextOf(requested))
-		events = append(append(events, placed.Events...), askEvent(ask.ID, placed.Scope, created))
+		events = append(events, asked...)
 	}
 	if domain.LoopGuarded(outcome.Reason) {
 		// The owners hear it, not the trigger's author: that may be the other agent, whom a notice would wake.
@@ -173,6 +204,72 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 		events = append(events, placed.Events...)
 	}
 	return events, requestID, nil
+}
+
+// postAsk posts the owner's wake ask to the direct conversation between them and their agent.
+func (w waker) postAsk(ctx context.Context, tx pgx.Tx, agent auth.Profile, ask domain.NewAsk, requested domain.WakeRequested) ([]eventstore.NewEvent, error) {
+	hubCards, err := openCard(ask, wakeProfiles(agent))
+	if err != nil {
+		return nil, err
+	}
+	placed, err := w.threads.PostDirectAs(ctx, tx, agent.ID, ask.AskedFor, kernel.NewID("spc"), kernel.NewID("msg"), ask.Question, ask.AskedFor, hubCards)
+	if err != nil {
+		return nil, err
+	}
+	created := ask.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, domain.WakeContextOf(requested))
+	return append(placed.Events, askEvent(ask.ID, placed.Scope, created)), nil
+}
+
+// resume gives the decision requestID, which waited for a runner (#167), its wake ask, if it still may have one.
+func (w waker) resume(ctx context.Context, tx pgx.Tx, requestID string, now time.Time) ([]eventstore.NewEvent, error) {
+	q := store.New(tx)
+	row, err := q.WakeRequestByID(ctx, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if !waitsForRunner(row, now) {
+		return nil, nil
+	}
+	policy, _, err := policyOf(ctx, q, row.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	askID := kernel.NewID("ask")
+	expiresAt := now.Add(WakeAskExpiry)
+	r := domain.WakeRequest{RequestID: row.ID, AskID: askID, Agent: domain.Wakee{AgentID: row.AgentID}, Mode: row.Mode, ExpiresAt: &expiresAt}
+	if r.Trigger, err = w.trigger(ctx, tx, row.ItemID); err != nil {
+		return nil, err
+	}
+	if r.Trigger.Exists && row.Mode == domain.ModeTalk {
+		if r.GrantID, err = grantFor(ctx, q, row.AgentID, r.Trigger.ThreadID, r.Trigger.AuthorID, now); err != nil {
+			return nil, err
+		}
+	}
+	profiles, err := w.profiles(ctx, tx, []string{row.AgentID, r.Trigger.AuthorID})
+	if err != nil {
+		return nil, err
+	}
+	agent, author := profiles[row.AgentID], profiles[r.Trigger.AuthorID]
+	if agent.OnBehalfOf != nil {
+		r.Agent.OwnerID = agent.OnBehalfOf.ID
+	}
+	r.Question = wakeQuestion(author, r.Trigger.ThreadID, row.Mode, askID)
+	r.Consequence = wakeConsequence(agent, author, r.Trigger.ThreadID, row.Mode)
+	prev := domain.WakeRequested{
+		RequestID: row.ID, AgentID: row.AgentID, ItemID: row.ItemID, Mode: row.Mode, Decision: row.Decision, Reason: row.Reason,
+	}
+	asked, ask, err := domain.ResumeWake(policy, r, prev, row.CreatedAt, now)
+	if err != nil || asked == nil {
+		return nil, err
+	}
+	placed, err := w.postAsk(ctx, tx, agent, *ask, domain.WakeRequested{
+		RequestID: row.ID, AgentID: row.AgentID, ItemID: row.ItemID, Mode: row.Mode, ThreadID: row.ThreadID,
+		TriggerAuthorID: row.TriggerAuthorID,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return append([]eventstore.NewEvent{agentEvent(row.AgentID, *asked)}, placed...), nil
 }
 
 // grantFor returns the id of the thread grant that lets senderID wake agentID in threadID at now (#156), "" for none.
@@ -260,8 +357,9 @@ func (w waker) limitOwners(ctx context.Context, tx pgx.Tx, threadID string, agen
 
 // ItemWake is what the hub's talk-mode wake decision about an inbox item comes to now (#155).
 type ItemWake struct {
-	State string  // domain.WakeApproved, WakePending or WakeDeclined
-	AskID *string // the wake ask, when the owner was asked
+	State  string  // domain.WakeApproved, WakePending or WakeDeclined
+	AskID  *string // the wake ask, when the owner was asked
+	Reason string  // "no_runner" while the decision waits for a runner to get its ask (#167)
 }
 
 // WakesOfItems returns the talk-mode wake decisions about these inbox items, keyed by item id; items without one
@@ -277,7 +375,15 @@ func (s *Service) WakesOfItems(ctx context.Context, itemIDs []string) (map[strin
 		return nil, err
 	}
 	for _, r := range rows {
-		out[r.ItemID] = ItemWake{State: domain.WakeStateOf(r.Decision, deref(r.AskState), deref(r.AskAnswer)), AskID: r.AskID}
+		state := domain.WakeStateOf(r.Decision, deref(r.AskState), deref(r.AskAnswer))
+		if r.AskID == nil && r.Decision == domain.WakeAskOwner && r.Reason == domain.ReasonNoRunner {
+			state = domain.WakePending // waits for a runner (#167): no ask yet
+		}
+		w := ItemWake{State: state, AskID: r.AskID}
+		if r.AskID == nil && r.Reason == domain.ReasonNoRunner {
+			w.Reason = r.Reason
+		}
+		out[r.ItemID] = w
 	}
 	return out, nil
 }

@@ -2,6 +2,8 @@ package app_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"io"
 	"log/slog"
@@ -93,6 +95,20 @@ func (h hub) person(t *testing.T, email, name string) auth.Actor {
 		t.Fatal(err)
 	}
 	return auth.Actor{Kind: auth.KindUser, ID: u.ID, UserID: u.ID, Credential: auth.CredentialPerson}
+}
+
+// runner registers a runner for the person's agent: the hub asks them about wake-ups only then (#167).
+func (h hub) runner(t *testing.T, owner auth.Actor, idemKey string) string {
+	t.Helper()
+	pub, _, err := ed25519.GenerateKey(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := h.identity.RegisterRunner(context.Background(), owner, idemKey, "test runner", base64.RawURLEncoding.EncodeToString(pub))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Runner.ID
 }
 
 func code(err error) string {
@@ -190,7 +206,7 @@ func TestAnExpiredWakeAskDeclinesTheWakeUp(t *testing.T) {
 	ctx := context.Background()
 	h := setup(t)
 	bob := h.person(t, "bob@acme.test", "Bob")
-	h.person(t, "anna@acme.test", "Anna")
+	h.runner(t, h.person(t, "anna@acme.test", "Anna"), "run1")
 
 	direct, _, err := h.messaging.StartDirect(ctx, bob, "k1", []string{"anna/agent"})
 	if err != nil {
@@ -230,6 +246,7 @@ func TestAThreadGrantLastsADay(t *testing.T) {
 	h := setup(t)
 	bob := h.person(t, "bob@acme.test", "Bob")
 	anna := h.person(t, "anna@acme.test", "Anna")
+	h.runner(t, anna, "run1")
 	direct, _, err := h.messaging.StartDirect(ctx, bob, "k1", []string{"anna/agent"})
 	if err != nil {
 		t.Fatal(err)
