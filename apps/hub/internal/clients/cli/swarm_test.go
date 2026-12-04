@@ -45,8 +45,33 @@ func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
 	}
 	// A brief from stdin (-) is stored whole; status shows its first line, --long all of it.
 	t.Setenv("HUB_SWARM_KEY", "lead-key")
-	if code, _, errOut := runWithStdin(t, "Second brief line one\nsecond line", "swarm", "add", swarm.ID, "-"); code != ExitOK {
-		t.Fatalf("swarm add -: %d %q", code, errOut)
+	if code, out, errOut := runWithStdin(t, "Second brief line one\nsecond line", "swarm", "add", swarm.ID, "-"); code != ExitOK || strings.Contains(out, "second line") || !strings.Contains(out, "Second brief line one …") {
+		t.Fatalf("swarm add - prints a brief's first line only: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "swarm", "stop", swarm.ID, "--sub-agent", "1"); code != ExitOK {
+		t.Fatalf("swarm stop --sub-agent 1: %d %q", code, errOut)
+	}
+	t.Setenv("HUB_SWARM_KEY", "lead-key")
+	if code, out, errOut := runWithStdin(t, "Third brief line one\nthird line", "swarm", "add", swarm.ID, "--long", "-"); code != ExitOK || !strings.Contains(out, "third line") {
+		t.Fatalf("swarm add --long: %d %q %q", code, out, errOut)
+	}
+	// The brief thread starts with the whole brief: hub read folds it, --long shows it.
+	_, statusJSON, _ := run(t, "--json", "swarm", "status", swarm.ID)
+	var detail struct {
+		SubAgents []struct {
+			Number   int
+			ThreadID string `json:"thread_id"`
+		} `json:"sub_agents"`
+	}
+	if err := json.Unmarshal([]byte(statusJSON), &detail); err != nil || len(detail.SubAgents) != 3 {
+		t.Fatalf("swarm status --json: %v %s", err, statusJSON)
+	}
+	thread := detail.SubAgents[1].ThreadID
+	if code, out, errOut := run(t, "read", thread); code != ExitOK || !strings.Contains(out, "Second brief line one …") || strings.Contains(out, "second line") || !strings.Contains(out, "hub read "+thread+" --long") {
+		t.Fatalf("hub read folds the brief: %d %q %q", code, out, errOut)
+	}
+	if code, out, errOut := run(t, "read", thread, "--long"); code != ExitOK || !strings.Contains(out, "second line") {
+		t.Fatalf("hub read --long: %d %q %q", code, out, errOut)
 	}
 	if code, out, _ := run(t, "swarm", "status"); code != ExitOK || !strings.Contains(out, "Second brief line one …") || strings.Contains(out, "second line") || strings.Contains(out, "  -\n") {
 		t.Fatalf("swarm status first line: %d %q", code, out)
@@ -57,13 +82,13 @@ func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
 	if code, out, errOut := run(t, "swarm", "status"); code != ExitOK || !strings.Contains(out, "Migrate the billing tests") || !strings.Contains(out, "sub-agent 1") {
 		t.Fatalf("swarm status: %d %q %q", code, out, errOut)
 	}
-	if code, out, errOut := run(t, "swarm", "stop", swarm.ID, "--sub-agent", "1"); code != ExitOK || !strings.Contains(out, "stopped") {
+	if code, out, errOut := run(t, "swarm", "stop", swarm.ID, "--sub-agent", "3"); code != ExitOK || !strings.Contains(out, "stopped") || strings.Contains(out, "third line") {
 		t.Fatalf("swarm stop --sub-agent: %d %q %q", code, out, errOut)
 	}
 	if code, _, errOut := run(t, "swarm", "stop", swarm.ID); code != ExitOK {
 		t.Fatalf("swarm stop: %d %s", code, errOut)
 	}
-	if code, out, _ := run(t, "swarm", "status"); code != ExitOK || !strings.Contains(out, "No swarms") {
+	if code, out, _ := run(t, "swarm", "status"); code != ExitOK || !strings.Contains(out, "No swarms") || !strings.Contains(out, "--stopped") {
 		t.Fatalf("swarm status after stopping: %d %q", code, out)
 	}
 	if code, out, _ := run(t, "swarm", "status", "--stopped"); code != ExitOK || !strings.Contains(out, swarm.ID) {

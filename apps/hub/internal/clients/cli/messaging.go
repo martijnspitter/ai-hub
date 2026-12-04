@@ -302,6 +302,7 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var limit int
 	var after string
+	var long bool
 	cmd := &cobra.Command{
 		Use:   "read <channel | conversation | thread>",
 		Short: "Read a channel's or direct conversation's (spc_… id) threads, latest activity first, or a whole thread (msg_… id)",
@@ -327,7 +328,7 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 				if opts.json {
 					return encode(stdout, resp.JSON200)
 				}
-				return renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor)
+				return renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, long)
 			}
 			ch, err := s.api.GetChannelWithResponse(cmd.Context(), ref)
 			if err != nil {
@@ -354,6 +355,7 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	}
 	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
 	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
+	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
 	return cmd
 }
 
