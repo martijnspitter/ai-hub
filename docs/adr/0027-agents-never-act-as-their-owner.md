@@ -3,6 +3,7 @@
 - **Status:** Accepted (refines ADR-0005; removes the interim shortcut in ADR-0022)
 - **Date:** 2026-12-01
 - **Design ids:** —
+- **See also:** [ADR-0034](0034-session-tokens.md) (session tokens: still the agent, never the owner)
 
 ## Context
 ADR-0005 makes a person and their agent one unit: the agent knows what its owner knows and acts on the owner's behalf.

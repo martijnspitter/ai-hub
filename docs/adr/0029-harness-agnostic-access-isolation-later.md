@@ -4,6 +4,7 @@
 - **Date:** 2026-12-03
 - **Design ids:** —
 - **Amends:** ADR-0006 (runners and sessions), ADR-0008 (talk mode); supersedes the pi-specific parts of #67, #83, #127
+- **See also:** [ADR-0034](0034-session-tokens.md) (session tokens, the scope isolation relies on)
 
 ## Context
 A person talks to their agent from the web app (or TUI/CLI). The agent runs in a harness (today pi and Claude Code)
