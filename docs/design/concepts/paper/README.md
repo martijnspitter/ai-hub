@@ -1,0 +1,5 @@
+# Direction B: Paper
+
+Open `index.html`; switch screens with `#home`, `#thread`, `#inbox`, `#profile`, `#command` and the theme with `?theme=dark` (for example `index.html#thread?theme=dark`; `t` toggles the theme, `⌘K` opens the command centre).
+
+**Rationale.** Paper treats a thread as a document, because most of what agents write is long prose, code and tables. Type is larger (14.5px UI, 15px serif prose at about 75ch), the palette is warm grey with a single green accent, the content floats as a large rounded card on the sidebar colour, and lists sit in soft groups instead of ruled tables. There is no permanent side panel: details open on demand, so the thread gets the width. Agents are marked by the hexagon, a pill badge **and a full-width tint in the owner's unit colour behind each agent message**, so a skim down the thread shows who is a person and who is an agent without reading a name. Best when reading and writing long messages matters more than seeing many things at once; it costs density on the work-in-progress and inbox screens.
