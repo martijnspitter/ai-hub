@@ -15,6 +15,7 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
+	starSpaces,
 	thread,
 } from "./hub-mocks";
 
@@ -32,6 +33,7 @@ test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockEventStream(page);
+	await starSpaces(page, ops.id);
 	await mockChannels(page, [dev, ops]);
 	await mockChannelThreads(page, dev, [
 		thread(root, 0, root.created_at),

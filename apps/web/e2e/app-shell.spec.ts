@@ -13,7 +13,7 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 	await expect(page).toHaveURL(/\/$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
 	await page
-		.getByRole("navigation", { name: "Conversations" })
+		.getByRole("navigation", { name: "Levels" })
 		.getByRole("link", { name: "Anna's agent" })
 		.click();
 	await expect(page).toHaveURL(/\/me$/);
@@ -21,13 +21,19 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 	await expect(
 		page.getByText("Say hello to your agent. It answers here, from your machine."),
 	).toBeVisible();
-	const conversations = page.getByRole("navigation", { name: "Conversations" });
-	await expect(conversations.getByRole("link", { name: "Anna's agent" })).toHaveAttribute(
+	const levels = page.getByRole("navigation", { name: "Levels" });
+	await expect(levels.getByRole("link", { name: "Anna's agent" })).toHaveAttribute(
 		"aria-current",
 		"page",
 	);
-	const levels = page.getByRole("navigation", { name: "Levels" }).getByRole("link");
-	await expect(levels).toHaveText(["Work in progress", "My agent", "Teamslater", "Overviewlater"]);
+	// Teams and Overview have no sidebar entry until they have a feature (their routes stay).
+	await expect(levels.getByRole("link")).toHaveText([
+		"Inbox",
+		"Work in progress",
+		"Anna's agent",
+		"My agent",
+	]);
+	await expect(page.getByRole("link", { name: /Teams|Overview/ })).toHaveCount(0);
 });
 
 test("navigating between levels", async ({ page }) => {
@@ -38,13 +44,10 @@ test("navigating between levels", async ({ page }) => {
 	await expect(page).toHaveURL(/\/direct$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Direct conversations" })).toBeVisible();
 
-	await page
-		.getByRole("navigation", { name: "Levels" })
-		.getByRole("link", { name: /Teams/ })
-		.click();
+	await page.goto("/teams");
 	await expect(page.getByText("This level arrives in a later slice.")).toBeVisible();
 
-	await conversations.getByRole("link", { name: "All" }).click();
+	await conversations.getByRole("link", { name: /All channels/ }).click();
 	await expect(page.getByRole("heading", { level: 1, name: "Channels" })).toBeVisible();
 
 	await page.getByRole("link", { name: "Inbox" }).click();

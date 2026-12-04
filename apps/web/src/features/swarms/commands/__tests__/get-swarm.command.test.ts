@@ -20,6 +20,7 @@ describe("GetSwarmCommand handler", () => {
 	it("reads the channel and dispatches it once", async () => {
 		const dispatched: UnknownAction[] = [];
 		const handler = createGetSwarmHandler({
+			listSwarms: async () => ({ live: [], archived: [] }),
 			getSwarmChannel: async () => channel,
 			getSettings: () => Promise.reject(new Error("unused")),
 			setSettings: () => Promise.reject(new Error("unused")),

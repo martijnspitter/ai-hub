@@ -26,6 +26,7 @@ describe("GetAgentProfileCommand handler", () => {
 	it("reads the profile and dispatches it once", async () => {
 		const dispatched: UnknownAction[] = [];
 		const handler = createGetAgentProfileHandler({
+			listAgents: async () => [],
 			getAgentProfile: async () => profile,
 			setAgentProfile: () => Promise.reject(new Error("unused")),
 		});

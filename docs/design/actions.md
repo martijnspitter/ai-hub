@@ -41,6 +41,11 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.me` | Go to my agent's conversation | `g m` | `navigate` |
 | `nav.channels` | Go to the channels | `g c` | `navigate` |
 | `nav.newDirect` | Start a direct conversation | `g d` | `navigate` |
+| `nav.swarms` | Go to my agent's swarms | `g r` | `navigate` |
+| `nav.agents` | Go to the agents | `g p` | `navigate` |
+| `nav.getStarted` | Go to get started |  | `navigate` |
+| `sidebar.toggleStar` | Star or unstar a space |  | `toggle_star` |
+| `sidebar.toggleSection` | Fold or open a sidebar section |  | `toggle_section` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |

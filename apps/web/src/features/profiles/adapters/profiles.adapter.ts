@@ -1,13 +1,15 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
 import type { components } from "@/shared/api/schema.gen";
-import type { AgentProfile, ProfileChange } from "../types/profiles.types";
+import type { AgentFilter, AgentProfile, ProfileChange } from "../types/profiles.types";
 
 type ApiProfile = components["schemas"]["AgentProfile"];
 
 export interface IProfilesAdapter {
 	/** An agent's profile (`get_agent_profile`). */
 	getAgentProfile(agentId: string): Promise<AgentProfile>;
+	/** The active agents with their profiles (`list_agents`), optionally only those matching an expertise or a repo. */
+	listAgents(filter: AgentFilter): Promise<AgentProfile[]>;
 	/** Changes your agent's profile (`set_agent_profile`, owner-only);  */
 	setAgentProfile(change: ProfileChange, key: string): Promise<void>;
 }
@@ -37,6 +39,19 @@ export function createProfilesAdapter(client: HubApiClient): IProfilesAdapter {
 					client.GET("/agents/{agent_id}/profile", { params: { path: { agent_id: agentId } } }),
 				),
 			);
+		},
+		async listAgents(filter) {
+			const page = await unwrap(
+				client.GET("/agents", {
+					params: {
+						query: {
+							...(filter.expertise ? { expertise: filter.expertise } : {}),
+							...(filter.repo ? { repo: filter.repo } : {}),
+						},
+					},
+				}),
+			);
+			return page.data.map(toProfile);
 		},
 		async setAgentProfile(change, key) {
 			await unwrap(

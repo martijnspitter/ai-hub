@@ -59,4 +59,24 @@ export const navigationActions = [
 		keybinding: "g d",
 		command: () => NavigateCommand({ path: "/direct" }),
 	}),
+	defineAction({
+		id: "nav.swarms",
+		label: "actions.nav.swarms",
+		where: "global",
+		keybinding: "g r",
+		command: () => NavigateCommand({ path: "/swarms" }),
+	}),
+	defineAction({
+		id: "nav.agents",
+		label: "actions.nav.agents",
+		where: "global",
+		keybinding: "g p",
+		command: () => NavigateCommand({ path: "/agents" }),
+	}),
+	defineAction({
+		id: "nav.getStarted",
+		label: "actions.nav.getStarted",
+		where: "global",
+		command: () => NavigateCommand({ path: "/get-started" }),
+	}),
 ];

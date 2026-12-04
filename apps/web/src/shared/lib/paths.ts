@@ -12,6 +12,8 @@ export const paths = {
 	agent: "/agent",
 	agentSettings: "/agent/settings",
 	getStarted: "/get-started",
+	swarms: "/swarms",
+	agents: "/agents",
 	meThread: (threadId: string) => `/me/threads/${enc(threadId)}`,
 	channel: (channel: string) => `/channels/${enc(channel)}`,
 	channelThread: (channel: string, threadId: string) =>

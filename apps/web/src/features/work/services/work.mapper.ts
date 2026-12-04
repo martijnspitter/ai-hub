@@ -231,3 +231,24 @@ export function toWorkSelectables(
 		),
 	];
 }
+
+/** How many live swarms the sidebar lists before "n more" (docs/design/05, section 5A). */
+export const navSwarmLimit = 3;
+
+export interface SwarmNavViewModel {
+	readonly id: string;
+	readonly title: string;
+}
+
+/** The live swarms the sidebar lists: the first three, and how many more there are. */
+export function swarmNavViewModel(swarms: readonly WorkSwarm[]): {
+	readonly shown: SwarmNavViewModel[];
+	readonly more: number;
+	readonly total: number;
+} {
+	return {
+		shown: swarms.slice(0, navSwarmLimit).map((swarm) => ({ id: swarm.id, title: swarm.title })),
+		more: Math.max(swarms.length - navSwarmLimit, 0),
+		total: swarms.length,
+	};
+}

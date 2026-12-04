@@ -1,19 +1,36 @@
 import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
-import { ChatNavView } from "@/features/chat";
+import { ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationsToggleView } from "@/features/notifications";
+import { GetStartedNavView } from "@/features/onboarding";
 import { ServerInfoView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { ThemePickerView } from "@/features/theme";
+import { SwarmsNavView } from "@/features/work";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { Logo } from "@/shared/ui/logo";
+import type { NavPlaceViewModel } from "../types/shell.types";
 import { useAppShell } from "../use-cases/use-app-shell.use-case";
+
+function PlaceLink({ place, exact }: { place: NavPlaceViewModel; exact?: boolean }) {
+	return (
+		<CommandLink
+			href={place.to}
+			className="flex items-center gap-2 rounded-control px-2 py-1 text-ink-muted hover:bg-hover hover:text-ink"
+			exact={exact ?? false}
+			activeClassName="bg-selected font-medium text-ink"
+		>
+			<Icon name={place.icon} />
+			{place.label}
+		</CommandLink>
+	);
+}
 
 export function AppShellView() {
 	const { viewModel, handlers } = useAppShell();
@@ -63,27 +80,19 @@ export function AppShellView() {
 						{translate("shell.keyboardHelp.short")}
 					</button>
 				</div>
-				<InboxNavView />
+				<nav aria-label={translate("nav.label")} className="flex flex-col gap-0.5">
+					<InboxNavView />
+					<PlaceLink place={viewModel.places.work} exact />
+					<GetStartedNavView />
+					<MeNavView />
+					<div className="ml-4 flex flex-col gap-0.5">
+						<PlaceLink place={viewModel.places.agent} />
+						<SwarmsNavView />
+					</div>
+				</nav>
 				<ChatNavView />
-				<nav aria-label={translate("nav.label")}>
-					<ul className="flex flex-col gap-0.5">
-						{viewModel.levels.map((level) => (
-							<li key={level.to}>
-								<CommandLink
-									href={level.to}
-									className="flex items-center justify-between rounded-control px-2 py-1 text-ink-muted hover:bg-hover hover:text-ink"
-									exact
-									activeClassName="bg-selected font-medium text-ink"
-								>
-									<span className="flex items-center gap-2">
-										<Icon name={level.icon} />
-										{level.label}
-									</span>
-									{level.later && <Badge>{translate("nav.later")}</Badge>}
-								</CommandLink>
-							</li>
-						))}
-					</ul>
+				<nav aria-label={translate("nav.places")} className="flex flex-col gap-0.5">
+					<PlaceLink place={viewModel.places.agents} />
 				</nav>
 				<div className="mt-auto flex flex-col gap-4">
 					<ThemePickerView />

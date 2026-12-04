@@ -5,4 +5,5 @@ export { type SwarmsRootState, swarmsReducer } from "./store/swarms.slice";
 export { swarmsEventTypes } from "./store/swarms-events";
 export { registerSwarmsFeature } from "./swarms.feature";
 export { SwarmChannelView } from "./views/swarm-channel.view";
+export { SwarmListView } from "./views/swarm-list.view";
 export { SwarmSettingsView } from "./views/swarm-settings.view";

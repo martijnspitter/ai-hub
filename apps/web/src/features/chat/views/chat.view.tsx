@@ -11,6 +11,7 @@ import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
+import { SpaceStarView } from "./space-star.view";
 import { ThreadView } from "./thread.view";
 import { ThreadActionsView } from "./thread-actions.view";
 import { ThreadListView } from "./thread-list.view";
@@ -61,6 +62,9 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 			<header className="flex flex-col gap-0.5">
 				<div className="flex items-center gap-2">
 					<h1 className="font-semibold text-2xl">{viewModel.title}</h1>
+					{space.kind !== "self" && viewModel.spaceId && (
+						<SpaceStarView spaceId={viewModel.spaceId} label={viewModel.title} />
+					)}
 					{viewModel.agents.map((agent) => (
 						<AgentPresenceView key={agent.id} agentId={agent.id} name={agent.name} />
 					))}
