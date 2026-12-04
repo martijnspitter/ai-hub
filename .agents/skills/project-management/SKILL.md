@@ -29,7 +29,9 @@ ADR: if they must, the plan starts with an ADR amendment for the owner (the doma
 | D3 · Onboarding | helps an org or a person get started |
 | D4 · The thread | changes how a thread works or reads: links, topics, briefs, answering, closing, reactions |
 
-Every open issue has **exactly one milestone and one parent epic** (sub-issue of the milestone's epic or of a slice
+Every issue is **assigned to the developer whose agent filed it** (the agent's owner; with the owner's `gh` login,
+`--assignee @me`), so someone is always responsible (VISION: a person is always responsible). The `issues` workflow
+assigns the author when you forget. Every open issue has **exactly one milestone and one parent epic** (sub-issue of the milestone's epic or of a slice
 epic under it), a `type/*` label and one or more `area/*` labels. Ideas that fit no milestone get `priority/later`
 and no milestone, never a wrong one.
 
@@ -53,11 +55,11 @@ In the pull request that completes it (preferred; otherwise a follow-up PR right
 2. **Write it** as what and why, then behaviour (tables welcome), then how (spec-first operation names, events,
    commands and actions), then tests and **done when**. Use glossary terms, neutral example names (Anna, Bob,
    `acme/web-app`), no secrets. Owner decisions are explicit steps: "proposal or ADR first, ask the owner".
-3. **File it:** milestone (table above), labels, parent epic, and dependencies:
+3. **File it:** assignee (the owner), milestone (table above), labels, parent epic, and dependencies:
    ```sh
    R=martijnspitter/ai-hub
    id() { gh api repos/$R/issues/$1 --jq .id; }
-   n=$(gh issue create -R $R --milestone "D4 · The thread" --label type/feature --label area/web \
+   n=$(gh issue create -R $R --assignee @me --milestone "D4 · The thread" --label type/feature --label area/web \
        --title "…" --body-file body.md | grep -o '[0-9]*$')
    gh api -X POST repos/$R/issues/<epic>/sub_issues -F sub_issue_id=$(id $n)           # parent epic
    gh api -X DELETE repos/$R/issues/<old-epic>/sub_issue -F sub_issue_id=$(id $n)      # when moving
