@@ -1,10 +1,10 @@
 # ADR-0034: Session tokens: one token per session, scoped by who triggered the turn
 
-- **Status:** Proposed
-- **Date:** 2026-12-05
+- **Status:** Accepted (by the owner, 2026-12-04)
+- **Date:** 2026-12-04
 - **Design ids:** —
 - **Amends:** ADR-0030 (a third token tier under the runner token), ADR-0006 (the "Tokens are per runner, not per session" amendment)
-- **Refs:** #149, #253 (session mode), #156 (thread grants); ADR-0027 and ADR-0029 stay as written and gain a pointer when this is accepted
+- **Refs:** #149, #253 (session mode), #156 (thread grants); ADR-0027 and ADR-0029 stay as written and point here
 
 ## Context
 Every session a runner starts reads the runner's agent token through `HUB_TOKEN_FILE` (ADR-0006 amended, ADR-0030).

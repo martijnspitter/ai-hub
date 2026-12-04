@@ -4,6 +4,7 @@
 - **Date:** 2026-12-03
 - **Design ids:** D24, D31
 - **Refines:** ADR-0006 (runners and sessions), which says only that a runner connects "with its own keypair"
+- **Amended by:** [ADR-0034](0034-session-tokens.md) (a third token tier: session tokens under the runner token)
 
 ## Context
 A runner (`hub daemon`) runs its owner's agent unattended on a machine that may sleep, move or be lost. It needs

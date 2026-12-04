@@ -38,4 +38,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0031](0031-the-server-never-ships-in-the-client.md) | The server never ships in the client (`hub` vs `hub-server`; supersedes the one-binary part of 0014) | — |
 | [0032](0032-versions-releases-and-compatibility.md) | Versioned releases and a compatibility window between clients and the server | — |
 | [0033](0033-design-system-foundations.md) | Design system foundations: Linear-like, Base UI, generated themes, keyboard first (amends 0018) | — |
-| [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (**Proposed**; amends 0030 and 0006) | — |
+| [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006) | — |

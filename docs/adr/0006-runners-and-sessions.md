@@ -3,6 +3,7 @@
 - **Status:** Accepted
 - **Date:** 2026-12-01
 - **Design ids:** D24, D27, D28, D31
+- **Amended by:** [ADR-0034](0034-session-tokens.md) (sessions get their own token, scoped by who triggered the turn)
 
 ## Context
 Agent harnesses (Claude Code, pi, Codex, …) run as processes with bounded context that can be resumed by id. Agents must be reachable while
