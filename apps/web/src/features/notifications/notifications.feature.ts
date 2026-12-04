@@ -4,6 +4,10 @@ import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { createBrowserNotifierAdapter, NotifierAdapterToken } from "./adapters/notifier.adapter";
 import {
+	CloseThreadNotificationsCommand,
+	createCloseThreadNotificationsHandler,
+} from "./commands/close-thread-notifications.command";
+import {
 	createDisableNotificationsHandler,
 	DisableNotificationsCommand,
 } from "./commands/disable-notifications.command";
@@ -42,6 +46,7 @@ export function registerNotificationsFeature(
 	bus
 		.register(LoadNotificationSettingsCommand, createLoadNotificationSettingsHandler(notifier))
 		.register(EnableNotificationsCommand, createEnableNotificationsHandler(notifier))
+		.register(CloseThreadNotificationsCommand, createCloseThreadNotificationsHandler(notifier))
 		.register(DisableNotificationsCommand, createDisableNotificationsHandler(notifier))
 		.register(ShowInboxNotificationCommand, createShowInboxNotificationHandler(notifier, openPath));
 }

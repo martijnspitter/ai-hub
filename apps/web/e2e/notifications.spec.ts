@@ -2,6 +2,7 @@
 // when the app isn't in view, and clicking it opens the thread.
 import { expect, type Page, test } from "@playwright/test";
 import {
+	anna,
 	bob,
 	channel,
 	inboxEvent,
@@ -11,6 +12,7 @@ import {
 	mockChannelThreads,
 	mockInbox,
 	mockLiveEventStream,
+	mockMarkThreadRead,
 	mockServerInfo,
 	mockSession,
 	mockThread,
@@ -46,6 +48,7 @@ async function fakeNotifications(page: Page, initial: Permission, fake: FakeNoti
 			const fake = ${JSON.stringify(fake)};
 			const shown = [];
 			const instances = [];
+			const closed = [];
 			class FakeNotification {
 				static permission = localStorage.getItem("test:permission") ?? ${JSON.stringify(initial)};
 				static async requestPermission() {
@@ -56,12 +59,18 @@ async function fakeNotifications(page: Page, initial: Permission, fake: FakeNoti
 				constructor(title, options = {}) {
 					this.onclick = null;
 					shown.push({ title, body: options.body, tag: options.tag });
+					this.tag = options.tag;
 					instances.push(this);
 				}
-				close() {}
+				close() { closed.push(this.tag); }
 			}
 			globalThis.Notification = FakeNotification;
 			globalThis.shown = shown;
+			globalThis.closedTags = closed;
+			globalThis.setInView = (inView) => {
+				fake.inView = inView;
+				window.dispatchEvent(new Event(inView ? "focus" : "blur"));
+			};
 			globalThis.clickNotification = (i) => instances[i]?.onclick?.();
 			Object.defineProperty(document, "visibilityState", {
 				get: () => (fake.inView ? "visible" : "hidden"),
@@ -166,4 +175,45 @@ test("a browser that blocks notifications says how to allow them", async ({ page
 
 	await expect(toggle(page)).toContainText("Blocked in this browser.");
 	await expect(toggle(page).getByRole("button")).toHaveCount(0);
+});
+
+test("reading the thread closes its notification that is still on screen (#238)", async ({
+	page,
+}) => {
+	const reply = message("msg_r1", "msg_root", bob, "PR is up.", "2026-12-01T10:05:00Z");
+	await mockInbox(page, [
+		{
+			id: "inb_msg_r1",
+			kind: "reply",
+			state: "pending",
+			recipient: anna,
+			message_id: reply.id,
+			thread_id: reply.thread_id,
+			channel_id: reply.channel_id,
+			message: reply,
+			created_at: reply.created_at,
+			updated_at: reply.created_at,
+		},
+	]);
+	await fakeNotifications(page, "granted", { answer: "granted", inView: false });
+	const stream = await mockLiveEventStream(page);
+	const reads = await mockMarkThreadRead(page);
+	await page.goto("/inbox");
+	await toggle(page).getByRole("button", { name: "Turn on" }).click();
+	await expect(toggle(page)).toContainText("On in this browser");
+	stream.publish(...bobReplies(1, "msg_r1", "PR is up."));
+	await expect.poll(() => shown(page)).toHaveLength(1);
+
+	// Opening the thread in a tab nobody looks at reads nothing; coming back to it does, and the notification closes.
+	await page.getByRole("list", { name: "Inbox" }).getByRole("link", { name: "Open" }).click();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);
+	await expect(page.getByRole("heading", { name: "Starting the migration." })).toBeVisible();
+	expect(reads).toHaveLength(0);
+	expect(await page.evaluate("globalThis.closedTags")).toEqual([]);
+
+	await page.evaluate("globalThis.setInView(true)");
+
+	await expect.poll(() => reads.length).toBe(1);
+	expect(reads[0]?.postDataJSON()).toEqual({ up_to_seq: 2 });
+	await expect.poll(() => page.evaluate("globalThis.closedTags")).toEqual(["inb_msg_r1"]);
 });

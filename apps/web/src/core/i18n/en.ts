@@ -511,6 +511,8 @@ export const en = {
 	"theme.high-contrast": "High contrast",
 	"actions.notifications.enable": "Turn on notifications",
 	"actions.notifications.disable": "Turn off notifications",
+	"actions.notifications.closeThread": "Close the browser notifications of a thread you read",
+	"actions.thread.markRead": "Mark a thread you read as read",
 	"actions.notice.dismiss": "Dismiss a notice",
 	"actions.ask.answer": "Answer an ask",
 	"actions.ask.approve": "Approve the selected ask",

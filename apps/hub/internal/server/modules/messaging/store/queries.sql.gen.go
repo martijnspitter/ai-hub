@@ -615,6 +615,35 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 	return i, err
 }
 
+const messageSeqsInThread = `-- name: MessageSeqsInThread :many
+SELECT id, seq FROM messages WHERE thread_id = $1
+`
+
+type MessageSeqsInThreadRow struct {
+	ID  string
+	Seq int64
+}
+
+func (q *Queries) MessageSeqsInThread(ctx context.Context, threadID string) ([]MessageSeqsInThreadRow, error) {
+	rows, err := q.db.Query(ctx, messageSeqsInThread, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MessageSeqsInThreadRow
+	for rows.Next() {
+		var i MessageSeqsInThreadRow
+		if err := rows.Scan(&i.ID, &i.Seq); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const messagesByIDs = `-- name: MessagesByIDs :many
 SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = ANY($1::text[])
 `

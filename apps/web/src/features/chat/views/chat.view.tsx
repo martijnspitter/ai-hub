@@ -26,6 +26,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 		return (
 			<div className="flex h-full min-h-0">
 				<ThreadActionsView
+					threadId={viewModel.thread.id}
 					closePath={viewModel.thread.closePath}
 					listScope={viewModel.thread.listScope}
 					moves={viewModel.thread.moves}

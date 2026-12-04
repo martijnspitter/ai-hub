@@ -4,6 +4,7 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 import { AnswerAskCommand } from "../../commands/answer-ask.command";
 import { ChangeAskConfirmationCommand } from "../../commands/change-ask-confirmation.command";
 import { CompleteInboxItemCommand } from "../../commands/complete-inbox-item.command";
+import { MarkThreadReadCommand } from "../../commands/mark-thread-read.command";
 import { askActions } from "../ask.action";
 import { inboxActions } from "../inbox.action";
 
@@ -30,6 +31,21 @@ describe("inbox actions", () => {
 	it("create nothing while no item has focus", () => {
 		expect(find(inboxActions, "inbox.open").command(emptyActionContext)).toBeNull();
 		expect(find(inboxActions, "inbox.done").command(emptyActionContext)).toBeNull();
+	});
+});
+
+describe("thread.markRead", () => {
+	const markRead = find(inboxActions, "thread.markRead");
+
+	it("marks a thread read up to the seq the thread has seen", () => {
+		expect(markRead.command(contextOf({ threadId: "msg_1", upToSeq: "42" }))).toEqual(
+			MarkThreadReadCommand({ threadId: "msg_1", upToSeq: 42 }),
+		);
+	});
+
+	it("creates nothing without a thread and a seq", () => {
+		expect(markRead.command(emptyActionContext)).toBeNull();
+		expect(markRead.command(contextOf({ threadId: "msg_1" }))).toBeNull();
 	});
 });
 

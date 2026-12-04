@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"os"
@@ -9,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func runIn(t *testing.T, stdin string, args ...string) (int, string, string) {
@@ -163,5 +166,39 @@ func TestMarkdownFromStdinArrivesAsWritten(t *testing.T) {
 	// Byte for byte, except the heredoc's final newline: the hub trims the space around a body.
 	if want := strings.TrimSuffix(body, "\n"); reply.Body != want {
 		t.Fatalf("the body changed on the way:\n got %q\nwant %q", reply.Body, want)
+	}
+}
+
+// `hub read <thread> --mark-read` clears the caller's own mention, dm and reply items in that thread.
+func TestReadMarkRead(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+	bob := person(t, "bob@acme.test", "Bob")
+	root, err := bob.PostMessageWithResponse(context.Background(), "dev", &client.PostMessageParams{IdempotencyKey: newKey("")},
+		client.PostMessageRequest{Body: "@anna can you look at this?"})
+	if err != nil || root.JSON201 == nil {
+		t.Fatalf("post: %v %s", err, root.Body)
+	}
+	thread := root.JSON201.Id
+
+	if code, out, _ := run(t, "inbox", "--json"); code != ExitOK || !strings.Contains(out, "can you look at this?") {
+		t.Fatalf("the mention waits in the inbox: %d %q", code, out)
+	}
+	if code, _, errOut := run(t, "read", "dev", "--mark-read"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
+		t.Fatalf("--mark-read is for threads: %d %q", code, errOut)
+	}
+	code, out, errOut := run(t, "read", thread, "--mark-read")
+	if code != ExitOK || !strings.Contains(out, "can you look at this?") || !strings.Contains(out, "Marked 1 inbox item(s) read.") {
+		t.Fatalf("read --mark-read: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "inbox", "--json"); code != ExitOK || strings.Contains(out, "can you look at this?") {
+		t.Fatalf("the item is done: %d %q", code, out)
 	}
 }

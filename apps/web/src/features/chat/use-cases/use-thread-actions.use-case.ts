@@ -1,18 +1,35 @@
 import { useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
+import { useAppInViewRepository } from "@/core/repositories/use-app-in-view.repository";
+import { useSyncCursorRepository } from "@/core/repositories/use-sync-cursor.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { useUnreadThreadsRepository } from "@/features/inbox";
 import type { ThreadMoves } from "../types/thread.types";
 
 /**
  * An open thread tells the action system it is on screen (`Esc` closes it, `[` hides the list, `j`/`k`/`g g`/`G` move
  * through it), with where closing it goes, the scope the list is hidden by and where the moves go. It ends with the
  * thread.
+ *
+ * An open thread also counts as read (#238) while you are looking at the app: your open mention, dm and reply items
+ * in it become done (`thread.markRead`, up to the newest event you have seen, so a message that arrives just after
+ * isn't swallowed) and its browser notifications close. That covers opening it, messages that arrive while it is open
+ * and coming back to the app; nothing is marked while the tab is hidden or unfocused. Asks stay open.
  */
-export function useThreadActions(closePath: string, listScope: string, moves: ThreadMoves) {
+export function useThreadActions(
+	threadId: string,
+	closePath: string,
+	listScope: string,
+	moves: ThreadMoves,
+) {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
+	const inView = useAppInViewRepository();
+	const cursor = useSyncCursorRepository();
+	const unread = useUnreadThreadsRepository()[threadId] ?? 0;
 	const { previousPath, nextPath, firstPath, lastPath } = moves;
 
 	useEffect(() => {
@@ -26,4 +43,11 @@ export function useThreadActions(closePath: string, listScope: string, moves: Th
 		});
 	}, [actions, scope, closePath, listScope, previousPath, nextPath, firstPath, lastPath]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
+	useEffect(() => {
+		if (!inView || unread === 0 || cursor === null) {
+			return;
+		}
+		void actions.runById("thread.markRead", contextOf({ threadId, upToSeq: String(cursor) }));
+		void actions.runById("notifications.closeThread", contextOf({ threadId }));
+	}, [actions, inView, unread, cursor, threadId]);
 }

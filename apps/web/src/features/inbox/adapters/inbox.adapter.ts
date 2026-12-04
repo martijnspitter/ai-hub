@@ -9,6 +9,8 @@ export interface IInboxAdapter {
 	listInbox(): Promise<InboxItem[]>;
 	/** Marks an item done (`complete_inbox_item`). */
 	completeInboxItem(itemId: string, key: string): Promise<void>;
+	/** Marks your open mention, dm and reply items in a thread done, up to a seq (`mark_thread_read`). */
+	markThreadRead(threadId: string, upToSeq: number, key: string): Promise<void>;
 	/** Answers an ask that is for you (`answer_ask`). */
 	answerAsk(askId: string, answer: string, key: string): Promise<void>;
 }
@@ -48,6 +50,14 @@ export function createInboxAdapter(client: HubApiClient): IInboxAdapter {
 				client.POST("/asks/{ask_id}/answer", {
 					params: { path: { ask_id: askId }, header: { "Idempotency-Key": key } },
 					body: { answer },
+				}),
+			);
+		},
+		async markThreadRead(threadId, upToSeq, key) {
+			await unwrap(
+				client.POST("/threads/{thread_id}/read", {
+					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
+					body: { up_to_seq: upToSeq },
 				}),
 			);
 		},

@@ -34,6 +34,7 @@ describe("toInboxNotification", () => {
 	it("says who and why, previews the message on one line, and opens the thread", () => {
 		expect(toInboxNotification(record())).toEqual({
 			itemId: "inb_1",
+			threadId: "msg_1",
 			title: "Bob's agent replied in your thread",
 			body: "PR is up: https://example.test/pull/1",
 			path: "/channels/dev/threads/msg_1",

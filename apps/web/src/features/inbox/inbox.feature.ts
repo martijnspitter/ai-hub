@@ -13,6 +13,10 @@ import {
 	createCompleteInboxItemHandler,
 } from "./commands/complete-inbox-item.command";
 import { createListInboxHandler, ListInboxCommand } from "./commands/list-inbox.command";
+import {
+	createMarkThreadReadHandler,
+	MarkThreadReadCommand,
+} from "./commands/mark-thread-read.command";
 import { InboxService, InboxServiceToken } from "./services/inbox.service";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
@@ -24,6 +28,7 @@ export function registerInboxFeature(container: Container, bus: CommandBus): voi
 	bus
 		.register(ListInboxCommand, createListInboxHandler(adapter))
 		.register(CompleteInboxItemCommand, createCompleteInboxItemHandler(adapter))
+		.register(MarkThreadReadCommand, createMarkThreadReadHandler(adapter))
 		.register(AnswerAskCommand, createAnswerAskHandler(adapter))
 		.register(ChangeAskConfirmationCommand, changeAskConfirmationHandler);
 }

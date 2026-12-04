@@ -131,6 +131,19 @@ func (h *Inbox) DismissInboxItem(ctx context.Context, req api.DismissInboxItemRe
 	return api.DismissInboxItem200JSONResponse(item), nil
 }
 
+// MarkThreadRead implements mark_thread_read.
+func (h *Inbox) MarkThreadRead(ctx context.Context, req api.MarkThreadReadRequestObject) (api.MarkThreadReadResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	completed, seq, err := h.svc.MarkThreadRead(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.UpToSeq)
+	if err != nil {
+		return nil, err
+	}
+	return api.MarkThreadRead200JSONResponse{Completed: completed, Seq: seq}, nil
+}
+
 func (h *Inbox) transition(ctx context.Context, idemKey, id string, do func(context.Context, auth.Actor, string, string) (app.ItemView, error)) (api.InboxItem, error) {
 	a, err := auth.Require(ctx)
 	if err != nil {

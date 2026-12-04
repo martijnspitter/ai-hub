@@ -6,6 +6,7 @@ import {
 	inboxItemCompleting,
 	inboxLoaded,
 	inboxReducer,
+	inboxThreadReading,
 	selectInboxAsk,
 	selectInboxCount,
 	selectInboxItemCountByThread,
@@ -105,6 +106,39 @@ describe("inbox slice", () => {
 		);
 		expect(selectInboxItems(root(state))).toEqual([]);
 		expect(inboxReducer(state, signedOut()).recipientId).toBeNull();
+	});
+
+	it("marking a thread read removes its items at once, never an ask, never another thread's", () => {
+		const item = (id: string, kind: InboxItem["kind"], threadId: string): InboxItem => ({
+			id,
+			kind,
+			state: "pending",
+			messageId: `msg_${id}`,
+			threadId,
+			spaceId: "spc_dev",
+			createdAt: "2026-12-01T10:00:00Z",
+			message: null,
+			ask: null,
+		});
+		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
+		state = inboxReducer(
+			state,
+			inboxLoaded([
+				item("inb_1", "mention", "msg_a"),
+				item("inb_2", "reply", "msg_a"),
+				item("inb_3", "dm", "msg_a"),
+				item("inb_4", "ask", "msg_a"),
+				item("inb_5", "mention", "msg_b"),
+			]),
+		);
+
+		state = inboxReducer(state, inboxThreadReading("msg_a"));
+
+		expect(
+			selectInboxItems(root(state))
+				.map((i) => i.id)
+				.sort(),
+		).toEqual(["inb_4", "inb_5"]);
 	});
 
 	it("projects the asks it can see; seeing an ask doesn't mark its item done", () => {
