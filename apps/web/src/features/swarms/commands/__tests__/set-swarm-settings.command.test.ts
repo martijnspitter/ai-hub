@@ -19,6 +19,7 @@ describe("SetSwarmSettingsCommand handler", () => {
 		const dispatched: UnknownAction[] = [];
 		const saved: { change: SwarmSettingsChange; key: string }[] = [];
 		const handler = createSetSwarmSettingsHandler({
+			listSwarms: async () => ({ live: [], archived: [] }),
 			getSwarmChannel: () => Promise.reject(new Error("unused")),
 			getSettings: () => Promise.reject(new Error("unused")),
 			setSettings: async (change, key) => {

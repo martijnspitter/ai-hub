@@ -3,10 +3,16 @@ import {
 	type SwarmsRootState,
 	selectSwarmChanges,
 	selectSwarmChannel,
+	selectSwarmList,
 	selectSwarmSettings,
 	selectSwarmSettingsDraft,
 } from "../store/swarms.slice";
-import type { SwarmChannel, SwarmSettings, SwarmSettingsDraft } from "../types/swarms.types";
+import type {
+	SwarmChannel,
+	SwarmList,
+	SwarmSettings,
+	SwarmSettingsDraft,
+} from "../types/swarms.types";
 
 /** A swarm channel as last read; null until read. */
 export function useSwarmChannelRepository(swarmId: string): SwarmChannel | null {
@@ -26,4 +32,9 @@ export function useSwarmSettingsRepository(): SwarmSettings | null {
 /** What is typed into the settings form of this view scope; null before anything was typed. */
 export function useSwarmSettingsDraftRepository(scope: string): SwarmSettingsDraft | null {
 	return useSelector((state: SwarmsRootState) => selectSwarmSettingsDraft(state, scope));
+}
+
+/** Your agent's swarms, live and archived, as last read; null until read. */
+export function useSwarmListRepository(): SwarmList | null {
+	return useSelector(selectSwarmList);
 }

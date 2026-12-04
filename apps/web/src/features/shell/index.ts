@@ -3,6 +3,7 @@
 export { clipboardActions } from "./actions/clipboard.action";
 export { listActions } from "./actions/list.action";
 export { navigationActions } from "./actions/navigation.action";
+export { sidebarActions } from "./actions/sidebar.action";
 export { AppShellView } from "./views/app-shell.view";
 export { LevelPlaceholderView } from "./views/level-placeholder.view";
 export { NotFoundView } from "./views/not-found.view";

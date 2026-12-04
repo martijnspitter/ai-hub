@@ -13,6 +13,7 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
+	starSpaces,
 	thread,
 } from "./hub-mocks";
 
@@ -41,6 +42,7 @@ test("a channel reads as a chat, oldest first with provenance; a thread opens be
 	page,
 }) => {
 	await mockEventStream(page);
+	await starSpaces(page, dev.id);
 	await mockChannels(page, [dev]);
 	await mockChannelThreads(page, dev, [
 		thread(root, 1, "2026-12-01T10:10:00Z"),

@@ -4,6 +4,7 @@ import type { components } from "@/shared/api/schema.gen";
 import type {
 	Swarm,
 	SwarmChannel,
+	SwarmList,
 	SwarmMessage,
 	SwarmSettings,
 	SwarmSettingsChange,
@@ -16,6 +17,8 @@ type ApiSettings = components["schemas"]["SwarmSettings"];
 export interface ISwarmsAdapter {
 	/** A swarm of your agent with the messages of each sub-agent's thread in its channel (`get_swarm`, `get_thread`). */
 	getSwarmChannel(swarmId: string): Promise<SwarmChannel>;
+	/** Your agent's swarms, the live ones and the archived (stopped) ones (`list_swarms`, newest first). */
+	listSwarms(): Promise<SwarmList>;
 	/** How your agent's swarms run (`get_swarm_settings`). */
 	getSettings(): Promise<SwarmSettings>;
 	/** Changes them (`set_swarm_settings`, owner-only). */
@@ -68,6 +71,13 @@ export function createSwarmsAdapter(client: HubApiClient): ISwarmsAdapter {
 				}),
 			);
 			return { swarm, threads: Object.fromEntries(threads) };
+		},
+		async listSwarms() {
+			const [live, archived] = await Promise.all([
+				unwrap(client.GET("/swarms", { params: { query: { state: ["working"] } } })),
+				unwrap(client.GET("/swarms", { params: { query: { state: ["stopped"] } } })),
+			]);
+			return { live: live.data.map(toSwarm), archived: archived.data.map(toSwarm) };
 		},
 		async getSettings() {
 			return toSettings(await unwrap(client.GET("/me/agent/swarm-settings", {})));

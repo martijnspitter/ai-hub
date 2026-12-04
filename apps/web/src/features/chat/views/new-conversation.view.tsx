@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { useNewConversation } from "../use-cases/use-new-conversation.use-case";
+import { DirectListView } from "./direct-list.view";
 import { SuggestionsView } from "./suggestions.view";
 
 /** Start a direct conversation with people and/or agents. */
@@ -46,6 +47,7 @@ export function NewConversationView() {
 					</Button>
 				</form>
 			</Card>
+			<DirectListView />
 		</div>
 	);
 }

@@ -16,6 +16,7 @@ describe("SetAgentProfileCommand handler", () => {
 		const dispatched: UnknownAction[] = [];
 		const saved: { change: ProfileChange; key: string }[] = [];
 		const handler = createSetAgentProfileHandler({
+			listAgents: async () => [],
 			getAgentProfile: () => Promise.reject(new Error("unused")),
 			setAgentProfile: async (change, key) => {
 				saved.push({ change, key });

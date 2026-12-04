@@ -9,6 +9,10 @@ import {
 	EventStreamAdapterToken,
 } from "@/core/adapters/event-stream.adapter";
 import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import {
+	createSidebarPrefsAdapter,
+	SidebarPrefsAdapterToken,
+} from "@/core/adapters/sidebar-prefs.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import {
 	ChangeSelectionCommand,
@@ -23,6 +27,14 @@ import {
 	publishActionContextHandler,
 } from "@/core/commands/publish-action-context.command";
 import { SettleRequestCommand, settleRequestHandler } from "@/core/commands/settle-request.command";
+import {
+	createLoadSidebarPrefsHandler,
+	createToggleSectionHandler,
+	createToggleStarHandler,
+	LoadSidebarPrefsCommand,
+	ToggleSectionCommand,
+	ToggleStarCommand,
+} from "@/core/commands/sidebar.command";
 import { StartRequestCommand, startRequestHandler } from "@/core/commands/start-request.command";
 import { Container } from "@/core/di/container";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
@@ -31,6 +43,7 @@ import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
 import { createSettleMiddleware } from "@/core/middleware/settle.middleware";
 import { ActionService, ActionServiceToken } from "@/core/services/action.service";
 import { SelectionService, SelectionServiceToken } from "@/core/services/selection.service";
+import { SidebarService, SidebarServiceToken } from "@/core/services/sidebar.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
 import { channelActions, channelEventTypes, registerChannelsFeature } from "@/features/channels";
@@ -54,7 +67,7 @@ import {
 import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
-import { clipboardActions, listActions, navigationActions } from "@/features/shell";
+import { clipboardActions, listActions, navigationActions, sidebarActions } from "@/features/shell";
 import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
@@ -75,6 +88,7 @@ export function bootstrapApp() {
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
 		...navigationActions,
+		...sidebarActions,
 		...clipboardActions,
 		...channelActions,
 		...messageActions,
@@ -134,6 +148,10 @@ export function bootstrapApp() {
 			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter())
+		.register(SidebarPrefsAdapterToken, (c) =>
+			createSidebarPrefsAdapter(c.resolve(StorageAdapterToken)),
+		)
+		.register(SidebarServiceToken, (c) => new SidebarService(c.resolve(CommandBusToken)))
 		.register(SelectionServiceToken, (c) => new SelectionService(c.resolve(CommandBusToken)))
 		.register(ViewScopeServiceToken, (c) => new ViewScopeService(c.resolve(CommandBusToken)));
 	bus
@@ -142,6 +160,18 @@ export function bootstrapApp() {
 		.register(EndViewScopeCommand, endViewScopeHandler)
 		.register(PublishActionContextCommand, publishActionContextHandler)
 		.register(ChangeSelectionCommand, changeSelectionHandler)
+		.register(
+			LoadSidebarPrefsCommand,
+			createLoadSidebarPrefsHandler(container.resolve(SidebarPrefsAdapterToken)),
+		)
+		.register(
+			ToggleStarCommand,
+			createToggleStarHandler(container.resolve(SidebarPrefsAdapterToken)),
+		)
+		.register(
+			ToggleSectionCommand,
+			createToggleSectionHandler(container.resolve(SidebarPrefsAdapterToken)),
+		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
 		.register(
 			NavigateCommand,

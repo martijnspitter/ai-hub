@@ -7,9 +7,9 @@ import { ChannelListView } from "@/features/channels";
 import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
-import { AgentProfileView } from "@/features/profiles";
+import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
-import { SwarmChannelView, SwarmSettingsView } from "@/features/swarms";
+import { SwarmChannelView, SwarmListView, SwarmSettingsView } from "@/features/swarms";
 import { TaskListView } from "@/features/tasks";
 import { WorkView } from "@/features/work";
 
@@ -139,6 +139,13 @@ const swarmSettingsRoute = createRoute({
 	component: SwarmSettingsView,
 });
 
+// Your agent's swarms, live and archived.
+const swarmsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/swarms",
+	component: SwarmListView,
+});
+
 // A swarm channel of your agent, read-only (#191).
 const swarmRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -146,6 +153,21 @@ const swarmRoute = createRoute({
 	component: function SwarmRoute() {
 		const { swarmId } = swarmRoute.useParams();
 		return <SwarmChannelView swarmId={swarmId} />;
+	},
+});
+
+// The agents directory, optionally narrowed with ?expertise= and ?repo=.
+const agentsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/agents",
+	// Absent stays absent: the router must not write `?expertise=&repo=` into a plain /agents URL.
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.expertise === "string" ? { expertise: search.expertise } : {}),
+		...(typeof search.repo === "string" ? { repo: search.repo } : {}),
+	}),
+	component: function AgentsRoute() {
+		const { expertise, repo } = agentsRoute.useSearch();
+		return <AgentDirectoryView filter={{ expertise: expertise ?? "", repo: repo ?? "" }} />;
 	},
 });
 
@@ -197,7 +219,9 @@ const routeTree = rootRoute.addChildren([
 	getStartedRoute,
 	agentRoute,
 	swarmSettingsRoute,
+	swarmsRoute,
 	swarmRoute,
+	agentsRoute,
 	agentProfileRoute,
 	channelTasksRoute,
 	...(workshopEnabled ? [workshopRoute] : []),

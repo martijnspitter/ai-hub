@@ -28,6 +28,12 @@ export interface Swarm {
 	readonly subAgents: SwarmSubAgent[];
 }
 
+/** Your agent's swarms as the list shows them. */
+export interface SwarmList {
+	readonly live: Swarm[];
+	readonly archived: Swarm[];
+}
+
 /** A swarm and the threads of its channel, one per sub-agent, as last read. */
 export interface SwarmChannel {
 	readonly swarm: Swarm;

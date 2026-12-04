@@ -848,3 +848,16 @@ export async function mockOnboarding(page: Page, onboarding: () => Onboarding) {
 	);
 	return calls;
 }
+
+/**
+ * Stars spaces in this browser before the app starts (the sidebar lists only starred and unread spaces, and the
+ * open one; stars live in localStorage, docs/design/05). Space ids are `spc_<name>` for the channels of `channel()`.
+ */
+export async function starSpaces(page: Page, ...spaceIds: string[]) {
+	await page.addInitScript((starred) => {
+		// Only the first load of the test: a reload must keep what the app stored since.
+		if (localStorage.getItem("ai-hub:sidebar") === null) {
+			localStorage.setItem("ai-hub:sidebar", JSON.stringify({ starred, folded: [] }));
+		}
+	}, spaceIds);
+}

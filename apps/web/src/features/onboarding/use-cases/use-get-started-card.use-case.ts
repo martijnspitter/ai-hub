@@ -36,6 +36,9 @@ export function useGetStartedCard() {
 		viewModel: {
 			visible: onboarding?.visible ?? false,
 			progress: onboarding ? translate("onboarding.progress", progressOf(onboarding)) : "",
+			shortProgress: onboarding
+				? translate("onboarding.progress.short", progressOf(onboarding))
+				: "",
 			next: next ? translate("onboarding.card.next", { step: next.label }) : null,
 		},
 	};

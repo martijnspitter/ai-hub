@@ -5,7 +5,7 @@ import { useConnectionStatusRepository } from "@/core/repositories/use-connectio
 import { ActionServiceToken } from "@/core/services/action.service";
 import { formatBinding } from "@/shared/lib/chord";
 import { isMacPlatform } from "@/shared/lib/platform";
-import { toConnectionViewModel, toNavLevelViewModels } from "../services/shell.mapper";
+import { toConnectionViewModel, toNavPlaceViewModels } from "../services/shell.mapper";
 
 /**
  * The app's frame: the sidebar's navigation and the event stream's status. An open thread gets the page to itself:
@@ -19,7 +19,7 @@ export function useAppShell() {
 	return {
 		viewModel: {
 			threadOpen: threadId !== undefined,
-			levels: toNavLevelViewModels(),
+			places: toNavPlaceViewModels(),
 			commandCentreKeys: formatBinding("mod+k", isMacPlatform()),
 			connection: toConnectionViewModel(status),
 		},

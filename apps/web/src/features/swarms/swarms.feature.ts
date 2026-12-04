@@ -12,6 +12,7 @@ import {
 	createGetSwarmSettingsHandler,
 	GetSwarmSettingsCommand,
 } from "./commands/get-swarm-settings.command";
+import { createListSwarmsHandler, ListSwarmsCommand } from "./commands/list-swarms.command";
 import {
 	createSetSwarmSettingsHandler,
 	SetSwarmSettingsCommand,
@@ -25,6 +26,7 @@ export function registerSwarmsFeature(container: Container, bus: CommandBus): vo
 		.register(SwarmsServiceToken, (c) => new SwarmsService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(SwarmsAdapterToken);
 	bus.register(GetSwarmCommand, createGetSwarmHandler(adapter));
+	bus.register(ListSwarmsCommand, createListSwarmsHandler(adapter));
 	bus.register(GetSwarmSettingsCommand, createGetSwarmSettingsHandler(adapter));
 	bus.register(SetSwarmSettingsCommand, createSetSwarmSettingsHandler(adapter));
 	bus.register(ChangeSwarmSettingsDraftCommand, changeSwarmSettingsDraftHandler);

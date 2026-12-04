@@ -2,7 +2,12 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
-import type { SwarmChannel, SwarmSettings, SwarmSettingsDraft } from "../types/swarms.types";
+import type {
+	SwarmChannel,
+	SwarmList,
+	SwarmSettings,
+	SwarmSettingsDraft,
+} from "../types/swarms.types";
 import {
 	SWARM_SETTINGS_UPDATED,
 	type SwarmSettingsUpdatedPayload,
@@ -19,13 +24,21 @@ export interface SwarmsState {
 	readonly channels: Record<string, SwarmChannel>;
 	/** Counts the events that change a swarm channel: views read the channel again. */
 	readonly changes: number;
+	/** Your agent's swarms (live and archived) as last read; null before. */
+	readonly list: SwarmList | null;
 	/** How your agent's swarms run, as last read; null before. */
 	readonly settings: SwarmSettings | null;
 	/** What is typed into the settings form, by the form's view scope. */
 	readonly drafts: Record<string, SwarmSettingsDraft>;
 }
 
-const initialState: SwarmsState = { channels: {}, changes: 0, settings: null, drafts: {} };
+const initialState: SwarmsState = {
+	channels: {},
+	changes: 0,
+	list: null,
+	settings: null,
+	drafts: {},
+};
 
 const channelEvents: ReadonlySet<string> = new Set(swarmChannelEventTypes);
 
@@ -37,6 +50,9 @@ const swarmsSlice = createSlice({
 	reducers: {
 		swarmChannelLoaded(state, action: PayloadAction<SwarmChannel>) {
 			state.channels[action.payload.swarm.id] = action.payload;
+		},
+		swarmListLoaded(state, action: PayloadAction<SwarmList>) {
+			state.list = action.payload;
 		},
 		swarmSettingsLoaded(state, action: PayloadAction<SwarmSettings>) {
 			state.settings = action.payload;
@@ -74,8 +90,12 @@ const swarmsSlice = createSlice({
 	},
 });
 
-export const { swarmChannelLoaded, swarmSettingsLoaded, swarmSettingsDraftChanged } =
-	swarmsSlice.actions;
+export const {
+	swarmChannelLoaded,
+	swarmListLoaded,
+	swarmSettingsLoaded,
+	swarmSettingsDraftChanged,
+} = swarmsSlice.actions;
 export const swarmsReducer = swarmsSlice.reducer;
 
 export interface SwarmsRootState {
@@ -88,3 +108,5 @@ export const selectSwarmChanges = (state: SwarmsRootState) => state.swarms.chang
 export const selectSwarmSettings = (state: SwarmsRootState) => state.swarms.settings;
 export const selectSwarmSettingsDraft = (state: SwarmsRootState, scope: string) =>
 	state.swarms.drafts[scope] ?? null;
+
+export const selectSwarmList = (state: SwarmsRootState) => state.swarms.list;

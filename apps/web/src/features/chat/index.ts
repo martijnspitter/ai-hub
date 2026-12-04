@@ -23,4 +23,5 @@ export { type PeopleRootState, peopleReducer } from "./store/people.slice";
 export type { ChatMe, DirectConversation } from "./types/chat.types";
 export { ChatView } from "./views/chat.view";
 export { ChatNavView } from "./views/chat-nav.view";
+export { MeNavView } from "./views/me-nav.view";
 export { NewConversationView } from "./views/new-conversation.view";

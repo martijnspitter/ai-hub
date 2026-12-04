@@ -3,6 +3,8 @@
 import {
 	Activity,
 	Check,
+	ChevronDown,
+	ChevronRight,
 	ChevronsUpDown,
 	Ellipsis,
 	Hexagon,
@@ -10,6 +12,7 @@ import {
 	LayoutGrid,
 	Minus,
 	Search,
+	Star,
 	Users,
 	X,
 } from "lucide-react";
@@ -27,6 +30,9 @@ const icons = {
 	chevrons: ChevronsUpDown,
 	more: Ellipsis,
 	close: X,
+	star: Star,
+	chevronDown: ChevronDown,
+	chevronRight: ChevronRight,
 } as const;
 
 export type IconName = keyof typeof icons;

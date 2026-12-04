@@ -4,5 +4,6 @@ export { subAgentActions } from "./actions/sub-agent.action";
 export { workSessionActions } from "./actions/work-session.action";
 export { type WorkRootState, workReducer } from "./store/work.slice";
 export { workEventTypes } from "./store/work-events";
+export { SwarmsNavView } from "./views/swarms-nav.view";
 export { WorkView } from "./views/work.view";
 export { registerWorkFeature } from "./work.feature";

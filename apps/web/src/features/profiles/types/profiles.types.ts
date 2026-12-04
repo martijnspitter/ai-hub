@@ -26,3 +26,9 @@ export interface ProfileChange {
 	readonly expertise?: string;
 	readonly tags?: readonly string[];
 }
+
+/** What the agents directory is narrowed to (`?expertise=` and `?repo=`); empty means no narrowing. */
+export interface AgentFilter {
+	readonly expertise: string;
+	readonly repo: string;
+}
