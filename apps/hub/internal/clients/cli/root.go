@@ -29,12 +29,13 @@ type system struct {
 	run         commandRunner               // runs the keychain tools for tokens stored in one
 	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
 	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
+	updates     *updateSystem               // where `hub update` and the new-version notice look; nil: no notice
 }
 
 func osSystem() system {
 	return system{
 		keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal,
-		versions: builtVersions,
+		versions: builtVersions, updates: osUpdates(),
 	}
 }
 
@@ -59,7 +60,9 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
+	check := startUpdateCheck(sys.updates, args)
 	err := root.ExecuteContext(ctx)
+	defer check.finish(opts, rawStderr, stderr)
 	if err == nil {
 		return ExitOK
 	}
@@ -133,6 +136,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newHandoffCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
 		newStatusCmd(opts, stdout),
+		newUpdateCmd(opts, stdout),
 	)
 	return root
 }

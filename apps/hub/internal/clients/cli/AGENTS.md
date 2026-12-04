@@ -30,3 +30,11 @@
   `hub agent policy set`) confirm on a terminal (`confirmOwnerAction`):
   prompt on stderr, answer from stdin, refused when stdin isn't a TTY (agents' tool shells aren't). Never add a
   `--yes` flag: agents would pass it. Tests use `runAtTerminal`.
+- **`hub update` and the new-version notice** (`update.go`, `internal/shared/selfupdate`, ADR-0032): the HTTP lives in
+  `selfupdate` (no `net/http` here). Releases come only from GitHub (`martijnspitter/ai-hub`) over HTTPS; the archive's
+  SHA-256 must match the same release's `checksums.txt`, and the binary is written next to the running one and renamed.
+  Where releases come from is `updateSystem.source`, set by code (tests use an `httptest` server): never a flag or env var.
+  The daily check runs in the background and a finished command waits at most `exitWait` for it (strict budget); it
+  records the attempt first, so failures aren't retried until tomorrow. The notice is silent with `--json`, when stderr
+  isn't a terminal, with `HUB_NO_UPDATE_CHECK=1`, in agent sessions (`HUB_HARNESS`), and on dev builds. Tests leave
+  `system.updates` nil unless they test this.
