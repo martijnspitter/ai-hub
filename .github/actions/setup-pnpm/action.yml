@@ -6,15 +6,14 @@ runs:
     # standalone: download the self-contained pnpm binary from GitHub releases
     # instead of bootstrapping it through npm (slow, ETIMEDOUT, #147). The
     # version still comes from `packageManager` in the root package.json.
-    # A hung install fails after 5 minutes: re-run the job to retry.
+    # Composite steps can't set timeout-minutes: callers put it on the step
+    # that uses this action (a hung setup fails fast: re-run the job to retry).
     - uses: pnpm/action-setup@v6
       with:
         standalone: true
-      timeout-minutes: 5
     - uses: actions/setup-node@v7
       with:
         node-version: 26
         cache: pnpm
     - shell: bash
       run: pnpm install --frozen-lockfile
-      timeout-minutes: 10
