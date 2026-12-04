@@ -2,6 +2,7 @@ package server_test
 
 import (
 	"context"
+	"encoding/json"
 	"slices"
 	"strings"
 	"testing"
@@ -246,5 +247,114 @@ func TestAHandoffAcceptedAsWorkWakesTheAgentInWorkModeAndDeclineIsReported(t *te
 	}
 	if !told {
 		t.Fatal("the requesting agent wasn't told the handoff was declined")
+	}
+}
+
+// handoffCard is the handoff@1 card of the handoff, found in its thread; fails unless there is exactly one.
+func handoffCard(t *testing.T, c *client.ClientWithResponses, thread, handoffID string) (client.HandoffCardV1, string) {
+	t.Helper()
+	r, err := c.GetThreadWithResponse(context.Background(), thread, &client.GetThreadParams{})
+	if err != nil || r.JSON200 == nil {
+		t.Fatalf("get_thread: %v %s", err, r.Body)
+	}
+	var found []client.HandoffCardV1
+	var text string
+	for _, m := range r.JSON200.Messages {
+		for _, card := range ptrSlice(m.Cards) {
+			if card.Type != "handoff" || card.Version != 1 {
+				continue
+			}
+			raw, _ := json.Marshal(card.Data)
+			var data client.HandoffCardV1
+			if err := json.Unmarshal(raw, &data); err != nil {
+				t.Fatalf("decode %s: %v", raw, err)
+			}
+			if data.HandoffId == handoffID {
+				found, text = append(found, data), card.Text
+			}
+		}
+	}
+	if len(found) != 1 {
+		t.Fatalf("want one handoff card for %s in the thread, got %d", handoffID, len(found))
+	}
+	return found[0], text
+}
+
+func ptrSlice[T any](p *[]T) []T {
+	if p == nil {
+		return nil
+	}
+	return *p
+}
+
+// The handoff's card is the requester's view of it (#187): hub-only, posted in the thread when the handoff is
+// requested, and updated in place (one card, never a second message) as the handoff moves on.
+func TestAHandoffCardInTheThreadFollowsTheHandoff(t *testing.T) {
+	ctx := context.Background()
+	f := newHandoffFixture(t)
+	f.isolate(t, client.IsolationNono)
+
+	// Clients can't attach one.
+	forged := []client.CardInput{cardInput(t, "handoff", 1, `{}`)}
+	r, err := f.anna.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: key()},
+		client.PostMessageRequest{Body: "fake", Cards: &forged})
+	if err != nil || r.JSON201 != nil || handoffProblem(r.ApplicationproblemJSONDefault) != "card_type_reserved" {
+		t.Fatalf("a client's handoff card: %v %d %s", err, r.StatusCode(), r.Body)
+	}
+
+	h := f.request(t, f.annasAgent, "bob/agent")
+	if h.JSON201 == nil {
+		t.Fatalf("create_handoff: %d %s", h.StatusCode(), h.Body)
+	}
+	id := h.JSON201.Id
+	card, text := handoffCard(t, f.anna, f.thread, id)
+	if card.State != client.HandoffCardV1StateRequested || card.Agent.Handle != "bob/agent" || card.Requester.Handle != "anna/agent" ||
+		card.Repo == nil || *card.Repo != "github.com/acme/api" || card.Mode != nil || card.PrUrl != nil || !strings.HasPrefix(text, "Handoff · requested") {
+		t.Fatalf("requested: %+v\n%s", card, text)
+	}
+
+	if r := answerAsk(f.bob, h.JSON201.AskId, "talk"); r.JSON200 == nil {
+		t.Fatalf("answer talk: %d %s", r.StatusCode(), r.Body)
+	}
+	if card, _ = handoffCard(t, f.anna, f.thread, id); card.State != client.HandoffCardV1StateAccepted || card.Mode == nil || *card.Mode != client.HandoffCardV1ModeTalk {
+		t.Fatalf("accepted for talk: %+v", card)
+	}
+
+	if r, err := f.bob.GoAheadHandoffWithResponse(ctx, id, &client.GoAheadHandoffParams{IdempotencyKey: key()}); err != nil || r.JSON200 == nil {
+		t.Fatalf("go_ahead_handoff: %v %s", err, r.Body)
+	}
+	if card, _ = handoffCard(t, f.anna, f.thread, id); card.State != client.HandoffCardV1StateAccepted || card.Mode == nil || *card.Mode != client.HandoffCardV1ModeWork {
+		t.Fatalf("accepted as work: %+v", card)
+	}
+
+	work := briefItem(t, f.bobsAg, id)
+	if r := requestWake(t, f.bobsAg, work.Id, client.WakeModeWork); r.Decision != client.WakeRuleAuto {
+		t.Fatalf("work wake: %+v", r)
+	}
+	if card, _ = handoffCard(t, f.anna, f.thread, id); card.State != client.HandoffCardV1StateWorking {
+		t.Fatalf("working: %+v", card)
+	}
+
+	// A summary with newlines and a pull request that isn't a web link still finish the handoff; only the link stays off.
+	fin, err := f.bobsAg.FinishHandoffWithResponse(ctx, id, &client.FinishHandoffParams{IdempotencyKey: key()},
+		client.FinishHandoffRequest{Outcome: client.FinishHandoffOutcomeDone, PrUrl: ptr("javascript:alert(1)"), Summary: ptr("Added the column.\n\nTested.")})
+	if err != nil || fin.JSON200 == nil {
+		t.Fatalf("finish_handoff: %v %d %s", err, fin.StatusCode(), fin.Body)
+	}
+	if card, _ = handoffCard(t, f.anna, f.thread, id); card.State != client.HandoffCardV1StateDone || card.PrUrl != nil ||
+		card.Summary == nil || *card.Summary != "Added the column. Tested." {
+		t.Fatalf("done: %+v", card)
+	}
+
+	// Declined, and a pull request link.
+	d := f.request(t, f.annasAgent, "bob/agent")
+	if d.JSON201 == nil {
+		t.Fatalf("create_handoff: %s", d.Body)
+	}
+	if r := answerAsk(f.bob, d.JSON201.AskId, "decline"); r.JSON200 == nil {
+		t.Fatalf("answer decline: %s", r.Body)
+	}
+	if card, _ = handoffCard(t, f.anna, f.thread, d.JSON201.Id); card.State != client.HandoffCardV1StateDeclined {
+		t.Fatalf("declined: %+v", card)
 	}
 }

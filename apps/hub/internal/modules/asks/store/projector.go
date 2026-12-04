@@ -104,7 +104,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		return q.InsertHandoff(ctx, InsertHandoffParams{
 			ID: ev.HandoffID, RequesterID: ev.RequesterID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, ThreadID: ev.ThreadID,
-			SpaceID: ev.SpaceID, Repo: ev.Repo, What: ev.What, AskID: ev.AskID, At: e.OccurredAt, Seq: e.Seq,
+			SpaceID: ev.SpaceID, Repo: ev.Repo, What: ev.What, AskID: ev.AskID, CardMessageID: ev.CardMessageID, At: e.OccurredAt, Seq: e.Seq,
 		})
 	case domain.TypeHandoffAccepted:
 		var ev domain.HandoffAcceptedEvent

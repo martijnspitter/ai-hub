@@ -4,6 +4,7 @@ import type { ApprovalHandlers, CardViewModel } from "../types/card.types";
 import { ApprovalCardView } from "./approval-card.view";
 import { ChartCardView } from "./chart-card.view";
 import { FactsCardView } from "./facts-card.view";
+import { HandoffCardView } from "./handoff-card.view";
 import { LinkCardView } from "./link-card.view";
 import { StatusCardView } from "./status-card.view";
 import { TableCardView } from "./table-card.view";
@@ -34,6 +35,25 @@ export function CardView({ card, approval }: { card: CardViewModel; approval: Ap
 					onAnswer={(answer, confirm) => approval.onAnswer(card.askId, answer, confirm)}
 					onConfirm={approval.onConfirmAnswer}
 					onCancel={approval.onCancelAnswer}
+				/>
+			);
+		case "handoff@1":
+			return (
+				<HandoffCardView
+					aria-label={translate("card.handoff")}
+					title={card.title}
+					state={card.state.label}
+					tone={card.state.tone}
+					what={card.what}
+					repo={card.repo}
+					mode={card.mode}
+					steps={card.steps}
+					summary={card.summary}
+					pullRequest={card.pullRequest}
+					labels={{
+						steps: translate("card.handoff.steps"),
+						pullRequest: translate("card.handoff.pullRequest"),
+					}}
 				/>
 			);
 		case "facts@1":

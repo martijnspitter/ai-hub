@@ -121,6 +121,22 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 	if requested.HandoffID != "" && mode == domain.ModeWork && outcome.Decision == domain.WakeAuto {
 		for _, started := range domain.StartWork(toHandoff(*handoff)) {
 			events = append(events, handoffEvent(handoff.ID, agentID, started))
+			// The handoff's card shows that the agent works on it (#187).
+			people, err := w.profiles(ctx, tx, []string{handoff.RequesterID, agentID})
+			if err != nil {
+				return nil, "", err
+			}
+			card, err := handoffCard(handoff.ID, domain.HandoffWorking, handoff.Mode, handoff.What, handoff.Repo, "", "", people[handoff.RequesterID], people[agentID])
+			if err != nil {
+				return nil, "", err
+			}
+			if handoff.CardMessageID != "" {
+				shown, err := w.threads.UpdateHubCard(ctx, tx, handoff.CardMessageID, card)
+				if err != nil {
+					return nil, "", err
+				}
+				events = append(events, shown...)
+			}
 		}
 	}
 	if ask != nil {

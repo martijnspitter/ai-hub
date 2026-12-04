@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { HandoffRequestView } from "@/features/handoffs";
 import { ThreadTaskView } from "@/features/tasks";
 import { Button } from "@/shared/ui/button";
 import type { ApprovalHandlers } from "../types/card.types";
@@ -58,6 +59,7 @@ export function ThreadView({
 				</Button>
 				<h2 className="min-w-0 flex-1 truncate font-semibold">{thread.title}</h2>
 				<ThreadTaskView threadId={thread.id} />
+				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				<SpaceLinkView
 					link={link}
 					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink lg:inline-flex"

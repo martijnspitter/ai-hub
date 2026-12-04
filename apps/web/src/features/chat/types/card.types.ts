@@ -46,6 +46,7 @@ export type CardViewModel =
 			readonly spec: string;
 	  }
 	| ApprovalCardViewModel
+	| HandoffCardViewModel
 	| {
 			readonly kind: "status@1";
 			readonly key: string;
@@ -106,4 +107,35 @@ export interface ApprovalHandlers {
 export interface CardContext {
 	readonly meId: string | null;
 	readonly confirming: { readonly askId: string; readonly answer: string } | null;
+}
+
+/** One step of a handoff card: where the handoff has been and is. */
+export interface HandoffStepViewModel {
+	readonly key: string;
+	readonly label: string;
+	/** `done`: passed; `current`: where it stands; `pending`: still to come; `failed`: ended there without success. */
+	readonly status: "done" | "current" | "pending" | "failed";
+}
+
+/**
+ * The `handoff@1` card (#187): a handoff the hub follows in its thread, updated in place as it moves from requested to
+ * accepted, working and done or failed. No buttons: the agent's owner answers on their own approval card.
+ */
+export interface HandoffCardViewModel {
+	readonly kind: "handoff@1";
+	readonly key: string;
+	readonly handoffId: string;
+	/** "Waiting for the owner", "Working", "Done"… and its tone. */
+	readonly state: { readonly label: string; readonly tone: BadgeTone };
+	/** "Anna asks Bob's agent". */
+	readonly title: string;
+	readonly what: string;
+	readonly repo: string | null;
+	/** How the owner accepted it ("Work", "Plan first: talk only"); null before. */
+	readonly mode: string | null;
+	readonly steps: readonly HandoffStepViewModel[];
+	/** What was done, or why it failed; null without. */
+	readonly summary: string | null;
+	/** The pull request: only an http(s) URL, null otherwise. */
+	readonly pullRequest: string | null;
 }

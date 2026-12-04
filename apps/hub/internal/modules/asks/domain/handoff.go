@@ -60,6 +60,8 @@ type HandoffRequestedEvent struct {
 	Repo        string `json:"repo,omitempty"`
 	What        string `json:"what"`
 	AskID       string `json:"ask_id"`
+	// CardMessageID is the hub's message in the thread with the handoff@1 card (#187); empty before the card.
+	CardMessageID string `json:"card_message_id,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -148,11 +150,12 @@ var (
 
 // NewHandoff is a request to hand work to an agent.
 type NewHandoff struct {
-	HandoffID   string
-	AskID       string
-	RequesterID string
-	AgentID     string
-	OwnerID     string // the agent's owner; "" for an agent without one
+	HandoffID     string
+	AskID         string
+	CardMessageID string // the hub's message in the thread that carries the handoff@1 card
+	RequesterID   string
+	AgentID       string
+	OwnerID       string // the agent's owner; "" for an agent without one
 	// RequesterOwns: the requester is the agent's owner or its unit (their own agent).
 	RequesterOwns bool
 	ThreadID      string
@@ -179,7 +182,7 @@ func RequestHandoff(n NewHandoff) (HandoffRequestedEvent, error) {
 	}
 	return HandoffRequestedEvent{
 		HandoffID: n.HandoffID, RequesterID: n.RequesterID, AgentID: n.AgentID, OwnerID: n.OwnerID, ThreadID: n.ThreadID,
-		SpaceID: n.SpaceID, Repo: repo, What: what, AskID: n.AskID,
+		SpaceID: n.SpaceID, Repo: repo, What: what, AskID: n.AskID, CardMessageID: n.CardMessageID,
 	}, nil
 }
 

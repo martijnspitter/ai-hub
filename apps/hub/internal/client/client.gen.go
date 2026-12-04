@@ -224,6 +224,54 @@ func (e FinishHandoffRequestOutcome) Valid() bool {
 	}
 }
 
+// Defines values for HandoffCardV1Mode.
+const (
+	HandoffCardV1ModeTalk HandoffCardV1Mode = "talk"
+	HandoffCardV1ModeWork HandoffCardV1Mode = "work"
+)
+
+// Valid indicates whether the value is a known member of the HandoffCardV1Mode enum.
+func (e HandoffCardV1Mode) Valid() bool {
+	switch e {
+	case HandoffCardV1ModeTalk:
+		return true
+	case HandoffCardV1ModeWork:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for HandoffCardV1State.
+const (
+	HandoffCardV1StateAccepted  HandoffCardV1State = "accepted"
+	HandoffCardV1StateDeclined  HandoffCardV1State = "declined"
+	HandoffCardV1StateDone      HandoffCardV1State = "done"
+	HandoffCardV1StateFailed    HandoffCardV1State = "failed"
+	HandoffCardV1StateRequested HandoffCardV1State = "requested"
+	HandoffCardV1StateWorking   HandoffCardV1State = "working"
+)
+
+// Valid indicates whether the value is a known member of the HandoffCardV1State enum.
+func (e HandoffCardV1State) Valid() bool {
+	switch e {
+	case HandoffCardV1StateAccepted:
+		return true
+	case HandoffCardV1StateDeclined:
+		return true
+	case HandoffCardV1StateDone:
+		return true
+	case HandoffCardV1StateFailed:
+		return true
+	case HandoffCardV1StateRequested:
+		return true
+	case HandoffCardV1StateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for HandoffState.
 const (
 	HandoffStateAccepted  HandoffState = "accepted"
@@ -1239,7 +1287,7 @@ type Card_Data struct {
 // name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
 // goes through the secret check, and control characters (terminal escape sequences) and bidi controls
 // (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+// up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
 // `card_type_reserved`.
 type CardInput struct {
 	// Data The card's content, matching the catalog schema of `type@version`.
@@ -1588,6 +1636,52 @@ type Handoff struct {
 	ThreadId  string    `json:"thread_id"`
 	UpdatedAt time.Time `json:"updated_at"`
 	What      string    `json:"what"`
+}
+
+// HandoffCardV1 The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
+// hub attaches it (when create_handoff succeeds) and updates it in place as the handoff is accepted, starts
+// working and is done or failed; clients can't send it (`card_type_reserved`). It has no buttons: the agent's
+// owner answers on the approval card in their direct conversation (answer_ask), and the requester follows it
+// here. `what` and `summary` are one-line gists (the handoff, get_handoff, has them in full). `pr_url` is
+// only set for an http(s) URL; show it as a link only then.
+//
+// Examples: {"agent":{"display_name":"Bob's agent","handle":"bob/agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hs"},"handoff_id":"hnd_01jd7k6n9fexbr5q2w8y3zt4hr","mode":"work","pr_url":"https://github.com/acme/api/pull/9","repo":"github.com/acme/api","requester":{"display_name":"Anna","handle":"anna","id":"usr_01jd7k6n9fexbr5q2w8y3zt4ht"},"state":"done","summary":"Added a limiter.","what":"Add rate limiting to the export endpoint."}
+type HandoffCardV1 struct {
+	// Agent The agent asked.
+	Agent HandoffCardV1Actor `json:"agent"`
+
+	// HandoffId The handoff (`hnd_…`).
+	HandoffId string `json:"handoff_id"`
+
+	// Mode How the owner accepted it, once accepted: `work`, or `talk` (the agent plans first).
+	Mode *HandoffCardV1Mode `json:"mode,omitempty"`
+
+	// PrUrl The pull request, once done. An http(s) URL.
+	PrUrl     *string            `json:"pr_url,omitempty"`
+	Repo      *string            `json:"repo,omitempty"`
+	Requester HandoffCardV1Actor `json:"requester"`
+
+	// State As HandoffState.
+	State HandoffCardV1State `json:"state"`
+
+	// Summary What was done, or why it failed, on one line.
+	Summary *string `json:"summary,omitempty"`
+
+	// What What to do, on one line (cut to 300 characters).
+	What string `json:"what"`
+}
+
+// HandoffCardV1Mode How the owner accepted it, once accepted: `work`, or `talk` (the agent plans first).
+type HandoffCardV1Mode string
+
+// HandoffCardV1State As HandoffState.
+type HandoffCardV1State string
+
+// HandoffCardV1Actor defines model for HandoffCardV1Actor.
+type HandoffCardV1Actor struct {
+	DisplayName string `json:"display_name"`
+	Handle      string `json:"handle"`
+	Id          string `json:"id"`
 }
 
 // HandoffState `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
@@ -3997,6 +4091,32 @@ func (t *Card_Data) FromApprovalCardV1(v ApprovalCardV1) error {
 
 // MergeApprovalCardV1 performs a merge with any union data inside the Card_Data, using the provided ApprovalCardV1
 func (t *Card_Data) MergeApprovalCardV1(v ApprovalCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	if err != nil {
+		return err
+	}
+
+	merged, err := runtime.JSONMerge(t.union, b)
+	t.union = merged
+	return err
+}
+
+// AsHandoffCardV1 returns the union data inside the Card_Data as a HandoffCardV1
+func (t Card_Data) AsHandoffCardV1() (HandoffCardV1, error) {
+	var body HandoffCardV1
+	err := runtime.JSONUnmarshal(t.union, &body)
+	return body, err
+}
+
+// FromHandoffCardV1 overwrites any union data inside the Card_Data as the provided HandoffCardV1
+func (t *Card_Data) FromHandoffCardV1(v HandoffCardV1) error {
+	b, err := runtime.JSONMarshal(v)
+	t.union = b
+	return err
+}
+
+// MergeHandoffCardV1 performs a merge with any union data inside the Card_Data, using the provided HandoffCardV1
+func (t *Card_Data) MergeHandoffCardV1(v HandoffCardV1) error {
 	b, err := runtime.JSONMarshal(v)
 	if err != nil {
 		return err

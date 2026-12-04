@@ -11,7 +11,7 @@ import (
 )
 
 const handoffByID = `-- name: HandoffByID :one
-SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq FROM handoffs WHERE id = $1
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs WHERE id = $1
 `
 
 func (q *Queries) HandoffByID(ctx context.Context, id string) (Handoff, error) {
@@ -35,12 +35,13 @@ func (q *Queries) HandoffByID(ctx context.Context, id string) (Handoff, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.CardMessageID,
 	)
 	return i, err
 }
 
 const handoffOfAsk = `-- name: HandoffOfAsk :one
-SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq FROM handoffs WHERE ask_id = $1
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs WHERE ask_id = $1
 `
 
 func (q *Queries) HandoffOfAsk(ctx context.Context, askID string) (Handoff, error) {
@@ -64,12 +65,13 @@ func (q *Queries) HandoffOfAsk(ctx context.Context, askID string) (Handoff, erro
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.CardMessageID,
 	)
 	return i, err
 }
 
 const handoffOfBrief = `-- name: HandoffOfBrief :one
-SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq FROM handoffs WHERE agent_id = $1 AND $2::text = ANY(brief_message_ids)
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs WHERE agent_id = $1 AND $2::text = ANY(brief_message_ids)
 `
 
 type HandoffOfBriefParams struct {
@@ -99,28 +101,30 @@ func (q *Queries) HandoffOfBrief(ctx context.Context, arg HandoffOfBriefParams) 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.CardMessageID,
 	)
 	return i, err
 }
 
 const insertHandoff = `-- name: InsertHandoff :exec
-INSERT INTO handoffs (id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, ask_id, created_at, updated_at, seq)
+INSERT INTO handoffs (id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, ask_id, card_message_id, created_at, updated_at, seq)
 VALUES ($1, $2, $3, $4, $5, $6,
-        $7, $8, 'requested', $9, $10, $10, $11)
+        $7, $8, 'requested', $9, $10, $11, $11, $12)
 `
 
 type InsertHandoffParams struct {
-	ID          string
-	RequesterID string
-	AgentID     string
-	OwnerID     string
-	ThreadID    string
-	SpaceID     string
-	Repo        string
-	What        string
-	AskID       string
-	At          time.Time
-	Seq         int64
+	ID            string
+	RequesterID   string
+	AgentID       string
+	OwnerID       string
+	ThreadID      string
+	SpaceID       string
+	Repo          string
+	What          string
+	AskID         string
+	CardMessageID string
+	At            time.Time
+	Seq           int64
 }
 
 func (q *Queries) InsertHandoff(ctx context.Context, arg InsertHandoffParams) error {
@@ -134,6 +138,7 @@ func (q *Queries) InsertHandoff(ctx context.Context, arg InsertHandoffParams) er
 		arg.Repo,
 		arg.What,
 		arg.AskID,
+		arg.CardMessageID,
 		arg.At,
 		arg.Seq,
 	)
@@ -141,7 +146,7 @@ func (q *Queries) InsertHandoff(ctx context.Context, arg InsertHandoffParams) er
 }
 
 const listHandoffs = `-- name: ListHandoffs :many
-SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq FROM handoffs
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs
 WHERE (requester_id = ANY($1::text[]) OR agent_id = ANY($1::text[]) OR owner_id = ANY($1::text[]))
   AND seq < $2
 ORDER BY seq DESC LIMIT $3
@@ -181,6 +186,7 @@ func (q *Queries) ListHandoffs(ctx context.Context, arg ListHandoffsParams) ([]H
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
+			&i.CardMessageID,
 		); err != nil {
 			return nil, err
 		}
@@ -193,7 +199,7 @@ func (q *Queries) ListHandoffs(ctx context.Context, arg ListHandoffsParams) ([]H
 }
 
 const lockHandoff = `-- name: LockHandoff :one
-SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq FROM handoffs WHERE id = $1 FOR UPDATE
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs WHERE id = $1 FOR UPDATE
 `
 
 func (q *Queries) LockHandoff(ctx context.Context, id string) (Handoff, error) {
@@ -217,12 +223,13 @@ func (q *Queries) LockHandoff(ctx context.Context, id string) (Handoff, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.CardMessageID,
 	)
 	return i, err
 }
 
 const lockHandoffOfAsk = `-- name: LockHandoffOfAsk :one
-SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq FROM handoffs WHERE ask_id = $1 FOR UPDATE
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs WHERE ask_id = $1 FOR UPDATE
 `
 
 // Locks the handoff whose approval card is this ask, after the ask's own lock.
@@ -247,6 +254,7 @@ func (q *Queries) LockHandoffOfAsk(ctx context.Context, askID string) (Handoff, 
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.CardMessageID,
 	)
 	return i, err
 }

@@ -65,6 +65,7 @@ type Handoff struct {
 	CreatedAt       time.Time
 	UpdatedAt       time.Time
 	Seq             int64
+	CardMessageID   string
 }
 
 type WakeGrant struct {

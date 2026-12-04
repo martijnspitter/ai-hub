@@ -7,6 +7,7 @@ import type {
 	CardContext,
 	CardViewModel,
 	FactsRowViewModel,
+	HandoffStepViewModel,
 	StatusStepViewModel,
 } from "../types/card.types";
 
@@ -60,6 +61,7 @@ const drawers: Readonly<Record<string, (data: unknown, key: string) => CardViewM
 	"link@1": (data, key) => toLinkV1(data, key),
 	"table@1": (data, key) => toTableV1(data, key),
 	"chart@1": (data, key) => toChartV1(data, key),
+	"handoff@1": (data, key) => toHandoffV1(data, key),
 };
 
 // link@1 kinds and states (LinkCardV1 in the spec) in words; states with their tones.
@@ -319,6 +321,89 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 			mayAnswer && waiting !== null
 				? translate("card.approval.confirm", { answer: words(waiting) })
 				: null,
+	};
+}
+
+// handoff@1 states (HandoffCardV1 in the spec) in words with their tones, and the steps they pass.
+const handoffStates = {
+	requested: {
+		label: "card.handoff.requested",
+		step: "card.handoff.step.requested",
+		tone: "accent",
+	},
+	accepted: { label: "card.handoff.accepted", step: "card.handoff.step.accepted", tone: "accent" },
+	declined: { label: "card.handoff.declined", step: "card.handoff.step.declined", tone: "danger" },
+	working: { label: "card.handoff.working", step: "card.handoff.step.working", tone: "accent" },
+	done: { label: "card.handoff.done", step: "card.handoff.step.done", tone: "success" },
+	failed: { label: "card.handoff.failed", step: "card.handoff.step.failed", tone: "danger" },
+} as const;
+
+const handoffModes = { work: "card.handoff.mode.work", talk: "card.handoff.mode.talk" } as const;
+
+/** The steps a handoff has passed, from requested to its end. */
+const handoffPath = ["requested", "accepted", "working", "done"] as const;
+
+function handoffSteps(state: keyof typeof handoffStates): readonly HandoffStepViewModel[] {
+	const step = (name: keyof typeof handoffStates, status: HandoffStepViewModel["status"]) => ({
+		key: name,
+		label: translate(handoffStates[name].step),
+		status,
+	});
+	switch (state) {
+		case "declined":
+			return [step("requested", "done"), step("declined", "failed")];
+		case "failed":
+			return [
+				step("requested", "done"),
+				step("accepted", "done"),
+				step("working", "done"),
+				step("failed", "failed"),
+			];
+		case "done":
+			return handoffPath.map((name) => step(name, "done"));
+		default: {
+			const at = handoffPath.indexOf(state);
+			return handoffPath.map((name, index) =>
+				step(name, index < at ? "done" : index === at ? "current" : "pending"),
+			);
+		}
+	}
+}
+
+function isHandoffActor(value: unknown): value is { display_name: string } {
+	return isRecord(value) && typeof value.display_name === "string";
+}
+
+function toHandoffV1(data: unknown, key: string): CardViewModel | null {
+	if (
+		!isRecord(data) ||
+		typeof data.handoff_id !== "string" ||
+		!isKeyOf(handoffStates, data.state) ||
+		typeof data.what !== "string" ||
+		!isHandoffActor(data.requester) ||
+		!isHandoffActor(data.agent)
+	) {
+		return null;
+	}
+	const state = handoffStates[data.state];
+	return {
+		kind: "handoff@1",
+		key,
+		handoffId: data.handoff_id,
+		state: { label: translate(state.label), tone: state.tone },
+		title: translate("card.handoff.asks", {
+			requester: data.requester.display_name,
+			agent: data.agent.display_name,
+		}),
+		what: data.what,
+		repo:
+			typeof data.repo === "string" && data.repo !== ""
+				? translate("card.handoff.repo", { repo: data.repo })
+				: null,
+		mode: isKeyOf(handoffModes, data.mode) ? translate(handoffModes[data.mode]) : null,
+		steps: handoffSteps(data.state),
+		summary: typeof data.summary === "string" && data.summary !== "" ? data.summary : null,
+		pullRequest: typeof data.pr_url === "string" && isWebLink(data.pr_url) ? data.pr_url : null,
 	};
 }
 

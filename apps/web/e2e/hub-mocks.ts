@@ -712,3 +712,40 @@ export async function mockTasks(page: Page, tasks: () => readonly Task[]) {
 	);
 	return asked;
 }
+
+/** Answers `GET /v1/agents` (list_agents) with these profiles; records the query strings asked. */
+export async function mockListAgents(page: Page, profiles: readonly AgentProfile[]) {
+	const queries: string[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/agents",
+		(route) => {
+			queries.push(new URL(route.request().url()).search);
+			return route.fulfill({ json: { data: profiles, next_cursor: null } });
+		},
+	);
+	return queries;
+}
+
+/** Answers `POST /v1/handoffs` (create_handoff) with `respond` (a problem fails it); records the bodies sent. */
+export async function mockCreateHandoff(
+	page: Page,
+	respond: (body: unknown) => { problem: Problem } | object = () => ({}),
+) {
+	const sent: unknown[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/handoffs",
+		(route) => {
+			const body = route.request().postDataJSON();
+			sent.push(body);
+			const answer = respond(body);
+			return "problem" in answer
+				? route.fulfill({
+						status: answer.problem.status,
+						contentType: "application/problem+json",
+						json: answer.problem,
+					})
+				: route.fulfill({ status: 201, json: answer });
+		},
+	);
+	return sent;
+}
