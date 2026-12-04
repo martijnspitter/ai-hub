@@ -66,9 +66,12 @@ func run() error {
 	turn.Dir, _ = os.Getwd()
 	turn.Home, turn.SecretInEnv = os.Getenv("HOME"), os.Getenv("FAKE_HARNESS_SECRET") != ""
 	// A "canary-path" file in the working directory names a file a sandbox must not let it read.
-	if path, err := os.ReadFile("canary-path"); err == nil {
-		if _, err := os.ReadFile(strings.TrimSpace(string(path))); err == nil {
-			turn.Canary = true
+	// One path per line; Canary is whether it could read any of them.
+	if paths, err := os.ReadFile("canary-path"); err == nil {
+		for path := range strings.SplitSeq(strings.TrimSpace(string(paths)), "\n") {
+			if _, err := os.ReadFile(path); err == nil {
+				turn.Canary = true
+			}
 		}
 	}
 	for i, a := range args {
