@@ -29,6 +29,7 @@ func (d *Daemon) watchSwarms(ctx context.Context) {
 func subAgentKey(swarmID string, number int) string { return swarmID + "/" + strconv.Itoa(number) }
 
 func (d *Daemon) pollSwarms(ctx context.Context) {
+	listedAt := time.Now()
 	working := []client.SwarmState{client.SwarmStateWorking}
 	resp, err := d.cfg.API.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{State: &working})
 	if err != nil || resp.JSON200 == nil {
@@ -44,6 +45,7 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 	d.mu.Lock()
 	d.liveSwarms = live
 	d.mu.Unlock()
+	d.forgetStoppedSwarms(live, listedAt)
 	for _, sw := range resp.JSON200.Data {
 		for _, sub := range sw.SubAgents {
 			if sub.State != client.SubAgentStateRequested {
@@ -196,6 +198,9 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		log.WarnContext(ctx, "the sub-agent failed", "error", err)
 	}
 	d.cleanWorktrees(context.WithoutCancel(ctx))
+	if (state == client.SubAgentEndStateDone || state == client.SubAgentEndStateFailed) && ctx.Err() == nil {
+		d.wakeLead(ctx, sw.Id, sw.KeyHash, log)
+	}
 }
 
 // finishSubAgent reports how a sub-agent ended, on its own context: a sub-agent that ended because the daemon itself

@@ -6,6 +6,8 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -29,19 +31,20 @@ type Turn struct {
 	Thread       string    `json:"thread"`
 	Prompt       string    `json:"prompt"`
 	Dir          string    `json:"dir"`
-	Harness      string    `json:"harness"`       // $HUB_HARNESS
-	SessionLabel string    `json:"session_label"` // $HUB_SESSION_LABEL
-	TokenFile    string    `json:"token_file"`    // $HUB_TOKEN_FILE
-	TokenInEnv   bool      `json:"token_in_env"`  // whether $HUB_TOKEN was set (it must not be)
-	Trigger      string    `json:"trigger"`       // $HUB_TRIGGER: the message that woke the session
-	Repo         string    `json:"repo"`          // $HUB_REPO: the repo the session works in
-	Home         string    `json:"home"`          // $HOME
-	SecretInEnv  bool      `json:"secret_in_env"` // whether $FAKE_HARNESS_SECRET was set: a sandbox leaves the daemon's environment out
-	Canary       bool      `json:"canary"`        // whether it could read the file named in ./canary-path: a sandbox refuses
-	SwarmKey     bool      `json:"swarm_key"`     // whether $HUB_SWARM_KEY was set: only an owner's work-mode turn has one
-	SwarmStart   int       `json:"swarm_start"`   // the status of `start_swarm` ($FAKE_HARNESS_SWARM): 0 when not tried
-	SwarmAdd     int       `json:"swarm_add"`     // the status of `add_sub_agent`: 0 when not tried
-	SwarmSecret  bool      `json:"swarm_secret"`  // whether the swarm key showed in the arguments or the prompt (it must not)
+	Harness      string    `json:"harness"`        // $HUB_HARNESS
+	SessionLabel string    `json:"session_label"`  // $HUB_SESSION_LABEL
+	TokenFile    string    `json:"token_file"`     // $HUB_TOKEN_FILE
+	TokenInEnv   bool      `json:"token_in_env"`   // whether $HUB_TOKEN was set (it must not be)
+	Trigger      string    `json:"trigger"`        // $HUB_TRIGGER: the message that woke the session
+	Repo         string    `json:"repo"`           // $HUB_REPO: the repo the session works in
+	Home         string    `json:"home"`           // $HOME
+	SecretInEnv  bool      `json:"secret_in_env"`  // whether $FAKE_HARNESS_SECRET was set: a sandbox leaves the daemon's environment out
+	Canary       bool      `json:"canary"`         // whether it could read the file named in ./canary-path: a sandbox refuses
+	SwarmKey     bool      `json:"swarm_key"`      // whether $HUB_SWARM_KEY was set: only an owner's work-mode turn has one
+	SwarmStart   int       `json:"swarm_start"`    // the status of `start_swarm` ($FAKE_HARNESS_SWARM): 0 when not tried
+	SwarmAdd     int       `json:"swarm_add"`      // the status of `add_sub_agent`: 0 when not tried
+	SwarmKeyHash string    `json:"swarm_key_hash"` // SHA-256 (hex) of $HUB_SWARM_KEY, to compare with a swarm's key_hash
+	SwarmSecret  bool      `json:"swarm_secret"`   // whether the swarm key showed in the arguments or the prompt (it must not)
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -78,6 +81,10 @@ func run() error {
 	}
 	turn.Prompt = prompt(args)
 	turn.SwarmKey = os.Getenv("HUB_SWARM_KEY") != ""
+	if k := os.Getenv("HUB_SWARM_KEY"); k != "" {
+		sum := sha256.Sum256([]byte(k))
+		turn.SwarmKeyHash = hex.EncodeToString(sum[:])
+	}
 	turn.SwarmSecret = turn.SwarmKey && strings.Contains(strings.Join(args, " "), os.Getenv("HUB_SWARM_KEY"))
 	turn.Thread = threadID.FindString(turn.Prompt)
 
@@ -197,7 +204,14 @@ func trySwarm(turn *Turn, subAgent bool) error {
 		key = &k
 	}
 	swarmID := ""
-	if subAgent {
+	if !subAgent && strings.Contains(turn.Prompt, "A sub-agent of your swarm ended") {
+		// The lead woken by a sub-agent's end (#195): it adds a second sub-agent to its swarm (never more), with the same key.
+		list, err := api.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{})
+		if err != nil || list.JSON200 == nil || len(list.JSON200.Data) == 0 || len(list.JSON200.Data[0].SubAgents) >= 2 {
+			return err
+		}
+		swarmID = list.JSON200.Data[0].Id
+	} else if subAgent {
 		list, err := api.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{})
 		if err != nil || list.JSON200 == nil || len(list.JSON200.Data) == 0 {
 			return err

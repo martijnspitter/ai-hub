@@ -95,9 +95,6 @@ func TestAnOwnerWorkTurnStartsASwarmAndItsSubAgentRuns(t *testing.T) {
 	if s := sessions(t, r.anna, sub.ThreadId, client.ThreadSessionStateEnded); len(s) != 1 || s[0].Mode != client.WakeModeWork {
 		t.Fatalf("the sub-agent's session: %+v", s)
 	}
-	if len(swarmOf(t, r.anna, swarm.Id).SubAgents) != 1 {
-		t.Fatal("the sub-agent added another one")
-	}
 }
 
 // A talk-mode session (someone else's message) has no swarm key, so `start_swarm` is refused: it can't reach the

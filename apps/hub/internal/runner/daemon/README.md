@@ -117,6 +117,12 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
   swarm uses are dropped. Any other requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode
   also denies `Bash(hub swarm *)`. **Residual risk (ADR-0029, accepted):** an *unisolated* pi talk session has bash and could
   read a running work turn's environment (`HUB_SWARM_KEY`) while that turn runs; `--isolation` closes it.
+- **Waking the lead (#195):** when a sub-agent this daemon ran ends `done` or `failed`, the daemon starts a **work-mode turn of the
+  lead's thread** (queued behind that thread's other turns) with the swarm's own `HUB_SWARM_KEY` again, in a new window (a key holds
+  one window per lead turn), so the lead can read its sub-agents' threads and `hub swarm add` more. A sub-agent that needs an answer
+  posts its question and ends its turn. The raw key of a swarm is kept only while it works (memory and the 0600 state file) and
+  forgotten once the swarm stops, so `hub swarm stop` ends the wake-ups. Daemon-only: no hub event or inbox item. Only swarms
+  started by this daemon's owner work-mode turns are tracked; a talk turn, a handoff's work or a sub-agent never causes a wake.
 - **Models (#191):** you choose them in the web (**My agent → Swarm settings**, owner-only: an agent can't pick its own model): one
   for your agent's own turns, one for its sub-agents. The daemon reads them (`get_swarm_settings`) before every turn and sub-agent.
   Anything left empty falls back to `--model` / `HUB_DAEMON_MODEL` and `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` (the

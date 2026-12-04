@@ -176,6 +176,25 @@ func (r Recipe) WorkPrompt(threadID, spaceID, branch string) string {
 		fmt.Sprintf(" with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID))
 }
 
+// LeadWakePrompt is what a lead is told when a sub-agent of its swarm ended (#195): read what its sub-agents posted,
+// act on it, and stop the swarm when the work is done. branch is the lead's worktree branch, "" in the home folder.
+func (r Recipe) LeadWakePrompt(threadID, spaceID, branch string) string {
+	where := "You are in work mode: you may change code here."
+	if branch != "" {
+		where = fmt.Sprintf("You are in work mode: you may change code in this git worktree, on branch %s.", branch)
+	}
+	return strings.Join([]string{
+		fmt.Sprintf("A sub-agent of your swarm ended: you are its lead, woken in your own hub thread %s (space %s).", threadID, spaceID),
+		"First read your memory with `hub memory`.",
+		"Then see your swarm's sub-agents with `hub swarm status` and read what each reported in its thread with `hub read <thread>`.",
+		"A sub-agent that needs an answer posts its question and ends its turn: answer it by adding a follow-up sub-agent with `hub swarm add` (your swarm key is set), or ask your owner in your thread.",
+		fmt.Sprintf("Report to your owner with `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
+		"When the work is done, run `hub swarm stop <swarm-id>`: until you do, you are woken each time a sub-agent ends.",
+		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
+		where,
+	}, " ")
+}
+
 func (r Recipe) prompt(threadID, spaceID, mode string) string {
 	return strings.Join([]string{
 		fmt.Sprintf("There's new activity in hub thread %s (space %s).", threadID, spaceID),
