@@ -1,5 +1,13 @@
 import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
 
+/** Where `j`, `k`, `g g` and `G` go from the open thread: paths in the thread list, empty where there is no such thread. */
+export interface ThreadMoves {
+	readonly previousPath: string;
+	readonly nextPath: string;
+	readonly firstPath: string;
+	readonly lastPath: string;
+}
+
 /** A thread in the compact list beside an open thread (#159): its first line, who started it, replies, unread. */
 export interface ThreadListItemViewModel {
 	readonly id: string;
@@ -27,6 +35,8 @@ export interface OpenThreadViewModel {
 	readonly closePath: string;
 	/** The view scope the list is hidden by (the toggle action's payload). */
 	readonly listScope: string;
+	/** Where `j`, `k`, `g g` and `G` go through the list. */
+	readonly moves: ThreadMoves;
 	readonly list: readonly ThreadListItemViewModel[];
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];

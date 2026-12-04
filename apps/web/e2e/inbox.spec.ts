@@ -116,3 +116,30 @@ test("mark an item done from the inbox", async ({ page }) => {
 	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
 	await expect.poll(() => done.length).toBe(1);
 });
+
+test("o opens the focused item's thread and e marks it done: the same actions as the buttons (#220)", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	await mockInbox(page, [item]);
+	const done = await mockCompleteInboxItem(page);
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+
+	// Without focus on an item the keys do nothing.
+	await page.goto("/inbox");
+	await expect(entry).toBeVisible();
+	await page.keyboard.press("e");
+	await page.keyboard.press("o");
+	await expect(page).toHaveURL(/\/inbox$/);
+	expect(done).toHaveLength(0);
+
+	await entry.getByRole("button", { name: "Done" }).focus();
+	await page.keyboard.press("e");
+	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
+	await expect.poll(() => done.length).toBe(1);
+
+	await page.goto("/inbox");
+	await entry.getByRole("link", { name: "Open" }).focus();
+	await page.keyboard.press("o");
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_ask$/);
+});

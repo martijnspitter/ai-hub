@@ -1,5 +1,6 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { CodeCopyProvider, NavigationProvider } from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
 import { ChannelListView } from "@/features/channels";
 import { ChatView, NewConversationView } from "@/features/chat";
@@ -10,8 +11,15 @@ import { SwarmChannelView, SwarmSettingsView } from "@/features/swarms";
 import { TaskListView } from "@/features/tasks";
 import { WorkView } from "@/features/work";
 
+// Every link in the app goes through the command bus: the provider tells `CommandLink` how (#220).
 const rootRoute = createRootRoute({
-	component: AppShellView,
+	component: () => (
+		<NavigationProvider>
+			<CodeCopyProvider>
+				<AppShellView />
+			</CodeCopyProvider>
+		</NavigationProvider>
+	),
 	notFoundComponent: NotFoundView,
 });
 

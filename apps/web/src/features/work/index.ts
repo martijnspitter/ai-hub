@@ -1,6 +1,7 @@
 // Public surface of the work feature: your work in progress at a glance, the home page.
 
 export { subAgentActions } from "./actions/sub-agent.action";
+export { workSessionActions } from "./actions/work-session.action";
 export { type WorkRootState, workReducer } from "./store/work.slice";
 export { workEventTypes } from "./store/work-events";
 export { WorkView } from "./views/work.view";

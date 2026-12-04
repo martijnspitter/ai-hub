@@ -34,3 +34,12 @@ export function profileChange(profile: AgentProfile, draft: ProfileDraft | null)
 		...(normalised(tags) !== normalised(profile.tags) ? { tags } : {}),
 	};
 }
+
+/** What `profile.save` needs, as the action context's data: only the fields that changed (tags comma-separated). */
+export function toProfileSaveContext(change: ProfileChange): Record<string, string> {
+	return {
+		...(change.description !== undefined ? { description: change.description } : {}),
+		...(change.expertise !== undefined ? { expertise: change.expertise } : {}),
+		...(change.tags !== undefined ? { tags: change.tags.join(",") } : {}),
+	};
+}

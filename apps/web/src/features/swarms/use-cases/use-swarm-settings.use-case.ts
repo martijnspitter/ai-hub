@@ -1,9 +1,11 @@
 import { type ChangeEvent, type FormEvent, useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	useSwarmSettingsDraftRepository,
@@ -13,6 +15,7 @@ import {
 	swarmSettingsChange,
 	swarmSettingsForm,
 	swarmSettingsProblem,
+	toSwarmSettingsSaveContext,
 } from "../services/swarms.mapper";
 import { SwarmsServiceToken } from "../services/swarms.service";
 
@@ -23,6 +26,7 @@ import { SwarmsServiceToken } from "../services/swarms.service";
  */
 export function useSwarmSettings() {
 	const service = useInjected(SwarmsServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const settings = useSwarmSettingsRepository();
@@ -59,7 +63,9 @@ export function useSwarmSettings() {
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();
 				if (dirty && problem === null && save !== "pending") {
-					void scopes.track(scope, "save", () => service.saveSettings(change));
+					void scopes.track(scope, "save", () =>
+						actions.request("swarmSettings.save", contextOf(toSwarmSettingsSaveContext(change))),
+					);
 				}
 			},
 		},

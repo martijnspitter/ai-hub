@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { InboxItemViewModel } from "../../types/inbox-item.types";
-import { toAskSelection } from "../inbox.mapper";
+import { toAskSelection, toItemSelection } from "../inbox.mapper";
 
 const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItemViewModel => ({
 	id: "inb_1",
@@ -10,6 +10,7 @@ const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItem
 	time: "",
 	body: "",
 	target: { kind: "channel", channel: "dev", threadId: "msg_1" },
+	path: "/channels/dev/threads/msg_1",
 	ask: answers && {
 		id: "ask_1",
 		answers: answers.map((a) => ({ ...a, label: a.answer, variant: "primary" as const })),
@@ -47,5 +48,14 @@ describe("toAskSelection", () => {
 			scope: "s1",
 		});
 		expect(toAskSelection(item(null), "s1")).toEqual({});
+	});
+});
+
+describe("toItemSelection", () => {
+	it("names the item and where opening it goes", () => {
+		expect(toItemSelection(item(null))).toEqual({
+			itemId: "inb_1",
+			path: "/channels/dev/threads/msg_1",
+		});
 	});
 });

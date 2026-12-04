@@ -1,5 +1,6 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
+import { withIdempotencyKey } from "@/core/commands/command";
 import type { SwarmSettingsChange } from "../../types/swarms.types";
 import {
 	createSetSwarmSettingsHandler,
@@ -8,7 +9,7 @@ import {
 
 describe("SetSwarmSettingsCommand handler", () => {
 	it("is the remote set_swarm_settings command", () => {
-		expect(SetSwarmSettingsCommand({ change: {}, key: "k" })).toMatchObject({
+		expect(withIdempotencyKey(SetSwarmSettingsCommand({ change: {} }), "k")).toMatchObject({
 			type: "set_swarm_settings",
 			kind: "remote",
 		});
@@ -24,9 +25,12 @@ describe("SetSwarmSettingsCommand handler", () => {
 				saved.push({ change, key });
 			},
 		});
-		await handler(SetSwarmSettingsCommand({ change: { model: "opus" }, key: "k1" }), {
-			dispatch: (a) => dispatched.push(a),
-		});
+		await handler(
+			withIdempotencyKey(SetSwarmSettingsCommand({ change: { model: "opus" } }), "k1"),
+			{
+				dispatch: (a) => dispatched.push(a),
+			},
+		);
 		expect(saved).toEqual([{ change: { model: "opus" }, key: "k1" }]);
 		expect(dispatched).toEqual([]);
 	});

@@ -1,6 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Card } from "@/shared/ui/card";
+import { CommandLink } from "@/shared/ui/command-link";
 import { useChannelList } from "../use-cases/use-channel-list.use-case";
 
 export function ChannelListView() {
@@ -14,12 +15,12 @@ export function ChannelListView() {
 				<ul aria-label={translate("channels.title")} className="flex flex-col gap-2">
 					{viewModel.items.map((item) => (
 						<li key={item.id}>
-							<Link to="/channels/$channel" params={{ channel: item.name }} className="block">
+							<CommandLink href={paths.channel(item.name)} className="block">
 								<Card className="flex flex-col gap-1 hover:bg-surface-sunken">
 									<span className="font-medium">{item.label}</span>
 									{item.topic && <span className="text-ink-muted text-sm">{item.topic}</span>}
 								</Card>
-							</Link>
+							</CommandLink>
 						</li>
 					))}
 				</ul>

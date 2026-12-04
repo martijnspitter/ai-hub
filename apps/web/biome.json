@@ -83,7 +83,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -114,7 +118,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -141,7 +149,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -172,7 +184,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -199,7 +215,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -234,7 +254,13 @@
 										"group": ["@/features", "@/features/**", "@/app", "@/app/**"],
 										"message": "core never imports features or app (ADR-0018)."
 									}
-								]
+								],
+								"paths": {
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
+								}
 							}
 						}
 					}
@@ -250,7 +276,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -336,7 +366,11 @@
 										"message": "Views are pure JSX over a viewModel (ADR-0018): state and effects belong in the use case."
 									},
 									"react-redux": "Views never touch the store: read through the use case (ADR-0018).",
-									"@reduxjs/toolkit": "Views never touch the store: read through the use case (ADR-0018)."
+									"@reduxjs/toolkit": "Views never touch the store: read through the use case (ADR-0018).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -397,7 +431,11 @@
 										"message": "Use cases and services hold no state (ADR-0018): it lives in a store slice, read through a repository and changed through a service. Use cases may call useEffect, useCallback, useMemo and useId."
 									},
 									"react-redux": "Read through a repository and write through a service (ADR-0018).",
-									"@reduxjs/toolkit": "Read through a repository and write through a service (ADR-0018)."
+									"@reduxjs/toolkit": "Read through a repository and write through a service (ADR-0018).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -432,7 +470,11 @@
 							"level": "error",
 							"options": {
 								"paths": {
-									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016).",
+									"@tanstack/react-router": {
+										"importNames": ["Link", "useNavigate", "useRouter"],
+										"message": "Navigation goes through the command bus (ADR-0033, #220): render a CommandLink (shared/ui) and run the nav.open action. Only app/router.tsx and core/adapters/navigation.adapter.tsx touch the router's navigation."
+									}
 								},
 								"patterns": [
 									{
@@ -446,6 +488,64 @@
 									{
 										"group": ["@/shared/api", "@/shared/api/**"],
 										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/app/router.tsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features/*/**"],
+										"message": "Import another feature only through its index.ts: @/features/<name> (ADR-0018)."
+									},
+									{
+										"group": ["@/shared/api", "@/shared/api/**"],
+										"message": "Only adapters and types/ use the generated API types (ADR-0018): map them in an adapter."
+									}
+								]
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"includes": ["src/core/adapters/navigation.adapter.tsx"],
+			"linter": {
+				"rules": {
+					"style": {
+						"noRestrictedImports": {
+							"level": "error",
+							"options": {
+								"paths": {
+									"openapi-fetch": "Only core/adapters/hub-api.adapter.ts creates the API client (ADR-0016)."
+								},
+								"patterns": [
+									{
+										"group": ["../../**"],
+										"message": "Import across folders with the @/ alias, so the boundary rules can see it."
+									},
+									{
+										"group": ["@/features", "@/features/**", "@/app", "@/app/**"],
+										"message": "core never imports features or app (ADR-0018)."
 									}
 								]
 							}

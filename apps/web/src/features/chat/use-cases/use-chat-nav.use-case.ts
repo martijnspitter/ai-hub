@@ -1,7 +1,9 @@
 import { useEffect } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { InboxServiceToken, useUnreadRepository } from "@/features/inbox";
+import { ActionServiceToken } from "@/core/services/action.service";
+import { useUnreadRepository } from "@/features/inbox";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
@@ -22,7 +24,7 @@ export interface NavEntryViewModel {
  */
 export function useChatNav() {
 	const service = useInjected(ChatServiceToken);
-	const inbox = useInjected(InboxServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const me = useChatMeRepository();
 	const { conversations, self, actors, loaded } = useConversationsRepository();
 	const channels = useChatChannelsRepository();
@@ -68,9 +70,8 @@ export function useChatNav() {
 		},
 		handlers: {
 			onOpen: (spaceId: string) => {
-				const seen = spaceId ? (unread[spaceId] ?? []) : [];
-				if (seen.length > 0) {
-					void inbox.complete(seen);
+				for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
+					void actions.runById("inbox.done", contextOf({ itemId }));
 				}
 			},
 		},

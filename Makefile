@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
+.PHONY: gen-actions assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -119,6 +119,9 @@ gen: assets ## Regenerate Go server, Go client, TS types (web) and sqlc stores (
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/shared/apispec/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/shared/apispec/openapi.yaml
 	pnpm exec openapi-typescript --redocly $(REDOCLY_CONFIG)
+
+gen-actions: ## Regenerate docs/design/actions.md (every web action, its keys and command) from the action registry
+	$(PNPM) gen:actions
 
 gen-check: gen ## Fail if generated code is out of date (CI)
 	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }

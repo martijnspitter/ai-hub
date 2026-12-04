@@ -31,10 +31,6 @@ import {
 	ReplyToThreadCommand,
 } from "./commands/reply-to-thread.command";
 import {
-	SettlePendingMessageCommand,
-	settlePendingMessageHandler,
-} from "./commands/settle-pending-message.command";
-import {
 	ToggleThreadListCommand,
 	toggleThreadListHandler,
 } from "./commands/toggle-thread-list.command";
@@ -57,7 +53,6 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 		.register(PostDirectMessageCommand, createPostDirectMessageHandler(adapter))
 		.register(ReplyToThreadCommand, createReplyToThreadHandler(adapter))
 		.register(ListUsersCommand, createListUsersHandler(adapter))
-		.register(SettlePendingMessageCommand, settlePendingMessageHandler)
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
 		.register(ChangeDraftCommand, changeDraftHandler)
 		.register(ToggleThreadListCommand, toggleThreadListHandler);

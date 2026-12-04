@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import { useChannelTasks } from "../use-cases/use-channel-tasks.use-case";
 
 /** A channel's tasks: granular work agents claim with a lease (ADR-0010), each linking to its thread. */
@@ -13,9 +14,9 @@ export function TaskListView({ channel }: { channel: string }) {
 				<h1 className="font-semibold text-2xl">{translate("tasks.title", { channel })}</h1>
 				<p className="text-ink-muted text-sm">{translate("tasks.description")}</p>
 				<Button asChild className="self-start">
-					<Link to="/channels/$channel" params={{ channel }}>
+					<CommandLink href={paths.channel(channel)}>
 						{translate("tasks.back", { channel })}
-					</Link>
+					</CommandLink>
 				</Button>
 			</header>
 			{viewModel.status === "loading" && viewModel.tasks.length === 0 && (
@@ -37,13 +38,12 @@ export function TaskListView({ channel }: { channel: string }) {
 						className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
 					>
 						<div className="flex items-center gap-2">
-							<Link
-								to="/channels/$channel/threads/$threadId"
-								params={{ channel: task.channel, threadId: task.threadId }}
+							<CommandLink
+								href={paths.channelThread(task.channel, task.threadId)}
 								className="font-medium hover:underline"
 							>
 								{task.title}
-							</Link>
+							</CommandLink>
 							<Badge tone={task.tone}>{task.status}</Badge>
 						</div>
 						<div className="flex flex-wrap items-center gap-2 text-ink-muted text-sm">

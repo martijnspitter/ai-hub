@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
+import { paths } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
 import { ComposerView } from "./composer.view";
@@ -25,6 +26,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 				<ThreadActionsView
 					closePath={viewModel.thread.closePath}
 					listScope={viewModel.thread.listScope}
+					moves={viewModel.thread.moves}
 				/>
 				{!viewModel.thread.listHidden && (
 					<ThreadListView
@@ -60,13 +62,12 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 				</div>
 				{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
 				{space.kind === "channel" && (
-					<Link
-						to="/channels/$channel/tasks"
-						params={{ channel: space.channel }}
+					<CommandLink
+						href={paths.channelTasks(space.channel)}
 						className="self-start text-accent-strong text-sm hover:underline"
 					>
 						{translate("tasks.link")}
-					</Link>
+					</CommandLink>
 				)}
 			</header>
 			{viewModel.status === "failed" && (

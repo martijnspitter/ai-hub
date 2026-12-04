@@ -1,5 +1,6 @@
 // Public surface of the chat feature: talking in direct conversations and channels. Other features and the app shell
 // import only from here.
+export { messageActions } from "./actions/message.action";
 export { threadActions } from "./actions/thread.action";
 export { registerChatFeature } from "./chat.feature";
 export { useChatMeRepository } from "./repositories/use-chat-me.repository";
@@ -13,6 +14,7 @@ export {
 	type HiddenThreadListsRootState,
 	hiddenThreadListsReducer,
 } from "./store/hidden-thread-lists.slice";
+export { pendingMessageSettlers } from "./store/pending-message-settlers";
 export {
 	type PendingMessagesRootState,
 	pendingMessagesReducer,

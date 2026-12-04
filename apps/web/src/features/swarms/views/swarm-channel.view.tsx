@@ -1,8 +1,9 @@
-import { Link } from "@tanstack/react-router";
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import { Markdown } from "@/shared/ui/markdown";
 import { useSwarmChannel } from "../use-cases/use-swarm-channel.use-case";
 
@@ -15,9 +16,9 @@ export function SwarmChannelView({ swarmId }: { swarmId: string }) {
 	return (
 		<div className="flex max-w-4xl flex-col gap-6">
 			<header className="flex flex-col gap-1">
-				<Link to="/" className="text-accent-strong text-sm hover:underline">
+				<CommandLink href={paths.work} className="text-accent-strong text-sm hover:underline">
 					{translate("swarms.back")}
-				</Link>
+				</CommandLink>
 				<div className="flex flex-wrap items-center gap-2">
 					<h1 className="font-semibold text-2xl">{viewModel.title || translate("swarms.title")}</h1>
 					{viewModel.status === "ready" && (

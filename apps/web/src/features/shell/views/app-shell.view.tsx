@@ -1,4 +1,4 @@
-import { Link, Outlet } from "@tanstack/react-router";
+import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { ChatNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
@@ -8,6 +8,7 @@ import { NotificationsToggleView } from "@/features/notifications";
 import { ServerInfoView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { Badge } from "@/shared/ui/badge";
+import { CommandLink } from "@/shared/ui/command-link";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { useAppShell } from "../use-cases/use-app-shell.use-case";
 
@@ -62,15 +63,15 @@ export function AppShellView() {
 					<ul className="flex flex-col gap-0.5">
 						{viewModel.levels.map((level) => (
 							<li key={level.to}>
-								<Link
-									to={level.to}
+								<CommandLink
+									href={level.to}
 									className="flex items-center justify-between rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink"
-									activeOptions={{ exact: true }}
-									activeProps={{ className: "bg-accent-soft font-medium text-ink" }}
+									exact
+									activeClassName="bg-accent-soft font-medium text-ink"
 								>
 									{level.label}
 									{level.later && <Badge>{translate("nav.later")}</Badge>}
-								</Link>
+								</CommandLink>
 							</li>
 						))}
 					</ul>

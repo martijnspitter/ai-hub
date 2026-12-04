@@ -1,4 +1,5 @@
 import { useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
@@ -6,6 +7,7 @@ import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	InboxServiceToken,
@@ -33,8 +35,10 @@ import {
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
+import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import { toThreadListItemViewModels, toThreadTitle } from "../services/thread-list.mapper";
+import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
 import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
@@ -51,6 +55,7 @@ const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: un
 export function useChat(space: ChatSpace, threadId: string | null) {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const me = useChatMeRepository();
@@ -156,6 +161,9 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			: space.kind === "self" && selfId === null
 				? "ready"
 				: spaceLoad;
+	const threadList = threadId
+		? toThreadListItemViewModels(threads, threadId, unreadThreads, me?.user.id ?? null)
+		: [];
 	const openThread: OpenThreadViewModel | null = threadId
 		? {
 				id: threadId,
@@ -166,7 +174,12 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
 				closePath: spacePath(link),
 				listScope: scope,
-				list: toThreadListItemViewModels(threads, threadId, unreadThreads, cardContext.meId),
+				moves: toThreadMoves(
+					link,
+					threadList.map((item) => item.id),
+					threadId,
+				),
+				list: threadList,
 				messages: toThreadMessageViewModels(thread.messages, cardContext),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
@@ -186,40 +199,59 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		}
 		// On success the cursor moves on; on failure a notice says why and the button offers it again.
 		void scopes.track(scope, `older:${olderCursor}`, () =>
-			service.loadOlderThreads(olderSpace, olderCursor),
+			olderSpace.kind === "channel"
+				? actions.request(
+						"channel.loadOlderThreads",
+						contextOf({ channelId: olderSpace.channelId, after: olderCursor }),
+					)
+				: actions.request(
+						"conversation.loadOlderThreads",
+						contextOf({ conversationId: olderSpace.conversationId, after: olderCursor }),
+					),
 		);
 	};
 
 	const retrySend = (clientId: string) => {
 		const message = pending.find((candidate) => candidate.clientId === clientId);
-		if (message && target) {
-			void service.send({
-				target,
-				threadId: message.threadId,
-				body: message.body,
-				author: message.author,
-				clientId,
-			});
+		if (message) {
+			void actions.runById(
+				"message.send",
+				contextOf(
+					toSendContext({
+						kind: target?.kind === "channel" ? "channel" : "direct",
+						spaceId: message.spaceId,
+						threadId: message.threadId,
+						body: message.body,
+						author: message.author,
+						clientId,
+					}),
+				),
+			);
 		}
 	};
 
 	// The hub decides who may answer; the card changes when message.card_updated arrives.
 	const answerAsk = (askId: string, answer: string, confirm: boolean) => {
-		if (confirm) {
-			void inbox.changeConfirmation(scope, { itemId: null, askId, answer });
-			return;
+		if (!confirm) {
+			void inbox.changeConfirmation(scope, null);
 		}
-		void inbox.changeConfirmation(scope, null);
-		void inbox.answer(null, askId, answer);
+		void actions.runById(
+			"ask.answer",
+			contextOf({ askId, answer, confirm: String(confirm), scope }),
+		);
 	};
 	const confirmAnswer = () => {
 		if (confirming) {
 			void inbox.changeConfirmation(scope, null);
-			void inbox.answer(null, confirming.askId, confirming.answer);
+			void actions.runById(
+				"ask.answer",
+				contextOf({ askId: confirming.askId, answer: confirming.answer, confirm: "false" }),
+			);
 		}
 	};
 
-	const toggleThreadList = () => void service.toggleThreadList(scope);
+	const toggleThreadList = () =>
+		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
 
 	return {
 		viewModel: {
@@ -251,7 +283,8 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			onLoadOlder: loadOlder,
 			onRetryThread: loadThread,
 			onRetrySend: retrySend,
-			onDiscard: (clientId: string) => void service.discard(clientId),
+			onDiscard: (clientId: string) =>
+				void actions.runById("message.discard", contextOf({ clientId })),
 			onAnswer: answerAsk,
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),

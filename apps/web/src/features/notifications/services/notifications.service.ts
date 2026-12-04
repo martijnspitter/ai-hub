@@ -3,20 +3,12 @@ import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import type { InboxItemKind } from "@/features/inbox";
-import { DisableNotificationsCommand } from "../commands/disable-notifications.command";
-import { EnableNotificationsCommand } from "../commands/enable-notifications.command";
 import { LoadNotificationSettingsCommand } from "../commands/load-notification-settings.command";
 import { ShowInboxNotificationCommand } from "../commands/show-inbox-notification.command";
-import type {
-	InboxArrivalRecord,
-	InboxNotification,
-	NotificationSettings,
-} from "../types/notifications.types";
+import type { InboxArrivalRecord, InboxNotification } from "../types/notifications.types";
 
 export interface INotificationsService {
 	loadSettings(): Promise<CommandResult<void>>;
-	enable(): Promise<CommandResult<NotificationSettings>>;
-	disable(): Promise<CommandResult<void>>;
 	/** Shows a new inbox item (once its message is known). */
 	notify(record: InboxArrivalRecord): Promise<CommandResult<void>>;
 }
@@ -60,14 +52,6 @@ export class NotificationsService implements INotificationsService {
 
 	loadSettings(): Promise<CommandResult<void>> {
 		return this.#bus.execute(LoadNotificationSettingsCommand());
-	}
-
-	enable(): Promise<CommandResult<NotificationSettings>> {
-		return this.#bus.execute(EnableNotificationsCommand());
-	}
-
-	disable(): Promise<CommandResult<void>> {
-		return this.#bus.execute(DisableNotificationsCommand());
 	}
 
 	notify(record: InboxArrivalRecord): Promise<CommandResult<void>> {

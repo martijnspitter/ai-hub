@@ -1,4 +1,5 @@
 import { useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
@@ -51,9 +52,9 @@ export function useWorkStatus() {
 					selected ? { swarmId: selected.swarmId, number: String(selected.number) } : {},
 				),
 			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
-			onStop: (sessionId: string) => void service.stopSession(sessionId),
+			onStop: (sessionId: string) => void actions.runById("session.stop", contextOf({ sessionId })),
 			onStopSubAgent: (swarmId: string, number: number) =>
-				void service.stopSubAgent(swarmId, number),
+				void actions.runById("subAgent.stop", contextOf({ swarmId, number: String(number) })),
 		},
 	};
 }

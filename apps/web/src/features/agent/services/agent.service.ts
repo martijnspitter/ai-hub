@@ -5,7 +5,6 @@ import { GetAgentPresenceCommand } from "../commands/get-agent-presence.command"
 import { ListRunnersCommand } from "../commands/list-runners.command";
 import { ListThreadSessionsCommand } from "../commands/list-thread-sessions.command";
 import { ListWakeGrantsCommand } from "../commands/list-wake-grants.command";
-import { RevokeWakeGrantCommand } from "../commands/revoke-wake-grant.command";
 import type { AgentPresence, AgentSession, Runner, WakeGrant } from "../types/agent.types";
 
 export interface IAgentService {
@@ -17,8 +16,6 @@ export interface IAgentService {
 	loadSessions(): Promise<CommandResult<AgentSession[]>>;
 	/** Reads your thread grants (#156). */
 	loadGrants(): Promise<CommandResult<WakeGrant[]>>;
-	/** Revokes one of your thread grants: the sender's next follow-up asks you again. */
-	revokeGrant(grantId: string): Promise<CommandResult<void>>;
 }
 
 export const AgentServiceToken = createToken<IAgentService>("AgentService");
@@ -44,9 +41,5 @@ export class AgentService implements IAgentService {
 
 	loadGrants(): Promise<CommandResult<WakeGrant[]>> {
 		return this.#bus.execute(ListWakeGrantsCommand());
-	}
-
-	revokeGrant(grantId: string): Promise<CommandResult<void>> {
-		return this.#bus.execute(RevokeWakeGrantCommand({ grantId }));
 	}
 }

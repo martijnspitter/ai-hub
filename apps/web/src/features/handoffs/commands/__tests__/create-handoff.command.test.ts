@@ -1,5 +1,6 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
+import { withIdempotencyKey } from "@/core/commands/command";
 import type { HandoffRequest } from "../../types/handoffs.types";
 import { CreateHandoffCommand, createCreateHandoffHandler } from "../create-handoff.command";
 
@@ -12,7 +13,7 @@ const request: HandoffRequest = {
 
 describe("CreateHandoffCommand handler", () => {
 	it("is the remote create_handoff command", () => {
-		expect(CreateHandoffCommand({ request, key: "k" })).toMatchObject({
+		expect(withIdempotencyKey(CreateHandoffCommand({ request }), "k")).toMatchObject({
 			type: "create_handoff",
 			kind: "remote",
 		});
@@ -27,7 +28,7 @@ describe("CreateHandoffCommand handler", () => {
 				sent.push({ request: r, key });
 			},
 		});
-		await handler(CreateHandoffCommand({ request, key: "k1" }), {
+		await handler(withIdempotencyKey(CreateHandoffCommand({ request }), "k1"), {
 			dispatch: (a) => dispatched.push(a),
 		});
 		expect(sent).toEqual([{ request, key: "k1" }]);

@@ -2,7 +2,10 @@ import { defineAction } from "@/core/actions/action";
 import { NavigateCommand } from "@/core/commands/navigate.command";
 import { ToggleThreadListCommand } from "../commands/toggle-thread-list.command";
 
-/** While a thread is open: the chat publishes `closePath` (its space) and `listScope` (its view scope). */
+/**
+ * While a thread is open: the chat publishes `closePath` (its space), `listScope` (its view scope) and where moving
+ * through the thread list goes (`previousPath`, `nextPath`, `firstPath`, `lastPath`; absent at the ends).
+ */
 export const threadActions = [
 	defineAction({
 		id: "thread.close",
@@ -10,6 +13,35 @@ export const threadActions = [
 		where: "thread",
 		keybinding: "escape",
 		command: ({ data }) => (data.closePath ? NavigateCommand({ path: data.closePath }) : null),
+	}),
+	defineAction({
+		id: "thread.next",
+		label: "actions.thread.next",
+		where: "thread",
+		keybinding: "j",
+		command: ({ data }) => (data.nextPath ? NavigateCommand({ path: data.nextPath }) : null),
+	}),
+	defineAction({
+		id: "thread.previous",
+		label: "actions.thread.previous",
+		where: "thread",
+		keybinding: "k",
+		command: ({ data }) =>
+			data.previousPath ? NavigateCommand({ path: data.previousPath }) : null,
+	}),
+	defineAction({
+		id: "thread.first",
+		label: "actions.thread.first",
+		where: "thread",
+		keybinding: "g g",
+		command: ({ data }) => (data.firstPath ? NavigateCommand({ path: data.firstPath }) : null),
+	}),
+	defineAction({
+		id: "thread.last",
+		label: "actions.thread.last",
+		where: "thread",
+		keybinding: "shift+g",
+		command: ({ data }) => (data.lastPath ? NavigateCommand({ path: data.lastPath }) : null),
 	}),
 	defineAction({
 		id: "thread.toggleList",

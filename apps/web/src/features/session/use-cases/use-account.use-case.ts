@@ -1,11 +1,12 @@
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { useSessionRepository } from "../repositories/use-session.repository";
-import { SessionServiceToken } from "../services/session.service";
 
 /** Who is signed in, and signing out. */
 export function useAccount() {
-	const service = useInjected(SessionServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const { me } = useSessionRepository();
 	return {
 		viewModel: me
@@ -15,6 +16,6 @@ export function useAccount() {
 					handle: translate("actor.handle", { handle: me.user.handle }),
 				}
 			: { signedIn: false as const },
-		handlers: { onSignOut: () => service.signOut() },
+		handlers: { onSignOut: () => void actions.runById("session.signOut", contextOf({})) },
 	};
 }

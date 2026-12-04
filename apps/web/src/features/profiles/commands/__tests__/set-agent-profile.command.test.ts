@@ -1,11 +1,12 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
+import { withIdempotencyKey } from "@/core/commands/command";
 import type { ProfileChange } from "../../types/profiles.types";
 import { createSetAgentProfileHandler, SetAgentProfileCommand } from "../set-agent-profile.command";
 
 describe("SetAgentProfileCommand handler", () => {
 	it("is the remote set_agent_profile command", () => {
-		expect(SetAgentProfileCommand({ change: {}, key: "k" })).toMatchObject({
+		expect(withIdempotencyKey(SetAgentProfileCommand({ change: {} }), "k")).toMatchObject({
 			type: "set_agent_profile",
 			kind: "remote",
 		});
@@ -20,7 +21,7 @@ describe("SetAgentProfileCommand handler", () => {
 				saved.push({ change, key });
 			},
 		});
-		await handler(SetAgentProfileCommand({ change: { tags: ["api"] }, key: "k1" }), {
+		await handler(withIdempotencyKey(SetAgentProfileCommand({ change: { tags: ["api"] } }), "k1"), {
 			dispatch: (a) => dispatched.push(a),
 		});
 		expect(saved).toEqual([{ change: { tags: ["api"] }, key: "k1" }]);

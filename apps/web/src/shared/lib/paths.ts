@@ -1,0 +1,24 @@
+// The app's paths as strings (the router's routes, see app/router.tsx). Pure: views and mappers build the `href` of
+// a `CommandLink` with these, so no view imports the router.
+
+const enc = encodeURIComponent;
+
+export const paths = {
+	work: "/",
+	me: "/me",
+	inbox: "/inbox",
+	channels: "/channels",
+	direct: "/direct",
+	agent: "/agent",
+	agentSettings: "/agent/settings",
+	meThread: (threadId: string) => `/me/threads/${enc(threadId)}`,
+	channel: (channel: string) => `/channels/${enc(channel)}`,
+	channelThread: (channel: string, threadId: string) =>
+		`/channels/${enc(channel)}/threads/${enc(threadId)}`,
+	channelTasks: (channel: string) => `/channels/${enc(channel)}/tasks`,
+	conversation: (conversationId: string) => `/direct/${enc(conversationId)}`,
+	conversationThread: (conversationId: string, threadId: string) =>
+		`/direct/${enc(conversationId)}/threads/${enc(threadId)}`,
+	agentProfile: (agentId: string) => `/agents/${enc(agentId)}`,
+	swarm: (swarmId: string) => `/swarms/${enc(swarmId)}`,
+} as const;

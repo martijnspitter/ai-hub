@@ -3,6 +3,13 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 
 /** Going to the app's main places, from anywhere. */
 export const navigationActions = [
+	// What a link, the command centre's places and a notification run: `path` is in the context's data.
+	defineAction({
+		id: "nav.open",
+		label: "actions.nav.open",
+		where: "global",
+		command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
+	}),
 	defineAction({
 		id: "nav.work",
 		label: "actions.nav.work",
