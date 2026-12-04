@@ -94,12 +94,16 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh
+SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
 	elif command -v docker >/dev/null 2>&1; then docker run --rm --quiet -v "$(CURDIR):/mnt:ro" -w /mnt $(SHELLCHECK_IMAGE) $(SHELL_SCRIPTS); \
 	else echo "error: lint-release needs shellcheck"; echo "hint: install shellcheck, or Docker to run $(SHELLCHECK_IMAGE)"; exit 1; fi
+
+check-roadmap: ## A PR that closes an issue updates docs/ROADMAP.md or says why not (PR_BODY, BASE; CI's roadmap check)
+	@.github/scripts/roadmap-check_test.sh
+	@git diff --name-only "$${BASE:-origin/main}" HEAD | .github/scripts/roadmap-check.sh
 
 fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...

@@ -1,0 +1,29 @@
+name: pr
+
+# Checks on the pull request itself rather than its code. Separate from ci.yml so that editing a description reruns
+# only these, not the whole build. Job names are required status checks (.github/rulesets/protect-main.json).
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  # A pull request that closes an issue updates docs/ROADMAP.md or says "Roadmap: no change (<why>)"
+  # (project-management skill).
+  roadmap:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: make check-roadmap

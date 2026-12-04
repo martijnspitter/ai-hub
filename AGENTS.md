@@ -106,7 +106,10 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 - Our own design system (Tailwind + Radix). Tests: pure Vitest for logic, Playwright for views/use cases, no React Testing Library.
 
 ## Workflow
-- **Planning:** GitHub issues, organised as milestone → slice epic → issues (`docs/ROADMAP.md`). Reference the issue in commits and PRs.
+- **Planning:** GitHub issues, organised as milestone → epic → slice epic → issues (`docs/ROADMAP.md`). Reference the issue in commits and PRs.
+  Use the **project-management skill** (`.agents/skills/project-management`) whenever you complete, create or move an
+  issue: a PR that completes an issue updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` in its body
+  (the `roadmap` check enforces it).
 - **Vertical slices, dogfood-first** ([ADR-0022](docs/adr/0022-use-it-from-the-first-slice.md)): after slice 0, every change adds
   something usable end-to-end. A slice is done only when we have used it for real in ai-hub development.
 - **Commits:** Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:` …), signed off for the DCO (`git commit -s`).
@@ -124,6 +127,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
   | `make lint` / `make lint-api` / `make lint-go` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
+  | `make check-roadmap` | the `roadmap` check: a PR whose description closes an issue updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (`PR_BODY`, `BASE`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
