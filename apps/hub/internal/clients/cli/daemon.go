@@ -50,7 +50,8 @@ Isolation (ADR-0029, #152): with --isolation nono (preferred) or srt, every sess
 --home (the session's worktree is the only place it writes) and the agent token file, gets a HOME of its own with a
 copy of its model login (never your keychain, ~/.ssh or ~/.config), and reaches only its model provider, the hub
 (from HUB_SERVER) and --isolation-allow-domain hosts. If the sandbox can't be set up, the turn fails: it never runs
-unisolated. Install nono with: brew install nono (macOS; Linux: see nono.sh), or srt with:
+unisolated. srt can't limit loopback to the hub's port, so the daemon refuses --isolation srt when the hub is on
+this machine (loopback): use nono there, or a remote hub. Install nono with: brew install nono (macOS; Linux: see nono.sh), or srt with:
 npm i -g @anthropic-ai/sandbox-runtime. Claude Code keeps its login in your keychain, out of a sandbox's reach: with
 --isolation, give it a token from claude setup-token (or an API key) in a 0600 file via --claude-token-file or
 HUB_DAEMON_CLAUDE_TOKEN_FILE, or in CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY. The runner reports its isolation
@@ -114,6 +115,9 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			}
 			defer creds.cleanup()
 			s := creds.session
+			if err := refuseSrtWithLocalHub(cmd.Context(), sandbox.name, s.server); err != nil {
+				return err
+			}
 			if err := requireAgent(cmd.Context(), s); err != nil {
 				return err
 			}
@@ -149,7 +153,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
 	_ = cmd.Flags().MarkHidden("workdir")
 	cmd.Flags().StringVar(&isolation, "isolation", envOr("HUB_DAEMON_ISOLATION", daemon.IsolationNone),
-		"wrap sessions that aren't your own work mode in a sandbox: "+strings.Join(daemon.IsolationNames, ", ")+" (env HUB_DAEMON_ISOLATION)")
+		"wrap sessions that aren't your own work mode in a sandbox: "+strings.Join(daemon.IsolationNames, ", ")+"; srt is refused when the hub is on this machine (env HUB_DAEMON_ISOLATION)")
 	cmd.Flags().StringVar(&claudeTokenFile, "claude-token-file", envOr("HUB_DAEMON_CLAUDE_TOKEN_FILE", ""),
 		"with --isolation and claude-code: a file holding the token from `claude setup-token` (or an API key) (env HUB_DAEMON_CLAUDE_TOKEN_FILE)")
 	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv("HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
@@ -440,6 +444,25 @@ func newSandboxConfig(ctx context.Context, name, harness, claudeTokenFile string
 	}
 	cfg.claudeCredential = cred
 	return cfg, nil
+}
+
+// refuseSrtWithLocalHub fails the start of srt isolation with a hub on this machine: srt can only open every loopback
+// port (allowLocalBinding), not the hub's, so the sandbox would reach every local service.
+func refuseSrtWithLocalHub(ctx context.Context, isolation, server string) error {
+	if isolation != daemon.IsolationSrt {
+		return nil
+	}
+	local, err := daemon.HubIsLoopback(ctx, server)
+	if err != nil {
+		return &exitError{code: ExitConfig, msg: err.Error()}
+	}
+	if local {
+		return &exitError{
+			code: ExitConfig, msg: "--isolation srt can't be used with a hub on this machine (" + server + "): srt can only open every loopback port, not the hub's",
+			hint: "use --isolation nono, or a hub that isn't on this machine",
+		}
+	}
+	return nil
 }
 
 func lastField(s string) string {

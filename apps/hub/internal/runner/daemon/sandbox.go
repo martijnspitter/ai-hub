@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -149,17 +150,16 @@ func (p sandboxPlan) nonoCommand(nono string, inner []string) (string, []string)
 }
 
 // srtSettings is srt's settings file for the plan. srt reads everywhere unless told otherwise, so the user's whole
-// home is denied and the plan's paths re-allowed. On macOS a hub on this machine needs allowLocalBinding, which
-// opens every loopback port.
+// home is denied and the plan's paths re-allowed. A hub on this machine is refused at start (HubIsLoopback): srt
+// can only open every loopback port, not one.
 func (p sandboxPlan) srtSettings(home string) ([]byte, error) {
 	deny := []string{home}
 	if lib := "/Library/Keychains"; dirExists(lib) {
 		deny = append(deny, lib)
 	}
 	type network struct {
-		AllowedDomains    []string `json:"allowedDomains"`
-		DeniedDomains     []string `json:"deniedDomains"`
-		AllowLocalBinding bool     `json:"allowLocalBinding,omitempty"`
+		AllowedDomains []string `json:"allowedDomains"`
+		DeniedDomains  []string `json:"deniedDomains"`
 	}
 	type filesystem struct {
 		DenyRead   []string `json:"denyRead"`
@@ -167,15 +167,11 @@ func (p sandboxPlan) srtSettings(home string) ([]byte, error) {
 		AllowWrite []string `json:"allowWrite"`
 		DenyWrite  []string `json:"denyWrite"`
 	}
-	domains := slices.Clone(p.domains)
-	if len(p.openPorts) > 0 {
-		domains = append(domains, "localhost")
-	}
 	return json.Marshal(struct {
 		Network    network    `json:"network"`
 		Filesystem filesystem `json:"filesystem"`
 	}{
-		network{AllowedDomains: domains, DeniedDomains: []string{}, AllowLocalBinding: len(p.openPorts) > 0},
+		network{AllowedDomains: slices.Clone(p.domains), DeniedDomains: []string{}},
 		filesystem{
 			DenyRead:   deny,
 			AllowRead:  slices.Concat(p.readDirs, p.readFiles, p.writeDirs),
@@ -389,4 +385,34 @@ func writeSecretEnv(dir string, pairs []string) (string, error) {
 		return "", err
 	}
 	return f.Name(), nil
+}
+
+// HubIsLoopback says whether the hub's URL is on this machine: 127.0.0.0/8, ::1, localhost, or a name that resolves
+// only to loopback addresses. A name that doesn't resolve is not loopback (the hub is somewhere else, or down).
+func HubIsLoopback(ctx context.Context, server string) (bool, error) {
+	return hubIsLoopback(ctx, server, net.DefaultResolver.LookupIPAddr)
+}
+
+func hubIsLoopback(ctx context.Context, server string, lookup func(context.Context, string) ([]net.IPAddr, error)) (bool, error) {
+	u, err := url.Parse(server)
+	if err != nil || u.Hostname() == "" {
+		return false, fmt.Errorf("the hub's address %q isn't a URL", server)
+	}
+	host := u.Hostname()
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true, nil
+	}
+	if ip := net.ParseIP(host); ip != nil {
+		return ip.IsLoopback(), nil
+	}
+	addrs, err := lookup(ctx, host)
+	if err != nil || len(addrs) == 0 {
+		return false, nil
+	}
+	for _, a := range addrs {
+		if !a.IP.IsLoopback() {
+			return false, nil
+		}
+	}
+	return true, nil
 }
