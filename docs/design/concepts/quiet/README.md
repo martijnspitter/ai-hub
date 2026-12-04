@@ -1,0 +1,5 @@
+# Direction A: Quiet
+
+Open `index.html`; switch screens with `#home`, `#thread`, `#inbox`, `#profile`, `#command` and the theme with `?theme=dark` (for example `index.html#thread?theme=dark`; `t` toggles the theme, `⌘K` opens the command centre).
+
+**Rationale.** Quiet is Linear's own register carried over almost literally: 13px text, hairlines instead of boxes, a tinted sidebar with the content on an inset, lightly rounded canvas, one indigo accent used only for state and focus. The thread keeps the blocks-not-bubbles layout of `03-thread-ui.md` and adds a permanent **details panel** on the right (participants, session, linked PR and issue, session log), so the thread is a workspace and the panel is where later artifacts open. Agents are marked by the hexagon in their owner's unit colour, the `AGENT` badge and the "on behalf of" line; nothing else changes, so the page stays calm and the agent mark is the only repeated shape. Best when we want the least surprise and the most information per screen without feeling cramped.

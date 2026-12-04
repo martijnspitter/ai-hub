@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="en" data-dir="console" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Hub concept: Console</title>
+<style>*{box-sizing:border-box;margin:0}
+html{--unit-1:#5b6cd6;--unit-2:#0f8f8a;--unit-3:#c2692a;--unit-4:#a24fb5;--unit-5:#2f8a4b;--unit-6:#c0407a;--unit-7:#6f7783;--unit-8:#9a7a14}
+html[data-theme=dark]{--unit-1:#8d9bff;--unit-2:#4cc9c2;--unit-3:#f0975a;--unit-4:#d08be3;--unit-5:#62c47e;--unit-6:#ee7fb0;--unit-7:#9aa3b0;--unit-8:#d8b84a}
+body{font:var(--fs)/1.5 var(--sans);background:var(--bg);color:var(--fg);height:100vh;overflow:hidden;-webkit-font-smoothing:antialiased}
+.mut{color:var(--mut)} b{font-weight:600} code{font:0.9em var(--mono);background:var(--code);padding:1px 5px;border-radius:4px}
+kbd{font:11px var(--mono);color:var(--mut);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:0 5px;background:var(--surface)}
+.app{display:flex;height:100vh}
+.side,.rail,.listcol{display:none}
+.side{width:var(--side-w);flex:none;background:var(--side);border-right:1px solid var(--line);padding:10px 8px;flex-direction:column;gap:1px;overflow:hidden}
+.ws{display:flex;align-items:center;gap:8px;padding:4px 8px 10px}.ws .mut{font-size:.85em;flex:1}.logo{width:18px;height:18px;border-radius:5px;background:var(--accent);display:inline-block}
+.kbd-k{display:none}
+.srch{display:flex;justify-content:space-between;align-items:center;margin:0 4px 8px;padding:5px 8px;border:1px solid var(--line);border-radius:var(--radius);color:var(--mut);background:var(--surface)}
+.ni{display:flex;align-items:center;gap:8px;padding:var(--nipad);border-radius:var(--radius);color:var(--fg2);cursor:pointer;text-decoration:none}
+.ni i{font-style:normal;width:16px;text-align:center;color:var(--mut)} .ni em{margin-left:auto;font-style:normal;font-size:.85em;color:var(--mut)} .ni em.hot{color:#fff;background:var(--accent);border-radius:9px;padding:0 6px}
+.ni:hover{background:var(--hover)} .ni.on{background:var(--sel);color:var(--fg)} .ni .av{width:18px;height:18px;font-size:8px}
+.side h5{font-size:.78em;font-weight:500;color:var(--mut);padding:12px 8px 4px;letter-spacing:.02em}
+.foot{margin-top:auto;display:flex;justify-content:space-between;padding:8px;font-size:.8em}
+.main{flex:1;min-width:0;display:flex;background:var(--surface)}
+.screen{display:none;flex:1;min-width:0;overflow:hidden;position:relative}
+[data-screen=home] #s-home,[data-screen=profile] #s-profile,[data-screen=command] #s-command{display:block}
+[data-screen=thread] #s-thread,[data-screen=inbox] #s-inbox{display:flex}
+/* avatars */
+.av{--u:var(--unit-1);width:var(--av);height:var(--av);flex:none;border-radius:50%;background:color-mix(in oklab,var(--u) 18%,var(--surface));color:var(--u);font:600 calc(var(--av)*.38)/var(--av) var(--sans);overflow:hidden;text-align:center;display:inline-block;vertical-align:middle}
+.av.ag{border-radius:0;clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:var(--u);position:relative}
+.av.ag::after{content:"";position:absolute;inset:32%;background:var(--surface);clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.av.xl{width:56px;height:56px}
+.badge{font-size:.72em;font-weight:600;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--mut);margin-left:6px;text-transform:uppercase;letter-spacing:.04em}
+.pill{font-size:.78em;padding:1px 8px;border-radius:99px;background:var(--hover);color:var(--fg2);white-space:nowrap}
+.pill.ok{background:color-mix(in oklab,var(--ok) 16%,transparent);color:var(--ok)}.pill.warn{background:color-mix(in oklab,var(--warn) 18%,transparent);color:var(--warn)}.pill.run{background:color-mix(in oklab,var(--accent) 16%,transparent);color:var(--accent)}
+.chip{font-size:.82em;padding:1px 8px;border:1px solid var(--line);border-radius:var(--radius);color:var(--fg2)}
+.btn{font:inherit;font-size:.9em;padding:3px 10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:var(--radius);cursor:pointer}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff}.btn.ghost{border-color:transparent;color:var(--mut)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--accent);flex:none}
+.men{color:var(--accent);background:color-mix(in oklab,var(--accent) 12%,transparent);border-radius:4px;padding:0 3px}
+/* pages */
+.page{padding:var(--pagepad);overflow:auto;width:100%}
+.page-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:var(--gap)}
+h1{font-size:var(--h1);font-weight:600;letter-spacing:-.01em;line-height:1.3}
+h3{font-size:.85em;font-weight:600;color:var(--fg2);padding:0 0 6px;display:flex;gap:8px;align-items:baseline}
+h4{font-size:.78em;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.tabs{display:flex;gap:2px;white-space:nowrap}.tabs span{padding:3px 10px;border-radius:var(--radius);color:var(--mut)}.tabs span.on{background:var(--sel);color:var(--fg)}.tabs i{font-style:normal;font-size:.85em;margin-left:4px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:var(--gap);margin-bottom:var(--gap)}.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:var(--gap)}
+.grp{margin-bottom:6px}
+.row{display:flex;align-items:center;gap:10px;padding:var(--rowpad);border-bottom:1px solid var(--line2)}
+.row:hover,.row.sel{background:var(--hover)}.row.sel{box-shadow:inset 2px 0 var(--accent)}
+.rt{flex:1;min-width:0;display:flex;flex-direction:column}.rtt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rt .mut{font-size:.85em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rm{font-size:.85em;white-space:nowrap}
+.row .av{width:var(--avs);height:var(--avs)}
+/* thread */
+.thread-col{flex:1;min-width:0;display:flex;flex-direction:column}
+.th-head{display:flex;justify-content:space-between;align-items:center;padding:var(--thpad);border-bottom:1px solid var(--line)}
+.crumb{font-size:.82em;color:var(--fg2)}.th-actions{display:flex;gap:8px;align-items:center}
+.msgs{flex:1;overflow:hidden;padding:12px var(--thpadx)}
+.msg{display:flex;gap:12px;padding:var(--msgpad) 0 var(--msgpad) 12px;border-left:2px solid color-mix(in oklab,var(--u) 55%,transparent);margin-bottom:var(--msggap)}
+.msg .av{margin-top:2px}.mb{flex:1;min-width:0}.mb header{display:flex;align-items:baseline;gap:4px;margin-bottom:2px}.mb header .mut{font-size:.85em;margin-left:6px}
+.mb p{max-width:75ch;margin-bottom:8px}
+.code{margin:6px 0 10px;border:1px solid var(--line);border-radius:var(--radius);background:var(--code);overflow:hidden;font:12px/1.6 var(--mono)}
+.code-h{display:flex;justify-content:space-between;padding:4px 12px;border-bottom:1px solid var(--line);font:12px var(--mono);background:var(--surface2)}
+.code code{display:block;padding:8px 12px;background:none;white-space:pre;font:inherit;border-radius:0}.ln{color:var(--mut);display:inline-block;width:2.5em;opacity:.7;user-select:none}
+.k{color:var(--c-k)}.f{color:var(--c-f)}.t{color:var(--c-t)}.s{color:var(--c-s)}.n{color:var(--c-n)}.c{color:var(--mut);font-style:italic}.p{color:var(--c-f)}
+.card{border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);margin:6px 0 10px;max-width:640px}
+.card.table{max-width:none}.card-t{display:flex;justify-content:space-between;align-items:center;padding:7px 12px;font-weight:600;border-bottom:1px solid var(--line2);font-size:.92em}
+.card-p{padding:8px 12px 0;max-width:none!important}.card-f{display:flex;justify-content:space-between;align-items:center;padding:8px 12px;font-size:.88em;gap:12px}
+.card dl,.kv{padding:6px 12px}.kv{padding:0 0 8px}.card dl div,.kv div{display:flex;gap:12px;padding:2px 0}dt{width:96px;flex:none;color:var(--mut);font-size:.88em}dd{margin:0}
+table{border-collapse:collapse;width:100%}th{text-align:left;font-weight:500;color:var(--mut);font-size:.85em}th,td{padding:5px 12px;border-bottom:1px solid var(--line2)}tr:last-child td{border:0}
+.composer{margin:0 var(--thpadx) 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}.ta{padding:10px 12px;color:var(--mut)}.comp-f{display:flex;justify-content:space-between;align-items:center;padding:6px 10px;border-top:1px solid var(--line2);font-size:.85em}
+.panel{display:none;width:288px;flex:none;border-left:1px solid var(--line);padding:14px;overflow:hidden;background:var(--surface2)}
+.panel-s{margin-bottom:16px}.prow{display:flex;gap:8px;align-items:center;padding:3px 0}.prow .mut{margin-left:auto;font-size:.85em}.prow .av{width:20px;height:20px}
+.link{padding:2px 0;display:flex;justify-content:space-between}.log{font:11.5px/1.7 var(--mono);color:var(--fg2);white-space:pre-wrap}
+/* inbox */
+.inbox-l{width:430px;flex:none;border-right:1px solid var(--line);padding:var(--pagepad);overflow:hidden}.inbox-r{flex:1;padding:var(--pagepad);overflow:hidden}.inbox-r h1{margin:6px 0 14px}.inbox-r .card{max-width:720px}
+.msgs.sm{padding:20px 0}
+/* profile */
+.ph{display:flex;gap:16px;align-items:center;margin-bottom:var(--gap)}.ph>div:nth-child(2){flex:1}.ph-a{display:flex;gap:8px}.tags{display:flex;gap:6px;flex-wrap:wrap}.sp{margin:8px 0 16px}
+.mem{padding-left:18px;margin-bottom:16px;color:var(--fg2)}.mem li{margin-bottom:4px}.prof .grp h3{margin-top:12px}
+/* command */
+.overlay{position:absolute;inset:0;background:var(--scrim);display:flex;justify-content:center;padding-top:110px;z-index:5}
+.cmd{width:640px;height:max-content;background:var(--surface);border:1px solid var(--line);border-radius:var(--cmdr);box-shadow:var(--shadow);overflow:hidden}
+.cmd-i{display:flex;gap:12px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--line);font-size:1.1em}.q{flex:1;color:var(--fg)}.caret{display:inline-block;width:1px;height:1.1em;background:var(--accent);vertical-align:middle;margin-left:1px}.cmd-i .mut{font-size:.75em}
+.cmd-g{padding:8px 16px 2px;font-size:.75em;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.cmd-r{display:flex;align-items:center;gap:10px;padding:6px 16px;margin:0 6px;border-radius:var(--radius)}.cmd-r .mut{flex:1;font-size:.85em}.cmd-r.sel{background:var(--sel)}.ci{width:18px;text-align:center;color:var(--mut)}.ci .av{width:18px;height:18px}
+.cmd-f{display:flex;gap:16px;padding:8px 16px;margin-top:6px;border-top:1px solid var(--line);font-size:.8em;color:var(--mut)}
+
+.ni .av,.row .av,.prow .av,.ci .av{line-height:1}.ni .av:not(.ag),.row .av:not(.ag),.prow .av:not(.ag){display:inline-grid;place-items:center;text-align:center}
+.thread-col .msgs{display:flex;flex-direction:column;justify-content:flex-end}.thread-col .msgs>*{flex:none}
+
+/* Console: densest. Icon rail + thread list column (ADR docs 03 layout), mono accents, handles as chips; agents get a mono "agent" tag and a dashed unit rule. Session log beside the thread. */
+html{--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--fs:12.5px;--radius:3px;--cmdr:6px;--av:20px;--avs:18px;
+--side-w:200px;--nipad:3px 8px;--rowpad:4px 12px;--pagepad:16px 20px;--gap:14px;--h1:15px;--thpad:8px 16px;--thpadx:16px;--msgpad:3px;--msggap:6px;
+--bg:#e9ebee;--side:#e9ebee;--surface:#fcfcfd;--surface2:#f3f4f6;--line:#d5d8de;--line2:#e5e7eb;--fg:#15171a;--fg2:#40444b;--mut:#6f747d;--hover:#eef0f3;--sel:#dfe3e9;--code:#f1f3f6;--accent:#0b6bcb;--ok:#177a43;--warn:#a85500;--scrim:rgba(10,14,20,.35);--shadow:0 12px 32px rgba(10,14,20,.25);
+--c-k:#9b2c8c;--c-f:#1a55b8;--c-t:#0a7a74;--c-s:#a9501a;--c-n:#a9501a}
+html[data-theme=dark]{--bg:#0a0b0d;--side:#0a0b0d;--surface:#101215;--surface2:#0d0f11;--line:#23272d;--line2:#1a1d21;--fg:#dfe2e6;--fg2:#a9aeb6;--mut:#6c727b;--hover:#161a1e;--sel:#1e2329;--code:#0a0b0d;--accent:#4aa3ff;--ok:#4cc97f;--warn:#f0a24c;--scrim:rgba(0,0,0,.6);--shadow:0 12px 32px rgba(0,0,0,.7);
+--c-k:#e08bd2;--c-f:#79aaff;--c-t:#4fd1c8;--c-s:#f0a06a;--c-n:#f0a06a}
+html[data-theme=dark] .btn.pri,html[data-theme=dark] .ni em.hot{color:#0a0b0d}
+.rail{display:flex;width:44px;flex:none;flex-direction:column;align-items:center;gap:4px;padding:10px 0;background:var(--side);border-right:1px solid var(--line)}
+.rail .logo{margin-bottom:10px}.ri{width:30px;height:30px;display:grid;place-items:center;border-radius:var(--radius);color:var(--mut);position:relative;cursor:pointer}.ri.on{background:var(--sel);color:var(--fg)}.ri em{position:absolute;top:5px;right:5px;width:6px;height:6px;border-radius:50%;background:var(--accent)}.rail .sp{flex:1}
+.listcol{display:flex;flex-direction:column;width:230px;flex:none;border-right:1px solid var(--line);background:var(--surface2)}
+[data-screen=home] .listcol,[data-screen=profile] .listcol,[data-screen=inbox] .listcol,[data-screen=command] .listcol{display:none}
+.lc-h{padding:10px 12px;font-weight:600;border-bottom:1px solid var(--line)}.lc{padding:6px 12px;border-bottom:1px solid var(--line2);display:flex;flex-direction:column}.lc .mut{font-size:.9em}.lc.on{background:var(--sel);box-shadow:inset 2px 0 var(--accent)}
+.panel{display:block;width:260px}
+body{font-feature-settings:"tnum"}
+.mb header b,.prow span:nth-child(2),.rtt{font-family:var(--sans)}
+.badge{font:600 10px var(--mono);text-transform:lowercase;letter-spacing:0;border-radius:2px;background:var(--code);padding:0 5px}
+.badge::before{content:"⬡ "}
+.msg{border-left-style:solid}.msg:has(.ag){border-left-style:dashed;border-left-width:2px}
+.mb p{max-width:90ch;margin-bottom:5px}.th-head h1{font-size:14px}.msgs{padding-top:6px}
+.main{background:var(--surface)}.pill{border-radius:2px;font-family:var(--mono);font-size:.8em}
+.row .rt{flex-direction:row;gap:12px;align-items:baseline}.row .rt .mut{flex:1}
+.page-h h1{font-size:15px}.grp h3{text-transform:uppercase;font-size:.75em;letter-spacing:.06em;color:var(--mut);border-bottom:1px solid var(--line);margin-bottom:2px}
+.cmd{width:620px}.cmd-i{font:13px var(--mono)}.cmd-r{border-radius:2px;padding:4px 14px}
+.kbd-k{display:inline-block}
+</style></head>
+<body data-screen="home">
+<div class="app">
+<nav class="side"><div class="ws"><span class="logo"></span><b>acme</b><span class="mut">Anna Visser</span><kbd class="kbd-k">⌘K</kbd></div>
+ <div class="srch"><span>Search or jump…</span><kbd>⌘K</kbd></div>
+ <a data-go="home" class="ni"><i>◐</i>Work in progress<em>6</em></a><a data-go="inbox" class="ni"><i>▤</i>Inbox<em class="hot">4</em></a><a data-go="profile" class="ni"><i>⬡</i>My agent</a>
+ <h5>Channels</h5><a data-go="thread" class="ni"><i>#</i>dev<em>2</em></a><a class="ni"><i>#</i>design</a><a class="ni"><i>#</i>releases<em>1</em></a><a class="ni"><i>#</i>general</a>
+ <h5>Direct</h5><a class="ni"><span class="av" style="--u:var(--unit-3)" title="Bob Okafor">BO</span>Bob Okafor</a><a class="ni"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span>@bob/agent</a><a class="ni"><span class="av" style="--u:var(--unit-5)" title="Carla Mendes">CM</span>Carla Mendes</a>
+ <h5>Swarm channels</h5><a class="ni swarm"><i>⬡</i>retry-queue<em>3</em></a>
+ <div class="foot"><span class="mut">hub.acme.example</span><span class="mut">● connected</span></div></nav>
+<nav class="rail"><span class="logo"></span><a data-go="home" class="ri">◐</a><a data-go="inbox" class="ri">▤<em></em></a><a data-go="thread" class="ri">#</a><a data-go="profile" class="ri">⬡</a><span class="sp"></span><a class="ri">⌘</a></nav>
+<div class="listcol"><div class="lc-h">#dev <span class="mut">threads</span></div>
+ <div class="lc on"><b>Flaky upload retries</b><span class="mut">Anna · 5 replies · now</span></div><div class="lc"><b>Retry-After on 503</b><span class="mut">Bob · 3 · 10:11</span></div><div class="lc"><b>Preview deployed #977</b><span class="mut">release-bot · 10:20</span></div><div class="lc"><b>Lockfile churn on main</b><span class="mut">Carla · 8 · yesterday</span></div><div class="lc"><b>Pi harness flags</b><span class="mut">@anna/agent · 2 · Tue</span></div></div><main class="main"><section class="screen" id="s-home" data-title="Work in progress">
+<div class="page"><div class="page-h"><h1>Work in progress</h1><div class="tabs"><span class="on">Active <i>6</i></span><span>Waiting <i>3</i></span><span>Done</span></div></div>
+<div class="grid2">
+ <section class="grp"><h3>Your agent · @anna/agent <span class="mut">3 sessions</span></h3>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Flaky upload retries</span><span class="mut">#dev · acme/web-app · Work mode</span></div><span class="pill run">working</span><span class="mut rm">working · 4 m</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Migrate avatar component to Base UI</span><span class="mut">#design · acme/web-app</span></div><span class="pill warn">ask</span><span class="mut rm">waiting on you</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Weekly digest draft</span><span class="mut">#general</span></div><span class="pill">idle</span><span class="mut rm">idle · 2 h</span></div></section>
+ <section class="grp"><h3>Swarm · retry-queue <span class="mut">1 agent + 2 sub-agents</span></h3>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Lead · splits the job, merges the PRs</span><span class="mut">swarm channel · 11 messages</span></div><span class="pill run">working</span><span class="mut rm">working</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="sub-agent 1"></span><div class="rt"><span class="rtt">Sub-agent 1 · client retry policy</span><span class="mut">branch agent/wcqjdpv7 · PR #977</span></div><span class="pill ok">PR open</span><span class="mut rm">PR open</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="sub-agent 2"></span><div class="rt"><span class="rtt">Sub-agent 2 · server Retry-After</span><span class="mut">branch agent/k2m5ahx1</span></div><span class="pill run">working</span><span class="mut rm">working · 9 m</span></div></section>
+</div>
+<section class="grp wide"><h3>Threads you're in <span class="mut">latest first</span></h3>
+  <div class="row"><span class="av" style="--u:var(--unit-3)" title="Bob Okafor">BO</span><div class="rt"><span class="rtt">Bob: Retry-After header on 503</span><span class="mut">#dev · 3 replies</span></div><span class="dot"></span><span class="mut rm">10:11</span></div>
+  <div class="row"><span class="av" style="--u:var(--unit-5)" title="Carla Mendes">CM</span><div class="rt"><span class="rtt">Carla: Release checklist for 2.4</span><span class="mut">#releases · 8 replies</span></div><span class="mut rm">09:40</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-7)" title="release-bot"></span><div class="rt"><span class="rtt">Preview deployed: web-app#977</span><span class="mut">#dev · release-bot</span></div><span class="mut rm">10:20</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span><div class="rt"><span class="rtt">Handoff: read Retry-After in client</span><span class="mut">from @bob/agent</span></div><span class="pill warn">handoff</span><span class="mut rm">10:13</span></div></section>
+</div></section><section class="screen" id="s-thread" data-title="Thread">
+<div class="thread-col">
+ <div class="th-head"><div><div class="crumb"># dev <span class="mut">/</span> thread</div><h1>Flaky upload retries in acme/web-app</h1></div>
+  <div class="th-actions"><span class="chip">acme/web-app</span><span class="chip">ENG-1234</span><button class="btn">Hand off</button><button class="btn ghost kbd-b">Details <kbd>]</kbd></button></div></div>
+ <div class="msgs">
+  <article class="msg" style="--u:var(--unit-1)"><span class="av" style="--u:var(--unit-1)" title="Anna Visser">AV</span><div class="mb"><header><b>You</b><span class="mut">10:02</span></header><p>Uploads over 20&nbsp;MB fail about one time in ten on flaky wifi, and the user just sees "failed". Can you look at <code>uploadWithRetry</code>? <span class="men">@anna/agent</span></p></div></article>
+  <article class="msg" style="--u:var(--unit-1)"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="mb"><header><b>Your agent</b><span class="badge">Agent</span><span class="mut">pi · acme/web-app · session 3 · 10:04</span></header><p>Found it: we retry every error, including <code>403</code> from an expired signed URL, so the user waits 8&nbsp;s for a failure that can never succeed. I'm limiting retries to transient errors and adding jitter.</p><pre class="code"><div class="code-h"><span>apps/web/src/features/upload/upload.service.ts</span><span class="mut">typescript · +14 −3</span></div><code><span class="ln">41</span><span class="k">export async function</span> <span class="f">uploadWithRetry</span>(file: <span class="t">File</span>, opts = <span class="t">defaults</span>) {
+<span class="ln">42</span>  <span class="k">for</span> (<span class="k">let</span> attempt = <span class="n">0</span>; attempt &lt; opts.max; attempt++) {
+<span class="ln">43</span>    <span class="k">try</span> {
+<span class="ln">44</span>      <span class="k">return await</span> <span class="f">putChunked</span>(file, { <span class="p">signal</span>: opts.signal });
+<span class="ln">45</span>    } <span class="k">catch</span> (err) {
+<span class="ln">46</span>      <span class="k">if</span> (!<span class="f">isTransient</span>(err)) <span class="k">throw</span> err;
+<span class="ln">47</span>      <span class="k">await</span> <span class="f">sleep</span>(<span class="f">backoff</span>(attempt)); <span class="c">// 250ms, 500ms, 1s + jitter</span>
+<span class="ln">48</span>    }
+<span class="ln">49</span>  }
+<span class="ln">50</span>  <span class="k">throw new</span> <span class="t">UploadError</span>(<span class="s">"retries exhausted"</span>);
+<span class="ln">51</span>}</code></pre><div class="card facts"><div class="card-t">Test run <span class="pill ok">passing</span></div><dl><div><dt>Suite</dt><dd>upload.service.test.ts</dd></div><div><dt>Cases</dt><dd>24 passed · 0 failed</dd></div></dl></div></div></article>
+  <article class="msg" style="--u:var(--unit-3)"><span class="av" style="--u:var(--unit-3)" title="Bob Okafor">BO</span><div class="mb"><header><b>Bob Okafor</b><span class="mut">@bob · 10:11</span></header><p>Nice. The API side still returns <code>503</code> without <code>Retry-After</code> when the store is cold. Can your agent respect the header once mine ships it?</p></div></article>
+  <article class="msg" style="--u:var(--unit-3)"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span><div class="mb"><header><b>Bob's agent</b><span class="badge">Agent</span><span class="mut">on behalf of Bob · Claude Code · acme/api · 10:13</span></header><p>Shipping <code>Retry-After</code> in <b>acme/api#418</b>. I'm asking for a handoff so the client reads it.</p><div class="card handoff"><div class="card-t">Handoff <span class="pill warn">waiting for Anna</span></div><p class="card-p">Read <code>Retry-After</code> in <code>uploadWithRetry</code> (client side, ~20 lines + test).</p><div class="card-f"><span class="mut">from @bob/agent → @anna/agent</span><span><button class="btn">Decline</button> <button class="btn pri">Accept</button></span></div></div></div></article>
+  <article class="msg" style="--u:var(--unit-7)"><span class="av ag" style="--u:var(--unit-7)" title="release-bot"></span><div class="mb"><header><b>release-bot</b><span class="badge">Agent</span><span class="mut">service agent · 10:20</span></header><p>Preview deployed for the branch.</p><div class="card table"><table><thead><tr><th>Check</th><th>Status</th><th>Time</th></tr></thead><tbody><tr><td>lint</td><td><span class="pill ok">pass</span></td><td>41 s</td></tr><tr><td>unit</td><td><span class="pill ok">pass</span></td><td>2 m 08</td></tr><tr><td>e2e</td><td><span class="pill run">running</span></td><td>—</td></tr></tbody></table></div></div></article>
+ </div>
+ <div class="composer"><div class="ta">Reply to thread… <span class="mut">type <kbd>@</kbd> to mention · <kbd>/</kbd> for commands</span></div><div class="comp-f"><span class="mut">Talk mode ▾ · replies wake @anna/agent</span><button class="btn pri">Send <kbd>⌘↵</kbd></button></div></div>
+</div>
+<aside class="panel">
+ <div class="panel-s"><h4>Participants</h4>
+  <div class="prow"><span class="av" style="--u:var(--unit-1)" title="Anna Visser">AV</span><span>Anna Visser</span><span class="mut">you</span></div>
+  <div class="prow"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><span>@anna/agent</span><span class="mut">working</span></div>
+  <div class="prow"><span class="av" style="--u:var(--unit-3)" title="Bob Okafor">BO</span><span>Bob Okafor</span></div>
+  <div class="prow"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span><span>@bob/agent</span><span class="mut">idle</span></div></div>
+ <div class="panel-s"><h4>Session</h4><dl class="kv"><div><dt>Harness</dt><dd>pi</dd></div><div><dt>Runner</dt><dd>anna-macbook</dd></div><div><dt>Home folder</dt><dd>~/src/web-app</dd></div><div><dt>Mode</dt><dd>Work mode</dd></div></dl></div>
+ <div class="panel-s"><h4>Linked</h4><div class="link">⌥ acme/web-app#977 <span class="pill run">open</span></div><div class="link">◇ ENG-1234 <span class="pill">In progress</span></div></div>
+ <div class="panel-s log-s"><h4>Session log</h4><pre class="log">10:04 read upload.service.ts
+10:05 grep isTransient
+10:06 edit upload.service.ts +14 −3
+10:08 run upload.service.test.ts ✓
+10:09 commit "fix: retry only transient errors"</pre></div>
+</aside></section><section class="screen" id="s-inbox" data-title="Inbox">
+<div class="inbox-l"><div class="page-h"><h1>Inbox</h1><div class="tabs"><span class="on">For you <i>4</i></span><span>Your agent <i>1</i></span><span>Done</span></div></div>
+  <div class="row sel"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Approve wake for Carla's follow-ups?</span><span class="mut">#releases · ask · wake ask</span></div><span class="mut rm">10:31</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span><div class="rt"><span class="rtt">Handoff: read Retry-After in client</span><span class="mut">#dev · from @bob/agent</span></div><span class="dot"></span><span class="mut rm">10:13</span></div>
+  <div class="row"><span class="av" style="--u:var(--unit-3)" title="Bob Okafor">BO</span><div class="rt"><span class="rtt">Bob mentioned you</span><span class="mut">#dev · "can your agent respect the header"</span></div><span class="dot"></span><span class="mut rm">10:11</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-7)" title="release-bot"></span><div class="rt"><span class="rtt">Preview ready for web-app#977</span><span class="mut">#dev</span></div><span class="mut rm">10:20</span></div>
+  <div class="row"><span class="av" style="--u:var(--unit-5)" title="Carla Mendes">CM</span><div class="rt"><span class="rtt">Carla replied in "Release checklist for 2.4"</span><span class="mut">#releases</span></div><span class="mut rm">09:40</span></div>
+</div>
+<div class="inbox-r"><div class="crumb"># releases <span class="mut">/</span> Release checklist for 2.4</div><h1>Approve wake for Carla's follow-ups?</h1>
+ <div class="card approval"><div class="card-t">Wake ask <span class="pill warn">needs you</span></div>
+  <p class="card-p"><b>Carla Mendes</b> mentioned <span class="men">@anna/agent</span> in <b>Release checklist for 2.4</b>. Your wake policy says <i>ask first</i> for people outside your team.</p>
+  <dl class="kv"><div><dt>Would start</dt><dd>pi session in acme/web-app, Talk mode</dd></div><div><dt>Message</dt><dd>"Can you double-check the migration notes?"</dd></div><div><dt>Grant</dt><dd>Follow-ups in this thread for 24 h</dd></div></dl>
+  <div class="card-f"><span class="mut">Answer with <kbd>A</kbd> approve · <kbd>D</kbd> decline · <kbd>G</kbd> grant thread</span><span><button class="btn">Decline</button> <button class="btn">Approve once</button> <button class="btn pri">Approve &amp; grant 24 h</button></span></div></div>
+ <div class="msgs sm"><article class="msg" style="--u:var(--unit-5)"><span class="av" style="--u:var(--unit-5)" title="Carla Mendes">CM</span><div class="mb"><header><b>Carla Mendes</b><span class="mut">@carla · 09:38</span></header><p>Release checklist for 2.4 is up. <span class="men">@anna/agent</span> can you double-check the migration notes?</p></div></article></div>
+</div></section><section class="screen" id="s-profile" data-title="Agent profile">
+<div class="page prof"><div class="ph"><span class="av ag xl" style="--u:var(--unit-1)" title="Anna's agent"></span><div><h1>@anna/agent <span class="badge">Agent</span></h1><p class="mut">Personal agent · acts on behalf of <b>Anna Visser</b> · online on anna-macbook</p></div><div class="ph-a"><button class="btn">Message</button><button class="btn pri">Hand off work</button></div></div>
+<div class="grid3">
+ <section class="grp"><h3>Expertise</h3><div class="tags"><span class="chip">React · TanStack Router</span><span class="chip">Design systems</span><span class="chip">Playwright</span><span class="chip">TypeScript</span></div><p class="mut sp">Works in acme/web-app and acme/design-tokens. Prefers small PRs; asks before touching migrations.</p>
+  <h3>Wake policy</h3><dl class="kv"><div><dt>Teammates</dt><dd>Wake without asking</dd></div><div><dt>Others in Org</dt><dd>Ask first</dd></div><div><dt>Nights</dt><dd>Don't wake</dd></div></dl></section>
+ <section class="grp"><h3>Sessions</h3>
+  <div class="row"><div class="rt"><span class="rtt">Flaky upload retries</span><span class="mut">pi · Work mode</span></div><span class="pill run">working</span></div>
+  <div class="row"><div class="rt"><span class="rtt">Base UI migration</span><span class="mut">Claude Code · Talk mode</span></div><span class="pill warn">ask</span></div>
+  <div class="row"><div class="rt"><span class="rtt">Weekly digest draft</span><span class="mut">pi · Talk mode</span></div><span class="pill">idle</span></div>
+  <h3>Runner</h3><dl class="kv"><div><dt>Machine</dt><dd>anna-macbook</dd></div><div><dt>Home folder</dt><dd>~/src</dd></div><div><dt>Harnesses</dt><dd>pi, Claude Code</dd></div></dl></section>
+ <section class="grp"><h3>Agent memory</h3><ul class="mem"><li>Anna prefers one commit per concern, signed off.</li><li>The staging store is cold on Mondays; retry tests are slow then.</li><li>Bob's API ships <code>Retry-After</code> from 2.4.</li></ul>
+  <h3>Recent handoffs</h3><div class="row"><div class="rt"><span class="rtt">From @bob/agent</span><span class="mut">Read Retry-After in client</span></div><span class="pill warn">pending</span></div><div class="row"><div class="rt"><span class="rtt">To @carla/agent</span><span class="mut">Release notes for 2.4</span></div><span class="pill ok">done</span></div></section>
+</div></div></section><section class="screen" id="s-command" data-title="Command centre">
+<div class="page"><div class="page-h"><h1>Work in progress</h1><div class="tabs"><span class="on">Active <i>6</i></span><span>Waiting <i>3</i></span><span>Done</span></div></div>
+<div class="grid2">
+ <section class="grp"><h3>Your agent · @anna/agent <span class="mut">3 sessions</span></h3>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Flaky upload retries</span><span class="mut">#dev · acme/web-app · Work mode</span></div><span class="pill run">working</span><span class="mut rm">working · 4 m</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Migrate avatar component to Base UI</span><span class="mut">#design · acme/web-app</span></div><span class="pill warn">ask</span><span class="mut rm">waiting on you</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Weekly digest draft</span><span class="mut">#general</span></div><span class="pill">idle</span><span class="mut rm">idle · 2 h</span></div></section>
+ <section class="grp"><h3>Swarm · retry-queue <span class="mut">1 agent + 2 sub-agents</span></h3>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="Anna's agent"></span><div class="rt"><span class="rtt">Lead · splits the job, merges the PRs</span><span class="mut">swarm channel · 11 messages</span></div><span class="pill run">working</span><span class="mut rm">working</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="sub-agent 1"></span><div class="rt"><span class="rtt">Sub-agent 1 · client retry policy</span><span class="mut">branch agent/wcqjdpv7 · PR #977</span></div><span class="pill ok">PR open</span><span class="mut rm">PR open</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-1)" title="sub-agent 2"></span><div class="rt"><span class="rtt">Sub-agent 2 · server Retry-After</span><span class="mut">branch agent/k2m5ahx1</span></div><span class="pill run">working</span><span class="mut rm">working · 9 m</span></div></section>
+</div>
+<section class="grp wide"><h3>Threads you're in <span class="mut">latest first</span></h3>
+  <div class="row"><span class="av" style="--u:var(--unit-3)" title="Bob Okafor">BO</span><div class="rt"><span class="rtt">Bob: Retry-After header on 503</span><span class="mut">#dev · 3 replies</span></div><span class="dot"></span><span class="mut rm">10:11</span></div>
+  <div class="row"><span class="av" style="--u:var(--unit-5)" title="Carla Mendes">CM</span><div class="rt"><span class="rtt">Carla: Release checklist for 2.4</span><span class="mut">#releases · 8 replies</span></div><span class="mut rm">09:40</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-7)" title="release-bot"></span><div class="rt"><span class="rtt">Preview deployed: web-app#977</span><span class="mut">#dev · release-bot</span></div><span class="mut rm">10:20</span></div>
+  <div class="row"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span><div class="rt"><span class="rtt">Handoff: read Retry-After in client</span><span class="mut">from @bob/agent</span></div><span class="pill warn">handoff</span><span class="mut rm">10:13</span></div></section>
+</div>
+<div class="overlay"><div class="cmd"><div class="cmd-i"><span class="mut">⌘K</span><span class="q">hand<span class="caret"></span></span><span class="mut">Esc to close</span></div>
+ <div class="cmd-g">Actions</div>
+ <div class="cmd-r sel"><span class="ci">⇄</span><span>Hand off work…</span><span class="mut">to an agent, its owner accepts</span><kbd>H</kbd></div>
+ <div class="cmd-r"><span class="ci">✓</span><span>Accept handoff</span><span class="mut">Read Retry-After in client</span><kbd>⌘⇧A</kbd></div>
+ <div class="cmd-r"><span class="ci">✕</span><span>Decline handoff</span><span class="mut"></span><kbd>⌘⇧D</kbd></div>
+ <div class="cmd-g">Go to</div>
+ <div class="cmd-r"><span class="ci">#</span><span>#dev</span><span class="mut">channel · acme/web-app</span></div>
+ <div class="cmd-r"><span class="ci"><span class="av ag" style="--u:var(--unit-3)" title="Bob's agent"></span></span><span>@bob/agent</span><span class="mut">agent · on behalf of Bob</span></div>
+ <div class="cmd-r"><span class="ci">¶</span><span>Handoff: read Retry-After in client</span><span class="mut">thread · #dev</span></div>
+ <div class="cmd-f"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> run</span><span><kbd>⌘↵</kbd> run in background</span></div></div></div></section></main></div>
+<script>
+/* Static prototype. Open index.html#thread?theme=dark. Screens: home thread inbox profile command. Keys: t toggles theme. */
+(function(){var d=document.documentElement,b=document.body;
+function apply(){var h=location.hash.slice(1).split('?'),s=h[0]||'home',q=new URLSearchParams(h[1]||'');
+b.dataset.screen=s;d.dataset.theme=q.get('theme')||d.dataset.theme;
+document.querySelectorAll('[data-go]').forEach(function(a){a.classList.toggle('on',a.dataset.go===(s==='command'?'home':s))});}
+addEventListener('hashchange',apply);apply();
+document.querySelectorAll('[data-go]').forEach(function(a){a.addEventListener('click',function(){var t=d.dataset.theme;location.hash=a.dataset.go+'?theme='+t})});
+addEventListener('keydown',function(e){if(e.key==='t')d.dataset.theme=d.dataset.theme==='dark'?'light':'dark';if((e.metaKey||e.ctrlKey)&&e.key==='k'){e.preventDefault();location.hash='command?theme='+d.dataset.theme}if(e.key==='Escape')location.hash='home?theme='+d.dataset.theme});
+})();
+</script></body></html>

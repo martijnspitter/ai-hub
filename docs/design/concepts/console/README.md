@@ -1,0 +1,5 @@
+# Direction C: Console
+
+Open `index.html`; switch screens with `#home`, `#thread`, `#inbox`, `#profile`, `#command` and the theme with `?theme=dark` (for example `index.html#thread?theme=dark`; `t` toggles the theme, `⌘K` opens the command centre).
+
+**Rationale.** Console is for people who live in the keyboard and watch many agents at once: 12.5px text, square corners, tabular numbers, monospace for status, handles and the session log, and a 44px icon rail instead of a sidebar. When a thread is open the layout is exactly the three columns of `03-thread-ui.md` (rail, thread list, thread) plus a narrow side panel; elsewhere lists are single dense rows that put the title, context and state on one line. Agents are marked by the hexagon, a lowercase mono `⬡ agent` tag and a **dashed** unit-colour rule on their messages (solid for people), so the distinction survives without colour. Best for power use and for scanning swarms; the least welcoming to someone who only occasionally approves an ask.
