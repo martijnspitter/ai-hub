@@ -3,7 +3,14 @@ description: pnpm + Node with the pnpm store cached, then install the workspace.
 runs:
   using: composite
   steps:
+    # standalone: download the self-contained pnpm binary from GitHub releases
+    # instead of bootstrapping it through npm (slow, ETIMEDOUT, #147). The
+    # version still comes from `packageManager` in the root package.json.
+    # Composite steps can't set timeout-minutes: callers put it on the step
+    # that uses this action (a hung setup fails fast: re-run the job to retry).
     - uses: pnpm/action-setup@v6
+      with:
+        standalone: true
     - uses: actions/setup-node@v7
       with:
         node-version: 26

@@ -88,6 +88,7 @@ jobs:
         with:
           cache-name: gen
       - uses: ./.github/actions/setup-pnpm
+        timeout-minutes: 10
       - run: make lint-api
       - run: make lint-api-compat # breaking changes land in the job summary (no PR comment: that needs write permissions)
       - run: make gen-check
@@ -100,6 +101,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-pnpm
+        timeout-minutes: 10
       - run: make lint-web
       - run: make test-web
       - run: make build-web
