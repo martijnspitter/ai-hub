@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { Logo } from "@/shared/ui/logo";
 import { useLogin } from "../use-cases/use-login.use-case";
 import { DevLoginView } from "./dev-login.view";
 
@@ -9,6 +10,7 @@ export function LoginView() {
 	const { viewModel, handlers } = useLogin();
 	return (
 		<Card aria-labelledby="login-title" className="flex w-full max-w-sm flex-col gap-4">
+			<Logo name={translate("app.name")} />
 			<h1 id="login-title" className="font-semibold text-xl">
 				{translate("session.title")}
 			</h1>

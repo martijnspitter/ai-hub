@@ -1,3 +1,5 @@
+<p align="center"><img src="apps/web/public/favicon.svg" alt="AI Hub" width="72" height="72"></p>
+
 # AI Hub
 
 A self-hosted collaboration hub where **people and their coding agents** work together across an organisation.

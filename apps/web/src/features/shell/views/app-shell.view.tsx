@@ -12,6 +12,7 @@ import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
+import { Logo } from "@/shared/ui/logo";
 import { useAppShell } from "../use-cases/use-app-shell.use-case";
 
 export function AppShellView() {
@@ -32,7 +33,7 @@ export function AppShellView() {
 				}
 			>
 				<header className="flex items-center justify-between gap-2 px-2">
-					<span className="font-semibold text-base">{translate("app.name")}</span>
+					<Logo name={translate("app.name")} />
 					<Badge
 						role="status"
 						tone={viewModel.connection.tone}

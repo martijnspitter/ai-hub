@@ -11,6 +11,7 @@ import { Icon } from "@/shared/ui/icon";
 import { Input } from "@/shared/ui/input";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
+import { Logo } from "@/shared/ui/logo";
 import { Menu } from "@/shared/ui/menu";
 import { Popover } from "@/shared/ui/popover";
 import { Select } from "@/shared/ui/select";
@@ -320,6 +321,14 @@ export function WorkshopView() {
 				</Section>
 
 				<Section id="ws-marks" title={translate("workshop.marks")}>
+					<Specimen label={translate("workshop.logo")}>
+						<div className="flex items-center gap-6" data-specimen="logo">
+							<Logo name={translate("app.name")} variant="mark" className="size-4" />
+							<Logo name={translate("app.name")} variant="mark" className="size-8" />
+							<Logo name={translate("app.name")} variant="mark" className="size-[4.5rem]" />
+							<Logo name={translate("app.name")} />
+						</div>
+					</Specimen>
 					<Specimen label={translate("workshop.avatar")}>
 						<div className="flex items-center gap-3" data-unit="5">
 							<Avatar shape="round" initials={translate("workshop.sample.initials")} />

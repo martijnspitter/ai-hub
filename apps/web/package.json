@@ -12,6 +12,7 @@
 		"format": "biome check --write .",
 		"test": "vitest run",
 		"gen:tokens": "UPDATE_TOKENS_CSS=1 vitest run lint/design-tokens.test.ts",
+		"gen:icons": "node scripts/gen-icons.mjs",
 		"gen:actions": "UPDATE_ACTIONS_DOC=1 vitest run lint/actions-inventory.test.ts",
 		"e2e": "playwright test"
 	},

@@ -44,3 +44,25 @@ func TestWebAppSaysWhenItIsNotBuiltIn(t *testing.T) {
 		t.Fatalf("GET without the web app: %d %q %q", code, ctype, body)
 	}
 }
+
+func TestWebAppServesTheIconSet(t *testing.T) {
+	assets := fstest.MapFS{
+		"index.html":           {Data: []byte("<!doctype html>")},
+		"favicon.svg":          {Data: []byte("<svg xmlns=\"http://www.w3.org/2000/svg\"/>")},
+		"favicon.ico":          {Data: []byte("ico")},
+		"apple-touch-icon.png": {Data: []byte("png")},
+		"site.webmanifest":     {Data: []byte(`{"name":"AI Hub"}`)},
+	}
+	h := webApp(assets, true)
+	for target, prefix := range map[string]string{
+		"/favicon.svg":          "image/svg+xml",
+		"/favicon.ico":          "image/",
+		"/apple-touch-icon.png": "image/png",
+		"/site.webmanifest":     "application/manifest+json",
+	} {
+		code, ctype, body := get(t, h, http.MethodGet, target)
+		if code != http.StatusOK || !strings.HasPrefix(ctype, prefix) || strings.Contains(body, "<!doctype") {
+			t.Fatalf("GET %s: %d %q %q", target, code, ctype, body)
+		}
+	}
+}
