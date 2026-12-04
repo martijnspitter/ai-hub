@@ -17,7 +17,8 @@ Each time you are woken (a sub-agent ended, or someone wrote in your thread):
    back to a new sub-agent with precise review findings.
 3. **Fill the slots.** While fewer than the allowed sub-agents run (`--max-sub-agents`, normally 2), take the next open
    item from the **work queue** (the pinned issue "Work queue") whose dependencies are merged and that doesn't touch the
-   same area as a running sub-agent. Write its brief (below) and `hub swarm add <swarm> -`.
+   same area as a running sub-agent. Write its brief (below) and `hub swarm add <swarm> -`. The brief tells the
+   sub-agent to update `docs/ROADMAP.md` in its PR (project-management skill).
 4. **Report** in your thread: one short message per wake: what merged, what started, what waits on the owner.
 5. **Stop** when the queue is empty, the owner says stop, the queue issue has the label `hold`, or something goes wrong
    twice in a row (CI broken on main, a merge you can't explain). Then `hub swarm stop` and say why.
@@ -49,6 +50,9 @@ Read the diff, not the description. Check, and fix or send back:
 - **Vocabulary:** names, UI strings and docs use GLOSSARY.md terms.
 - **Tests:** the risky paths have tests that would fail without the change (authorization refusals, the edge cases).
 - **Conflicts:** merge origin/main into the branch (never rebase or force-push), re-run checks.
+- **Roadmap:** the PR updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (the `roadmap` check). After the
+  merge, follow the **project-management skill**'s "When an issue is completed": tick the queue, close finished slice
+  epics, file follow-ups in the right milestone.
 When it passes, `gh pr merge <n> --squash`. Note in your report what you checked.
 
 ## Leave nothing behind
