@@ -288,6 +288,8 @@ export const en = {
 	"swarms.failed": "Couldn't load the swarm.",
 	"swarms.empty": "No sub-agent yet.",
 	"swarms.messageDeleted": "(deleted)",
+	"swarms.brief.show": "Show brief",
+	"swarms.brief.hide": "Hide brief",
 	"swarms.subAgent.requested": "waiting for a runner",
 	"swarms.subAgent.running": "running",
 	"swarms.subAgent.stopping": "stopping",

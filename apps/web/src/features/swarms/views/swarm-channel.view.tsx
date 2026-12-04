@@ -58,7 +58,24 @@ export function SwarmChannelView({ swarmId }: { swarmId: string }) {
 									<span className="font-medium text-ink">{message.author}</span>
 									<span>{message.when}</span>
 								</p>
-								<Markdown body={message.body} labels={markdownLabels()} />
+								{message.brief ? (
+									<details className="group">
+										<summary className="cursor-pointer list-none rounded-control text-sm focus-visible:outline-2">
+											<span>{message.brief.firstLine}</span>{" "}
+											<span className="text-accent-strong underline group-open:hidden">
+												{translate("swarms.brief.show")}
+											</span>
+											<span className="hidden text-accent-strong underline group-open:inline">
+												{translate("swarms.brief.hide")}
+											</span>
+										</summary>
+										<div className="pt-2">
+											<Markdown body={message.body} labels={markdownLabels()} />
+										</div>
+									</details>
+								) : (
+									<Markdown body={message.body} labels={markdownLabels()} />
+								)}
 							</li>
 						))}
 					</ul>

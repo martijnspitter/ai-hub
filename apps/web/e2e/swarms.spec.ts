@@ -106,6 +106,43 @@ test("a swarm channel is read-only: its sub-agents, their state and what they wr
 	await page.screenshot({ path: "test-results/swarm-channel.png", fullPage: true });
 });
 
+test("a sub-agent's brief is folded to its first line and opens on request; replies are not folded", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	const root = swarmMessage(
+		"msg_sub1",
+		"msg_sub1",
+		"Port the invoices\n\nUse the new client.\nDone when green.",
+		"2026-12-01T10:31:00Z",
+	);
+	const reply = swarmMessage("msg_r1", "msg_sub1", "Line one\nLine two", "2026-12-01T10:35:00Z");
+	await page.route("**/v1/swarms/swm_1", (route) =>
+		route.fulfill({ json: { ...swarm, sub_agents: [sub(1, "running")] } }),
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/threads/msg_sub1",
+		(route) =>
+			route.fulfill({
+				json: {
+					thread: { ...thread(root, 1, "2026-12-01T10:35:00Z"), kind: "swarm" },
+					messages: [root, reply],
+					next_cursor: null,
+				},
+			}),
+	);
+	await page.goto("/swarms/swm_1");
+	const region = page.getByRole("region", { name: "Anna's agent › sub-agent 1" });
+	await expect(region).toContainText("Port the invoices");
+	await expect(region.getByText("Done when green.")).toBeHidden();
+	await expect(region).toContainText("Line two");
+
+	await region.locator("summary").focus();
+	await page.keyboard.press("Enter");
+	await expect(region.getByText("Done when green.")).toBeVisible();
+	await expect(region.getByText("Hide brief")).toBeVisible();
+});
+
 test("the owner sets how the agent's swarms run", async ({ page }) => {
 	const stream = await mockLiveEventStream(page);
 	let settings: Settings = {

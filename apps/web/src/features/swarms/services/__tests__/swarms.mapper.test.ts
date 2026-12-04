@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { SwarmChannel, SwarmSettings } from "../../types/swarms.types";
 import {
+	foldedBrief,
 	parseMaxSubAgents,
 	swarmSettingsChange,
 	swarmSettingsForm,
@@ -77,6 +78,17 @@ describe("swarmSubAgentsViewModel", () => {
 			reason: "refused",
 			messages: [],
 		});
+	});
+});
+
+describe("foldedBrief", () => {
+	it("folds a brief of several lines to its first line", () => {
+		expect(foldedBrief("# Port the invoices\n\nUse the new client.\nDone when green.")).toEqual({
+			firstLine: "Port the invoices",
+		});
+	});
+	it("leaves a one-line brief alone", () => {
+		expect(foldedBrief("Port the invoices\n")).toBeNull();
 	});
 });
 

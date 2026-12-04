@@ -62,6 +62,8 @@ export interface SwarmMessageViewModel {
 	readonly author: string;
 	readonly when: string;
 	readonly body: string;
+	/** The brief of a sub-agent's thread (its root message) when it has more than one line: the first line, the rest folded (#219). */
+	readonly brief: { readonly firstLine: string } | null;
 }
 
 export interface SwarmSubAgentViewModel {
