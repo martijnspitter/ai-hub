@@ -210,9 +210,7 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 			agent_id: annasAgent.id,
 		}),
 	);
-	await expect(
-		page.getByText("No runners yet. Register a machine with hub daemon login."),
-	).toBeVisible();
+	await expect(page.getByText("No runner yet.")).toBeVisible();
 });
 
 test("the cockpit lists your thread grants and revokes one; a new grant is read again (#156)", async ({

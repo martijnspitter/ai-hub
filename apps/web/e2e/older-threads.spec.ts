@@ -86,6 +86,8 @@ test("a direct conversation pages back too; with one page there's nothing to loa
 	await expect(loadOlder(page)).toHaveCount(0);
 
 	await page.goto("/me");
-	await expect(page.getByText("No messages yet. Say hello below.")).toBeVisible();
+	await expect(
+		page.getByText("Say hello to your agent. It answers here, from your machine."),
+	).toBeVisible();
 	await expect(loadOlder(page)).toHaveCount(0);
 });

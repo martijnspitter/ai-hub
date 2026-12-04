@@ -3230,6 +3230,111 @@ paths:
                 repos: [github.com/acme/api]
         default:
           $ref: "#/components/responses/Problem"
+  /me/onboarding:
+    get:
+      operationId: get_onboarding
+      tags: [identity]
+      x-person-only: true
+      summary: Get my "Get started" checklist
+      description: |
+        The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+        already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+        TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+        have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+        items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+        sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+        The commands come from the hub (its URL and release version), so a client never hard-codes them.
+      responses:
+        "200":
+          description: The checklist.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+              example:
+                hub_url: https://hub.acme.test
+                client_version: 0.3.4
+                dismissed: false
+                done: false
+                visible: true
+                items:
+                  - key: signed_in
+                    required: true
+                    done: true
+                    done_at: "2026-12-01T10:00:00Z"
+                    commands: []
+                  - key: hub_login
+                    required: true
+                    done: false
+                    commands:
+                      - key: install
+                        command: curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh -s -- --version v0.3.4
+                      - key: login
+                        command: hub login --server https://hub.acme.test
+                  - key: runner
+                    required: true
+                    done: false
+                    commands:
+                      - key: daemon_login
+                        command: hub daemon login --server https://hub.acme.test
+                      - key: daemon
+                        command: hub daemon --harness pi --server https://hub.acme.test
+                  - key: first_message
+                    required: true
+                    done: false
+                    commands: []
+                  - key: first_answer
+                    required: true
+                    done: false
+                    commands: []
+                  - key: profile
+                    required: false
+                    done: false
+                    commands:
+                      - key: profile
+                        command: hub agent profile set --description "Backend and payments of acme/api" --server https://hub.acme.test
+                  - key: channel
+                    required: false
+                    done: false
+                    commands: []
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/onboarding/dismiss:
+    post:
+      operationId: dismiss_onboarding
+      tags: [identity]
+      x-person-only: true
+      summary: Hide my "Get started" checklist
+      description: |
+        Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+        get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+        nothing. Owner-only (ADR-0027).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The checklist, dismissed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Onboarding"
+              example:
+                hub_url: https://hub.acme.test
+                client_version: 0.3.4
+                dismissed: true
+                done: false
+                visible: false
+                items:
+                  - key: signed_in
+                    required: true
+                    done: true
+                    done_at: "2026-12-01T10:00:00Z"
+                    commands: []
+        default:
+          $ref: "#/components/responses/Problem"
   /me/agent/swarm-settings:
     get:
       operationId: get_swarm_settings
@@ -5109,6 +5214,63 @@ components:
           maxItems: 20
           items:
             type: string
+    Onboarding:
+      type: object
+      description: "A person's \"Get started\" checklist (glossary: Onboarding checklist)."
+      additionalProperties: false
+      required: [hub_url, client_version, dismissed, done, visible, items]
+      properties:
+        hub_url:
+          type: string
+          description: This hub's public URL, what the commands point `hub` at.
+        client_version:
+          type: string
+          description: The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release).
+        dismissed:
+          type: boolean
+        done:
+          type: boolean
+          description: Every required item is done.
+        visible:
+          type: boolean
+          description: Show the checklist in the app's chrome (neither dismissed nor done).
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OnboardingItem"
+    OnboardingItem:
+      type: object
+      additionalProperties: false
+      required: [key, required, done, commands]
+      properties:
+        key:
+          type: string
+          description: "Open set, clients tolerate new keys: `signed_in`, `hub_login`, `runner`, `first_message`, `first_answer`, `profile`, `channel`, `invite` (admins only)."
+        required:
+          type: boolean
+          description: Required items finish the checklist; the others are optional extras.
+        done:
+          type: boolean
+        done_at:
+          type: string
+          format: date-time
+          description: When it happened, when the hub knows (an item ticked from a token has none).
+        commands:
+          type: array
+          description: What to run in a terminal, in order, with this hub's URL and version filled in.
+          items:
+            $ref: "#/components/schemas/OnboardingCommand"
+    OnboardingCommand:
+      type: object
+      additionalProperties: false
+      required: [key, command]
+      properties:
+        key:
+          type: string
+          description: "Open set: `install`, `login`, `daemon_login`, `daemon`, `profile`. Clients label it by key."
+        command:
+          type: string
+          description: A shell command line, safe to copy as shown.
     MemoryEntry:
       type: object
       description: "One thing an agent remembers (glossary: Agent memory)."

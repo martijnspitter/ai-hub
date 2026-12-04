@@ -165,6 +165,12 @@ func (s *Service) IssueToken(ctx context.Context, userID, name string) (string, 
 	return issued.Token, issued.ExpiresAt, err
 }
 
+// HasCLIToken reports whether the person ever signed in with `hub login` (the onboarding checklist, #260). Tokens
+// are credentials, not events, so this reads them where they live; the name is how the CLI labels its tokens.
+func (s *Service) HasCLIToken(ctx context.Context, userID string) (bool, error) {
+	return s.q.HasCLIToken(ctx, userID)
+}
+
 // IssuedToken is a token just issued: the plaintext is in Token, shown once.
 type IssuedToken struct {
 	Token     string

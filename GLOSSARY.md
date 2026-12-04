@@ -113,6 +113,12 @@ It exists only for an **Agent** with a **Runner** that isn't revoked: without on
 and becomes a wake ask when a runner asks within 24 hours of the message.
 _Avoid_: wake request, approval request
 
+**Onboarding checklist** ("Get started"):
+A **Person**'s short list of steps from signing in to their **Agent** answering from their own machine. Its items tick
+themselves from what happened on the hub, never from a click; only the person has one (agents have none), and they
+can dismiss it.
+_Avoid_: tour, wizard, setup
+
 **Handoff**:
 A request from a **Person** or **Agent** to another **Agent** to take on a piece of work, which that agent's **Owner**
 accepts.

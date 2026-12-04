@@ -46,6 +46,11 @@ import { handoffActions, registerHandoffsFeature } from "@/features/handoffs";
 import { askActions, inboxActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { noticeActions, registerNoticesFeature } from "@/features/notices";
 import { notificationsActions, registerNotificationsFeature } from "@/features/notifications";
+import {
+	onboardingActions,
+	onboardingEventTypes,
+	registerOnboardingFeature,
+} from "@/features/onboarding";
 import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
@@ -87,6 +92,7 @@ export function bootstrapApp() {
 		...threadActions,
 		...listActions,
 		...askActions,
+		...onboardingActions,
 		...subAgentActions,
 	);
 
@@ -122,6 +128,7 @@ export function bootstrapApp() {
 					...profilesEventTypes,
 					...swarmsEventTypes,
 					...tasksEventTypes,
+					...onboardingEventTypes,
 					...workEventTypes,
 				],
 			}),
@@ -154,6 +161,7 @@ export function bootstrapApp() {
 	registerHandoffsFeature(container, bus);
 	registerTasksFeature(container, bus);
 	registerWorkFeature(container, bus);
+	registerOnboardingFeature(container, bus);
 	registerThemeFeature(container, bus);
 	registerCommandCentreFeature(container, bus, registry);
 	// A clicked notification opens its thread like any link does: through the nav.open action.

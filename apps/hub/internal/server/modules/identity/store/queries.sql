@@ -38,6 +38,11 @@ SELECT * FROM agents WHERE owner_user_id = $1 AND kind = 'personal';
 -- name: InsertToken :exec
 INSERT INTO api_tokens (id, user_id, kind, agent_id, token_hash, name, expires_at) VALUES ($1, $2, $3, $4, $5, $6, $7);
 
+-- name: HasCLIToken :one
+-- Whether the person ever signed in with `hub login`: a person token named "hub CLI…" (the CLI's default names), even
+-- if it expired or was revoked since. The onboarding checklist's "hub login" item ticks from it.
+SELECT EXISTS (SELECT 1 FROM api_tokens WHERE user_id = $1 AND kind = 'person' AND name LIKE 'hub CLI%');
+
 -- name: ActiveTokenByHash :one
 -- A token that works: not revoked, not expired, its person isn't deactivated, and the runner it was issued to (if
 -- any) isn't revoked.

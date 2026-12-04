@@ -1929,6 +1929,48 @@ type Message struct {
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
 type NextCursor = string
 
+// Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
+type Onboarding struct {
+	// ClientVersion The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release).
+	ClientVersion string `json:"client_version"`
+	Dismissed     bool   `json:"dismissed"`
+
+	// Done Every required item is done.
+	Done bool `json:"done"`
+
+	// HubUrl This hub's public URL, what the commands point `hub` at.
+	HubUrl string           `json:"hub_url"`
+	Items  []OnboardingItem `json:"items"`
+
+	// Visible Show the checklist in the app's chrome (neither dismissed nor done).
+	Visible bool `json:"visible"`
+}
+
+// OnboardingCommand defines model for OnboardingCommand.
+type OnboardingCommand struct {
+	// Command A shell command line, safe to copy as shown.
+	Command string `json:"command"`
+
+	// Key Open set: `install`, `login`, `daemon_login`, `daemon`, `profile`. Clients label it by key.
+	Key string `json:"key"`
+}
+
+// OnboardingItem defines model for OnboardingItem.
+type OnboardingItem struct {
+	// Commands What to run in a terminal, in order, with this hub's URL and version filled in.
+	Commands []OnboardingCommand `json:"commands"`
+	Done     bool                `json:"done"`
+
+	// DoneAt When it happened, when the hub knows (an item ticked from a token has none).
+	DoneAt *time.Time `json:"done_at,omitempty"`
+
+	// Key Open set, clients tolerate new keys: `signed_in`, `hub_login`, `runner`, `first_message`, `first_answer`, `profile`, `channel`, `invite` (admins only).
+	Key string `json:"key"`
+
+	// Required Required items finish the checklist; the others are optional extras.
+	Required bool `json:"required"`
+}
+
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
 	// Body Markdown. With cards, the summary line that clients without the card type show.
@@ -3414,6 +3456,23 @@ type ListWakeGrantsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// DismissOnboardingParams defines parameters for DismissOnboarding.
+type DismissOnboardingParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // DeleteMessageParams defines parameters for DeleteMessage.
@@ -5359,6 +5418,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
 	RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOnboarding Get my "Get started" checklist
+	//
+	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+	// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+	// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+	// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+	// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+	// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+	// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+	//
+	// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+	GetOnboarding(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// DismissOnboarding Hide my "Get started" checklist
+	//
+	// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+	// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+	// nothing. Owner-only (ADR-0027).
+	//
+	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+	DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// DeleteMessage Delete a message
 	//
@@ -7800,6 +7881,48 @@ func (c *Client) ListWakeGrants(ctx context.Context, params *ListWakeGrantsParam
 // Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
 func (c *Client) RevokeWakeGrant(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeWakeGrantRequest(c.Server, grantId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOnboarding Get my "Get started" checklist
+//
+// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+//
+// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+func (c *Client) GetOnboarding(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOnboardingRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// DismissOnboarding Hide my "Get started" checklist
+//
+// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+// nothing. Owner-only (ADR-0027).
+//
+// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+func (c *Client) DismissOnboarding(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewDismissOnboardingRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -13345,6 +13468,106 @@ func NewRevokeWakeGrantRequest(server string, grantId string) (*http.Request, er
 	return req, nil
 }
 
+// NewGetOnboardingRequest constructs an http.Request for the GetOnboarding method
+func NewGetOnboardingRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/onboarding"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewDismissOnboardingRequest constructs an http.Request for the DismissOnboarding method
+func NewDismissOnboardingRequest(server string, params *DismissOnboardingParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/onboarding/dismiss"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewDeleteMessageRequest constructs an http.Request for the DeleteMessage method
 func NewDeleteMessageRequest(server string, messageId MessageId, params *DeleteMessageParams) (*http.Request, error) {
 	var err error
@@ -17307,6 +17530,32 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with DELETE /me/agent/wake-grants/{grant_id} (the `RevokeWakeGrant` operationId).
 	RevokeWakeGrantWithResponse(ctx context.Context, grantId string, reqEditors ...RequestEditorFn) (*RevokeWakeGrantResponse, error)
 
+	// GetOnboardingWithResponse Get my "Get started" checklist
+	//
+	// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+	// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+	// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+	// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+	// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+	// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+	// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+	GetOnboardingWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOnboardingResponse, error)
+
+	// DismissOnboardingWithResponse Hide my "Get started" checklist
+	//
+	// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+	// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+	// nothing. Owner-only (ADR-0027).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+	DismissOnboardingWithResponse(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*DismissOnboardingResponse, error)
+
 	// DeleteMessageWithResponse Delete a message
 	//
 	// Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -21199,6 +21448,102 @@ func (r RevokeWakeGrantResponse) ContentType() string {
 	return ""
 }
 
+type GetOnboardingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Onboarding
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOnboardingResponse) GetJSON200() *Onboarding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOnboardingResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOnboardingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOnboardingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOnboardingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOnboardingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type DismissOnboardingResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Onboarding
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r DismissOnboardingResponse) GetJSON200() *Onboarding {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r DismissOnboardingResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r DismissOnboardingResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r DismissOnboardingResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r DismissOnboardingResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r DismissOnboardingResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type DeleteMessageResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -24544,6 +24889,44 @@ func (c *ClientWithResponses) RevokeWakeGrantWithResponse(ctx context.Context, g
 	return ParseRevokeWakeGrantResponse(rsp)
 }
 
+// GetOnboardingWithResponse Get my "Get started" checklist
+//
+// The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+// already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+// TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+// have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+// items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+// sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+// The commands come from the hub (its URL and release version), so a client never hard-codes them.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/onboarding (the `GetOnboarding` operationId).
+func (c *ClientWithResponses) GetOnboardingWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOnboardingResponse, error) {
+	rsp, err := c.GetOnboarding(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOnboardingResponse(rsp)
+}
+
+// DismissOnboardingWithResponse Hide my "Get started" checklist
+//
+// Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+// get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+// nothing. Owner-only (ADR-0027).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/onboarding/dismiss (the `DismissOnboarding` operationId).
+func (c *ClientWithResponses) DismissOnboardingWithResponse(ctx context.Context, params *DismissOnboardingParams, reqEditors ...RequestEditorFn) (*DismissOnboardingResponse, error) {
+	rsp, err := c.DismissOnboarding(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseDismissOnboardingResponse(rsp)
+}
+
 // DeleteMessageWithResponse Delete a message
 //
 // Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
@@ -27810,6 +28193,72 @@ func ParseRevokeWakeGrantResponse(rsp *http.Response) (*RevokeWakeGrantResponse,
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOnboardingResponse parses an HTTP response from a GetOnboardingWithResponse call
+func ParseGetOnboardingResponse(rsp *http.Response) (*GetOnboardingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOnboardingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Onboarding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseDismissOnboardingResponse parses an HTTP response from a DismissOnboardingWithResponse call
+func ParseDismissOnboardingResponse(rsp *http.Response) (*DismissOnboardingResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &DismissOnboardingResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Onboarding
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

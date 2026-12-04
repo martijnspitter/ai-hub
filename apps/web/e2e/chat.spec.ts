@@ -52,7 +52,9 @@ test("DM your agent: a multi-line message starts the conversation, and the agent
 	await mockConversationThreads(page, "spc_self", []);
 
 	await page.goto("/me");
-	await expect(page.getByText("No messages yet. Say hello below.")).toBeVisible();
+	await expect(
+		page.getByText("Say hello to your agent. It answers here, from your machine."),
+	).toBeVisible();
 	await mockConversations(page, [self]); // what the hub lists once the first message started it
 	const composer = page.getByRole("combobox", { name: "Message Anna's agent" });
 	await composer.fill("Can you check **#27**?");

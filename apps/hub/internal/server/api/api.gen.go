@@ -1931,6 +1931,48 @@ type Message struct {
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
 type NextCursor = string
 
+// Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
+type Onboarding struct {
+	// ClientVersion The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release).
+	ClientVersion string `json:"client_version"`
+	Dismissed     bool   `json:"dismissed"`
+
+	// Done Every required item is done.
+	Done bool `json:"done"`
+
+	// HubUrl This hub's public URL, what the commands point `hub` at.
+	HubUrl string           `json:"hub_url"`
+	Items  []OnboardingItem `json:"items"`
+
+	// Visible Show the checklist in the app's chrome (neither dismissed nor done).
+	Visible bool `json:"visible"`
+}
+
+// OnboardingCommand defines model for OnboardingCommand.
+type OnboardingCommand struct {
+	// Command A shell command line, safe to copy as shown.
+	Command string `json:"command"`
+
+	// Key Open set: `install`, `login`, `daemon_login`, `daemon`, `profile`. Clients label it by key.
+	Key string `json:"key"`
+}
+
+// OnboardingItem defines model for OnboardingItem.
+type OnboardingItem struct {
+	// Commands What to run in a terminal, in order, with this hub's URL and version filled in.
+	Commands []OnboardingCommand `json:"commands"`
+	Done     bool                `json:"done"`
+
+	// DoneAt When it happened, when the hub knows (an item ticked from a token has none).
+	DoneAt *time.Time `json:"done_at,omitempty"`
+
+	// Key Open set, clients tolerate new keys: `signed_in`, `hub_login`, `runner`, `first_message`, `first_answer`, `profile`, `channel`, `invite` (admins only).
+	Key string `json:"key"`
+
+	// Required Required items finish the checklist; the others are optional extras.
+	Required bool `json:"required"`
+}
+
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
 	// Body Markdown. With cards, the summary line that clients without the card type show.
@@ -3418,6 +3460,23 @@ type ListWakeGrantsParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// DismissOnboardingParams defines parameters for DismissOnboarding.
+type DismissOnboardingParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // DeleteMessageParams defines parameters for DeleteMessage.
 type DeleteMessageParams struct {
 	// IfMatch The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
@@ -4560,6 +4619,12 @@ type ServerInterface interface {
 	// RevokeWakeGrant Revoke a thread grant
 	// (DELETE /me/agent/wake-grants/{grant_id})
 	RevokeWakeGrant(w http.ResponseWriter, r *http.Request, grantId string)
+	// GetOnboarding Get my "Get started" checklist
+	// (GET /me/onboarding)
+	GetOnboarding(w http.ResponseWriter, r *http.Request)
+	// DismissOnboarding Hide my "Get started" checklist
+	// (POST /me/onboarding/dismiss)
+	DismissOnboarding(w http.ResponseWriter, r *http.Request, params DismissOnboardingParams)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params DeleteMessageParams)
@@ -9050,6 +9115,122 @@ func (siw *ServerInterfaceWrapper) RevokeWakeGrant(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetOnboarding operation middleware
+func (siw *ServerInterfaceWrapper) GetOnboarding(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOnboarding(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// DismissOnboarding operation middleware
+func (siw *ServerInterfaceWrapper) DismissOnboarding(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params DismissOnboardingParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.DismissOnboarding(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // DeleteMessage operation middleware
 func (siw *ServerInterfaceWrapper) DeleteMessage(w http.ResponseWriter, r *http.Request) {
 
@@ -12474,6 +12655,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks/{task_id}/cancel", wrapper.CancelTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/wake-grants/{grant_id}", wrapper.RevokeWakeGrant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/profile", wrapper.SetAgentProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/onboarding", wrapper.GetOnboarding)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/onboarding/dismiss", wrapper.DismissOnboarding)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.GetSwarmSettings)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.SetSwarmSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
@@ -15187,6 +15370,83 @@ func (response RevokeWakeGrantdefaultApplicationProblemPlusJSONResponse) VisitRe
 	return err
 }
 
+type GetOnboardingRequestObject struct {
+}
+
+type GetOnboardingResponseObject interface {
+	VisitGetOnboardingResponse(w http.ResponseWriter) error
+}
+
+type GetOnboarding200JSONResponse Onboarding
+
+func (response GetOnboarding200JSONResponse) VisitGetOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOnboardingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOnboardingdefaultApplicationProblemPlusJSONResponse) VisitGetOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissOnboardingRequestObject struct {
+	Params DismissOnboardingParams
+}
+
+type DismissOnboardingResponseObject interface {
+	VisitDismissOnboardingResponse(w http.ResponseWriter) error
+}
+
+type DismissOnboarding200JSONResponse Onboarding
+
+func (response DismissOnboarding200JSONResponse) VisitDismissOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type DismissOnboardingdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response DismissOnboardingdefaultApplicationProblemPlusJSONResponse) VisitDismissOnboardingResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type DeleteMessageRequestObject struct {
 	MessageId MessageId `json:"message_id"`
 	Params    DeleteMessageParams
@@ -16896,6 +17156,12 @@ type StrictServerInterface interface {
 	// RevokeWakeGrant Revoke a thread grant
 	// (DELETE /me/agent/wake-grants/{grant_id})
 	RevokeWakeGrant(ctx context.Context, request RevokeWakeGrantRequestObject) (RevokeWakeGrantResponseObject, error)
+	// GetOnboarding Get my "Get started" checklist
+	// (GET /me/onboarding)
+	GetOnboarding(ctx context.Context, request GetOnboardingRequestObject) (GetOnboardingResponseObject, error)
+	// DismissOnboarding Hide my "Get started" checklist
+	// (POST /me/onboarding/dismiss)
+	DismissOnboarding(ctx context.Context, request DismissOnboardingRequestObject) (DismissOnboardingResponseObject, error)
 	// DeleteMessage Delete a message
 	// (DELETE /messages/{message_id})
 	DeleteMessage(ctx context.Context, request DeleteMessageRequestObject) (DeleteMessageResponseObject, error)
@@ -18850,6 +19116,56 @@ func (sh *strictHandler) RevokeWakeGrant(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeWakeGrantResponseObject); ok {
 		if err := validResponse.VisitRevokeWakeGrantResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOnboarding operation middleware
+func (sh *strictHandler) GetOnboarding(w http.ResponseWriter, r *http.Request) {
+	var request GetOnboardingRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOnboarding(ctx, request.(GetOnboardingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOnboarding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOnboardingResponseObject); ok {
+		if err := validResponse.VisitGetOnboardingResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// DismissOnboarding operation middleware
+func (sh *strictHandler) DismissOnboarding(w http.ResponseWriter, r *http.Request, params DismissOnboardingParams) {
+	var request DismissOnboardingRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.DismissOnboarding(ctx, request.(DismissOnboardingRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "DismissOnboarding")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(DismissOnboardingResponseObject); ok {
+		if err := validResponse.VisitDismissOnboardingResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

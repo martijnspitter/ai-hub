@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { RunnerCommandsView } from "@/features/onboarding";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -53,7 +54,7 @@ export function AgentCockpitView() {
 					</div>
 				)}
 				{viewModel.runners.status === "ready" && viewModel.runners.list.length === 0 && (
-					<p className="text-ink-muted">{translate("agent.runners.empty")}</p>
+					<RunnerCommandsView />
 				)}
 				<ul aria-label={translate("agent.runners.title")} className="flex flex-col gap-2">
 					{viewModel.runners.list.map((runner) => (

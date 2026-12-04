@@ -27,6 +27,9 @@ import (
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi"
 	messagingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store"
+	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
+	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
+	onboardingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/store"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
 	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/store"
@@ -46,6 +49,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretguard"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/webembed"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 )
 
 // askExpiryInterval is how often the hub expires asks whose deadline passed.
@@ -102,8 +106,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...),
+		Projectors: append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
@@ -113,6 +117,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Upcasters: inboxstore.Upcasters(),
 		Logger:    logger,
 	})
+	if err := backfillOnboarding(ctx, pool, events); err != nil {
+		pool.Close()
+		return nil, err
+	}
 	identity := identityapp.New(events, pool, nil,
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}),
 		identityapp.WithInstanceID(instanceID))
@@ -124,6 +132,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
 	memory := memoryapp.New(events, pool, identity)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
+	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
 		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
@@ -162,6 +171,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Sessions: sessionshttp.New(sessions),
 		// Agent memory (#84): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
 		Memory: memoryhttp.New(memory),
+		// The "Get started" checklist (#260): a read model of facts other modules' events already hold; the person's
+		// own only (events scoped actor:<user id>).
+		Onboarding: onboardinghttp.New(onboarding),
 		// Tasks (#174, ADR-0010): a thread with state, claimed with a lease. Org-visible, like channels.
 		Tasks: taskshttp.New(tasks),
 		// Swarms (#175): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
@@ -185,6 +197,31 @@ func (m sessionModes) HeldMode(ctx context.Context, a auth.Actor, ref string) (s
 		return s.HeldMode(ctx, a, ref)
 	}
 	return "", ""
+}
+
+// backfillOnboarding fills the onboarding read model of a hub that had people before it existed (migration 00034):
+// no checklist rows but people means the projector never saw their events, so it replays the log once. Later
+// starts find rows and do nothing.
+func backfillOnboarding(ctx context.Context, pool *pgxpool.Pool, events *eventstore.Store) error {
+	var rows, people int
+	if err := pool.QueryRow(ctx, `SELECT (SELECT count(*) FROM onboarding_progress), (SELECT count(*) FROM users)`).Scan(&rows, &people); err != nil {
+		return err
+	}
+	if rows > 0 || people == 0 {
+		return nil
+	}
+	_, err := events.Rebuild(ctx, "onboarding")
+	return err
+}
+
+// onboardingConfig is what the onboarding checklist's commands are built from: this hub's URL and, for a release
+// build, its version (a dev or untagged build has no release to install).
+func onboardingConfig(cfg config.Config) onboardingapp.Config {
+	out := onboardingapp.Config{HubURL: cfg.HTTP.PublicURL}
+	if v := buildinfo.Get().Version; buildinfo.IsRelease(v) {
+		out.Version = v
+	}
+	return out
 }
 
 // swarmChannels gives the swarms module its swarm channels, through messaging.

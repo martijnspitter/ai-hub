@@ -6,6 +6,7 @@ import { AgentCockpitView } from "@/features/agent";
 import { ChannelListView } from "@/features/channels";
 import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
+import { GetStartedView } from "@/features/onboarding";
 import { AgentProfileView } from "@/features/profiles";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
 import { SwarmChannelView, SwarmSettingsView } from "@/features/swarms";
@@ -117,6 +118,13 @@ const inboxRoute = createRoute({
 	component: InboxView,
 });
 
+// The "Get started" checklist (#260). Its entry point is a card on the home page; move the link when the sidebar is decided.
+const getStartedRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/get-started",
+	component: GetStartedView,
+});
+
 // Your agent's cockpit: its presence, runners and sessions (#16).
 const agentRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -186,6 +194,7 @@ const routeTree = rootRoute.addChildren([
 	threadRoute,
 	overviewRoute,
 	inboxRoute,
+	getStartedRoute,
 	agentRoute,
 	swarmSettingsRoute,
 	swarmRoute,
