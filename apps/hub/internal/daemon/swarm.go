@@ -144,15 +144,33 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	state, usage := client.SubAgentEndStateFailed, Usage{}
 	defer func() { d.finishSubAgent(sw.Id, sub.Number, state, usage, "", log) }()
 
+	// A stop that arrives while the sub-agent is still starting (its session, its worktree) is a stop, not a failure.
+	stoppedEarly := func() bool { return runCtx.Err() != nil && ctx.Err() == nil }
 	c, err := d.start(runCtx, sub.ThreadId, client.WakeModeWork)
 	if err != nil {
+		if stoppedEarly() {
+			state = client.SubAgentEndStateStopped
+			return
+		}
 		log.ErrorContext(ctx, "couldn't start the sub-agent's session", "error", err)
 		return
+	}
+	if d.cfg.BeforeSubAgentWorktree != nil {
+		d.cfg.BeforeSubAgentWorktree()
 	}
 	dir, branch, err := d.worktree(runCtx, sub.ThreadId)
 	if err != nil {
 		d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
+		if stoppedEarly() {
+			state = client.SubAgentEndStateStopped
+			return
+		}
 		log.ErrorContext(ctx, "couldn't make the sub-agent's worktree", "error", err)
+		return
+	}
+	if stoppedEarly() {
+		d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
+		state = client.SubAgentEndStateStopped
 		return
 	}
 	model := d.model(runCtx, true)

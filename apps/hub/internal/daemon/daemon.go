@@ -46,15 +46,18 @@ type Config struct {
 	SubAgentModel string        // the model its sub-agents run on; "" for the harness's default
 	MaxSubAgents  int           // sub-agents that run at once on this machine (default 4)
 	SwarmPoll     time.Duration // how often it looks for sub-agents to start or stop (default 5s)
-	SwarmKeySkew  time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
-	SwarmKeyFile  string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
-	MaxParallel   int           // turns that run at once, in different threads (default 2)
-	FreshFor      time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
-	Hold          time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
-	Poll          time.Duration // the inbox long-poll (default 30s)
-	StopPoll      time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
-	MaxAttempts   int           // failed turns for an item before the daemon gives up on it (default 3)
-	Logger        *slog.Logger
+	// BeforeSubAgentWorktree, for tests only, runs before a sub-agent's worktree is made: it widens the window in which
+	// a stop arrives while the sub-agent is still starting.
+	BeforeSubAgentWorktree func()
+	SwarmKeySkew           time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
+	SwarmKeyFile           string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
+	MaxParallel            int           // turns that run at once, in different threads (default 2)
+	FreshFor               time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
+	Hold                   time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
+	Poll                   time.Duration // the inbox long-poll (default 30s)
+	StopPoll               time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
+	MaxAttempts            int           // failed turns for an item before the daemon gives up on it (default 3)
+	Logger                 *slog.Logger
 
 	// Runner, when set, makes the daemon report its status as a runner (#11): working while turns run, else idle,
 	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
