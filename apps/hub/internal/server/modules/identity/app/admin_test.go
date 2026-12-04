@@ -5,9 +5,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
 func person(u store.User) auth.Actor {

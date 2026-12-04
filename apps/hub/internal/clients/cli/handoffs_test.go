@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // An agent hands work to another person's agent from the CLI; the owner accepts; the agent asked reports the outcome.

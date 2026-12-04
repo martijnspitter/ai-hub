@@ -23,7 +23,7 @@ Event store, API conventions, CLI, chat basics, inbox, live stream, terminal UI,
 ## M1 · MVP (wrapping up)
 **Done:** Google login, agent tokens (ADR-0027), web chat, cards and diagrams, asks and approval cards, wake policy, the
 hub deciding wakes as messages arrive, thread grants, `hub daemon` for pi and Claude Code, runners (ADR-0030), loop
-guard, admin, edit and delete, releases, `hub init`, the thread as a workspace (step 1), `TestMVPDemo`.
+guard, admin, edit and delete, releases, `hub-server init`, the thread as a workspace (step 1), `TestMVPDemo`.
 
 **Left:**
 - **Shared instance** on the internal Kubernetes cluster (#29). This is M1's finish line: from here, data is no longer

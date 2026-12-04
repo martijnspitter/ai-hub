@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/apispec"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 func facts(data string) Card { return Card{Type: "facts", Version: 1, Data: json.RawMessage(data)} }

@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Tasks (#174, ADR-0010): granular claimable work, a thread with state. `hub tasks` lists them, `hub tasks create`

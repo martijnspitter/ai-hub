@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func createTask(t *testing.T, c *client.ClientWithResponses, threadID, title string, dependsOn ...string) client.Task {

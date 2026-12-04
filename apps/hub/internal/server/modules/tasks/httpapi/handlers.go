@@ -6,10 +6,10 @@ import (
 	"encoding/json"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
 // Tasks serves the task operations.

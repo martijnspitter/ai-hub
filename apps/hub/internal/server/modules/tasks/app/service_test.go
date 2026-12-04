@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/tasks/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 )
 
 // directory knows nobody: tasks only need it to show who is in them.

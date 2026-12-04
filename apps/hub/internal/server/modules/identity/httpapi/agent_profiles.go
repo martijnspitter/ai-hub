@@ -3,9 +3,9 @@ package httpapi
 import (
 	"context"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
 // Agent profiles (#172): everyone reads them; the owner writes their agent's (`x-person-only` in the spec).

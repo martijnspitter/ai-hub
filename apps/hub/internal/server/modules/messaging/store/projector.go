@@ -6,8 +6,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
 // Projector keeps spaces, members (a direct conversation's participants), threads and messages in step with the log (in the command's transaction).

@@ -7,7 +7,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Agent profiles (#172, glossary: Profile, Expertise): what the owner writes about their agent so people and agents

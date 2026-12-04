@@ -10,12 +10,12 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 )
 
 // directory stands in for the identity module behind the auth.Directory port.

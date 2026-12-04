@@ -5,7 +5,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Handoffs (#173, glossary): a person or agent asks another agent to take on a piece of work, and that agent's owner

@@ -6,11 +6,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
-	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Other modules' events; their payloads are the contract read here.

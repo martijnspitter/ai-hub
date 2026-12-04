@@ -3,7 +3,7 @@ package domain
 import (
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
 // Approval cards (#90, ADR-0026): approve asks, wake asks and choice asks with a few options show as an approval@1

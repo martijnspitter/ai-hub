@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Work for someone else runs only isolated (#173, #182, ADR-0029): Bob hands off work to Anna's agent, Anna accepts it

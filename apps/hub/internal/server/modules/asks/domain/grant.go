@@ -3,7 +3,7 @@ package domain
 import (
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Thread grants (#156, ADR-0008): the owner answers a talk wake ask with "approve for this thread", and follow-ups

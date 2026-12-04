@@ -5,8 +5,8 @@ package auth
 import (
 	"context"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Kind of actor.

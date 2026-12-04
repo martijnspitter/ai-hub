@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
 func facts(kind string, options ...string) ApprovalFacts {

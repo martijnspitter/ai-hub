@@ -1,10 +1,10 @@
-// Command hub is the single AI Hub binary: server, daemon, TUI and CLI (ADR-0014).
+// Command hub is what people and agents install: the CLI, the runner (hub daemon) and the terminal UI (ADR-0031).
 package main
 
 import (
 	"os"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cli"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/cli"
 )
 
 func main() {

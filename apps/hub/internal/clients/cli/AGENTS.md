@@ -1,20 +1,20 @@
-# internal/cli — the `hub` command
+# internal/clients/cli — the `hub` command
 
-- **No `net/http` here** (depguard). Talk to the hub only through the generated client (`internal/client`);
-  hand-written helpers live in `internal/client/session.go` (credentials, Hub-* headers, status constants) and
-  `internal/client/events.go` (`FollowEvents`: reads the SSE event stream).
+- **No `net/http` here** (depguard). Talk to the hub only through the generated client (`internal/shared/client`);
+  hand-written helpers live in `internal/shared/client/session.go` (credentials, Hub-* headers, status constants) and
+  `internal/shared/client/events.go` (`FollowEvents`: reads the SSE event stream).
 - Every command supports `--json`. Human output goes to stdout, errors as `error: …` + `hint: …` to stderr.
 - **Exit codes are a contract** (`exitcode.go`): only add, never renumber. API problems map to them in `client.go`
   (`exitCodeFor`); the hub skill documents them for agents.
 - Writes send a fresh Idempotency-Key per invocation (`--idempotency-key` to retry).
 - Message text: args, or stdin with `-` / when piped (agents use heredocs). Cards: `--card <type>=@file.json` or
   `=-` (then the text must be in args). Output prints a card's `text` from the hub; `hub watch` reads event payloads,
-  which hold only card data, so it renders them with `internal/cards` (the one text renderer).
-- **Text from the hub is sanitized** (`internal/termsafe`, #116): `runWith` wraps stdout and stderr, so control
+  which hold only card data, so it renders them with `internal/shared/cards` (the one text renderer).
+- **Text from the hub is sanitized** (`internal/shared/termsafe`, #116): `runWith` wraps stdout and stderr, so control
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
-  data and passes unchanged; `hub serve` logs to the raw stderr.
+  data and passes unchanged; `hub-server serve` logs to the raw stderr.
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
-- **`hub init`** (`init.go`) writes a hosted hub's configuration, which holds secrets: questions on stderr, answers
+- **`hub-server init`** (`init.go`) writes a hosted hub's configuration, which holds secrets: questions on stderr, answers
   on stdin, refused when stdin isn't a terminal; secrets read without echo (`system.readSecret`) and never shown back;
   the env file is 0600 and never inside a git working tree; the Kubernetes Secret is never printed to a terminal.
   It validates the answers with the server's own rules (`config.Load`). Tests use fake values that don't look like

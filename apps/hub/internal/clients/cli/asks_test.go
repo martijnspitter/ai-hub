@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 var askID = regexp.MustCompile(`ask_[0-9a-z]{26}`)

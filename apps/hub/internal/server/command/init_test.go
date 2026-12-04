@@ -1,4 +1,4 @@
-package cli
+package command
 
 import (
 	"bufio"
@@ -12,12 +12,13 @@ import (
 
 	"go.yaml.in/yaml/v3"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google/googletest"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google/googletest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/exitcode"
 )
 
 // Fake values only: none of them may look like a real credential (AGENTS.md rule 8), and none may show up in what
-// hub init prints. Failure messages name the settings that differ, never their values.
+// hub-server init prints. Failure messages name the settings that differ, never their values.
 const (
 	initWebSecret    = "test-web-client-secret"
 	initDeviceSecret = "test-device-client-secret"
@@ -25,7 +26,7 @@ const (
 	initDatabaseURL  = "postgres://hub:" + initDBPassword + "@db.internal:5432/hub?sslmode=require"
 )
 
-// initAnswers are a person's answers to hub init, one per line.
+// initAnswers are a person's answers to hub-server init, one per line.
 func initAnswers(lines ...string) string { return strings.Join(lines, "\n") + "\n" }
 
 var validInitAnswers = []string{
@@ -41,7 +42,7 @@ var validInitAnswers = []string{
 	"n",               // don't check a running hub now
 }
 
-// runInit runs hub init at a fake terminal (stdin answers, stderr prompts) with sys.
+// runInit runs hub-server init at a fake terminal (stdin answers, stderr prompts) with sys.
 func runInit(t *testing.T, sys system, answers string, args ...string) (int, string, string) {
 	t.Helper()
 	var out, errOut bytes.Buffer
@@ -58,7 +59,7 @@ func assertNoSecrets(t *testing.T, where, text string) {
 	}
 }
 
-// readEnvFile parses KEY=value lines the way a shell would for the values hub init writes.
+// readEnvFile parses KEY=value lines the way a shell would for the values hub-server init writes.
 func readEnvFile(t *testing.T, path string) map[string]string {
 	t.Helper()
 	raw, err := os.ReadFile(path)
@@ -85,8 +86,8 @@ func TestHubInitWritesTheServerConfigurationReadableOnlyByItsOwner(t *testing.T)
 	dir := t.TempDir()
 	t.Setenv("HUB_CONFIG_DIR", dir)
 	code, out, errOut := runInit(t, testSystem(true), initAnswers(validInitAnswers...))
-	if code != ExitOK {
-		t.Fatalf("hub init: %d %q", code, errOut)
+	if code != exitcode.OK {
+		t.Fatalf("hub-server init: %d %q", code, errOut)
 	}
 	assertNoSecrets(t, "stdout", out)
 	assertNoSecrets(t, "stderr", errOut)
@@ -95,7 +96,7 @@ func TestHubInitWritesTheServerConfigurationReadableOnlyByItsOwner(t *testing.T)
 		"TVs and Limited Input devices",
 		"HUB_GOOGLE_CLIENT_SECRET=(set, hidden)",
 		"HUB_DATABASE_URL=postgres://hub@db.internal:5432/hub (password and options hidden)",
-		"hub init --check --server https://hub.acme.test",
+		"hub-server init --check --server https://hub.acme.test",
 	} {
 		if !strings.Contains(errOut, want) {
 			t.Errorf("stderr misses %q:\n%s", want, errOut)
@@ -128,8 +129,8 @@ func TestHubInitWritesTheServerConfigurationReadableOnlyByItsOwner(t *testing.T)
 	before, _ := os.ReadFile(path)
 	code, _, errOut = runInit(t, testSystem(true), initAnswers("n"))
 	after, _ := os.ReadFile(path)
-	if code != ExitError || !strings.Contains(errOut, "exists. Replace it?") || !bytes.Equal(before, after) {
-		t.Fatalf("hub init over an existing file: %d %q", code, errOut)
+	if code != exitcode.Error || !strings.Contains(errOut, "exists. Replace it?") || !bytes.Equal(before, after) {
+		t.Fatalf("hub-server init over an existing file: %d %q", code, errOut)
 	}
 }
 
@@ -147,8 +148,8 @@ func TestHubInitAsksAgainUntilTheAnswersWork(t *testing.T) {
 		initDatabaseURL, "n",
 	)
 	code, _, errOut := runInit(t, testSystem(true), initAnswers(answers...), "--out", filepath.Join(dir, "team.env"))
-	if code != ExitOK {
-		t.Fatalf("hub init: %d %q", code, errOut)
+	if code != exitcode.OK {
+		t.Fatalf("hub-server init: %d %q", code, errOut)
 	}
 	for _, want := range []string{"not an absolute URL", "needs https", "without a path", "an allow-list is required", "not a Postgres URL"} {
 		if !strings.Contains(errOut, want) {
@@ -161,7 +162,7 @@ func TestHubInitAsksAgainUntilTheAnswersWork(t *testing.T) {
 
 	// Ctrl-D stops without writing anything.
 	code, _, errOut = runInit(t, testSystem(true), "https://hub.acme.test\n", "--out", filepath.Join(dir, "other.env"))
-	if _, err := os.Stat(filepath.Join(dir, "other.env")); code != ExitError || !strings.Contains(errOut, "nothing written") || err == nil {
+	if _, err := os.Stat(filepath.Join(dir, "other.env")); code != exitcode.Error || !strings.Contains(errOut, "nothing written") || err == nil {
 		t.Fatalf("cancelled: %d %q %v", code, errOut, err)
 	}
 }
@@ -180,8 +181,8 @@ func TestHubInitReadsSecretsWithoutEcho(t *testing.T) {
 		"device-client-id.apps.example.test", "acme.test", "", "n")
 	path := filepath.Join(t.TempDir(), "hub.env")
 	code, out, errOut := runInit(t, sys, answers, "--out", path)
-	if code != ExitOK || len(hidden) != 3 {
-		t.Fatalf("hub init: %d %q, read without echo: %d", code, errOut, len(hidden))
+	if code != exitcode.OK || len(hidden) != 3 {
+		t.Fatalf("hub-server init: %d %q, read without echo: %d", code, errOut, len(hidden))
 	}
 	assertNoSecrets(t, "stdout", out)
 	assertNoSecrets(t, "stderr", errOut)
@@ -196,8 +197,8 @@ func TestHubInitPrintsAKubernetesSecret(t *testing.T) {
 	answers := append([]string{}, validInitAnswers...)
 	answers[1] = "" // a container listens on 0.0.0.0:8080 by default
 	code, out, errOut := runInit(t, testSystem(true), initAnswers(answers...), "--kubernetes-secret", "ai-hub")
-	if code != ExitOK {
-		t.Fatalf("hub init --kubernetes-secret: %d %q", code, errOut)
+	if code != exitcode.OK {
+		t.Fatalf("hub-server init --kubernetes-secret: %d %q", code, errOut)
 	}
 	assertNoSecrets(t, "stderr", errOut)
 	var secret struct {
@@ -215,22 +216,22 @@ func TestHubInitPrintsAKubernetesSecret(t *testing.T) {
 		t.Fatalf("secret: %s %s %v, settings %d", secret.APIVersion, secret.Kind, secret.Metadata, len(secret.StringData))
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 0 {
-		t.Fatalf("hub init --kubernetes-secret wrote files: %v", entries)
+		t.Fatalf("hub-server init --kubernetes-secret wrote files: %v", entries)
 	}
 
 	// Never onto a terminal, where everyone behind the screen reads it.
 	sys := testSystem(true)
 	sys.outputIsTerminal = func(io.Writer) bool { return true }
 	code, out, errOut = runInit(t, sys, initAnswers(validInitAnswers...), "--kubernetes-secret", "ai-hub")
-	if code != ExitUsage || out != "" || !strings.Contains(errOut, "> hub-secret.yaml") {
+	if code != exitcode.Usage || out != "" || !strings.Contains(errOut, "> hub-secret.yaml") {
 		t.Fatalf("to a terminal: %d, %d bytes on stdout, %q", code, len(out), errOut)
 	}
 }
 
 func TestHubInitRefusesWhatWouldLeakTheConfiguration(t *testing.T) {
-	// Not at a terminal: hub init is for a person.
+	// Not at a terminal: hub-server init is for a person.
 	code, _, errOut := runInit(t, testSystem(false), initAnswers(validInitAnswers...), "--out", filepath.Join(t.TempDir(), "hub.env"))
-	if code != ExitUsage || !strings.Contains(errOut, "terminal") {
+	if code != exitcode.Usage || !strings.Contains(errOut, "terminal") {
 		t.Fatalf("without a terminal: %d %q", code, errOut)
 	}
 	// Never into a git repository.
@@ -240,7 +241,7 @@ func TestHubInitRefusesWhatWouldLeakTheConfiguration(t *testing.T) {
 	}
 	path := filepath.Join(repo, "deploy", "hub.env")
 	code, _, errOut = runInit(t, testSystem(true), initAnswers(validInitAnswers...), "--out", path)
-	if _, err := os.Stat(path); code != ExitUsage || !strings.Contains(errOut, "inside the git repository") || err == nil {
+	if _, err := os.Stat(path); code != exitcode.Usage || !strings.Contains(errOut, "inside the git repository") || err == nil {
 		t.Fatalf("into a repository: %d %q %v", code, errOut, err)
 	}
 }
@@ -249,19 +250,19 @@ func TestHubInitCheckTellsWhetherAHubIsReadyForATeam(t *testing.T) {
 	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
 	hosted := startGoogleHub(t, googletest.New(t))
 	code, out, errOut := run(t, "init", "--check", "--server", hosted)
-	if code != ExitOK || !strings.Contains(out, "✓ ready (/readyz)") || !strings.Contains(out, "✓ production mode") ||
+	if code != exitcode.OK || !strings.Contains(out, "✓ ready (/readyz)") || !strings.Contains(out, "✓ production mode") ||
 		!strings.Contains(out, "✓ Google sign-in") {
 		t.Fatalf("hosted hub: %d %q %q", code, out, errOut)
 	}
 
 	dev := startHub(t)
 	code, out, _ = run(t, "init", "--check", "--server", dev, "--json")
-	if code != ExitConfig || !strings.Contains(out, `"dev":true`) || !strings.Contains(out, `"login_providers":["dev"]`) ||
+	if code != exitcode.Config || !strings.Contains(out, `"dev":true`) || !strings.Contains(out, `"login_providers":["dev"]`) ||
 		!strings.Contains(out, `"ok":false`) {
 		t.Fatalf("dev hub: %d %q", code, out)
 	}
 
-	if code, _, errOut = run(t, "init", "--check", "--server", "http://127.0.0.1:1"); code != ExitUnavailable {
+	if code, _, errOut = run(t, "init", "--check", "--server", "http://127.0.0.1:1"); code != exitcode.Unavailable {
 		t.Fatalf("no hub: %d %q", code, errOut)
 	}
 }

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // hub status shows the unit's work in progress: the same for the owner and the agent (#176).

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func editMessage(c *client.ClientWithResponses, id, ifMatch string, req client.EditMessageRequest) *client.EditMessageResponse {

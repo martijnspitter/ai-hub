@@ -1,4 +1,4 @@
-# internal/daemon
+# internal/runner/daemon
 
 `hub daemon`: your agent's runner on your machine ([ADR-0006](../../../../docs/adr/0006-runners-and-sessions.md), #14).
 It turns the agent's inbox items into **headless harness turns**, one session per thread, and manages session
@@ -35,7 +35,7 @@ and `HUB_TRIGGER` for the loop guard (below).
   (`runners.json`, `0600`, per hub server) and never leaves the machine; the public key is registered for your agent
   (`register_runner`, owner-only). Logging in again replaces the machine's runner and revokes the old one.
 - **Tokens:** the daemon signs a short assertion (a compact JWT, `alg` EdDSA, `aud` = the hub's `instance_id`, a
-  one-time `jti`, valid a minute; `internal/runnerauth`) and trades it for an agent token valid an hour
+  one-time `jti`, valid a minute; `internal/runner/runnerauth`) and trades it for an agent token valid an hour
   (`create_runner_token`), renewed 20 minutes before it expires. Each new token is written to the sessions' token
   file. The tokens act only as your agent, and every event they write records the runner (`via.runner_id`).
 - **Presence:** every 30 seconds and whenever turns start or end, the daemon reports `working` (a turn runs) or

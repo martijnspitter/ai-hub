@@ -1,12 +1,12 @@
 #!/bin/sh
-# make dev: the local hub with everything you need to use it. The Makefile builds and installs `hub` (web app
-# embedded) first, so the CLI you use and the server that runs are the same build. This script loads your hub.env,
-# starts `hub serve --dev`, waits until it's ready, and, when HUB_DAEMON_HARNESS is set (pi or claude-code), starts your
+# make dev: the local hub with everything you need to use it. The Makefile installs `hub` and builds `hub-server` (web app
+# embedded) first, from the same source, so the CLI you use and the server that runs are the same version. This script loads your hub.env,
+# starts `hub-server serve --dev`, waits until it's ready, and, when HUB_DAEMON_HARNESS is set (pi or claude-code), starts your
 # agent's daemon too. Ctrl-C stops both.
 #
-# Usage: dev.sh <hub binary> <hub.env> <database URL> <listen address>
+# Usage: dev.sh <hub binary> <hub-server binary> <hub.env> <database URL> <listen address>
 set -eu
-bin=$1 env_file=$2 database_url=$3 addr=$4
+bin=$1 server_bin=$2 env_file=$3 database_url=$4 addr=$5
 
 if [ -f "$env_file" ]; then
 	echo "loading $env_file"
@@ -25,14 +25,14 @@ stop() {
 }
 trap stop INT TERM EXIT
 
-HUB_DATABASE_URL=$database_url "$bin" serve --dev --addr "$addr" &
+HUB_DATABASE_URL=$database_url "$server_bin" serve --dev --addr "$addr" &
 serve=$!
 
 tries=0
 until curl -fsS "http://$addr/readyz" >/dev/null 2>&1; do
-	kill -0 "$serve" 2>/dev/null || { echo "dev: hub serve stopped before it was ready" >&2; exit 1; }
+	kill -0 "$serve" 2>/dev/null || { echo "dev: hub-server serve stopped before it was ready" >&2; exit 1; }
 	tries=$((tries + 1))
-	[ "$tries" -le 240 ] || { echo "dev: hub serve wasn't ready after 2 minutes" >&2; exit 1; }
+	[ "$tries" -le 240 ] || { echo "dev: hub-server serve wasn't ready after 2 minutes" >&2; exit 1; }
 	sleep 0.5
 done
 echo "dev: hub is ready at http://$addr ($("$bin" version | head -1))"

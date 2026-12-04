@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Agent tokens and token management (ADR-0027): an agent acts only as itself, with a token its owner issued. These

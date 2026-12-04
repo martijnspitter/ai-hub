@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Probe performs a GET against url and succeeds only on 200. Used by `hub healthcheck` in containers.
+// Probe performs a GET against url and succeeds only on 200. Used by `hub-server healthcheck` in containers.
 func Probe(ctx context.Context, url string) error {
 	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 	defer cancel()

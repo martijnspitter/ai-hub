@@ -8,11 +8,11 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // GrantView is a thread grant (#156) with its agent and sender resolved.

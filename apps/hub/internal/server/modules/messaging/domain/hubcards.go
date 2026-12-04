@@ -3,8 +3,8 @@ package domain
 import (
 	"slices"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Hub cards (#90): cards of the hub's own types (cards.HubOnly, e.g. an ask's approval@1 card) are attached and

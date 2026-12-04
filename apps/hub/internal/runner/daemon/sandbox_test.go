@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
 )
 
 // isolatedConfig is a daemon for Anna's agent whose talk turns run in the sandbox, with a canary file next to the

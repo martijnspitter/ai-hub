@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/runnerauth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/runnerauth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // connectRunner registers a runner for the owner behind api and reports it idle with its own token.

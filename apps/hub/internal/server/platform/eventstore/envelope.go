@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // SystemActor authors events produced by policies and the hub itself.

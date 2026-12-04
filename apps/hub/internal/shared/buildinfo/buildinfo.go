@@ -3,7 +3,7 @@ package buildinfo
 
 import "runtime/debug"
 
-// Set via -ldflags "-X github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo.version=..." etc.
+// Set via -ldflags "-X github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/buildinfo.version=..." etc.
 var (
 	version = "dev"
 	commit  = ""

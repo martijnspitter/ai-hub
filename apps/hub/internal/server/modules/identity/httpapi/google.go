@@ -8,9 +8,9 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 const (

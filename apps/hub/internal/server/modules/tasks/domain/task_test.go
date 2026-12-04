@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel/kerneltest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel/kerneltest"
 )
 
 var t0 = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)

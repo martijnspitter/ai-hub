@@ -10,12 +10,12 @@ import (
 
 	openapi_types "github.com/oapi-codegen/runtime/types"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Identity serves the identity operations. (Each module names its handler type after itself so the

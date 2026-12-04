@@ -10,8 +10,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/desktopnotify"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/desktopnotify"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Talking to the hub. Every call runs in a tea.Cmd so the update loop never blocks on the network.

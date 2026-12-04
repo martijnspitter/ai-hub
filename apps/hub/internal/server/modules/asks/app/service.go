@@ -16,15 +16,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
-	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
-	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Threads posts the messages asks need (the question, the answer, a notice) inside the ask's command, and reads who

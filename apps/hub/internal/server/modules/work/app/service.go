@@ -7,8 +7,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
 // Sections of the overview, in the order they are shown.

@@ -13,8 +13,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // TestMVPDemo is the M1 demo (#18), end to end against a real hub with the fake harness instead of a model:

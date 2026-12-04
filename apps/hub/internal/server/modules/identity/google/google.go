@@ -20,9 +20,9 @@ import (
 	"github.com/coreos/go-oidc/v3/oidc"
 	"golang.org/x/oauth2"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Issuer is Google's OpenID Connect issuer.

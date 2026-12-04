@@ -66,7 +66,7 @@ export interface SendInput {
 	readonly author: Actor;
 }
 
-/** Payload of `direct_conversation.created` (apps/hub/internal/modules/messaging/domain.DirectConversationCreated). */
+/** Payload of `direct_conversation.created` (apps/hub/internal/server/modules/messaging/domain.DirectConversationCreated). */
 export interface DirectConversationCreatedPayload {
 	readonly space_id: string;
 	readonly participants: readonly string[];

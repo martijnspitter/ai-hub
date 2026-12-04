@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-01
 - **Question:** do these two procedure skills improve agent work over the area guides (`api/AGENTS.md`,
-  `internal/modules/AGENTS.md`) and the existing code? (ADR-0023 §6: a skill that makes no difference is not shipped.)
+  `internal/server/modules/AGENTS.md`) and the existing code? (ADR-0023 §6: a skill that makes no difference is not shipped.)
 - **Decision:** **not shipped.** Retry when an agent actually fails a task of this kind (e.g. the first runner/daemon module, #11).
 
 ## Method

@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Swarm settings (#191): what the owner decides about how their agent's swarms run. They replace the daemon's

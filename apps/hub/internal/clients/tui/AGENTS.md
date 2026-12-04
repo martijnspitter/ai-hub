@@ -1,6 +1,6 @@
-# internal/tui — `hub tui`
+# internal/clients/tui — `hub tui`
 
-- **No `net/http` here** (depguard). Talk to the hub only through `internal/client`; the CLI (`internal/cli/tui.go`)
+- **No `net/http` here** (depguard). Talk to the hub only through `internal/shared/client`; the CLI (`internal/clients/cli/tui.go`)
   builds the client and checks credentials before the TUI starts.
 - **Never block `Update` on the network.** Every API call is a `tea.Cmd` in `hub.go` that returns a message.
   Results for something no longer on screen (another channel, another thread) are dropped, not applied.
@@ -13,7 +13,7 @@
   "offline · queued": messages wait until one of its runners connects). `runner.presence_changed` on the stream is a
   `Change{Presence: true}`, which refetches only that.
 - **Strings live in `text.go`** so they can be translated later (ADR-0019).
-- **Text from other people is sanitized** (`sanitize`, which uses `internal/termsafe`) before it reaches the
+- **Text from other people is sanitized** (`sanitize`, which uses `internal/shared/termsafe`) before it reaches the
   terminal: escape sequences and bidi controls show visibly (`<U+001B>`, `<U+202E>`) instead of acting.
   Message bodies go through `renderMarkdown` (`markdown.go`), which sanitizes first and styles word by word, so a
   style never spills over a line break or into the borders.
@@ -24,7 +24,7 @@
   threads with replies, plus the selected one (`loadSpace`); threads whose activity didn't change aren't fetched again.
   Older threads load a page at a time (pgup at the top, or k on the oldest thread): `threadsWanted` grows by a page and
   every reload, live ones included, fetches that many through the list cursor, so loaded pages stay loaded.
-- **Desktop notifications** (`hub tui --notify`, `internal/desktopnotify`): each inbox load notifies items newer than
+- **Desktop notifications** (`hub tui --notify`, `internal/clients/desktopnotify`): each inbox load notifies items newer than
   the newest one seen so far (hub timestamps, never the terminal's clock); the first load only sets that mark.
 - **Seen means done:** inbox items whose message shows in the conversation you are in (focus on the chat or the
   composer, not just selected in the sidebar) are completed (`completeSeen`).

@@ -5,7 +5,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/skills"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/skills"
 )
 
 func newSkillCmd(stdout io.Writer) *cobra.Command {

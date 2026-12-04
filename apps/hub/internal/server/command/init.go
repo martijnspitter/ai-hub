@@ -1,4 +1,4 @@
-package cli
+package command
 
 import (
 	"bufio"
@@ -16,9 +16,10 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/exitcode"
 )
 
 func newInitCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
@@ -36,7 +37,7 @@ make dev loads; $HUB_CONFIG_DIR/hub.env when that's set), never into a git repos
 back. With --kubernetes-secret it prints a Kubernetes Secret manifest to stdout instead (redirect it to a file or
 kubectl apply -f -), for a container that reads it with envFrom.
 
-Once the hub runs with that configuration, hub init --check --server <public URL> checks that it's ready
+Once the hub runs with that configuration, hub-server init --check --server <public URL> checks that it's ready
 (/readyz), not in dev mode, and offers Google sign-in.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -44,15 +45,15 @@ Once the hub runs with that configuration, hub init --check --server <public URL
 				return checkHostedHub(cmd.Context(), serverURL(opts.server), opts.json, stdout)
 			}
 			if opts.json {
-				return &exitError{code: ExitUsage, msg: "hub init is interactive and has no --json output", hint: "hub init --check --json checks a running hub"}
+				return &exitError{code: exitcode.Usage, msg: "hub-server init is interactive and has no --json output", hint: "hub-server init --check --json checks a running hub"}
 			}
 			if !opts.sys.interactive(stdin) {
-				return &exitError{code: ExitUsage, msg: "hub init asks its questions at a terminal", hint: "run it yourself in a terminal"}
+				return &exitError{code: exitcode.Usage, msg: "hub-server init asks its questions at a terminal", hint: "run it yourself in a terminal"}
 			}
 			if secretName != "" && opts.stdoutIsTerminal {
 				return &exitError{
-					code: ExitUsage, msg: "the Kubernetes Secret holds secrets: refusing to print it to the terminal",
-					hint: "redirect it: hub init --kubernetes-secret " + secretName + " > hub-secret.yaml (or | kubectl apply -f -)",
+					code: exitcode.Usage, msg: "the Kubernetes Secret holds secrets: refusing to print it to the terminal",
+					hint: "redirect it: hub-server init --kubernetes-secret " + secretName + " > hub-secret.yaml (or | kubectl apply -f -)",
 				}
 			}
 			s := &initSession{
@@ -89,8 +90,8 @@ func stdoutIsTerminal(w io.Writer) bool {
 	return ok && term.IsTerminal(f.Fd())
 }
 
-// errInitCancelled ends hub init when the person stops answering (Ctrl-D).
-var errInitCancelled = &exitError{code: ExitError, msg: "cancelled: nothing written"}
+// errInitCancelled ends hub-server init when the person stops answering (Ctrl-D).
+var errInitCancelled = &exitError{code: exitcode.Error, msg: "cancelled: nothing written"}
 
 // prompter asks questions on out (stderr, so stdout stays for the Kubernetes Secret) and reads the answers from in.
 type prompter struct {
@@ -181,7 +182,7 @@ func (p *prompter) confirm(question string) (bool, error) {
 	return a == "y" || a == "yes", nil
 }
 
-// hubSetting is one HUB_* variable of the server configuration (internal/platform/config).
+// hubSetting is one HUB_* variable of the server configuration (internal/server/platform/config).
 type hubSetting struct {
 	name, value string
 	secret      bool // never shown back
@@ -210,13 +211,13 @@ func (s *initSession) run(ctx context.Context, outPath, secretName string) error
 				return err
 			}
 			if !overwrite {
-				return &exitError{code: ExitError, msg: "cancelled: " + path + " is unchanged", hint: "pass --out to write another file"}
+				return &exitError{code: exitcode.Error, msg: "cancelled: " + path + " is unchanged", hint: "pass --out to write another file"}
 			}
 		}
-		p.say("hub init sets up a hosted hub and writes its configuration to %s (readable only by you).\n", path)
-		p.say("To print a Kubernetes Secret instead: hub init --kubernetes-secret ai-hub > hub-secret.yaml\n")
+		p.say("hub-server init sets up a hosted hub and writes its configuration to %s (readable only by you).\n", path)
+		p.say("To print a Kubernetes Secret instead: hub-server init --kubernetes-secret ai-hub > hub-secret.yaml\n")
 	} else {
-		p.say("hub init sets up a hosted hub and prints its configuration as the Kubernetes Secret %q to stdout.\n", secretName)
+		p.say("hub-server init sets up a hosted hub and prints its configuration as the Kubernetes Secret %q to stdout.\n", secretName)
 	}
 	p.say("Nothing is sent anywhere, and secrets aren't shown back. Ctrl-D cancels.\n")
 
@@ -241,11 +242,11 @@ func (s *initSession) run(ctx context.Context, outPath, secretName string) error
 		if err := writeEnvFile(path, settings); err != nil {
 			return err
 		}
-		p.say("\nWrote %s (mode 0600). Start the hub with it, e.g. set -a; . %s; set +a; hub serve\n", path, path)
+		p.say("\nWrote %s (mode 0600). Start the hub with it, e.g. set -a; . %s; set +a; hub-server serve\n", path, path)
 	}
 
 	public := settingValue(settings, "HUB_PUBLIC_URL")
-	p.say("Once it runs, check it with: hub init --check --server %s\n", public)
+	p.say("Once it runs, check it with: hub-server init --check --server %s\n", public)
 	checkNow, err := p.confirm("Is the hub already running with this configuration? Check it now?")
 	if err != nil || !checkNow {
 		return err
@@ -348,7 +349,7 @@ func required(answer string) string {
 	return ""
 }
 
-// validPublicURL mirrors the server's rule (internal/platform/config): an absolute https URL outside dev mode.
+// validPublicURL mirrors the server's rule (internal/server/platform/config): an absolute https URL outside dev mode.
 func validPublicURL(answer string) string {
 	u, err := url.Parse(answer)
 	switch {
@@ -372,7 +373,7 @@ func validDatabaseURL(answer string) string {
 	return ""
 }
 
-// validateSettings runs the server's own configuration checks over the answers, as `hub serve` would.
+// validateSettings runs the server's own configuration checks over the answers, as `hub-server serve` would.
 func validateSettings(settings []hubSetting) error {
 	_, err := config.Load(config.LoadOptions{LookupEnv: func(key string) (string, bool) {
 		for _, v := range settings {
@@ -383,7 +384,7 @@ func validateSettings(settings []hubSetting) error {
 		return "", false
 	}})
 	if err != nil {
-		return &exitError{code: ExitConfig, msg: err.Error(), hint: "run hub init again; nothing was written"}
+		return &exitError{code: exitcode.Config, msg: err.Error(), hint: "run hub-server init again; nothing was written"}
 	}
 	return nil
 }
@@ -422,7 +423,7 @@ func envFilePath(out string) (string, error) {
 		} else {
 			home, err := os.UserHomeDir()
 			if err != nil {
-				return "", &exitError{code: ExitUsage, msg: "no home directory to write hub.env to", hint: "pass --out"}
+				return "", &exitError{code: exitcode.Usage, msg: "no home directory to write hub.env to", hint: "pass --out"}
 			}
 			out = filepath.Join(home, ".config", "ai-hub", "hub.env")
 		}
@@ -435,7 +436,7 @@ func refuseInsideGitRepo(path string) error {
 	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
 		if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 			return &exitError{
-				code: ExitUsage, msg: path + " is inside the git repository " + dir + ": the configuration holds secrets",
+				code: exitcode.Usage, msg: path + " is inside the git repository " + dir + ": the configuration holds secrets",
 				hint: "write it outside any repository, e.g. --out ~/.config/ai-hub/hub.env",
 			}
 		}
@@ -449,7 +450,7 @@ func refuseInsideGitRepo(path string) error {
 // renames it, so the file is never half-written or briefly readable by others.
 func writeEnvFile(path string, settings []hubSetting) error {
 	var b strings.Builder
-	b.WriteString("# AI Hub server configuration, written by hub init on " + time.Now().UTC().Format("2006-01-02") + ".\n")
+	b.WriteString("# AI Hub server configuration, written by hub-server init on " + time.Now().UTC().Format("2006-01-02") + ".\n")
 	b.WriteString("# It holds secrets: keep it readable only by you, and out of git. Load it with: set -a; . <this file>; set +a\n")
 	for _, v := range settings {
 		b.WriteString(v.name + "=" + shellQuote(v.value) + "\n")
@@ -490,7 +491,7 @@ func shellQuote(v string) string {
 // writeKubernetesSecret prints the settings as a Secret manifest. Values are JSON strings, which YAML reads as-is.
 func writeKubernetesSecret(w io.Writer, name string, settings []hubSetting) error {
 	var b strings.Builder
-	b.WriteString("# AI Hub server configuration, written by hub init. It holds secrets: apply it, don't commit it.\n")
+	b.WriteString("# AI Hub server configuration, written by hub-server init. It holds secrets: apply it, don't commit it.\n")
 	b.WriteString("#   kubectl apply -f <this file>; the hub's container: envFrom: [{secretRef: {name: " + name + "}}]\n")
 	b.WriteString("apiVersion: v1\nkind: Secret\nmetadata:\n")
 	quotedName, _ := json.Marshal(name)
@@ -506,7 +507,7 @@ func writeKubernetesSecret(w io.Writer, name string, settings []hubSetting) erro
 	return err
 }
 
-// hubCheck is what hub init --check found out about a running hub.
+// hubCheck is what hub-server init --check found out about a running hub.
 type hubCheck struct {
 	Server         string   `json:"server"`
 	Ready          bool     `json:"ready"`
@@ -522,7 +523,7 @@ func checkHostedHub(ctx context.Context, server string, asJSON bool, w io.Writer
 	res.Ready = readyErr == nil
 	anon, err := client.NewClientWithResponses(server + "/v1")
 	if err != nil {
-		return &exitError{code: ExitUsage, msg: err.Error()}
+		return &exitError{code: exitcode.Usage, msg: err.Error()}
 	}
 	info, err := anon.GetServerInfoWithResponse(ctx)
 	if err != nil {
@@ -573,9 +574,28 @@ func checkHostedHub(ctx context.Context, server string, asJSON bool, w io.Writer
 	}
 	if !res.OK {
 		return &exitError{
-			code: ExitConfig, msg: "the hub at " + server + " isn't set up for a team yet",
-			hint: "fix what's marked ✗ in its configuration (hub init writes one) and restart it",
+			code: exitcode.Config, msg: "the hub at " + server + " isn't set up for a team yet",
+			hint: "fix what's marked ✗ in its configuration (hub-server init writes one) and restart it",
 		}
 	}
 	return nil
+}
+
+func unreachable(server string, err error) error {
+	return &exitError{
+		code: exitcode.Unavailable, msg: "cannot reach hub at " + server + ": " + err.Error(),
+		hint: "check the address and that the hub is running, or pass --server / set HUB_SERVER",
+	}
+}
+
+// problemError turns an API problem into an error with the API's hint.
+func problemError(p *client.Problem, status int) error {
+	if p == nil {
+		return &exitError{code: exitcode.Error, msg: fmt.Sprintf("unexpected response status %d", status)}
+	}
+	hint := ""
+	if p.Hint != nil {
+		hint = *p.Hint
+	}
+	return &exitError{code: exitcode.Error, msg: p.Title + " (" + p.Code + ")", hint: hint}
 }

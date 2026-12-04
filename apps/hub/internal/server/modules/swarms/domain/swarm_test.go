@@ -3,8 +3,8 @@ package domain
 import (
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel/kerneltest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel/kerneltest"
 )
 
 // applySwarm folds swarm events into a swarm's state.

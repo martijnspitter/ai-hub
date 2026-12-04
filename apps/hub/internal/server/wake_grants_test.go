@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // TestApproveForThisThreadGrantsTheSendersFollowUps covers #156: answering a talk wake ask with approve_thread lets

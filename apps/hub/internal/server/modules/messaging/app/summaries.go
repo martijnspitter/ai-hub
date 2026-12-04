@@ -6,7 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
 // ThreadSummary is what a work overview shows of a thread: its first line, where it is, and its latest status card.

@@ -3,9 +3,9 @@ package httpapi
 import (
 	"context"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
 // Token management is owner-only (ADR-0027): the spec marks these operations `x-person-only`, and the server

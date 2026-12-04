@@ -1,4 +1,4 @@
-// Package cli wires the hub command tree. Every command supports --json (ADR-0016).
+// Package cli wires the hub command tree (the CLI, runner and TUI; the server is hub-server). Every command supports --json (ADR-0016).
 package cli
 
 import (
@@ -11,33 +11,30 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/termsafe"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
 
 type options struct {
-	json             bool
-	server           string
-	sys              system
-	stdoutIsTerminal bool      // stdout is a terminal someone reads: hub init won't print secrets to it
-	stderr           io.Writer // warnings that don't fail the command, e.g. a CLI older than the hub
+	json   bool
+	server string
+	sys    system
+	stderr io.Writer // warnings that don't fail the command, e.g. a CLI older than the hub
 }
 
 // system is how the CLI reaches the OS beyond its streams: the keychain and the terminal. Tests replace it, so
 // they never touch the real keychain.
 type system struct {
-	keychain         tokenStore                      // where `hub login` stores the person token; nil without an OS keychain
-	run              commandRunner                   // runs the keychain tools for tokens stored in one
-	interactive      func(io.Reader) bool            // whether stdin is a terminal a person types into
-	readSecret       func(io.Reader) (string, error) // reads a line from the terminal without echo (hub init); nil in tests
-	outputIsTerminal func(io.Writer) bool            // whether stdout is a terminal; nil in tests
-	versions         func() (cliVersions, error)     // what this CLI was built as; tests pretend to be other versions
+	keychain    tokenStore                  // where `hub login` stores the person token; nil without an OS keychain
+	run         commandRunner               // runs the keychain tools for tokens stored in one
+	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
+	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
 }
 
 func osSystem() system {
 	return system{
 		keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal,
-		readSecret: readHiddenLine, outputIsTerminal: stdoutIsTerminal, versions: builtVersions,
+		versions: builtVersions,
 	}
 }
 
@@ -52,12 +49,12 @@ func RunContext(ctx context.Context, args []string, stdin io.Reader, stdout, std
 }
 
 func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, rawStdout, rawStderr io.Writer) int {
-	opts := &options{sys: sys, stdoutIsTerminal: sys.outputIsTerminal != nil && sys.outputIsTerminal(rawStdout)}
+	opts := &options{sys: sys}
 	safeStdout, stderr := termsafe.NewWriter(rawStdout), termsafe.NewWriter(rawStderr)
 	opts.stderr = stderr
 	defer func() { _, _ = safeStdout.Flush(), stderr.Flush() }()
 	stdout := terminalOutput{opts: opts, raw: rawStdout, safe: safeStdout}
-	root := newRootCmd(opts, stdin, stdout, stderr, rawStderr)
+	root := newRootCmd(opts, stdin, stdout, stderr)
 	root.SetArgs(args)
 	root.SetOut(stdout)
 	root.SetErr(stderr)
@@ -93,9 +90,8 @@ func (o terminalOutput) Write(p []byte) (int, error) {
 	return o.safe.Write(p)
 }
 
-// newRootCmd builds the command tree. stdout and stderr are sanitized; serverLog is the raw stderr for `hub serve`,
-// whose logs escape what they quote.
-func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Writer) *cobra.Command {
+// newRootCmd builds the command tree. stdout and stderr are sanitized.
+func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	root := &cobra.Command{
 		Use:           "hub",
 		Short:         "AI Hub: a collaboration hub for people and their coding agents",
@@ -120,8 +116,6 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newConversationsCmd(opts, stdout),
 		newWatchCmd(opts, stdout, stderr),
 		newSkillCmd(stdout),
-		newServeCmd(serverLog),
-		newHealthcheckCmd(),
 		newDaemonCmd(opts, stdin, stdout, stderr),
 		newRunnersCmd(opts, stdin, stdout, stderr),
 		newTUICmd(opts),
@@ -137,7 +131,6 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newAsksCmd(opts, stdout),
 		newAskCmd(opts, stdin, stdout, stderr),
 		newHandoffCmd(opts, stdin, stdout, stderr),
-		newInitCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
 		newStatusCmd(opts, stdout),
 	)

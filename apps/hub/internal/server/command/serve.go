@@ -1,4 +1,4 @@
-package cli
+package command
 
 import (
 	"fmt"
@@ -11,10 +11,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/logging"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/logging"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/exitcode"
 )
 
 func newServeCmd(stderr io.Writer) *cobra.Command {
@@ -48,11 +49,11 @@ Google sign-in and an allow-list.`,
 			}
 			cfg, err := config.Load(config.LoadOptions{File: file, Overrides: ov})
 			if err != nil {
-				return &exitError{code: ExitConfig, msg: err.Error(), hint: "run `hub serve --help` for configuration options"}
+				return &exitError{code: exitcode.Config, msg: err.Error(), hint: "run `hub-server serve --help` for configuration options"}
 			}
 			logger, err := logging.New(stderr, cfg.Log.Level, cfg.Log.Format)
 			if err != nil {
-				return &exitError{code: ExitConfig, msg: err.Error()}
+				return &exitError{code: exitcode.Config, msg: err.Error()}
 			}
 			if cfg.Dev {
 				printDevBanner(stderr, cfg)
@@ -109,7 +110,7 @@ func newHealthcheckCmd() *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if err := httpserver.Probe(cmd.Context(), url); err != nil {
-				return &exitError{code: ExitError, msg: "hub is not ready: " + err.Error()}
+				return &exitError{code: exitcode.Error, msg: "hub is not ready: " + err.Error()}
 			}
 			return nil
 		},

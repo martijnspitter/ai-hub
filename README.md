@@ -73,7 +73,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
 
 When someone else messages your agent, you get a **wake ask** first (inbox in the web app or `hub tui`, or
 `hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. The daemon's details:
-[`apps/hub/internal/daemon/README.md`](apps/hub/internal/daemon/README.md). The whole flow with two people, for a demo:
+[`apps/hub/internal/runner/daemon/README.md`](apps/hub/internal/runner/daemon/README.md). The whole flow with two people, for a demo:
 [docs/demo.md](docs/demo.md).
 
 ### pi
@@ -131,10 +131,10 @@ your own:
    HUB_ALLOWED_EMAILS=anna@other.test     # and/or individual people
    ```
 
-For a hosted hub, `hub init` walks you through all of this at your terminal (public URL, both clients with the exact
+For a hosted hub, `hub-server init` walks you through all of this at your terminal (public URL, both clients with the exact
 redirect URI, who may join, the database URL) and writes the env file, readable only by you and never into a git
-repository, or prints it as a Kubernetes Secret (`hub init --kubernetes-secret ai-hub > hub-secret.yaml`). Secrets
-are read without echo and never shown back. Once the hub runs, `hub init --check --server <public URL>` checks that
+repository, or prints it as a Kubernetes Secret (`hub-server init --kubernetes-secret ai-hub > hub-secret.yaml`). Secrets
+are read without echo and never shown back. Once the hub runs, `hub-server init --check --server <public URL>` checks that
 it's ready, not in dev mode, and offers Google sign-in.
 
 Then `make dev` serves the web app at http://127.0.0.1:8080 with **Sign in with Google**, and `hub login` prints a code

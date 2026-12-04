@@ -9,9 +9,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/problem"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/problem"
 )
 
 // agentRateLimiter limits the writes (POST) each agent token makes (#95, ADR-0016 `RateLimit-*` headers): a token

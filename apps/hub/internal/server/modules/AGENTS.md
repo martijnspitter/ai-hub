@@ -1,4 +1,4 @@
-# internal/modules — bounded contexts
+# internal/server/modules — bounded contexts
 
 One folder per bounded context, each shaped the same ([ADR-0015](../../../../docs/adr/0015-postgres-event-sourced-modular-monolith.md)):
 
@@ -28,7 +28,7 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../../../doc
 - Domain errors are `kernel.Error` with a stable snake_case code **and a hint** telling the caller what to do next.
 - Events: dotted snake_case types (`message.posted`), snake_case JSON tags, a `subject` (`thread:<id>`) and a `scope`
   (`org` for channels). Never change an event's meaning; to change its shape, add a version and an upcaster
-  (`internal/platform/eventstore/AGENTS.md`).
+  (`internal/server/platform/eventstore/AGENTS.md`).
 - Races on unique read-model columns surface as unique violations: map them with `db.IsUniqueViolation` to a `Conflict`.
 - Actor of a request: `auth.Require(ctx)`; build the command with `actor.Command(operationId, idempotencyKey, eventstore.HashRequest(…))`.
 

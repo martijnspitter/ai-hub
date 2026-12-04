@@ -7,7 +7,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Runners (#11, ADR-0006): the machines that run an agent's sessions. The owner registers one with its Ed25519

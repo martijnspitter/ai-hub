@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google/googletest"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google/googletest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
 )
 
 // startGoogleHub runs a hub that is not in dev mode, with Google sign-in against fake, admitting acme.test.

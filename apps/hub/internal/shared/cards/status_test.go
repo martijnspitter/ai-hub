@@ -6,8 +6,8 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/apispec"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 func status(data string) Card { return Card{Type: "status", Version: 1, Data: json.RawMessage(data)} }

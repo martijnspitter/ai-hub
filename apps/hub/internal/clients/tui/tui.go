@@ -1,6 +1,6 @@
 // Package tui is `hub tui`: a keyboard-first terminal chat with people and agents: direct conversations,
 // channels and your inbox.
-// It talks to the hub only through the generated client (internal/client).
+// It talks to the hub only through the generated client (internal/shared/client).
 package tui
 
 import (
@@ -8,8 +8,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/desktopnotify"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/desktopnotify"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Options configure one TUI session.

@@ -5,8 +5,8 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // The web app's session (cookieAuth in packages/api/openapi.yaml): an API token from the same hashed token store as the CLI's,

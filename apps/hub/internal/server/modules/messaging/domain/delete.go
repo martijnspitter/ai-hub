@@ -1,8 +1,8 @@
 package domain
 
 import (
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Deleting messages (#99): a deleted message becomes a tombstone (who deleted it, and when), and what it said is

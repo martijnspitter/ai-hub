@@ -6,10 +6,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/store"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // Threads is what the policy reads about where a message was posted, through the command's transaction.

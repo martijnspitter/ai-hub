@@ -6,12 +6,12 @@ import (
 	"slices"
 	"time"
 
-	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/app"
-	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/messaging/app"
-	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/app"
-	sessionsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/sessions/domain"
-	workapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/work/app"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
+	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
+	sessionsdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/domain"
+	workapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
 // workSources gives the work overview (#176) what it reads of the other modules: your agent's sessions, the asks and

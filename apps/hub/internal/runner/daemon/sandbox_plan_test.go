@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func planFor(t *testing.T, server string, mode client.WakeMode) sandboxPlan {

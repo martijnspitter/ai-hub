@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 const defaultServer = "http://127.0.0.1:8080"

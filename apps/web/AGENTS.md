@@ -105,5 +105,5 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   `schema.gen.ts`); `mockSession` signs the page in. Playwright answers a request only as a whole, so
   `mockLiveEventStream` publishes events on the browser's next reconnect (a short `retry`). `make dev-web` proxies `/v1`
   to `HUB_SERVER` (default `http://127.0.0.1:8080`), so the session cookie is same-origin. `make build` embeds the
-  built app into `bin/hub` (`hub serve` serves it at `/`; `make build-web` copies `dist/` into the hub's package
+  built app into `bin/hub` (`hub-server serve` serves it at `/`; `make build-web` copies `dist/` into the hub's package
   `webembed`, build tag `webembed`).

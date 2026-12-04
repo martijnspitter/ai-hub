@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // A work session runs in its own git worktree of the home folder (#171), on a branch agent/<thread-short>, so

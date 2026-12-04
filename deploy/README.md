@@ -9,7 +9,7 @@
 ```sh
 make up      # build and start hub + Postgres, wait until healthy → http://127.0.0.1:8080/readyz
 make down    # stop (data volume is kept)
-make dev     # start only Postgres in Docker, run `hub serve --dev` from source
+make dev     # start only Postgres in Docker, run `hub-server serve --dev` from source
 ```
 
 Hosting a shared, production instance is covered in #29.

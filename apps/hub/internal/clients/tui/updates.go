@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // Change tells the TUI that something on the hub changed, so it refetches what is on screen.

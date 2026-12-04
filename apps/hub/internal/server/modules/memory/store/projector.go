@@ -5,8 +5,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/memory/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
 // Projector keeps agent_memory_entries in step with the log (in the command's transaction).

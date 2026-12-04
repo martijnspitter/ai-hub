@@ -3,9 +3,9 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/desktopnotify"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/tui"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/desktopnotify"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/clients/tui"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func newTUICmd(opts *options) *cobra.Command {

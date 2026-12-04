@@ -11,11 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/identity/google/googletest"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/config"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google/googletest"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // startGoogleHub runs a hub whose Google sign-in talks to fake, admitting only acme.test, and returns its base URL

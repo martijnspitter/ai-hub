@@ -5,8 +5,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
 // typeMessageDeleted is the messaging module's event: its payload's message_id is the contract the projector reads.

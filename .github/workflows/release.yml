@@ -18,7 +18,7 @@ on:
       - "pnpm-lock.yaml"
       - "pnpm-workspace.yaml"
       - "apps/hub/go.mod"
-      - "apps/hub/internal/webembed/**"
+      - "apps/hub/internal/server/webembed/**"
 
 permissions:
   contents: read
