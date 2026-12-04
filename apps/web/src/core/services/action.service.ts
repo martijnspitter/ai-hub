@@ -10,6 +10,11 @@ export interface IActionService {
 	run(action: ActionDefinition, context: ActionContext): Promise<CommandResult<unknown> | null>;
 	/** Runs the registered action `id` (a button's click): the same as `run`. Null when it is unknown or can't run. */
 	runById(id: string, context: ActionContext): Promise<CommandResult<unknown> | null>;
+	/**
+	 * Runs the registered action `id` as a request a view tracks (`IViewScopeService.track`): the same as `runById`,
+	 * but an action that can't run (its command can't be made from the context) is a failed result, never null.
+	 */
+	request<T>(id: string, context: ActionContext): Promise<CommandResult<T>>;
 	/** A view tells the action system what is on screen (see `PublishActionContextCommand`). */
 	publish(
 		scope: string,
@@ -36,6 +41,16 @@ export class ActionService implements IActionService {
 	async runById(id: string, context: ActionContext): Promise<CommandResult<unknown> | null> {
 		const action = this.#registry.get(id);
 		return action ? this.run(action, context) : null;
+	}
+
+	async request<T>(id: string, context: ActionContext): Promise<CommandResult<T>> {
+		const result = await this.runById(id, context);
+		return (
+			(result as CommandResult<T> | null) ?? {
+				ok: false,
+				failure: { code: "action_unavailable", title: id },
+			}
+		);
 	}
 
 	async run(

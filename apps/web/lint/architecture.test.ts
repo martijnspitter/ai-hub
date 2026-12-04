@@ -186,6 +186,8 @@ describe("web architecture", () => {
 		it("an action file imports only the action definition and commands (factories from commands/)", () => {
 			const allowed = (spec: string) =>
 				spec === "@/core/actions/action" ||
+				// The command definition module: `withIdempotencyKey` (a retry keeps its first key), no logic.
+				spec === "@/core/commands/command" ||
 				/^@\/core\/commands\/[a-z0-9-]+\.command$/.test(spec) ||
 				/^\.\.\/commands\/[a-z0-9-]+\.command$/.test(spec);
 			const offenders = actionFiles.flatMap((file) =>
@@ -227,9 +229,134 @@ describe("web architecture", () => {
 			}
 		});
 
+		it("every action list a feature exports is registered in app/bootstrap.ts", () => {
+			const exported = actionFiles.flatMap((file) =>
+				[...read(file).matchAll(/export const (\w+Actions)\b/g)].map((m) => m[1] ?? ""),
+			);
+			const bootstrap = read("app/bootstrap.ts");
+			expect(exported.length).toBeGreaterThan(0);
+			expect(exported.filter((name) => !bootstrap.includes(`...${name}`))).toEqual([]);
+		});
+
 		it("registers without a duplicate id or a keybinding conflict, and every context has a help label", () => {
 			expect(() => new ActionRegistry().register(...allActions)).not.toThrow();
 			expect(allActions.filter((action) => !hasWhereLabel(action.where))).toEqual([]);
+		});
+	});
+
+	describe("every user action is a command and an action (#220)", () => {
+		const useCaseFiles = all.filter(
+			(file) => /^features\/[^/]+\/use-cases\//.test(file) && !inTests(file),
+		);
+
+		/** Services a use case may call: reads, and drafts or selections (a field's text, what is selected). */
+		const readOrDraft = /^(?:load\w*|change\w*|restore|notify)$/;
+		/** The draft and selection commands a handler may execute directly (typing is a command, not an action). */
+		const draftCalls = /\.(?:changeDraft|changeConfirmation|changeDevLogin|change|publish)\(/;
+		/** Services that are not data services: they run the other services' commands. */
+		const notDataServices = new Set([
+			"ActionServiceToken",
+			"ViewScopeServiceToken",
+			"ActionRegistryToken",
+		]);
+		/** A use case that runs the listed item itself: its service decides which action it is. */
+		const mayRun: Record<string, readonly string[]> = {
+			"features/command-centre/use-cases/use-command-centre.use-case.ts": ["run"],
+		};
+
+		it("a use case calls a service only to read or to change a draft or selection: an intent runs its action", () => {
+			const offenders = useCaseFiles.flatMap((file) => {
+				const source = read(file);
+				const services = [...source.matchAll(/const (\w+) = useInjected\((\w+)Token\)/g)]
+					.filter((m) => !notDataServices.has(`${m[2]}Token`))
+					.map((m) => m[1] ?? "");
+				return services.flatMap((name) =>
+					[...source.matchAll(new RegExp(`\\b${name}\\.(\\w+)\\(`, "g"))]
+						.map((m) => m[1] ?? "")
+						.filter((method) => !readOrDraft.test(method) && !mayRun[file]?.includes(method))
+						.map((method) => `${file}: ${name}.${method}()`),
+				);
+			});
+			expect(offenders).toEqual([]);
+		});
+
+		/** The text a handler runs: its own and, one name at a time, the local functions it calls. */
+		function handlerText(source: string, expression: string, seen = new Set<string>()): string {
+			let text = expression;
+			for (const [, name = ""] of expression.matchAll(/\b([a-z]\w*)\(/g)) {
+				const definition = new RegExp(
+					`\\n\\tconst ${name} = ([\\s\\S]*?)(?=\\n\\t(?:const|return|useEffect)\\b|$)`,
+				).exec(source);
+				if (definition && !seen.has(name)) {
+					seen.add(name);
+					text += handlerText(source, definition[1] ?? "", seen);
+				}
+			}
+			const reference = /^\s*([a-z]\w*)\s*,?\s*$/.exec(expression)?.[1];
+			if (reference && !seen.has(reference)) {
+				seen.add(reference);
+				const definition = new RegExp(
+					`\\n\\tconst ${reference} = ([\\s\\S]*?)(?=\\n\\t(?:const|return|useEffect)\\b|$)`,
+				).exec(source);
+				text += handlerText(source, definition?.[1] ?? "", seen);
+			}
+			return text;
+		}
+
+		it("an on… handler of a use case runs an action, executes a draft or selection command, or reads", () => {
+			const offenders: string[] = [];
+			let checked = 0;
+			for (const file of useCaseFiles) {
+				const source = read(file);
+				const block = /\n\t\thandlers: \{([\s\S]*?)\n\t\t\},?\n/.exec(source)?.[1] ?? "";
+				const inline = /handlers: \{ (on[\s\S]*?) \}/.exec(source)?.[1];
+				const body = inline ?? block;
+				for (const entry of body.split(/\n\t\t\t(?=on[A-Z])/).concat(inline ? [] : [])) {
+					const [, name = "", expression = ""] =
+						/^\s*(on[A-Z]\w*)(?::|\s*\()\s*([\s\S]*)$/.exec(entry) ?? [];
+					if (!name) {
+						continue;
+					}
+					checked++;
+					const text = handlerText(source, expression);
+					const ok =
+						/\bactions\.(?:run|runById|request)\(/.test(text) ||
+						draftCalls.test(text) ||
+						/\bscopes\.track\(/.test(text) ||
+						/\bservice\.(?:load\w*|run)\(/.test(text);
+					if (!ok) {
+						offenders.push(`${file}: ${name}`);
+					}
+				}
+			}
+			expect(offenders).toEqual([]);
+			expect(checked).toBeGreaterThan(40);
+		});
+
+		it("no navigation through the router outside app/router.tsx, the navigation adapter and the bootstrap", () => {
+			const allowedFiles = new Set([
+				"app/router.tsx",
+				"app/bootstrap.ts",
+				"core/adapters/navigation.adapter.tsx",
+			]);
+			const offenders = all
+				.filter((file) => /\.tsx?$/.test(file) && !inTests(file) && !allowedFiles.has(file))
+				.filter((file) => !file.startsWith("shared/api/"))
+				.filter((file) => {
+					const source = read(file);
+					const router = /import\s*\{([^}]*)\}\s*from\s*"@tanstack\/react-router"/g;
+					const names = [...source.matchAll(router)].flatMap((m) => (m[1] ?? "").split(","));
+					return (
+						names.some((name) => /^\s*(?:Link|useNavigate|useRouter)\b/.test(name)) ||
+						/\brouter\.navigate\(|\buseNavigate\(/.test(source)
+					);
+				});
+			expect(offenders).toEqual([]);
+		});
+
+		it("the inventory lists every registered action (docs/design/actions.md is generated: make gen-actions)", () => {
+			const inventory = readFileSync(join(src, "../../../docs/design/actions.md"), "utf8");
+			expect(allActions.filter((action) => !inventory.includes(`\`${action.id}\``))).toEqual([]);
 		});
 	});
 });

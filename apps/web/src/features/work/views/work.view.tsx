@@ -1,27 +1,23 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import type { WorkItemViewModel } from "../types/work.types";
 import { useWorkStatus } from "../use-cases/use-work-status.use-case";
 
 function OpenLink({ item }: { item: WorkItemViewModel }) {
-	return item.link.kind === "channel" ? (
-		<Link
-			to="/channels/$channel/threads/$threadId"
-			params={{ channel: item.link.channel, threadId: item.link.threadId }}
+	return (
+		<CommandLink
+			href={
+				item.link.kind === "channel"
+					? paths.channelThread(item.link.channel, item.link.threadId)
+					: paths.conversationThread(item.link.conversationId, item.link.threadId)
+			}
 			className="font-medium text-accent-strong hover:underline"
 		>
 			{item.openLabel}
-		</Link>
-	) : (
-		<Link
-			to="/direct/$conversationId/threads/$threadId"
-			params={{ conversationId: item.link.conversationId, threadId: item.link.threadId }}
-			className="font-medium text-accent-strong hover:underline"
-		>
-			{item.openLabel}
-		</Link>
+		</CommandLink>
 	);
 }
 
@@ -82,13 +78,12 @@ export function WorkView() {
 									</li>
 								))}
 							</ul>
-							<Link
-								to="/swarms/$swarmId"
-								params={{ swarmId: swarm.id }}
+							<CommandLink
+								href={paths.swarm(swarm.id)}
 								className="font-medium text-accent-strong text-sm hover:underline"
 							>
 								{translate("work.swarm.watch")}
-							</Link>
+							</CommandLink>
 						</li>
 					))}
 				</ul>
@@ -146,13 +141,12 @@ export function WorkView() {
 						>
 							<span className="font-medium">{task.title}</span>
 							<span className="text-ink-muted text-sm">{task.elapsed}</span>
-							<Link
-								to="/channels/$channel/threads/$threadId"
-								params={{ channel: task.channel, threadId: task.threadId }}
+							<CommandLink
+								href={paths.channelThread(task.channel, task.threadId)}
 								className="font-medium text-accent-strong text-sm hover:underline"
 							>
 								{translate("work.open")}
-							</Link>
+							</CommandLink>
 						</li>
 					))}
 				</ul>

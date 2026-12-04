@@ -1,8 +1,7 @@
-import type { ActionContext } from "@/core/actions/action";
+import { type ActionContext, contextOf } from "@/core/actions/action";
 import type { ActionRegistry } from "@/core/actions/action-registry";
 import type { CommandResult } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
-import { NavigateCommand } from "@/core/commands/navigate.command";
 import { createToken } from "@/core/di/container";
 import type { IActionService } from "@/core/services/action.service";
 import { ChangeCommandCentreCommand } from "../commands/change-command-centre.command";
@@ -38,7 +37,7 @@ export class CommandCentreService implements ICommandCentreService {
 		// Close first: an action that opens the keyboard help replaces the command centre with it.
 		await this.change({ panel: null });
 		if (kind === "place") {
-			await this.#bus.execute(NavigateCommand({ path: target }));
+			await this.#actions.runById("nav.open", contextOf({ path: target }));
 		} else {
 			const action = this.#registry.get(target);
 			if (!action || (await this.#actions.run(action, context)) === null) {

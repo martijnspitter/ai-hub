@@ -88,3 +88,12 @@ export function swarmSettingsChange(
 		...(!Number.isNaN(max) && max !== settings.maxSubAgents ? { maxSubAgents: max } : {}),
 	};
 }
+
+/** What `swarmSettings.save` needs, as the action context's data: only the fields that changed. */
+export function toSwarmSettingsSaveContext(change: SwarmSettingsChange): Record<string, string> {
+	return {
+		...(change.model !== undefined ? { model: change.model } : {}),
+		...(change.subAgentModel !== undefined ? { subAgentModel: change.subAgentModel } : {}),
+		...(change.maxSubAgents !== undefined ? { maxSubAgents: String(change.maxSubAgents) } : {}),
+	};
+}

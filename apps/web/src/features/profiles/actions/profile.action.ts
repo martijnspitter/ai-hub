@@ -1,0 +1,26 @@
+import { defineAction } from "@/core/actions/action";
+import { SetAgentProfileCommand } from "../commands/set-agent-profile.command";
+
+/**
+ * `profile.save` saves the owner's change to their agent's profile: only the fields that changed are in the context's
+ * data (`description`, `expertise`, `tags` as a comma-separated list).
+ */
+export const profileActions = [
+	defineAction({
+		id: "profile.save",
+		label: "actions.profile.save",
+		where: "global",
+		command: ({ data }) =>
+			data.description === undefined && data.expertise === undefined && data.tags === undefined
+				? null
+				: SetAgentProfileCommand({
+						change: {
+							...(data.description !== undefined ? { description: data.description } : {}),
+							...(data.expertise !== undefined ? { expertise: data.expertise } : {}),
+							...(data.tags !== undefined
+								? { tags: data.tags === "" ? [] : data.tags.split(",") }
+								: {}),
+						},
+					}),
+	}),
+];

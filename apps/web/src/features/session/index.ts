@@ -1,4 +1,5 @@
 // Public surface of the session feature. Other features and the app shell import only from here.
+export { accountActions } from "./actions/account.action";
 export { registerSessionFeature } from "./session.feature";
 export { type DevLoginRootState, devLoginReducer } from "./store/dev-login.slice";
 export { type SessionRootState, sessionReducer } from "./store/session.slice";

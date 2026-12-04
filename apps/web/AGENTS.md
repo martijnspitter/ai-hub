@@ -67,22 +67,49 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
 - **No hardcoded user-facing text.** Biome `noJsxLiterals` catches JSX text; `lint/no-hardcoded-ui-text.grit` catches
   literals in JSX children and in `aria-label`/`title`/`placeholder`/`alt`/`label`. It can't see strings a use case
   builds without `translate()`: reviewers check those. Translate API problems with `problem.<code>` keys.
-- **Actions (ADR-0033): every action creates exactly one command and runs it on the command bus.** An action
-  (`features/<name>/actions/<name>.action.ts`, `defineAction` from `core/actions`) is an id, a label key, where it applies
-  (`global` or a context a view published: `thread`, `ask`, `sub-agent`), a default keybinding and `command(context)`, which
-  returns one command from `commands/` (or null when the context lacks what it needs). It holds no logic: no `await`,
-  dispatch, hooks or I/O; `lint/architecture.test.ts` checks its imports and body, that its command has a handler, and that
-  the registry accepts all actions (duplicate ids and keybinding conflicts throw, also at startup in `app/bootstrap.ts`).
-  Running one is always `IActionService.run/runById` (a button, a keybinding and the command centre alike); nothing calls a
-  handler or dispatches directly. A view tells the action system what is on screen with `IActionService.publish(scope,
-  contexts, data)` from its use case (by view scope, so it ends with the view): `ThreadActionsView`, the inbox's focused
-  item, the overview's focused sub-agent. Keybindings are chords (`g i`, `mod+k`, `escape`; `shared/lib/chord.ts`),
-  resolved by `ActionRegistry.resolve` (nothing fires while typing in a field unless the action says `whileTyping`; only
-  those fire while an overlay is open); `KeySequenceListener` (`shared/ui`) keeps the sequence. The command centre and the
-  keyboard help live in `features/command-centre` (Base UI `Dialog` and `Autocomplete`; the shell renders
-  `KeyboardSystemView`). `ActionRegistry.rebind` is how people will change keys later. New action: add it to its feature's
-  `actions/`, export the array from the feature's `index.ts`, register it in `app/bootstrap.ts`, and add its context a label
-  (`keyboard.where.*`, `keyboard-help.mapper.ts`).
+- **Every user intent is an action, and every action is one command on the bus (ADR-0033, #220).** A discrete intent
+  (send a message, open a thread, mark an item done, stop a session, sign out, save a form, copy a code block…) is an
+  action (`features/<name>/actions/<name>.action.ts`, `defineAction` from `core/actions`): an id, a label key, where it
+  applies (`global` or a context a view published: `thread`, `inbox-item`, `ask`, `sub-agent`), a default keybinding and
+  `command(context)`, which returns exactly one command from `commands/` (or `@/core/commands/*.command`), or null when
+  the context lacks what it needs. It holds no logic: no `await`, dispatch, hooks, I/O or loops; at most a choice between
+  commands of one operation or flattening strings into a payload. `lint/architecture.test.ts` checks its imports and
+  body, that its command has a handler, that the registry accepts all actions (duplicate ids and keybinding conflicts
+  throw, also at startup in `app/bootstrap.ts`) and that every exported action list is registered in `app/bootstrap.ts`.
+  **Typing in a field is a command (a draft change) but not an action.**
+  - **Running one is always `IActionService`:** `runById(id, contextOf({ ... }))` (`request` when a view tracks it with
+    `IViewScopeService.track`: it is a failed result, never null, when the action can't run). A button, a keybinding,
+    a link and the command centre alike. The values the command needs (strings only; flatten ids, bodies, lists) go in the
+    context's data. Nothing calls a handler or dispatches directly.
+  - **Use cases:** an `on…` handler runs an action, executes a draft/selection command (`changeDraft`,
+    `changeConfirmation`, `changeDevLogin`, `change*`, `publish`) or reads (`load*`, `scopes.track` around a read). A
+    use case calls a service only for reads and drafts: `lint/architecture.test.ts` fails on any other service method
+    (and on a handler that does none of the above). Services keep `load*` and `change*`; never put an intent in one.
+  - **Navigation goes through the bus too.** Never render the router's `Link` or call `useNavigate`/`useRouter().navigate`:
+    Biome's `noRestrictedImports` forbids them everywhere except `app/router.tsx` and
+    `core/adapters/navigation.adapter.tsx` (and a test forbids `router.navigate` outside those and the bootstrap). Use
+    `CommandLink` (`shared/ui/command-link.tsx`): a real `<a href>` (middle click, new tab, screen readers) whose plain
+    click runs the `nav.open` action → `NavigateCommand`. Build the `href` with `shared/lib/paths.ts`; give the current
+    page's link `activeClassName` (and `exact` when only the exact path counts). `NavigationProvider` (root route) tells
+    it what "open" means and which path is shown; shared never imports core. Going somewhere from a use case is
+    `actions.runById("nav.open", contextOf({ path }))`.
+  - **Commands whose handler already used its one dispatch** (an optimistic message) are settled by middleware:
+    `createSettleMiddleware` with the feature's settlers (`pendingMessageSettlers`), outside the problem middleware.
+  - A view tells the action system what is on screen with `IActionService.publish(scope, contexts, data)` from its use
+    case (by view scope, so it ends with the view): `ThreadActionsView` (close, list, `j`/`k`/`g g`/`G` moves),
+    the inbox's focused item (`inbox-item`, `ask`), the overview's focused sub-agent. Keybindings are chords (`g i`,
+    `mod+k`, `escape`; `shared/lib/chord.ts`), resolved by `ActionRegistry.resolve` (nothing fires while typing in a field
+    unless the action says `whileTyping`; only those fire while an overlay is open); `KeySequenceListener`
+    (`shared/ui`) keeps the sequence. The composer sends on `enter`/`mod+enter` in its own field (its `onKeyDown`
+    runs `message.send`). The command centre and the keyboard help live in `features/command-centre` (Base UI `Dialog`
+    and `Autocomplete`; the shell renders `KeyboardSystemView`). `ActionRegistry.rebind` is how people will change keys
+    later.
+  - **The inventory** (every action, its keys, where it applies, its command) is generated into
+    `docs/design/actions.md` from the registry: run `make gen-actions` after adding or changing an action
+    (`lint/actions-inventory.test.ts` fails while it is stale). The keyboard help (`?`) lists the same actions.
+  - **New action:** add it to its feature's `actions/`, export the array from the feature's `index.ts`, register it in
+    `app/bootstrap.ts`, add its label (`actions.*`) and, for a new context, `keyboard.where.*` + `keyboard-help.mapper.ts`,
+    test it in `actions/__tests__/`, run `make gen-actions`.
 - **Design system:** tokens live in `src/app/styles.css` (`@theme`), components use semantic classes (`bg-surface`,
   `text-ink`, `bg-accent`), never raw palette colours. Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes
   from any company's design system, theme or branding.
@@ -97,7 +124,9 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
 3. Projecting events? Export the types (`channelEventTypes`) and pass them to the SSE adapter in `app/bootstrap.ts`.
    Reset the slice on `signedOut`; seed it from `bootstrapReceived` or a snapshot action if it needs history.
 4. Copy goes into `core/i18n/en.ts` as `<area>.<thing>` keys.
-5. Vitest for handlers (dispatch count), services and mappers, reducers (given events → state), each in a
+5. Every discrete user intent the feature adds is an **action** (`actions/`, see above): its buttons, menus and links
+   run it (`actions.runById`, `CommandLink`), never a service or the router directly. Register it, then `make gen-actions`.
+6. Vitest for handlers (dispatch count), services and mappers, reducers (given events → state), each in a
    `__tests__/` folder inside the layer folder it tests (`store/__tests__/x.slice.test.ts`); a test reaches the rest
    of its feature with `../../<layer>/…`. Playwright for the view and its use case.
 
@@ -117,6 +146,9 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
 - **Biome overrides don't merge rule options:** for the same rule the last matching override wins. A new
   `noRestrictedImports` override must repeat the base patterns or it silently drops them.
 - **GritQL regexes:** a capturing group counts as a variable and breaks the plugin; use `(?:…)` and anchor with `^…$`.
+- **The e2e build records commands:** `playwright.config.ts` builds with `VITE_COMMAND_SPY=1`, which makes
+  `app/bootstrap.ts` push the type of every command that ran (never payloads) onto `window.__hubCommands`: assert
+  "a click navigated through the bus" with it (`e2e/actions.spec.ts`).
 - **Playwright runs against `vite preview` with no API proxy:** mock every `/v1` call (`e2e/hub-mocks.ts`, typed from
   `schema.gen.ts`); `mockSession` signs the page in. Playwright answers a request only as a whole, so
   `mockLiveEventStream` publishes events on the browser's next reconnect (a short `retry`). `make dev-web` proxies `/v1`

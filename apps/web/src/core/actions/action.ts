@@ -19,6 +19,11 @@ export interface ActionContext {
 
 export const emptyActionContext: ActionContext = { contexts: [], data: {} };
 
+/** The context of an action a button runs: no view context, just the values the action's command needs. */
+export function contextOf(data: Readonly<Record<string, string>>): ActionContext {
+	return { contexts: [], data };
+}
+
 export interface ActionDefinition {
 	/** `area.verb`, the same everywhere (keybinding storage, the command centre, the help overlay). */
 	readonly id: string;

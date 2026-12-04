@@ -1,5 +1,7 @@
 import { useEffect } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { useInboxArrivalsRepository } from "../repositories/use-inbox-arrivals.repository";
 import { useNotificationSettingsRepository } from "../repositories/use-notification-settings.repository";
 import { NotificationsServiceToken } from "../services/notifications.service";
@@ -13,6 +15,7 @@ export type NotificationsStatus = "unsupported" | "blocked" | "off" | "on";
  */
 export function useNotifications() {
 	const service = useInjected(NotificationsServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const { enabled, permission } = useNotificationSettingsRepository();
 	const arrivals = useInboxArrivalsRepository();
 
@@ -41,8 +44,8 @@ export function useNotifications() {
 	return {
 		viewModel: { status },
 		handlers: {
-			onEnable: () => void service.enable(),
-			onDisable: () => void service.disable(),
+			onEnable: () => void actions.runById("notifications.enable", contextOf({})),
+			onDisable: () => void actions.runById("notifications.disable", contextOf({})),
 		},
 	};
 }

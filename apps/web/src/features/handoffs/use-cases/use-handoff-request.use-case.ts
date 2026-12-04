@@ -1,10 +1,12 @@
 import { type ChangeEvent, type FormEvent, useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	useHandoffAgentsRepository,
@@ -29,6 +31,7 @@ import { HandoffsServiceToken } from "../services/handoffs.service";
  */
 export function useHandoffRequest(threadId: string) {
 	const service = useInjected(HandoffsServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const draft = useHandoffDraftRepository(scope);
@@ -85,7 +88,8 @@ export function useHandoffRequest(threadId: string) {
 					return;
 				}
 				void scopes.track(scope, "request", async () => {
-					const result = await service.requestHandoff(handoffRequest(threadId, draft));
+					const request = handoffRequest(threadId, draft);
+					const result = await actions.request("handoff.create", contextOf({ ...request }));
 					if (result.ok) {
 						await service.changeDraft(scope, closedDraft);
 					}

@@ -6,14 +6,17 @@ import {
 	useEffect,
 	useId,
 } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { InboxServiceToken, useUnreadRepository } from "@/features/inbox";
+import { useUnreadRepository } from "@/features/inbox";
 import { completeMention, mentionQueryAt } from "@/shared/lib/mentions";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
 import { ChatServiceToken, type SendTarget } from "../services/chat.service";
+import { toSendContext } from "../services/send-context.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft } from "../types/chat.types";
 
@@ -33,7 +36,7 @@ export interface ComposerProps {
  */
 export function useComposer({ target, spaceId, threadId, label }: ComposerProps) {
 	const service = useInjected(ChatServiceToken);
-	const inbox = useInjected(InboxServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const me = useChatMeRepository();
 	const people = usePeopleRepository();
@@ -60,17 +63,45 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		change({ text: next.text, caret: next.caret, active: 0, caretAfterRender: next.caret });
 	};
 
-	const send = () => {
+	const send = async () => {
 		const body = text;
 		if (!target || !me || body.trim() === "") {
 			return;
 		}
 		change({ text: "", caret: 0 });
-		const seen = spaceId ? (unread[spaceId] ?? []) : [];
-		if (seen.length > 0) {
-			void inbox.complete(seen);
+		for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
+			void actions.runById("inbox.done", contextOf({ itemId }));
 		}
-		void service.send({ target, threadId, body, author: me.actor });
+		let spaceTarget = target.kind === "channel" ? target.channelId : "";
+		if (target.kind === "direct") {
+			spaceTarget = target.conversationId;
+		} else if (target.kind === "self") {
+			spaceTarget = target.conversationId ?? "";
+			if (spaceTarget === "") {
+				// The first message to your own agent starts the conversation; the chat finds it once the list has it.
+				const started = await actions.runById(
+					"conversation.start",
+					contextOf({ handles: target.partnerHandle }),
+				);
+				if (!started?.ok) {
+					return;
+				}
+				spaceTarget = started.value as string;
+				await service.loadConversations();
+			}
+		}
+		void actions.runById(
+			"message.send",
+			contextOf(
+				toSendContext({
+					kind: target.kind === "channel" ? "channel" : "direct",
+					spaceId: spaceTarget,
+					threadId,
+					body,
+					author: me.actor,
+				}),
+			),
+		);
 	};
 
 	const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -100,7 +131,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		}
 		if (event.key === "Enter" && !event.shiftKey) {
 			event.preventDefault();
-			send();
+			void send();
 		}
 	};
 
@@ -129,7 +160,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 			onPick: pick,
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();
-				send();
+				void send();
 			},
 		},
 	};

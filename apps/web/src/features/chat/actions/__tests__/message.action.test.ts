@@ -1,0 +1,108 @@
+import { describe, expect, it } from "vitest";
+import { contextOf } from "@/core/actions/action";
+import { PostDirectMessageCommand } from "../../commands/post-direct-message.command";
+import { PostMessageCommand } from "../../commands/post-message.command";
+import { ReplyToThreadCommand } from "../../commands/reply-to-thread.command";
+import { toSendContext } from "../../services/send-context.mapper";
+import { messageActions } from "../message.action";
+
+const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+const action = (id: string) => {
+	const found = messageActions.find((candidate) => candidate.id === id);
+	if (!found) {
+		throw new Error(id);
+	}
+	return found;
+};
+const send = (input: Parameters<typeof toSendContext>[0]) =>
+	action("message.send").command(contextOf(toSendContext(input)));
+
+describe("message.send", () => {
+	it("starts a thread in a channel with post_message", () => {
+		const command = send({
+			kind: "channel",
+			spaceId: "spc_dev",
+			threadId: null,
+			body: "Hi",
+			author: anna,
+		});
+
+		expect(command).toEqual(
+			PostMessageCommand({ spaceId: "spc_dev", threadId: null, body: "Hi", author: anna }),
+		);
+	});
+
+	it("starts a thread in a direct conversation with post_direct_message", () => {
+		const command = send({
+			kind: "direct",
+			spaceId: "spc_dm",
+			threadId: null,
+			body: "Hi",
+			author: anna,
+		});
+
+		expect(command).toEqual(
+			PostDirectMessageCommand({ spaceId: "spc_dm", threadId: null, body: "Hi", author: anna }),
+		);
+	});
+
+	it("replies in a thread with reply_to_thread", () => {
+		const command = send({
+			kind: "channel",
+			spaceId: "spc_dev",
+			threadId: "msg_root",
+			body: "Hi",
+			author: anna,
+		});
+
+		expect(command).toEqual(
+			ReplyToThreadCommand({ spaceId: "spc_dev", threadId: "msg_root", body: "Hi", author: anna }),
+		);
+	});
+
+	it("retries with the first idempotency key", () => {
+		const command = send({
+			kind: "channel",
+			spaceId: "spc_dev",
+			threadId: null,
+			body: "Hi",
+			author: anna,
+			clientId: "key-1",
+		});
+
+		expect(command?.meta.idempotencyKey).toBe("key-1");
+	});
+
+	it("creates nothing without a space, a body or an author", () => {
+		expect(action("message.send").command(contextOf({}))).toBeNull();
+	});
+});
+
+describe("the other message actions", () => {
+	it("discard drops a pending message", () => {
+		expect(action("message.discard").command(contextOf({ clientId: "key-1" }))).toMatchObject({
+			type: "discard_pending_message",
+			payload: { clientId: "key-1" },
+		});
+	});
+
+	it("conversation.start starts a conversation with the handles", () => {
+		expect(
+			action("conversation.start").command(contextOf({ handles: "bob,carol/agent" })),
+		).toMatchObject({
+			type: "create_direct_conversation",
+			payload: { handles: ["bob", "carol/agent"] },
+		});
+	});
+
+	it("conversation.loadOlderThreads pages back after a cursor", () => {
+		expect(
+			action("conversation.loadOlderThreads").command(
+				contextOf({ conversationId: "spc_dm", after: "c1" }),
+			),
+		).toMatchObject({
+			type: "list_direct_conversation_threads",
+			payload: { conversationId: "spc_dm", after: "c1" },
+		});
+	});
+});

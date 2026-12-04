@@ -11,6 +11,7 @@
 		"lint": "biome check . && pnpm typecheck",
 		"format": "biome check --write .",
 		"test": "vitest run",
+		"gen:actions": "UPDATE_ACTIONS_DOC=1 vitest run lint/actions-inventory.test.ts",
 		"e2e": "playwright test"
 	},
 	"dependencies": {

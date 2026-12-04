@@ -20,6 +20,12 @@ function setup() {
 		},
 	};
 	const registry = new ActionRegistry().register(
+		defineAction({
+			id: "nav.open",
+			label: "nav.work",
+			where: "global",
+			command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
+		}),
 		defineAction({ id: "ping", label: "nav.work", where: "global", command: () => Ping() }),
 		defineAction({
 			id: "needs.ask",
@@ -49,7 +55,7 @@ describe("CommandCentreService.run", () => {
 		]);
 	});
 
-	it("goes to a place by navigating to its path", async () => {
+	it("goes to a place through the nav.open action", async () => {
 		const { executed, service } = setup();
 
 		await service.run("place:/channels/dev", context);

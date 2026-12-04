@@ -1,0 +1,41 @@
+import { describe, expect, it } from "vitest";
+import { contextOf, emptyActionContext } from "@/core/actions/action";
+import { NavigateCommand } from "@/core/commands/navigate.command";
+import { threadActions } from "../thread.action";
+
+const find = (id: string) => {
+	const found = threadActions.find((action) => action.id === id);
+	if (!found) {
+		throw new Error(id);
+	}
+	return found;
+};
+const moves = {
+	previousPath: "/channels/dev/threads/a",
+	nextPath: "/channels/dev/threads/c",
+	firstPath: "/channels/dev/threads/a",
+	lastPath: "/channels/dev/threads/d",
+};
+
+describe("moving through the thread list", () => {
+	it("j and k, g g and G navigate to where the open thread says they go", () => {
+		expect(find("thread.next").command(contextOf(moves))).toEqual(
+			NavigateCommand({ path: moves.nextPath }),
+		);
+		expect(find("thread.previous").command(contextOf(moves))).toEqual(
+			NavigateCommand({ path: moves.previousPath }),
+		);
+		expect(find("thread.first").command(contextOf(moves))).toEqual(
+			NavigateCommand({ path: moves.firstPath }),
+		);
+		expect(find("thread.last").command(contextOf(moves))).toEqual(
+			NavigateCommand({ path: moves.lastPath }),
+		);
+	});
+
+	it("do nothing where there is no such thread", () => {
+		for (const id of ["thread.next", "thread.previous", "thread.first", "thread.last"]) {
+			expect(find(id).command(emptyActionContext)).toBeNull();
+		}
+	});
+});

@@ -1,5 +1,6 @@
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import type { AskConfirmation, InboxAsk, InboxItemKind, InboxRecord } from "../types/inbox.types";
 import type { InboxAskViewModel, InboxItemViewModel } from "../types/inbox-item.types";
 
@@ -37,6 +38,10 @@ export function toInboxItemViewModel(
 			channelName === null
 				? { kind: "direct", conversationId: item.spaceId, threadId: item.threadId }
 				: { kind: "channel", channel: channelName, threadId: item.threadId },
+		path:
+			channelName === null
+				? paths.conversationThread(item.spaceId, item.threadId)
+				: paths.channelThread(channelName, item.threadId),
 		ask:
 			item.ask && item.ask.state === "open"
 				? toAskViewModel(item.ask, confirming?.itemId === item.id ? confirming.answer : null)
@@ -64,6 +69,13 @@ function toAskViewModel(ask: InboxAsk, confirming: string | null): InboxAskViewM
 				? null
 				: translate("card.approval.confirm", { answer: label(confirming) }),
 	};
+}
+
+/**
+ * What the actions on the focused item need (see `actions/inbox.action.ts`): its id and where "open" goes.
+ */
+export function toItemSelection(item: InboxItemViewModel): Record<string, string> {
+	return { itemId: item.id, path: item.path };
 }
 
 /**

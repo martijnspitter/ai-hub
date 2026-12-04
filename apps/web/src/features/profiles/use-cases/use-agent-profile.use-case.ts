@@ -1,17 +1,19 @@
 import { type ChangeEvent, type FormEvent, useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	useAgentProfileRepository,
 	useMyAgentIdRepository,
 	useProfileDraftRepository,
 } from "../repositories/use-profiles.repository";
-import { profileChange, profileForm } from "../services/profiles.mapper";
+import { profileChange, profileForm, toProfileSaveContext } from "../services/profiles.mapper";
 import { ProfilesServiceToken } from "../services/profiles.service";
 
 /**
@@ -21,6 +23,7 @@ import { ProfilesServiceToken } from "../services/profiles.service";
  */
 export function useAgentProfile(agentId: string) {
 	const service = useInjected(ProfilesServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const profile = useAgentProfileRepository(agentId);
@@ -59,7 +62,9 @@ export function useAgentProfile(agentId: string) {
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();
 				if (dirty && save !== "pending") {
-					void scopes.track(scope, "save", () => service.saveProfile(change));
+					void scopes.track(scope, "save", () =>
+						actions.request("profile.save", contextOf(toProfileSaveContext(change))),
+					);
 				}
 			},
 		},

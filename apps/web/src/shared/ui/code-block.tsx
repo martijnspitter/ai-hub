@@ -1,7 +1,7 @@
 // A fenced code block (#161): a header with its language and a copy button, the code with syntax highlighting (Shiki,
 // loaded lazily), horizontal scroll instead of wrapping, and long blocks folded. Until the highlighting is ready the
 // same lines show as plain text in the same boxes, so nothing shifts when the colours arrive.
-import { useEffect, useMemo, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useMemo, useState } from "react";
 import { codeLanguage, diffLineKind } from "../lib/code-languages";
 import { cx } from "../lib/cx";
 import type { CodeToken } from "./code-highlighter";
@@ -23,6 +23,19 @@ export const foldAfterLines = 24;
 
 /** How long the copy button says the code was copied. */
 const copiedForMs = 2000;
+
+/** What copying means: the app puts the code on the clipboard (through an action); true when it worked. */
+const CodeCopyContext = createContext<((code: string) => Promise<boolean>) | null>(null);
+
+export function CodeCopyContextProvider({
+	copy,
+	children,
+}: {
+	copy: (code: string) => Promise<boolean>;
+	children: ReactNode;
+}) {
+	return <CodeCopyContext value={copy}>{children}</CodeCopyContext>;
+}
 
 export interface CodeBlockProps {
 	/** The code, without the fence's final newline. */
@@ -76,11 +89,9 @@ export function CodeBlock({ code, language, labels }: CodeBlockProps) {
 		return () => window.clearTimeout(timer);
 	}, [copied]);
 
+	const copyCode = use(CodeCopyContext);
 	const copy = () => {
-		navigator.clipboard.writeText(code).then(
-			() => setCopied(true),
-			() => undefined,
-		);
+		void copyCode?.(code).then((ok) => setCopied(ok));
 	};
 
 	const tokens = highlighted?.code === code ? highlighted.tokens : null;

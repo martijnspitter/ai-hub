@@ -1,10 +1,10 @@
-import { Link } from "@tanstack/react-router";
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
+import { CommandLink } from "@/shared/ui/command-link";
 import { Markdown } from "@/shared/ui/markdown";
-import type { InboxAskViewModel, InboxItemTarget } from "../types/inbox-item.types";
+import type { InboxAskViewModel } from "../types/inbox-item.types";
 import { useInbox } from "../use-cases/use-inbox.use-case";
 
 /** What needs you: asks, mentions, direct messages and replies, newest first. */
@@ -42,7 +42,7 @@ export function InboxView() {
 								)}
 								<footer className="flex gap-2">
 									<Button asChild variant="primary">
-										<TargetLink target={item.target} />
+										<CommandLink href={item.path}>{translate("inbox.open")}</CommandLink>
 									</Button>
 									<Button onClick={() => handlers.onDone(item.id)}>
 										{translate("inbox.done")}
@@ -101,25 +101,5 @@ function AskAnswers({
 			))}
 			{ask.textHint && <p className="text-ink-muted text-sm">{ask.textHint}</p>}
 		</fieldset>
-	);
-}
-
-function TargetLink({ target, ...props }: { target: InboxItemTarget }) {
-	return target.kind === "channel" ? (
-		<Link
-			{...props}
-			to="/channels/$channel/threads/$threadId"
-			params={{ channel: target.channel, threadId: target.threadId }}
-		>
-			{translate("inbox.open")}
-		</Link>
-	) : (
-		<Link
-			{...props}
-			to="/direct/$conversationId/threads/$threadId"
-			params={{ conversationId: target.conversationId, threadId: target.threadId }}
-		>
-			{translate("inbox.open")}
-		</Link>
 	);
 }

@@ -1,5 +1,6 @@
-import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
+import { paths } from "@/shared/lib/paths";
+import { CommandLink } from "@/shared/ui/command-link";
 import type { SpaceLink } from "../types/chat.types";
 
 export interface SpaceLinkProps {
@@ -14,46 +15,19 @@ export interface SpaceLinkProps {
 }
 
 /** A link to a channel's or direct conversation's chat, optionally with a thread open. */
-export function SpaceLinkView({ link, threadId, activeClassName, ...props }: SpaceLinkProps) {
-	const activeProps = activeClassName ? { className: activeClassName } : {};
-	const exact = { activeOptions: { exact: true }, activeProps };
-	if (link.kind === "channel") {
-		return threadId ? (
-			<Link
-				{...props}
-				{...exact}
-				to="/channels/$channel/threads/$threadId"
-				params={{ channel: link.channel, threadId }}
-			/>
-		) : (
-			<Link
-				{...props}
-				activeProps={activeProps}
-				to="/channels/$channel"
-				params={{ channel: link.channel }}
-			/>
-		);
+export function SpaceLinkView({ link, threadId, ...props }: SpaceLinkProps) {
+	return <CommandLink {...props} exact={Boolean(threadId)} href={hrefOf(link, threadId ?? null)} />;
+}
+
+function hrefOf(link: SpaceLink, threadId: string | null): string {
+	switch (link.kind) {
+		case "channel":
+			return threadId ? paths.channelThread(link.channel, threadId) : paths.channel(link.channel);
+		case "direct":
+			return threadId
+				? paths.conversationThread(link.conversationId, threadId)
+				: paths.conversation(link.conversationId);
+		case "self":
+			return threadId ? paths.meThread(threadId) : paths.me;
 	}
-	if (link.kind === "direct") {
-		return threadId ? (
-			<Link
-				{...props}
-				{...exact}
-				to="/direct/$conversationId/threads/$threadId"
-				params={{ conversationId: link.conversationId, threadId }}
-			/>
-		) : (
-			<Link
-				{...props}
-				activeProps={activeProps}
-				to="/direct/$conversationId"
-				params={{ conversationId: link.conversationId }}
-			/>
-		);
-	}
-	return threadId ? (
-		<Link {...props} {...exact} to="/me/threads/$threadId" params={{ threadId }} />
-	) : (
-		<Link {...props} activeProps={activeProps} to="/me" />
-	);
 }

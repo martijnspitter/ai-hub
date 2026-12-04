@@ -1,6 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
+import { CommandLink } from "@/shared/ui/command-link";
 import { useChatNav } from "../use-cases/use-chat-nav.use-case";
 import { SpaceLinkView } from "./space-link.view";
 
@@ -26,13 +27,13 @@ export function ChatNavView() {
 					<h2 className="font-medium text-ink-muted text-xs uppercase">
 						{translate("nav.direct")}
 					</h2>
-					<Link
-						to="/direct"
+					<CommandLink
+						href={paths.direct}
 						className="text-accent-strong text-xs hover:underline"
 						aria-label={translate("chat.new.label")}
 					>
 						{translate("chat.new.short")}
-					</Link>
+					</CommandLink>
 				</header>
 				<SpaceLinkView
 					link={{ kind: "self" }}
@@ -61,9 +62,9 @@ export function ChatNavView() {
 					<h2 className="font-medium text-ink-muted text-xs uppercase">
 						{translate("nav.channels")}
 					</h2>
-					<Link to="/channels" className="text-accent-strong text-xs hover:underline">
+					<CommandLink href={paths.channels} className="text-accent-strong text-xs hover:underline">
 						{translate("chat.browse")}
-					</Link>
+					</CommandLink>
 				</header>
 				{viewModel.channels.map((channel) => (
 					<SpaceLinkView

@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import {
 	type ChangeEvent,
 	type FormEvent,
@@ -7,9 +6,12 @@ import {
 	useEffect,
 	useId,
 } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { useRequestStatusRepository } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { paths } from "@/shared/lib/paths";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
 import { ChatServiceToken } from "../services/chat.service";
@@ -21,7 +23,7 @@ export function useNewConversation() {
 	const service = useInjected(ChatServiceToken);
 	const people = usePeopleRepository();
 	const scopes = useInjected(ViewScopeServiceToken);
-	const navigate = useNavigate();
+	const actions = useInjected(ActionServiceToken);
 	// The view scope, which keeps the typed handles, doubles as the id of the suggestions.
 	const listboxId = useId();
 	const { text, caret, active } = useDraftRepository(listboxId);
@@ -54,13 +56,12 @@ export function useNewConversation() {
 		if (handles.length === 0 || starting) {
 			return;
 		}
-		const result = await scopes.track(listboxId, "start", () => service.startConversation(handles));
+		const result = await scopes.track(listboxId, "start", () =>
+			actions.request<string>("conversation.start", contextOf({ handles: handles.join(",") })),
+		);
 		if (result.ok) {
 			change({ text: "" });
-			void navigate({
-				to: "/direct/$conversationId",
-				params: { conversationId: result.value },
-			});
+			void actions.runById("nav.open", contextOf({ path: paths.conversation(result.value) }));
 		}
 	};
 

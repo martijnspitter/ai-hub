@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge } from "@/shared/ui/badge";
+import { CommandLink } from "@/shared/ui/command-link";
 import type { AuthorViewModel } from "../types/author.types";
 
 /**
@@ -17,13 +18,9 @@ export function AuthorView({ author }: { author: AuthorViewModel }) {
 				title={author.handle}
 			>
 				{author.agentId ? (
-					<Link
-						to="/agents/$agentId"
-						params={{ agentId: author.agentId }}
-						className="hover:underline"
-					>
+					<CommandLink href={paths.agentProfile(author.agentId)} className="hover:underline">
 						{author.name}
-					</Link>
+					</CommandLink>
 				) : (
 					author.name
 				)}

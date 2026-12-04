@@ -1,13 +1,16 @@
+import { paths } from "@/shared/lib/paths";
 import type { SpaceLink } from "../types/chat.types";
 
-/** The path of a space's chat, the one `SpaceLinkView` links to without a thread: where closing a thread goes. */
-export function spacePath(link: SpaceLink): string {
+/** The path of a space's chat, with a thread open when `threadId` is given: where a link, or closing a thread, goes. */
+export function spacePath(link: SpaceLink, threadId: string | null = null): string {
 	switch (link.kind) {
 		case "channel":
-			return `/channels/${encodeURIComponent(link.channel)}`;
+			return threadId ? paths.channelThread(link.channel, threadId) : paths.channel(link.channel);
 		case "direct":
-			return `/direct/${encodeURIComponent(link.conversationId)}`;
+			return threadId
+				? paths.conversationThread(link.conversationId, threadId)
+				: paths.conversation(link.conversationId);
 		case "self":
-			return "/me";
+			return threadId ? paths.meThread(threadId) : paths.me;
 	}
 }

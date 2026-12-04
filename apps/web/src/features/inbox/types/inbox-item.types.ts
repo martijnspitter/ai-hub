@@ -12,6 +12,8 @@ export interface InboxItemViewModel {
 	/** Markdown; empty while the message is unknown. */
 	readonly body: string;
 	readonly target: InboxItemTarget;
+	/** The path of its thread: what "open" goes to. */
+	readonly path: string;
 	/** Items of kind ask: how to answer it here. */
 	readonly ask: InboxAskViewModel | null;
 }

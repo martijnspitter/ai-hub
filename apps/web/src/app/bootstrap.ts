@@ -1,6 +1,8 @@
 // Composition root: the one place that knows every adapter, middleware and feature. Wiring order matters: the store
 // first (the bus and the event stream dispatch into it), then core registrations, then features.
+import { contextOf } from "@/core/actions/action";
 import { ActionRegistry, ActionRegistryToken } from "@/core/actions/action-registry";
+import { createClipboardAdapter } from "@/core/adapters/clipboard.adapter";
 import {
 	createSseEventStreamAdapter,
 	EventStreamAdapterToken,
@@ -8,6 +10,7 @@ import {
 import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import { CommandBus, CommandBusToken, type Middleware } from "@/core/commands/command-bus";
+import { CopyTextCommand, createCopyTextHandler } from "@/core/commands/copy-text.command";
 import { EndViewScopeCommand, endViewScopeHandler } from "@/core/commands/end-view-scope.command";
 import { createNavigateHandler, NavigateCommand } from "@/core/commands/navigate.command";
 import {
@@ -20,23 +23,35 @@ import { Container } from "@/core/di/container";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
+import { createSettleMiddleware } from "@/core/middleware/settle.middleware";
 import { ActionService, ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { agentEventTypes, registerAgentFeature } from "@/features/agent";
-import { channelEventTypes, registerChannelsFeature } from "@/features/channels";
-import { chatEventTypes, registerChatFeature, threadActions } from "@/features/chat";
+import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
+import { channelActions, channelEventTypes, registerChannelsFeature } from "@/features/channels";
+import {
+	chatEventTypes,
+	messageActions,
+	pendingMessageSettlers,
+	registerChatFeature,
+	threadActions,
+} from "@/features/chat";
 import { commandCentreActions, registerCommandCentreFeature } from "@/features/command-centre";
-import { registerHandoffsFeature } from "@/features/handoffs";
-import { askActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
-import { registerNoticesFeature } from "@/features/notices";
-import { registerNotificationsFeature } from "@/features/notifications";
-import { profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
+import { handoffActions, registerHandoffsFeature } from "@/features/handoffs";
+import { askActions, inboxActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
+import { noticeActions, registerNoticesFeature } from "@/features/notices";
+import { notificationsActions, registerNotificationsFeature } from "@/features/notifications";
+import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
-import { registerSessionFeature } from "@/features/session";
-import { navigationActions } from "@/features/shell";
-import { registerSwarmsFeature, swarmsEventTypes } from "@/features/swarms";
+import { accountActions, registerSessionFeature } from "@/features/session";
+import { clipboardActions, navigationActions } from "@/features/shell";
+import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
-import { registerWorkFeature, subAgentActions, workEventTypes } from "@/features/work";
+import {
+	registerWorkFeature,
+	subAgentActions,
+	workEventTypes,
+	workSessionActions,
+} from "@/features/work";
 import { createAppRouter } from "./router";
 import { createAppStore } from "./store";
 
@@ -46,6 +61,18 @@ export function bootstrapApp() {
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
 		...navigationActions,
+		...clipboardActions,
+		...channelActions,
+		...messageActions,
+		...handoffActions,
+		...profileActions,
+		...swarmSettingsActions,
+		...grantActions,
+		...workSessionActions,
+		...notificationsActions,
+		...accountActions,
+		...noticeActions,
+		...inboxActions,
 		...commandCentreActions,
 		...threadActions,
 		...askActions,
@@ -54,10 +81,17 @@ export function bootstrapApp() {
 
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
+		createSettleMiddleware(store.dispatch, pendingMessageSettlers),
 		createProblemMiddleware(store.dispatch),
 	];
 	if (import.meta.env.DEV) {
 		middleware.unshift(createCommandLogMiddleware((entry) => console.debug("[command]", entry)));
+	}
+	if (import.meta.env.VITE_COMMAND_SPY) {
+		// The e2e build records the type of every command that ran (never payloads) for tests to assert on.
+		const spied: string[] = [];
+		(window as unknown as { __hubCommands: string[] }).__hubCommands = spied;
+		middleware.unshift(createCommandLogMiddleware((entry) => spied.push(entry.type)));
 	}
 	const bus = new CommandBus(store.dispatch, middleware);
 
@@ -88,13 +122,14 @@ export function bootstrapApp() {
 		.register(SettleRequestCommand, settleRequestHandler)
 		.register(EndViewScopeCommand, endViewScopeHandler)
 		.register(PublishActionContextCommand, publishActionContextHandler)
+		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
 		.register(
 			NavigateCommand,
 			createNavigateHandler((path) => void router.navigate({ href: path })),
 		);
 
 	registerServerInfoFeature(container, bus);
-	registerNoticesFeature(container, bus);
+	registerNoticesFeature(bus);
 	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
 	registerSessionFeature(container, bus);
 	registerChannelsFeature(container, bus);
@@ -107,7 +142,13 @@ export function bootstrapApp() {
 	registerTasksFeature(container, bus);
 	registerWorkFeature(container, bus);
 	registerCommandCentreFeature(container, bus, registry);
-	registerNotificationsFeature(container, bus, (path) => void router.navigate({ href: path }));
+	// A clicked notification opens its thread like any link does: through the nav.open action.
+	const actions = container.resolve(ActionServiceToken);
+	registerNotificationsFeature(
+		container,
+		bus,
+		(path) => void actions.runById("nav.open", contextOf({ path })),
+	);
 
 	return { store, container, router };
 }

@@ -1,7 +1,8 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
 import { AgentPresenceView } from "./agent-presence.view";
 
@@ -21,12 +22,14 @@ export function AgentCockpitView() {
 				{viewModel.agentId && (
 					<div className="flex gap-2">
 						<Button asChild className="self-start">
-							<Link to="/agents/$agentId" params={{ agentId: viewModel.agentId }}>
+							<CommandLink href={paths.agentProfile(viewModel.agentId)}>
 								{translate("agent.cockpit.profileLink")}
-							</Link>
+							</CommandLink>
 						</Button>
 						<Button asChild className="self-start">
-							<Link to="/agent/settings">{translate("agent.cockpit.settingsLink")}</Link>
+							<CommandLink href={paths.agentSettings}>
+								{translate("agent.cockpit.settingsLink")}
+							</CommandLink>
 						</Button>
 					</div>
 				)}

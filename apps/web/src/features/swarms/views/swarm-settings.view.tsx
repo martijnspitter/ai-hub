@@ -1,6 +1,7 @@
-import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import { useSwarmSettings } from "../use-cases/use-swarm-settings.use-case";
 
 const inputClass =
@@ -13,9 +14,9 @@ export function SwarmSettingsView() {
 	return (
 		<div className="flex max-w-3xl flex-col gap-6">
 			<header className="flex flex-col gap-1">
-				<Link to="/agent" className="text-accent-strong text-sm hover:underline">
+				<CommandLink href={paths.agent} className="text-accent-strong text-sm hover:underline">
 					{translate("swarms.settings.back")}
-				</Link>
+				</CommandLink>
 				<h1 className="font-semibold text-2xl">{translate("swarms.settings.title")}</h1>
 				<p className="text-ink-muted text-sm">{translate("swarms.settings.description")}</p>
 			</header>

@@ -1,7 +1,9 @@
 import { useEffect, useId } from "react";
+import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	useMyAgentIdRepository,
@@ -21,6 +23,7 @@ import { AgentServiceToken } from "../services/agent.service";
  */
 export function useAgentCockpit() {
 	const service = useInjected(AgentServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const agentId = useMyAgentIdRepository();
@@ -69,7 +72,8 @@ export function useAgentCockpit() {
 			onRetryRunners: loadRunners,
 			onRetrySessions: loadSessions,
 			onRetryGrants: loadGrants,
-			onRevokeGrant: (grantId: string) => void service.revokeGrant(grantId),
+			onRevokeGrant: (grantId: string) =>
+				void actions.runById("grant.revoke", contextOf({ grantId })),
 		},
 	};
 }
