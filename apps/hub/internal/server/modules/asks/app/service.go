@@ -51,6 +51,8 @@ type Threads interface {
 type Actors interface {
 	Profiles(ctx context.Context, tx pgx.Tx, ids []string) (map[string]auth.Profile, error)
 	Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error)
+	// HasRunner reports whether the agent has a runner that isn't revoked (#167): only then can a wake ask be acted on.
+	HasRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error)
 }
 
 // Items reads the inbox item a wake request is about. The inbox module implements it (inboxapp.TxItems).

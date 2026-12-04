@@ -280,7 +280,11 @@ func (h *Asks) WakesByItem(ctx context.Context, itemIDs []string) (map[string]ap
 	}
 	out := make(map[string]api.InboxItemWake, len(wakes))
 	for id, w := range wakes {
-		out[id] = api.InboxItemWake{State: api.InboxItemWakeState(w.State), AskId: w.AskID}
+		wake := api.InboxItemWake{State: api.InboxItemWakeState(w.State), AskId: w.AskID}
+		if w.Reason == "no_runner" { // domain.ReasonNoRunner: a stable API value
+			wake.Reason = new(api.InboxItemWakeReasonNoRunner)
+		}
+		out[id] = wake
 	}
 	return out, nil
 }

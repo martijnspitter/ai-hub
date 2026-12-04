@@ -379,6 +379,21 @@ func (e InboxItemState) Valid() bool {
 	}
 }
 
+// Defines values for InboxItemWakeReason.
+const (
+	InboxItemWakeReasonNoRunner InboxItemWakeReason = "no_runner"
+)
+
+// Valid indicates whether the value is a known member of the InboxItemWakeReason enum.
+func (e InboxItemWakeReason) Valid() bool {
+	switch e {
+	case InboxItemWakeReasonNoRunner:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for InboxItemWakeState.
 const (
 	InboxItemWakeApproved InboxItemWakeState = "approved"
@@ -829,6 +844,7 @@ const (
 	WakeRequestReasonAgentLoopLimit      WakeRequestReason = "agent_loop_limit"
 	WakeRequestReasonHandoff             WakeRequestReason = "handoff"
 	WakeRequestReasonNoOwner             WakeRequestReason = "no_owner"
+	WakeRequestReasonNoRunner            WakeRequestReason = "no_runner"
 	WakeRequestReasonOwnTrigger          WakeRequestReason = "own_trigger"
 	WakeRequestReasonPolicy              WakeRequestReason = "policy"
 	WakeRequestReasonSenderNotAllowed    WakeRequestReason = "sender_not_allowed"
@@ -845,6 +861,8 @@ func (e WakeRequestReason) Valid() bool {
 	case WakeRequestReasonHandoff:
 		return true
 	case WakeRequestReasonNoOwner:
+		return true
+	case WakeRequestReasonNoRunner:
 		return true
 	case WakeRequestReasonOwnTrigger:
 		return true
@@ -1766,11 +1784,21 @@ type InboxItemWake struct {
 	// AskId The wake ask (`ask_…`), when the owner was asked.
 	AskId *string `json:"ask_id,omitempty"`
 
+	// Reason Present while the decision waits for a runner (#167): the owner would be asked, but the agent has no
+	// runner that isn't revoked, so nothing could act on the ask. `state` is `pending` and there is no `ask_id`
+	// until a runner registers and asks (request_wake) within 24 hours of the message.
+	Reason *InboxItemWakeReason `json:"reason,omitempty"`
+
 	// State `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
 	// waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
 	// owner denied the wake ask, or it expired or was cancelled).
 	State InboxItemWakeState `json:"state"`
 }
+
+// InboxItemWakeReason Present while the decision waits for a runner (#167): the owner would be asked, but the agent has no
+// runner that isn't revoked, so nothing could act on the ask. `state` is `pending` and there is no `ask_id`
+// until a runner registers and asks (request_wake) within 24 hours of the message.
+type InboxItemWakeReason string
 
 // InboxItemWakeState `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
 // waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
@@ -2535,7 +2563,9 @@ type WakeRequest struct {
 	// thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
 	// (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
 	// handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
-	// accepted as work, and that session runs isolated (`deny` otherwise).
+	// accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
+	// the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
+	// unless the decision is at most 24 hours old, in which case this call has just made it.
 	Reason   WakeRequestReason `json:"reason"`
 	ThreadId string            `json:"thread_id"`
 }
@@ -2546,7 +2576,9 @@ type WakeRequest struct {
 // thread budget, so it isn't woken. `thread_grant` (#156): the owner approved this sender for this thread
 // (a thread grant), so the talk wake-up needs no ask. `handoff` (#173): the message is the brief of a
 // handoff its owner accepted, so it wakes the agent without a policy ask: in work mode only when it was
-// accepted as work, and that session runs isolated (`deny` otherwise).
+// accepted as work, and that session runs isolated (`deny` otherwise). `no_runner` (#167): `ask_owner`, but
+// the agent had no runner when the message arrived, so there was no ask; there is none (`ask` is absent)
+// unless the decision is at most 24 hours old, in which case this call has just made it.
 type WakeRequestReason string
 
 // WakeRule `auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake.

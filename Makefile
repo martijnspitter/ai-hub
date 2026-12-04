@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: gen-actions gen-tokens assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
+.PHONY: gen-actions gen-tokens assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -44,7 +44,7 @@ assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap:
 
 check: lint test ## Everything CI runs, except e2e
 
-lint: lint-api lint-go lint-boundaries lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
+lint: lint-api lint-api-compat lint-go lint-boundaries lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
 
 lint-go: assets
 	$(GO_TOOL) golangci-lint run ./...
@@ -65,6 +65,10 @@ lint-web:
 
 lint-api:
 	pnpm exec redocly lint hub --config $(REDOCLY_CONFIG)
+
+# Breaking API changes (ADR-0032 §5): oasdiff (pinned in tools/go.mod) against the newest v* tag, else where this branch left origin/main (git fetch origin main --tags).
+lint-api-compat: ## Fail on a breaking API change unless info.version is bumped
+	@$(HUB_DIR)/scripts/api-compat.sh $(GO_TOOL) oasdiff
 
 # Migrations are forward-only (ADR-0015): one that is on main may have been applied, so it is never edited, renamed or
 # deleted. Compares the working tree with where this branch left $(MIGRATIONS_BASE) (CI needs the history: fetch-depth 0).
@@ -90,7 +94,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh
+SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/api-compat.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \

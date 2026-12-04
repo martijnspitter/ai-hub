@@ -74,3 +74,7 @@ WHERE t.runner_id IS NOT NULL AND t.expires_at < sqlc.arg(cutoff)::timestamptz
 -- name: InsertRunnerToken :exec
 INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name, expires_at)
 VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7);
+
+-- name: AgentHasRunner :one
+-- Whether the agent has a runner that isn't revoked.
+SELECT EXISTS (SELECT 1 FROM runners WHERE agent_id = $1 AND revoked_at IS NULL);

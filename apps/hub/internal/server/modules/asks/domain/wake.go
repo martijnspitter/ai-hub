@@ -11,6 +11,7 @@ import (
 const (
 	TypePolicyChanged = "agent.policy_changed"
 	TypeWakeRequested = "wake.requested"
+	TypeWakeAsked     = "wake.asked"
 )
 
 // Session modes (ADR-0008): talk is read-only, work may change code.
@@ -32,6 +33,7 @@ const (
 	ReasonPolicy           = "policy"             // the policy's rule for the mode
 	ReasonSenderNotAllowed = "sender_not_allowed" // the policy doesn't take wake-ups from this sender
 	ReasonNoOwner          = "no_owner"           // ask_owner, but the agent has no owner to ask
+	ReasonNoRunner         = "no_runner"          // ask_owner, but the agent has no runner to wake it (#167): no ask yet
 	// The loop guard (#95): the agent's answer would be past its hop limit or its thread budget.
 	ReasonAgentLoopLimit      = "agent_loop_limit"
 	ReasonAgentBudgetExceeded = "agent_budget_exceeded"
@@ -42,6 +44,10 @@ const (
 	DefaultMaxAgentHops      = 4
 	DefaultAgentThreadBudget = 20
 )
+
+// WakeRecent is how long a decision that waited for a runner (ReasonNoRunner) may still become a wake ask (#167):
+// older messages are no longer worth waking the agent, or bothering its owner, for.
+const WakeRecent = 24 * time.Hour
 
 // Policy is an agent's behaviour policy (ADR-0008).
 type Policy struct {
@@ -256,6 +262,10 @@ type WakeRequest struct {
 	// Handoff is the handoff the trigger hands the agent the work of (#173), nil for none: the owner accepted it, so
 	// it decides instead of the policy (deny rules and the loop guard still win).
 	Handoff *HandoffBrief
+	// NoRunner says the hub decides on its own (not for a runner's question) for an agent without a non-revoked
+	// runner (#167): nothing can act on a wake ask, so an ask_owner decision stays pending (ReasonNoRunner) without
+	// one, until ResumeWake.
+	NoRunner bool
 }
 
 // RequestWake decides a wake request with the agent's policy: it records the request, and with ask_owner a wake ask
@@ -296,6 +306,11 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 	if out.Decision != WakeAskOwner {
 		return requested, nil, out, nil
 	}
+	if r.NoRunner {
+		out.Reason = ReasonNoRunner
+		requested.Reason = ReasonNoRunner
+		return requested, nil, out, nil
+	}
 	requested.AskID = r.AskID
 	options := []string{AnswerApprove, AnswerApproveThread, AnswerDeny}
 	if r.Mode == ModeWork {
@@ -310,6 +325,32 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 		AskedFor: []string{r.Agent.OwnerID}, ExpiresAt: r.ExpiresAt, Consequence: r.Consequence,
 	}
 	return requested, ask, out, nil
+}
+
+// WakeAsked records that the wake ask of a decision that waited for a runner (#167) is now there.
+type WakeAsked struct {
+	RequestID string `json:"request_id"`
+	AgentID   string `json:"agent_id"`
+	AskID     string `json:"ask_id"`
+}
+
+// EventType implements kernel.Event.
+func (WakeAsked) EventType() string { return TypeWakeAsked }
+
+// ResumeWake gives the decision prev, recorded at created and waiting for a runner (#167), its wake ask now that
+// one asks again, at now. r is the request as it would be decided now (with prev's RequestID and the new ask's id).
+// The policy decides again, so a deny rule set meanwhile asks nobody. It returns nothing when prev has an ask or
+// another reason, is older than WakeRecent, or the policy no longer says ask_owner.
+func ResumeWake(p Policy, r WakeRequest, prev WakeRequested, created, now time.Time) (*WakeAsked, *NewAsk, error) {
+	if prev.Decision != WakeAskOwner || prev.Reason != ReasonNoRunner || prev.AskID != "" || now.Sub(created) > WakeRecent {
+		return nil, nil, nil
+	}
+	r.RequestID, r.NoRunner = prev.RequestID, false
+	again, ask, _, err := RequestWake(p, r)
+	if err != nil || ask == nil {
+		return nil, nil, err
+	}
+	return &WakeAsked{RequestID: prev.RequestID, AgentID: prev.AgentID, AskID: again.AskID}, ask, nil
 }
 
 // WakeContextOf is what the wake ask for r is about.

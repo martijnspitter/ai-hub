@@ -3,6 +3,7 @@ package domain
 import (
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel/kerneltest"
@@ -225,4 +226,65 @@ func TestWakeStateOf(t *testing.T) {
 			t.Errorf("%s: %s, want %s", tc.name, got, tc.want)
 		}
 	}
+}
+
+func TestWakeNeedsARunner(t *testing.T) {
+	base := WakeRequest{RequestID: "wak_1", AskID: askID, Agent: annasAgent, Mode: ModeTalk, Question: "Bob wants me. Wake me?", Trigger: trigger(bob)}
+	pending := WakeRequested{
+		RequestID: "wak_1", AgentID: annaAgent, ItemID: "inb_1", Mode: ModeTalk, Decision: WakeAskOwner, Reason: ReasonNoRunner,
+		MessageID: "msg_2", ThreadID: "msg_1", SpaceID: "spc_1", TriggerAuthorID: bob,
+	}
+	at := time.Date(2026, 1, 2, 12, 0, 0, 0, time.UTC)
+	t.Run("#167: no runner: the decision is recorded, pending, without an ask", func(t *testing.T) {
+		r := base
+		r.NoRunner = true
+		kerneltest.Given(t, DefaultPolicy(), nil).When(request(DefaultPolicy(), r)).Then(pending)
+	})
+	t.Run("#167: no runner doesn't change auto or deny decisions", func(t *testing.T) {
+		r := base
+		r.NoRunner, r.Trigger = true, trigger(anna)
+		w, ask, _, err := RequestWake(DefaultPolicy(), r)
+		if err != nil || ask != nil || w.Decision != WakeAuto || w.Reason != ReasonOwnTrigger {
+			t.Fatalf("the owner's message: %+v %v", w, err)
+		}
+		r.Trigger = trigger(bob)
+		deny := Policy{AnyoneMayWake: true, WakeTalk: WakeDeny, WakeWork: WakeDeny}
+		if w, _, _, err := RequestWake(deny, r); err != nil || w.Decision != WakeDeny || w.Reason != ReasonPolicy {
+			t.Fatalf("a deny rule: %+v %v", w, err)
+		}
+	})
+	resume := func(p Policy, prev WakeRequested, created, now time.Time) (*WakeAsked, *NewAsk, error) {
+		r := base
+		return ResumeWake(p, r, prev, created, now)
+	}
+	t.Run("#167: a runner now: a recent pending decision gets its ask", func(t *testing.T) {
+		asked, ask, err := resume(DefaultPolicy(), pending, at, at.Add(23*time.Hour))
+		if err != nil || asked == nil || ask == nil || *asked != (WakeAsked{RequestID: "wak_1", AgentID: annaAgent, AskID: askID}) ||
+			ask.ID != askID || ask.Kind != KindWake || !slices.Equal(ask.AskedFor, []string{anna}) {
+			t.Fatalf("resume: %+v %+v %v", asked, ask, err)
+		}
+	})
+	t.Run("#167: … not an old one", func(t *testing.T) {
+		if asked, ask, err := resume(DefaultPolicy(), pending, at, at.Add(25*time.Hour)); err != nil || asked != nil || ask != nil {
+			t.Fatalf("resume of an old decision: %+v %+v %v", asked, ask, err)
+		}
+	})
+	t.Run("#167: … not one that has an ask, or another reason", func(t *testing.T) {
+		asked := pending
+		asked.AskID = "ask_old"
+		if a, _, err := resume(DefaultPolicy(), asked, at, at); err != nil || a != nil {
+			t.Fatalf("with an ask: %+v %v", a, err)
+		}
+		other := pending
+		other.Reason = ReasonPolicy
+		if a, _, err := resume(DefaultPolicy(), other, at, at); err != nil || a != nil {
+			t.Fatalf("another reason: %+v %v", a, err)
+		}
+	})
+	t.Run("#167: … and the owner's rules still decide: a deny rule asks nobody", func(t *testing.T) {
+		deny := Policy{AnyoneMayWake: true, WakeTalk: WakeDeny, WakeWork: WakeDeny}
+		if a, ask, err := resume(deny, pending, at, at); err != nil || a != nil || ask != nil {
+			t.Fatalf("resume under a deny rule: %+v %+v %v", a, ask, err)
+		}
+	})
 }

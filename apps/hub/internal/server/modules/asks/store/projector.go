@@ -82,6 +82,13 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			AskID: askID, MessageID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, TriggerAuthorID: ev.TriggerAuthorID,
 			CreatedAt: e.OccurredAt,
 		})
+	case domain.TypeWakeAsked:
+		// The decision that waited for a runner (#167) got its wake ask.
+		var ev domain.WakeAsked
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetWakeAsked(ctx, SetWakeAskedParams{ID: ev.RequestID, AskID: &ev.AskID})
 	case domain.TypeGrantCreated:
 		var ev domain.GrantCreated
 		if err := e.Decode(&ev); err != nil {
