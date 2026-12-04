@@ -1,8 +1,6 @@
 import { useEffect } from "react";
-import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
-import { ActionServiceToken } from "@/core/services/action.service";
 import { useUnreadRepository } from "@/features/inbox";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -20,11 +18,10 @@ export interface NavEntryViewModel {
 
 /**
  * The sidebar: the conversation with your own agent first, your other direct conversations (latest activity first),
- * then the channels, with unread markers from the inbox. Opening one marks its inbox items done.
+ * then the channels, with unread markers from the inbox. Opening one only navigates: items clear when their thread is opened (#238) or by hand.
  */
 export function useChatNav() {
 	const service = useInjected(ChatServiceToken);
-	const actions = useInjected(ActionServiceToken);
 	const me = useChatMeRepository();
 	const { conversations, self, actors, loaded } = useConversationsRepository();
 	const channels = useChatChannelsRepository();
@@ -67,13 +64,6 @@ export function useChatNav() {
 				label: translate("channels.name", { name: channel.name }),
 				unread: count(channel.id),
 			})),
-		},
-		handlers: {
-			onOpen: (spaceId: string) => {
-				for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
-					void actions.runById("inbox.done", contextOf({ itemId }));
-				}
-			},
 		},
 	};
 }
