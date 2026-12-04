@@ -19,7 +19,7 @@ func TestVersionHuman(t *testing.T) {
 	if code != ExitOK {
 		t.Fatalf("exit code = %d, want %d", code, ExitOK)
 	}
-	if !strings.HasPrefix(out, "hub ") {
+	if !strings.HasPrefix(out, "hub ") || !strings.Contains(out, "(API ") {
 		t.Fatalf("unexpected output %q", out)
 	}
 }
@@ -33,7 +33,7 @@ func TestVersionJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("output is not JSON: %v (%q)", err, out)
 	}
-	for _, k := range []string{"version", "commit", "date", "go_version"} {
+	for _, k := range []string{"version", "api_version", "commit", "date", "go_version"} {
 		if _, ok := got[k]; !ok {
 			t.Errorf("missing key %q in %v", k, got)
 		}
