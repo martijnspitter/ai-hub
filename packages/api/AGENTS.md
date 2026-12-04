@@ -30,7 +30,7 @@ version, and before 1.0 also the same minor (`apps/hub/internal/shared/buildinfo
 - A breaking change also **keeps the previous version working** for clients that send it, for at least one release
   (ADR-0032 §3; the mechanism is #201, not built yet).
 - CI enforces this: `make lint-api-compat` (job `api`) runs oasdiff, pinned in `apps/hub/tools/go.mod`, against the newest
-  `v*` tag (`origin/main` while there is none: `git fetch origin main --tags` first) and fails on a breaking change
+  `v*` tag (while there is none, where the branch left `origin/main`: `git fetch origin main --tags` first) and fails on a breaking change
   unless `info.version` is bumped as above. It lists the changes in the job summary and is part of `make lint`.
 - Update the copy the web app builds with: `apps/web/src/shared/api/api-version.ts` (its test fails until it
   matches). The Go CLI reads the spec.

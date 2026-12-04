@@ -66,7 +66,7 @@ lint-web:
 lint-api:
 	pnpm exec redocly lint hub --config $(REDOCLY_CONFIG)
 
-# Breaking API changes (ADR-0032 §5): oasdiff (pinned in tools/go.mod) against the newest v* tag, else origin/main (git fetch origin main --tags).
+# Breaking API changes (ADR-0032 §5): oasdiff (pinned in tools/go.mod) against the newest v* tag, else where this branch left origin/main (git fetch origin main --tags).
 lint-api-compat: ## Fail on a breaking API change unless info.version is bumped
 	@$(HUB_DIR)/scripts/api-compat.sh $(GO_TOOL) oasdiff
 

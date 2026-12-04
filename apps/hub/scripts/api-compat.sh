@@ -17,7 +17,10 @@ if [ -n "${API_BASE_SPEC:-}" ]; then
 	base_ref=$API_BASE_SPEC
 else
 	base_ref=${API_BASE_REF:-$(git tag --list 'v*' --sort=-v:refname | head -n 1)}
-	base_ref=${base_ref:-origin/main}
+	if [ -z "$base_ref" ]; then
+		# Where this branch left main: a branch behind main must not count main's newer additions as removals.
+		base_ref=$(git merge-base HEAD origin/main 2>/dev/null || echo origin/main)
+	fi
 	if ! git rev-parse --verify --quiet "$base_ref^{commit}" >/dev/null; then
 		echo "error: cannot find $base_ref to compare the API with"
 		echo "hint: git fetch origin main --tags"
