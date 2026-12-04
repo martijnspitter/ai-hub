@@ -196,6 +196,38 @@ test.describe("opening a thread marks it read (#238)", () => {
 		).toHaveCount(0);
 	});
 
+	test("opening a space marks nothing read: only opening a thread clears its marker (#244)", async ({
+		page,
+	}) => {
+		await mockLiveEventStream(page);
+		const other: InboxItem = {
+			...item,
+			id: "inb_other",
+			message_id: "msg_other",
+			thread_id: "msg_other",
+		};
+		await mockInbox(page, [item, other]);
+		const done = await mockCompleteInboxItem(page);
+		const reads = await mockMarkThreadRead(page);
+		const nav = page
+			.getByRole("navigation", { name: "Conversations" })
+			.getByRole("link", { name: "#dev" });
+
+		await page.goto("/inbox");
+		await expect(nav.getByLabel("2 unread")).toBeVisible();
+		await nav.click();
+		await expect(page).toHaveURL(/\/channels\/dev$/);
+		await expect(nav.getByLabel("2 unread")).toBeVisible();
+		expect(done).toHaveLength(0);
+		expect(reads).toHaveLength(0);
+
+		await page.getByRole("link", { name: "Reply" }).click();
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_ask$/);
+		await expect.poll(() => reads.length).toBe(1);
+		await expect(nav.getByLabel("1 unread")).toBeVisible();
+		expect(done).toHaveLength(0);
+	});
+
 	test("a reply that arrives while the thread is open leaves no marker", async ({ page }) => {
 		const stream = await mockLiveEventStream(page);
 		await mockInbox(page, []);
