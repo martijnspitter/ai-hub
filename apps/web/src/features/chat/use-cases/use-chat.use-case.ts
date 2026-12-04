@@ -1,4 +1,3 @@
-import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useId } from "react";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
@@ -54,7 +53,6 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 	const inbox = useInjected(InboxServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
-	const navigate = useNavigate();
 	const me = useChatMeRepository();
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
@@ -165,6 +163,9 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
 				listHidden,
+				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
+				closePath: spacePath(link),
+				listScope: scope,
 				list: toThreadListItemViewModels(threads, threadId, unreadThreads, cardContext.meId),
 				messages: toThreadMessageViewModels(thread.messages, cardContext),
 				pending: pending
@@ -219,7 +220,6 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 	};
 
 	const toggleThreadList = () => void service.toggleThreadList(scope);
-	const closeThread = () => void navigate({ href: spacePath(link) });
 
 	return {
 		viewModel: {
@@ -256,7 +256,6 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
-			shortcuts: { "[": toggleThreadList, Escape: closeThread },
 		},
 	};
 }

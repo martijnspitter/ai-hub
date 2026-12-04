@@ -61,7 +61,12 @@ export function WorkView() {
 							</div>
 							<ul className="flex flex-col gap-1">
 								{swarm.subAgents.map((sub) => (
-									<li key={sub.key} className="flex flex-wrap items-center gap-2 text-sm">
+									<li
+										key={sub.key}
+										className="flex flex-wrap items-center gap-2 text-sm"
+										onFocus={() => handlers.onSelectSubAgent(sub.stop)}
+										onBlur={() => handlers.onSelectSubAgent(null)}
+									>
 										<span className="font-medium">{sub.label}</span>
 										<Badge tone={sub.tone}>{sub.stateLabel}</Badge>
 										<span className="text-ink-muted">{sub.brief}</span>

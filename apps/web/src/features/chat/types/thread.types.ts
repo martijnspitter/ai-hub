@@ -23,6 +23,10 @@ export interface OpenThreadViewModel {
 	readonly status: "loading" | "ready" | "failed";
 	/** The person hid the list with `[`. */
 	readonly listHidden: boolean;
+	/** Where closing the thread goes: its space. */
+	readonly closePath: string;
+	/** The view scope the list is hidden by (the toggle action's payload). */
+	readonly listScope: string;
 	readonly list: readonly ThreadListItemViewModel[];
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];

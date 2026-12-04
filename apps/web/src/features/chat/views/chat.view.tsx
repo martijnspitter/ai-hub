@@ -2,7 +2,6 @@ import { Link } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { Button } from "@/shared/ui/button";
-import { KeyboardShortcuts } from "@/shared/ui/keyboard-shortcuts";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
 import { ComposerView } from "./composer.view";
@@ -10,6 +9,7 @@ import { MessageView } from "./message.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
 import { ThreadView } from "./thread.view";
+import { ThreadActionsView } from "./thread-actions.view";
 import { ThreadListView } from "./thread-list.view";
 
 /**
@@ -22,7 +22,10 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 	if (viewModel.thread) {
 		return (
 			<div className="flex h-full min-h-0">
-				<KeyboardShortcuts keys={handlers.shortcuts} />
+				<ThreadActionsView
+					closePath={viewModel.thread.closePath}
+					listScope={viewModel.thread.listScope}
+				/>
 				{!viewModel.thread.listHidden && (
 					<ThreadListView
 						title={viewModel.title}

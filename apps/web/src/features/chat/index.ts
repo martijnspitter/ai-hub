@@ -1,6 +1,11 @@
 // Public surface of the chat feature: talking in direct conversations and channels. Other features and the app shell
 // import only from here.
+export { threadActions } from "./actions/thread.action";
 export { registerChatFeature } from "./chat.feature";
+export { useChatMeRepository } from "./repositories/use-chat-me.repository";
+export { useConversationsRepository } from "./repositories/use-conversations.repository";
+export { conversationLabel } from "./services/conversation-label.mapper";
+export { toThreadTitle } from "./services/thread-list.mapper";
 export { chatEventTypes } from "./store/chat-events";
 export { type ConversationsRootState, conversationsReducer } from "./store/conversations.slice";
 export { type DraftsRootState, draftsReducer } from "./store/drafts.slice";
@@ -13,6 +18,7 @@ export {
 	pendingMessagesReducer,
 } from "./store/pending-messages.slice";
 export { type PeopleRootState, peopleReducer } from "./store/people.slice";
+export type { ChatMe, DirectConversation } from "./types/chat.types";
 export { ChatView } from "./views/chat.view";
 export { ChatNavView } from "./views/chat-nav.view";
 export { NewConversationView } from "./views/new-conversation.view";

@@ -1,9 +1,13 @@
+/// <reference types="vite/client" />
 // Architecture rules Biome can't express (ADR-0018). Import boundaries and the hooks a view, use case or service may
 // import live in biome.json; these check file layout and what a file holds.
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { type ActionDefinition, emptyActionContext } from "@/core/actions/action";
+import { ActionRegistry } from "@/core/actions/action-registry";
+import { hasWhereLabel } from "@/features/command-centre/services/keyboard-help.mapper";
 
 const src = join(dirname(fileURLToPath(import.meta.url)), "..", "src");
 
@@ -20,6 +24,7 @@ const importsOf = (file: string) =>
 	[...read(file).matchAll(/from\s+"([^"]+)"/g)].map((m) => m[1] ?? "");
 
 const featureFolders = new Set([
+	"actions",
 	"adapters",
 	"commands",
 	"repositories",
@@ -40,6 +45,31 @@ const layerFiles: Record<string, RegExp> = {
 	views: /^[a-z0-9-]+\.view\.tsx$/,
 	services: /^[a-z0-9-]+\.(service|mapper)\.ts$/,
 };
+
+/** Feature folders that hold actions: `actions/<name>.action.ts`. (`core/actions` is the framework, not a feature.) */
+const actionFiles = all.filter(
+	(file) => /^features\/[^/]+\/actions\//.test(file) && !inTests(file),
+);
+
+/** Every action the app registers, read from the action files themselves. */
+const actionModules = import.meta.glob<Record<string, unknown>>(
+	"../src/features/*/actions/*.action.ts",
+	{
+		eager: true,
+	},
+);
+const allActions: ActionDefinition[] = Object.values(actionModules).flatMap((module) =>
+	Object.values(module).flatMap((value) =>
+		Array.isArray(value) ? (value as ActionDefinition[]) : [],
+	),
+);
+
+/** The commands that have a handler: every `bus.register(XCommand, …)` / `.register(XCommand,` in the source. */
+const handledCommands = new Set(
+	all.flatMap((file) =>
+		[...read(file).matchAll(/\.register\(\s*(\w+Command)\s*,/g)].map((m) => m[1]),
+	),
+);
 
 /** A use case wires repositories, services and handlers: this many useEffect/useCallback/useMemo calls at most. */
 const maxUseCaseHooks = 3;
@@ -145,5 +175,61 @@ describe("web architecture", () => {
 			(feature) => !all.includes(`features/${feature}/index.ts`),
 		);
 		expect(missing).toEqual([]);
+	});
+
+	describe("actions (ADR-0033: an action only creates a command, and the command bus runs it)", () => {
+		it("holds only *.action.ts files in a feature's actions/ folder", () => {
+			expect(actionFiles.filter((file) => !/\.action\.ts$/.test(file))).toEqual([]);
+			expect(actionFiles.length).toBeGreaterThan(0);
+		});
+
+		it("an action file imports only the action definition and commands (factories from commands/)", () => {
+			const allowed = (spec: string) =>
+				spec === "@/core/actions/action" ||
+				/^@\/core\/commands\/[a-z0-9-]+\.command$/.test(spec) ||
+				/^\.\.\/commands\/[a-z0-9-]+\.command$/.test(spec);
+			const offenders = actionFiles.flatMap((file) =>
+				importsOf(file)
+					.filter((spec) => !allowed(spec))
+					.map((spec) => `${file}: ${spec}`),
+			);
+			expect(offenders).toEqual([]);
+		});
+
+		it("an action file holds no logic: no async code, dispatching, hooks, I/O or loops", () => {
+			const forbidden =
+				/\b(?:async|await|dispatch|fetch|localStorage|useSelector|use[A-Z]\w*|for|while|new Promise|\.then)\b/;
+			const offenders = actionFiles.filter((file) =>
+				forbidden.test(
+					read(file)
+						.split("\n")
+						.filter((line) => !/^\s*(?:\/\/|\*|\/\*)/.test(line))
+						.join("\n"),
+				),
+			);
+			expect(offenders).toEqual([]);
+		});
+
+		it("every command an action creates has a handler on the command bus", () => {
+			const used = actionFiles.flatMap((file) =>
+				[...read(file).matchAll(/\b(\w+Command)\(/g)].map((m) => `${file}: ${m[1]}`),
+			);
+			const unhandled = used.filter((entry) => !handledCommands.has(entry.split(": ")[1] ?? ""));
+			expect(unhandled).toEqual([]);
+			expect(used.length).toBeGreaterThan(0);
+		});
+
+		it("every registered action creates a command (or none) from the context, never anything else", () => {
+			expect(allActions.length).toBeGreaterThan(0);
+			for (const action of allActions) {
+				const command = action.command(emptyActionContext);
+				expect(command === null || typeof command.type === "string", action.id).toBe(true);
+			}
+		});
+
+		it("registers without a duplicate id or a keybinding conflict, and every context has a help label", () => {
+			expect(() => new ActionRegistry().register(...allActions)).not.toThrow();
+			expect(allActions.filter((action) => !hasWhereLabel(action.where))).toEqual([]);
+		});
 	});
 });

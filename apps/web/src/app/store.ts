@@ -1,4 +1,8 @@
 import { configureStore } from "@reduxjs/toolkit";
+import {
+	type ActionContextRootState,
+	actionContextReducer,
+} from "@/core/store/action-context.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
@@ -23,6 +27,7 @@ import {
 	pendingMessagesReducer,
 	peopleReducer,
 } from "@/features/chat";
+import { type CommandCentreRootState, commandCentreReducer } from "@/features/command-centre";
 import { type HandoffsRootState, handoffsReducer } from "@/features/handoffs";
 import {
 	type AskConfirmationsRootState,
@@ -69,7 +74,9 @@ export type RootState = SyncRootState &
 	SwarmsRootState &
 	HandoffsRootState &
 	TasksRootState &
-	WorkRootState;
+	WorkRootState &
+	ActionContextRootState &
+	CommandCentreRootState;
 
 export function createAppStore() {
 	return configureStore<RootState>({
@@ -97,6 +104,8 @@ export function createAppStore() {
 			handoffs: handoffsReducer,
 			tasks: tasksReducer,
 			work: workReducer,
+			actionContext: actionContextReducer,
+			commandCentre: commandCentreReducer,
 		},
 	});
 }

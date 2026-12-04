@@ -1,16 +1,18 @@
 import { Link, Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { ChatNavView } from "@/features/chat";
+import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationsToggleView } from "@/features/notifications";
 import { ServerInfoView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { Badge } from "@/shared/ui/badge";
+import { KeyCaps } from "@/shared/ui/key-caps";
 import { useAppShell } from "../use-cases/use-app-shell.use-case";
 
 export function AppShellView() {
-	const { viewModel } = useAppShell();
+	const { viewModel, handlers } = useAppShell();
 	return (
 		<div
 			className={
@@ -36,6 +38,24 @@ export function AppShellView() {
 						{viewModel.connection.label}
 					</Badge>
 				</header>
+				<div className="flex gap-2">
+					<button
+						type="button"
+						onClick={handlers.onOpenCommandCentre}
+						className="flex flex-1 items-center justify-between rounded-control border border-line px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken"
+					>
+						{translate("shell.commandCentre")}
+						<KeyCaps keys={viewModel.commandCentreKeys} />
+					</button>
+					<button
+						type="button"
+						aria-label={translate("shell.keyboardHelp")}
+						onClick={handlers.onOpenKeyboardHelp}
+						className="rounded-control border border-line px-2.5 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken"
+					>
+						{translate("shell.keyboardHelp.short")}
+					</button>
+				</div>
 				<InboxNavView />
 				<ChatNavView />
 				<nav aria-label={translate("nav.label")}>
@@ -67,6 +87,7 @@ export function AppShellView() {
 				<Outlet />
 			</main>
 			<NoticesView />
+			<KeyboardSystemView />
 		</div>
 	);
 }
