@@ -43,6 +43,16 @@ describe("toMessageViewModel", () => {
 		expect(
 			toMessageViewModel({ ...message(anna), via: { repo: "github.com/acme/web-app" } }).provenance,
 		).toBe("acme/web-app");
+		expect(
+			toMessageViewModel({ ...message(anna), via: { harness: "claude-code", mode: "work" } })
+				.provenance,
+		).toBe("claude-code · work mode");
+		expect(
+			toMessageViewModel({
+				...message(anna),
+				via: { harness: "pi", mode: "talk", label: "#94 agent tokens" },
+			}).provenance,
+		).toBe("pi · talk mode · #94 agent tokens");
 		expect(toMessageViewModel({ ...message(anna), via: null }).provenance).toBe("");
 	});
 

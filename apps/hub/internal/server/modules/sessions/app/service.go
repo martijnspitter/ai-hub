@@ -8,7 +8,9 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
+	"unicode"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -18,6 +20,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/secretguard"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -209,14 +212,59 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey string, in St
 	return s.Session(ctx, a, out.Result)
 }
 
-// Hold gives holder the session for hold and reports state. Agent tokens only.
-func (s *Service) Hold(ctx context.Context, a auth.Actor, idemKey, id, holder, state string, hold time.Duration) (SessionView, error) {
+// MaxNote is how many characters of a session's note the hub keeps.
+const MaxNote = 500
+
+// CleanNote makes text fit for a session's note: secret-looking values redacted (ADR-0012: the hub decides, whatever
+// the daemon sent), control characters other than newlines dropped, and truncated to MaxNote characters.
+func CleanNote(text string) string {
+	text = secretguard.Redact(text)
+	text = strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\t' {
+			return r
+		}
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, text)
+	text = strings.TrimSpace(text)
+	if r := []rune(text); len(r) > MaxNote {
+		text = string(r[:MaxNote-1]) + "…"
+	}
+	return text
+}
+
+// HeldMode is the mode of the session a's agent is running a turn in for the thread of ref, and its id: the hub's
+// own record of the thread's session, never anything the client says (#184). It is "" when the agent has no session
+// for the thread, or none that runs a turn (idle, ended, or its hold expired): then the write has no known mode.
+func (s *Service) HeldMode(ctx context.Context, a auth.Actor, ref string) (sessionID, mode string) {
+	if a.Kind != auth.KindAgent {
+		return "", ""
+	}
+	threadID, err := s.threadRoot(ctx, a, ref)
+	if err != nil {
+		return "", ""
+	}
+	row, err := s.q.HeldSessionOfThread(ctx, store.HeldSessionOfThreadParams{AgentID: a.ID, ThreadID: threadID})
+	if err != nil {
+		return "", ""
+	}
+	if toSession(row).HeldBy(s.clock.Now()) == "" || !slices.Contains([]string{domain.StateStarting, domain.StateWorking, domain.StateWaiting}, row.State) {
+		return "", ""
+	}
+	return row.ID, row.Mode
+}
+
+// Hold gives holder the session for hold and reports state, with a note on why. Agent tokens only.
+func (s *Service) Hold(ctx context.Context, a auth.Actor, idemKey, id, holder, state, note string, hold time.Duration) (SessionView, error) {
 	if a.Kind != auth.KindAgent {
 		return SessionView{}, domain.ErrAgentsOnly
 	}
-	return s.change(ctx, a, "hold_thread_session", idemKey, eventstore.HashRequest(id, holder, state, hold), id,
+	note = CleanNote(note)
+	return s.change(ctx, a, "hold_thread_session", idemKey, eventstore.HashRequest(id, holder, state, note, hold), id,
 		func(sess domain.Session, now time.Time) ([]kernel.Event, error) {
-			return domain.Hold(sess, holder, state, hold, now)
+			return domain.Hold(sess, holder, state, note, hold, now)
 		})
 }
 

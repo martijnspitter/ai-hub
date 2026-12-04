@@ -35,6 +35,8 @@ export interface AgentSession {
 	readonly heldUntil: string | null;
 	/** The repo it works in, a normalised remote (`github.com/acme/web-app`); null when it was started without one. */
 	readonly repo: string | null;
+	/** Why it waits, as its holder reported it (the commands a work turn was denied, #184); the hub redacted it. */
+	readonly note: string | null;
 	readonly createdAt: string;
 	readonly updatedAt: string;
 }

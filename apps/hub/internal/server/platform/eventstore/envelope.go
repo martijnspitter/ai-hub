@@ -21,6 +21,7 @@ type Via struct {
 	Harness       string `json:"harness,omitempty"`
 	Model         string `json:"model,omitempty"`
 	Label         string `json:"label,omitempty"`
+	Mode          string `json:"mode,omitempty"` // talk or work: the mode of the session the write came from, decided by the hub from its own record of the session (#184), never by the client
 	Repo          string `json:"repo,omitempty"` // the repo the session works in, as the client reported it (Hub-Repo, #139)
 }
 

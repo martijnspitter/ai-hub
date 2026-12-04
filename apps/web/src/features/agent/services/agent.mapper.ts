@@ -99,6 +99,8 @@ export interface SessionViewModel {
 	readonly heldBy: string | null;
 	/** The repo it works in without its host (`acme/web-app`), or null. */
 	readonly repo: string | null;
+	/** Why it waits (the commands a work turn was denied), or null. */
+	readonly note: string | null;
 	readonly updated: string;
 }
 
@@ -127,6 +129,7 @@ export function sessionsViewModel(
 					? translate("agent.session.heldBy", { holder: s.holder })
 					: null,
 			repo: s.repo ? shortRepo(s.repo) : null,
+			note: s.note,
 			updated: formatDateTime(s.updatedAt),
 		}));
 }

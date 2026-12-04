@@ -387,6 +387,9 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 		}
 		_, _ = fmt.Fprintf(w, "%s · thread %s · %s %s%s · %s · %s%s · resume id %s\n", s.Id, s.ThreadId, s.Harness, s.Mode, repo, s.State,
 			when(&s.UpdatedAt), held, s.ResumeId)
+		if s.Note != nil && *s.Note != "" {
+			_, _ = fmt.Fprintf(w, "  note: %s\n", strings.ReplaceAll(*s.Note, "\n", "\n    "))
+		}
 	}
 	return nil
 }

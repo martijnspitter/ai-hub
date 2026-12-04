@@ -43,7 +43,8 @@ const RecentlyDone = 24 * time.Hour
 type Session struct {
 	ID, ThreadID, State, Mode, Harness, Repo string
 	Held                                     bool
-	StopRequested                            bool // the owner asked the holder to stop the turn (#191)
+	StopRequested                            bool   // the owner asked the holder to stop the turn (#191)
+	Note                                     string // why it waits, as its holder reported (#184)
 	CreatedAt, UpdatedAt                     time.Time
 }
 
@@ -94,6 +95,7 @@ type Item struct {
 	AskID, SessionID                 string
 	Stoppable                        bool
 	StopRequested                    bool
+	Note                             string
 	Status                           *cards.Card
 }
 
@@ -166,7 +168,7 @@ func Derive(person, agent auth.Profile, sessions []Session, asks []Ask, handoffs
 	for _, ss := range sessions {
 		it := Item{
 			ID: ss.ID, Kind: KindSession, Section: SectionAgent, ThreadID: ss.ThreadID, Repo: ss.Repo, Mode: ss.Mode, Harness: ss.Harness,
-			Since: ss.UpdatedAt, SessionID: ss.ID, Stoppable: true, StopRequested: ss.StopRequested,
+			Since: ss.UpdatedAt, SessionID: ss.ID, Stoppable: true, StopRequested: ss.StopRequested, Note: ss.Note,
 		}
 		switch ss.State {
 		case "starting", "working":

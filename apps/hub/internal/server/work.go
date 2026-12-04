@@ -65,8 +65,12 @@ func workSources(directory auth.Directory, sessions *sessionsapp.Service, asks *
 				if s.Repo != nil {
 					repo = *s.Repo
 				}
+				note := ""
+				if s.Note != nil {
+					note = *s.Note
+				}
 				out = append(out, workapp.Session{
-					ID: s.ID, ThreadID: s.ThreadID, State: s.State, Mode: s.Mode, Harness: s.Harness, Repo: repo, Held: v.HeldBy() != "", StopRequested: v.Session.StopRequestedAt != nil && v.HeldBy() != "",
+					ID: s.ID, ThreadID: s.ThreadID, State: s.State, Mode: s.Mode, Harness: s.Harness, Repo: repo, Held: v.HeldBy() != "", StopRequested: v.Session.StopRequestedAt != nil && v.HeldBy() != "", Note: note,
 					CreatedAt: s.CreatedAt, UpdatedAt: s.UpdatedAt,
 				})
 			}

@@ -29,6 +29,7 @@ type Service struct {
 	admins    Admins
 	limits    Limits // agents' loop guard limits; nil: the defaults
 	copies    ContentCopies
+	sessions  SessionModes // nil: no write has a known session mode
 }
 
 // ContentCopies are other modules' copies of what a message said, such as an ask's question (#117). Deleting the
@@ -40,6 +41,24 @@ type ContentCopies interface {
 	// CheckEdit locks the copies of messageID's content like Redactions and says whether they forbid editing it:
 	// refused is the domain error to return, e.g. while it is the question of an open ask.
 	CheckEdit(ctx context.Context, tx pgx.Tx, messageID string) (refused, err error)
+}
+
+// SessionModes tells which session of the agent runs a turn in a thread, and in which mode (#184). The sessions module
+// implements it. The mode comes from the hub's record of the session, so no client can claim one.
+type SessionModes interface {
+	HeldMode(ctx context.Context, a auth.Actor, ref string) (sessionID, mode string)
+}
+
+// WithSessionModes records the mode of the session an agent replies from in the message's provenance (via.mode).
+func WithSessionModes(m SessionModes) Option { return func(s *Service) { s.sessions = m } }
+
+// withSession adds the agent's session and its mode to a command's provenance, when the hub knows one for ref's thread.
+func (s *Service) withSession(ctx context.Context, a auth.Actor, ref string, cmd eventstore.Command) eventstore.Command {
+	if s.sessions == nil {
+		return cmd
+	}
+	cmd.Via.SessionID, cmd.Via.Mode = s.sessions.HeldMode(ctx, a, ref)
+	return cmd
 }
 
 // Admins tells whether an actor is an admin of the hub, acting as themselves. The identity module implements it.
@@ -346,7 +365,7 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached)),
+	out, err := eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached))),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, unit, trigger, threadID) }
 			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions, hop)

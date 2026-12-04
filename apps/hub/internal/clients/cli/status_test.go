@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
@@ -44,5 +45,25 @@ func TestStatusShowsWhoWaitsOnWhom(t *testing.T) {
 	}
 	if err := json.Unmarshal([]byte(out), &got); code != ExitOK || err != nil || len(got.Items) != 1 || got.Items[0].Section != "waiting_for_me" {
 		t.Fatalf("status --json: %d %v %s", code, err, out)
+	}
+}
+
+func TestBylineSaysTheModeOfTheSessionAndStatusShowsTheNote(t *testing.T) {
+	harness, work := "claude-code", client.WakeModeWork
+	m := client.Message{Author: client.Actor{DisplayName: "Anna's agent", Handle: "anna/agent"}, Via: &client.Via{Harness: &harness, Mode: &work}}
+	if got := byline(m); got != "Anna's agent (@anna/agent) · claude-code · work mode" {
+		t.Fatalf("byline: %q", got)
+	}
+	m.Via.Mode = nil
+	if got := byline(m); strings.Contains(got, "mode") {
+		t.Fatalf("a message without a known mode: %q", got)
+	}
+	note := "Waiting: denied these commands:\n- Bash: make test"
+	var b strings.Builder
+	if err := renderWorkItem(&b, client.WorkItem{Id: "ses_1", Title: "Run the tests", ThreadId: "msg_1", State: client.WorkStateWorking, Note: &note}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "note: Waiting: denied these commands:\n      - Bash: make test") {
+		t.Fatalf("status: %q", b.String())
 	}
 }

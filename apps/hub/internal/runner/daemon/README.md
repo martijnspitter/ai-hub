@@ -82,7 +82,8 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    `--claude-permission-mode` / `HUB_DAEMON_CLAUDE_PERMISSION_MODE`; that option never reaches talk mode or anyone else's
    session). Headless Claude can't prompt: under `acceptEdits`, bash commands follow your own allow rules in
    `~/.claude/settings.json`, so allow the test and build commands it uses, or opt in knowingly. A work turn that was denied
-   commands leaves the session `waiting` and logs them. A session resumes only in its own mode.
+   commands leaves the session `waiting`, logs them and gives the session a note that lists them (`hub status`, `hub sessions`, the web
+   cockpit; the hub redacts secret-looking values and truncates it, #184). A session resumes only in its own mode.
    When `--home` is a git repo, a work session runs in its own worktree (`<user cache dir>/ai-hub/worktrees`, branch
    `agent/<last 8 characters of the thread id>`); talk sessions use `--home`. At start and after work turns, worktrees of
    threads without a live session or running turn are removed when clean and their branch is merged into HEAD or its

@@ -1715,6 +1715,11 @@ type HoldThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder ThreadSessionHolder `json:"holder"`
 
+	// Note Why the session is in this state, shown to the owner (session `note`), e.g. the commands a work turn was
+	// denied. The hub redacts secret-looking values (ADR-0012), drops control characters and truncates it to 500
+	// characters. Omitting it clears the note.
+	Note *string `json:"note,omitempty"`
+
 	// State The session's state while you hold it.
 	State HoldThreadSessionRequestState `json:"state"`
 }
@@ -2434,6 +2439,11 @@ type ThreadSession struct {
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
 	Mode WakeMode `json:"mode"`
 
+	// Note Why the session waits, when its holder reported it (`note` of hold_thread_session): e.g. the commands the
+	// harness was denied in work mode (#184). Secret-looking values are redacted and the text truncated by the hub.
+	// Absent when there is none; the next hold or release clears it.
+	Note *string `json:"note,omitempty"`
+
 	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`); null when it was started without one.
 	Repo *string `json:"repo"`
 
@@ -2515,6 +2525,11 @@ type Via struct {
 
 	// Label Free-form session label, e.g. the task at hand.
 	Label *string `json:"label,omitempty"`
+
+	// Mode The mode of the session the agent wrote this from: `talk` or `work` (ADR-0008, #184). The hub decides it from
+	// the agent's held session of the thread the message is in; no header or body field sets it. Absent when the
+	// hub doesn't know a session for the write (a new thread, a person, a session that isn't running a turn).
+	Mode *WakeMode `json:"mode,omitempty"`
 
 	// Repo The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
 	// checked against the runner's reported repos when the request came with a runner's token.
@@ -2615,7 +2630,10 @@ type WorkItem struct {
 	Id   string       `json:"id"`
 	Kind WorkItemKind `json:"kind"`
 	Mode *WakeMode    `json:"mode"`
-	Repo *string      `json:"repo"`
+
+	// Note For a session, why it waits (`note` of the session), e.g. the commands a work turn was denied (#184). Absent otherwise.
+	Note *string `json:"note,omitempty"`
+	Repo *string `json:"repo"`
 
 	// Section `agent`: your agent's sessions. `waiting_on`: what you and your agent wait on others for. `waiting_for_me`: who
 	// waits on you. `done`: finished in the last day.

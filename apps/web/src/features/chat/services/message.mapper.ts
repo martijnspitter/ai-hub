@@ -65,11 +65,17 @@ function authorName(author: Message["author"]): string {
 		: author.display_name;
 }
 
-/** "pi · acme/web-app · #94 agent tokens": the harness, the repo the session works in, and its label (#139). */
+/**
+ * "pi · work mode · acme/web-app · #94 agent tokens": the harness, the mode of the session (the hub's own record of
+ * it, #184), the repo the session works in, and its label (#139).
+ */
 function provenance({ via }: Message): string {
-	const [first = "", ...rest] = [via?.harness, via?.repo && shortRepo(via.repo), via?.label].filter(
-		(part): part is string => Boolean(part),
-	);
+	const [first = "", ...rest] = [
+		via?.harness,
+		via?.mode && translate(`work.mode.${via.mode}`),
+		via?.repo && shortRepo(via.repo),
+		via?.label,
+	].filter((part): part is string => Boolean(part));
 	return rest.reduce(
 		(soFar, part) => translate("message.provenance", { provenance: soFar, part }),
 		first,

@@ -57,6 +57,7 @@ const session: AgentSession = {
 	holder: null,
 	heldUntil: null,
 	repo: null,
+	note: null,
 	createdAt: "2026-12-01T10:00:00Z",
 	updatedAt: "2026-12-01T10:01:00Z",
 };
@@ -188,6 +189,33 @@ describe("agent slice", () => {
 			holder: null,
 			updatedAt: "2026-12-01T10:05:00Z",
 		});
+	});
+
+	it("shows a held session's note until the next hold or its release clears it", () => {
+		const held = (note?: string) =>
+			event("thread_session.held", {
+				session_id: "ses_1",
+				agent_id: "agt_anna",
+				holder: "hub-daemon@laptop/1",
+				held_until: "2026-12-01T10:08:00Z",
+				state: "waiting",
+				...(note ? { note } : {}),
+			});
+		const note = "Waiting: denied these commands:\n- Bash: make test";
+		const noteAfter = (...events: HubEvent[]) =>
+			selectSessions(given(threadSessionsLoaded([session]), eventsReceived(events)))?.ses_1?.note;
+		expect(noteAfter(held(note))).toBe(note);
+		expect(noteAfter(held(note), held())).toBeNull();
+		expect(
+			noteAfter(
+				held(note),
+				event("thread_session.released", {
+					session_id: "ses_1",
+					agent_id: "agt_anna",
+					state: "idle",
+				}),
+			),
+		).toBeNull();
 	});
 
 	it("resets on sign-out", () => {

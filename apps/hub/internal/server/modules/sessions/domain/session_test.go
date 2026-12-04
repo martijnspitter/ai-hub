@@ -44,7 +44,7 @@ func start(holder string, at time.Time) func(Session) ([]kernel.Event, error) {
 }
 
 func hold(holder, state string, at time.Time) func(Session) ([]kernel.Event, error) {
-	return func(s Session) ([]kernel.Event, error) { return Hold(s, holder, state, 2*time.Minute, at) }
+	return func(s Session) ([]kernel.Event, error) { return Hold(s, holder, state, "", 2*time.Minute, at) }
 }
 
 func release(holder, state string, at time.Time) func(Session) ([]kernel.Event, error) {
