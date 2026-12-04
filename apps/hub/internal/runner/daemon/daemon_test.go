@@ -66,6 +66,7 @@ type Turn struct {
 	SwarmKey     bool      `json:"swarm_key"`
 	SwarmStart   int       `json:"swarm_start"`
 	SwarmAdd     int       `json:"swarm_add"`
+	SwarmKeyHash string    `json:"swarm_key_hash"`
 	SwarmSecret  bool      `json:"swarm_secret"`
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`

@@ -132,8 +132,9 @@ type Daemon struct {
 	handoffs   map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
 	threads    map[string]*threadQueue       // threads with items waiting for, or in, a turn
 	attempts   map[string]int                // failed turns per item
+	leadWakes  map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
 	turns      int                           // turns running now: the runner is working while there are any
-	swarmKeys  map[string]keyWindow          // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, and while their turn ran (#175)
+	swarmKeys  map[string]swarmKeyEntry      // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
 	liveSwarms map[string]bool               // key hashes of the swarms at work, as last seen
 	subAgents  map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg         sync.WaitGroup
@@ -153,7 +154,7 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]keyWindow{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, turnsChanged: make(chan struct{}, 1),
 	}
 	d.loadSwarmKeys()
 	return d
@@ -428,8 +429,13 @@ func (d *Daemon) work(ctx context.Context, threadID string) {
 		}
 		d.mu.Lock()
 		q := d.threads[threadID]
-		batch := q.items
-		q.items = nil
+		batch, rest := takeBatch(q.items)
+		q.items = rest
+		for _, it := range batch {
+			if hash, ok := leadWakeHash(it.Id); ok {
+				delete(d.leadWakes, hash)
+			}
+		}
 		if len(batch) == 0 {
 			q.running = false
 			delete(d.threads, threadID)
@@ -441,6 +447,23 @@ func (d *Daemon) work(ctx context.Context, threadID string) {
 		d.turn(ctx, threadID, batch)
 		<-d.slots
 	}
+}
+
+// takeBatch splits off the items for the next turn: those of the first item's kind, in order. A lead wake (#195) never
+// shares a turn with an inbox item, so the key of its swarm never reaches a turn that woke for someone's message.
+func takeBatch(items []client.InboxItem) (batch, rest []client.InboxItem) {
+	if len(items) == 0 {
+		return nil, nil
+	}
+	_, wake := leadWakeHash(items[0].Id)
+	for _, it := range items {
+		if _, w := leadWakeHash(it.Id); w == wake {
+			batch = append(batch, it)
+		} else {
+			rest = append(rest, it)
+		}
+	}
+	return batch, rest
 }
 
 func (d *Daemon) stopWorking(threadID string) {
@@ -463,6 +486,10 @@ const (
 // after a failed or busy one they come back when their lease expires, until MaxAttempts failed turns.
 func (d *Daemon) turn(ctx context.Context, threadID string, items []client.InboxItem) {
 	log := d.log.With("thread", threadID, "items", len(items))
+	if _, ok := leadWakeHash(items[0].Id); ok {
+		d.leadWakeTurn(ctx, threadID, items)
+		return
+	}
 	d.countTurn(1)
 	mode, forOthers := d.modeOf(items)
 	res, err := d.runTurn(ctx, threadID, items[len(items)-1], mode, forOthers)

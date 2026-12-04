@@ -156,10 +156,21 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	stopRenewing := d.renewHold(ctx, s.Id, threadID, log, func() { stopped.Store(true); cancelTurn() })
 	defer stopRenewing()
 
-	swarmKey := d.swarmKeyFor(mode, forOthers)
+	// A lead woken for its sub-agents (#195) gets its swarm's own key again, in a new window.
+	var swarmKey, prompt string
+	if hash, ok := leadWakeHash(latest.Id); ok {
+		if swarmKey = d.reopenSwarmKey(hash); swarmKey == "" {
+			log.InfoContext(ctx, "the swarm is no longer at work; not waking its lead")
+			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
+			return turnDone, nil
+		}
+		prompt = d.cfg.Recipe.LeadWakePrompt(threadID, latest.ChannelId, branch)
+	} else {
+		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
+	}
 	denied, err := d.exec(turnCtx, execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 	})
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	stopRenewing()
