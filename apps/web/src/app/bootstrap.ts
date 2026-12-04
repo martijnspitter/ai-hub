@@ -2,6 +2,7 @@
 // first (the bus and the event stream dispatch into it), then core registrations, then features.
 import { contextOf } from "@/core/actions/action";
 import { ActionRegistry, ActionRegistryToken } from "@/core/actions/action-registry";
+import { startAppViewAdapter } from "@/core/adapters/app-view.adapter";
 import { createClipboardAdapter } from "@/core/adapters/clipboard.adapter";
 import {
 	createSseEventStreamAdapter,
@@ -64,6 +65,8 @@ import { createAppStore } from "./store";
 export function bootstrapApp() {
 	const store = createAppStore();
 	const router = createAppRouter();
+	// Whether the person is looking at the app (an open thread reads what arrives only while they are).
+	startAppViewAdapter(store.dispatch);
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
 		...navigationActions,

@@ -122,7 +122,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	memory := memoryapp.New(events, pool, identity)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
-	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
+	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
+		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {

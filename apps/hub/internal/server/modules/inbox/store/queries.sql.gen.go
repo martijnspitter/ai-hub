@@ -199,6 +199,52 @@ func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverab
 	return i, err
 }
 
+const lockOpenItemsInThread = `-- name: LockOpenItemsInThread :many
+SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
+WHERE recipient_id = $1::text AND thread_id = $2::text
+  AND state IN ('pending', 'delivered', 'acked')
+ORDER BY seq
+FOR UPDATE
+`
+
+type LockOpenItemsInThreadParams struct {
+	RecipientID string
+	ThreadID    string
+}
+
+// The recipient's open items for messages in a thread, locked (before the append lock, like LockItem), oldest first.
+func (q *Queries) LockOpenItemsInThread(ctx context.Context, arg LockOpenItemsInThreadParams) ([]InboxItem, error) {
+	rows, err := q.db.Query(ctx, lockOpenItemsInThread, arg.RecipientID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []InboxItem
+	for rows.Next() {
+		var i InboxItem
+		if err := rows.Scan(
+			&i.ID,
+			&i.RecipientID,
+			&i.Kind,
+			&i.State,
+			&i.MessageID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Seq,
+			&i.LeaseExpiresAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openItemsOfMessage = `-- name: OpenItemsOfMessage :many
 SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
 `

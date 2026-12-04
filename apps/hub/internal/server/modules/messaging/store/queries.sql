@@ -100,6 +100,9 @@ ORDER BY s.name;
 -- name: MessagesByIDs :many
 SELECT * FROM messages WHERE id = ANY(sqlc.arg(ids)::text[]);
 
+-- name: MessageSeqsInThread :many
+SELECT id, seq FROM messages WHERE thread_id = $1;
+
 -- name: ThreadAuthors :many
 -- Everyone who has posted in the thread, in order of their first message.
 SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY min(seq);

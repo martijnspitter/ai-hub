@@ -7,11 +7,13 @@ import {
 	channel,
 	inboxEvent,
 	message,
+	messagePosted,
 	mockChannels,
 	mockChannelThreads,
 	mockCompleteInboxItem,
 	mockInbox,
 	mockLiveEventStream,
+	mockMarkThreadRead,
 	mockPost,
 	mockServerInfo,
 	mockSession,
@@ -56,6 +58,7 @@ test("answer a mention from the inbox: jump to the thread, reply, and it's done"
 	const stream = await mockLiveEventStream(page);
 	await mockInbox(page, [item]);
 	const done = await mockCompleteInboxItem(page);
+	const reads = await mockMarkThreadRead(page);
 	const replies = await mockPost(page, "/v1/threads/msg_ask/replies", ({ body }) =>
 		message("msg_answer", "msg_ask", anna, body, "2026-12-01T10:07:00Z"),
 	);
@@ -82,13 +85,14 @@ test("answer a mention from the inbox: jump to the thread, reply, and it's done"
 
 	await expect.poll(() => replies.length).toBe(1);
 	expect(replies[0]?.postDataJSON()).toEqual({ body: "Looks good, merging." });
-	await expect.poll(() => done.length).toBe(1);
-	expect(new URL(done[0]?.url() ?? "").pathname).toBe("/v1/inbox/inb_1/done");
+	// Opening the thread already read it (#238): the item is done there, so replying completes nothing by hand.
+	expect(reads).toHaveLength(1);
+	expect(done).toHaveLength(0);
 	await expect(
 		conversations.getByRole("link", { name: "#dev" }).getByLabel("1 unread"),
 	).toHaveCount(0);
 
-	// Its done event changes nothing more; a new item arrives live.
+	// Its done event changes nothing more; a new item in another thread arrives live (one in the open thread is read).
 	stream.publish(
 		inboxEvent(1, "inbox.item_done", { item_id: "inb_1", recipient_id: anna.id }),
 		inboxEvent(2, "inbox.item_created", {
@@ -96,7 +100,7 @@ test("answer a mention from the inbox: jump to the thread, reply, and it's done"
 			recipient_id: anna.id,
 			kind: "reply",
 			message_id: "msg_more",
-			thread_id: "msg_ask",
+			thread_id: "msg_other",
 			space_id: "spc_dev",
 		}),
 	);
@@ -139,7 +143,97 @@ test("o opens the focused item's thread and e marks it done: the same actions as
 	await expect.poll(() => done.length).toBe(1);
 
 	await page.goto("/inbox");
+	await mockMarkThreadRead(page);
 	await entry.getByRole("link", { name: "Open" }).focus();
 	await page.keyboard.press("o");
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_ask$/);
+});
+
+test.describe("opening a thread marks it read (#238)", () => {
+	const unread = (page: import("@playwright/test").Page) =>
+		page
+			.getByRole("navigation", { name: "Conversations" })
+			.getByRole("link", { name: "#dev" })
+			.getByLabel("1 unread");
+	const ask: InboxItem = {
+		...item,
+		id: "inb_ask",
+		kind: "ask",
+		ask: {
+			id: "ask_1",
+			kind: "approve",
+			state: "open",
+			question: mention.body,
+			options: ["approve", "deny"],
+			asked_by: bob,
+			asked_for: [anna],
+			message_id: mention.id,
+			thread_id: mention.thread_id,
+			channel_id: mention.channel_id,
+			expires_at: "2026-12-02T10:05:00Z",
+			answer: null,
+			answered_at: null,
+			created_at: mention.created_at,
+		},
+	};
+
+	test("the marker is gone once the thread is open", async ({ page }) => {
+		await mockLiveEventStream(page);
+		await mockInbox(page, [item]);
+		const reads = await mockMarkThreadRead(page);
+
+		await page.goto("/channels/dev");
+		await expect(unread(page)).toBeVisible();
+		await page.getByRole("link", { name: "Reply" }).click();
+
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_ask$/);
+		await expect.poll(() => reads.length).toBe(1);
+		expect(new URL(reads[0]?.url() ?? "").pathname).toBe("/v1/threads/msg_ask/read");
+		expect(reads[0]?.postDataJSON()).toEqual({ up_to_seq: 0 });
+		await expect(unread(page)).toHaveCount(0);
+		await expect(
+			page.getByRole("link", { name: /Inbox/ }).getByLabel("Items that need you"),
+		).toHaveCount(0);
+	});
+
+	test("a reply that arrives while the thread is open leaves no marker", async ({ page }) => {
+		const stream = await mockLiveEventStream(page);
+		await mockInbox(page, []);
+		const reads = await mockMarkThreadRead(page);
+
+		await page.goto("/channels/dev/threads/msg_ask");
+		await expect(page.getByText("@anna can you review the migration?").first()).toBeVisible();
+		expect(reads).toHaveLength(0);
+
+		const reply = message("msg_r1", "msg_ask", bob, "Any news?", "2026-12-01T10:08:00Z");
+		stream.publish(
+			messagePosted(7, reply),
+			inboxEvent(8, "inbox.item_created", {
+				item_id: "inb_r1",
+				recipient_id: anna.id,
+				kind: "reply",
+				message_id: reply.id,
+				thread_id: "msg_ask",
+				space_id: "spc_dev",
+			}),
+		);
+
+		await expect.poll(() => reads.length).toBe(1);
+		expect(reads[0]?.postDataJSON()).toEqual({ up_to_seq: 8 });
+		await expect(page.getByLabel("Items that need you")).toHaveCount(0);
+		await expect(unread(page)).toHaveCount(0);
+	});
+
+	test("an ask stays: opening its thread doesn't answer it", async ({ page }) => {
+		await mockLiveEventStream(page);
+		await mockInbox(page, [item, ask]);
+		const reads = await mockMarkThreadRead(page);
+
+		await page.goto("/channels/dev/threads/msg_ask");
+
+		await expect.poll(() => reads.length).toBe(1);
+		await expect(
+			page.getByRole("link", { name: /Inbox/ }).getByLabel("Items that need you"),
+		).toHaveText("1");
+	});
 });

@@ -34,6 +34,7 @@ hub inbox                           # what needs you: mentions, direct messages,
 hub channels                 # all channels; * = you're a member
 hub read dev                 # threads in #dev, latest activity first (ids are msg_…)
 hub read msg_01…             # one whole thread, oldest first
+hub read msg_01… --mark-read  # same, then mark your own open mention/dm/reply items in it done (never asks)
 hub watch dev                # follow #dev (or a msg_… thread) live, edits and deletions too; runs until Ctrl-C
 ```
 

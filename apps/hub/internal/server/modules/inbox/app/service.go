@@ -32,6 +32,15 @@ type Service struct {
 	wake      *eventstore.Listener
 	clock     kernel.Clock
 	routed    ThreadsOfOtherRunners
+	threads   ThreadReads
+}
+
+// ThreadReads is what marking a thread read needs from messaging, which implements it.
+type ThreadReads struct {
+	// ThreadID resolves a message id to its thread's id; a thread the actor can't see is not found (ADR-0007).
+	ThreadID func(ctx context.Context, a auth.Actor, ref string) (string, error)
+	// MessageSeqs says where in the event log each message of the thread was posted, by message id, read through tx.
+	MessageSeqs func(ctx context.Context, tx pgx.Tx, threadID string) (map[string]int64, error)
 }
 
 // ThreadsOfOtherRunners lists the agent's threads that belong to another connected runner than runnerID: their
@@ -44,6 +53,11 @@ type Option func(*Service)
 // WithThreadsOfOtherRunners lets Next route threads between an agent's runners; without it, any runner gets any item.
 func WithThreadsOfOtherRunners(routed ThreadsOfOtherRunners) Option {
 	return func(s *Service) { s.routed = routed }
+}
+
+// WithThreadReads lets MarkThreadRead see which threads the actor can see and when their messages were posted.
+func WithThreadReads(t ThreadReads) Option {
+	return func(s *Service) { s.threads = t }
 }
 
 // New creates the service. directory resolves recipients and units (identity); wake wakes waiting Next calls
@@ -253,6 +267,45 @@ func (s *Service) Complete(ctx context.Context, a auth.Actor, idemKey, id string
 // Dismiss sets one of the actor's items aside.
 func (s *Service) Dismiss(ctx context.Context, a auth.Actor, idemKey, id string) (ItemView, error) {
 	return s.transition(ctx, a, "dismiss_inbox_item", idemKey, id, domain.Dismiss)
+}
+
+// MarkThreadRead marks the actor's own open mention, dm and reply items for messages in the thread (any message id in
+// it) posted at or before upToSeq done, and returns how many it completed and the seq of the last event it wrote (0
+// when there was none). Asks stay open. Items of other actors are never touched. A thread the actor can't see is not
+// found. A message posted after upToSeq keeps its item, so one that arrives as the thread is opened isn't swallowed.
+func (s *Service) MarkThreadRead(ctx context.Context, a auth.Actor, idemKey, ref string, upToSeq int64) (completed int, seq int64, err error) {
+	if s.threads.ThreadID == nil || s.threads.MessageSeqs == nil {
+		return 0, 0, errors.New("inbox: marking threads read needs WithThreadReads")
+	}
+	threadID, err := s.threads.ThreadID(ctx, a, ref)
+	if err != nil {
+		return 0, 0, err
+	}
+	out, err := eventstore.Execute(ctx, s.events, a.Command("mark_thread_read", idemKey, eventstore.HashRequest(ref, upToSeq)),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[int], error) {
+			rows, err := store.New(tx).LockOpenItemsInThread(ctx, store.LockOpenItemsInThreadParams{RecipientID: a.ID, ThreadID: threadID})
+			if err != nil || len(rows) == 0 {
+				return eventstore.Decision[int]{}, err
+			}
+			seqs, err := s.threads.MessageSeqs(ctx, tx, threadID)
+			if err != nil {
+				return eventstore.Decision[int]{}, err
+			}
+			items := make([]domain.ReadItem, 0, len(rows))
+			for _, r := range rows {
+				if messageSeq, ok := seqs[r.MessageID]; ok {
+					items = append(items, domain.ReadItem{Item: toItem(r), Kind: r.Kind, ThreadID: r.ThreadID, MessageSeq: messageSeq})
+				}
+			}
+			events := domain.MarkThreadRead(items, a.ID, threadID, upToSeq)
+			out := make([]eventstore.NewEvent, len(events))
+			for i, e := range events {
+				done := e.(domain.ItemDone)
+				out[i] = itemEvent(done.ItemID, done.RecipientID, e)
+			}
+			return eventstore.Decision[int]{Events: out, Result: len(out)}, nil
+		})
+	return out.Result, out.LastSeq, err
 }
 
 func (s *Service) transition(ctx context.Context, a auth.Actor, op, idemKey, id string, decide func(domain.Item, string) ([]kernel.Event, error)) (ItemView, error) {

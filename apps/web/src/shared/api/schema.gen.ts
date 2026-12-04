@@ -600,6 +600,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a thread read
+         * @description Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+         *     for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+         *     `thread_id` is the id of any message in the thread.
+         *     - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+         *     - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+         *       arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+         *     - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+         *     - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+         *     A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+         */
+        post: operations["mark_thread_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/messages/{message_id}": {
         parameters: {
             query?: never;
@@ -3039,6 +3067,22 @@ export interface components {
              */
             seq: number;
         };
+        MarkThreadReadRequest: {
+            /**
+             * Format: int64
+             * @description Complete only items for messages posted at or before this position in the event log (the newest `seq` you have seen).
+             */
+            up_to_seq: number;
+        };
+        ThreadRead: {
+            /** @description How many items were marked `done`. */
+            completed: number;
+            /**
+             * Format: int64
+             * @description Seq of the last event this call wrote; 0 when it completed nothing.
+             */
+            seq: number;
+        };
         /**
          * @description `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
          *     wake up (created by the hub for request_wake; approve, approve_thread for talk, approve_talk for work, or
@@ -4919,6 +4963,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    mark_thread_read: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkThreadReadRequest"];
+            };
+        };
+        responses: {
+            /** @description How many items were completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadRead"];
                 };
             };
             default: components["responses"]["Problem"];

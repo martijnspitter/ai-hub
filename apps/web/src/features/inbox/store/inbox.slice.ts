@@ -29,6 +29,12 @@ export const inboxLoaded = createAction<readonly InboxItem[]>("inbox/inboxLoaded
 /** Optimistic: an item is being marked done, so it leaves the list at once. */
 export const inboxItemCompleting = createAction<string>("inbox/inboxItemCompleting");
 
+/**
+ * Optimistic: a thread is being marked read, so its open mention, dm and reply items leave the list at once. Asks stay:
+ * seeing one doesn't answer it.
+ */
+export const inboxThreadReading = createAction<string>("inbox/inboxThreadReading");
+
 const items = createEntityAdapter<InboxItem>({
 	// Newest first, like `list_inbox`.
 	sortComparer: (a, b) => compareTimestamps(b.createdAt, a.createdAt) || b.id.localeCompare(a.id),
@@ -83,6 +89,15 @@ const inboxSlice = createSlice({
 			})
 			.addCase(inboxItemCompleting, (state, action) => {
 				items.removeOne(state.items, action.payload);
+			})
+			.addCase(inboxThreadReading, (state, action) => {
+				items.removeMany(
+					state.items,
+					state.items.ids.filter((id) => {
+						const item = state.items.entities[id];
+						return item?.threadId === action.payload && item.kind !== "ask";
+					}),
+				);
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {

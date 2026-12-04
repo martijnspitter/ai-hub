@@ -30,6 +30,7 @@ export interface InboxArrivalRecord {
 /** What the notifier shows: `path` is the app route that clicking opens. */
 export interface InboxNotification {
 	readonly itemId: string;
+	readonly threadId: string;
 	readonly title: string;
 	readonly body: string;
 	readonly path: string;

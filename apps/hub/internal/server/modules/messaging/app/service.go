@@ -813,6 +813,19 @@ func (TxThreads) ThreadAuthors(ctx context.Context, tx pgx.Tx, threadID string) 
 	return store.New(tx).ThreadAuthors(ctx, threadID)
 }
 
+// MessageSeqs returns where in the event log each message of the thread was posted, by message id, read through tx.
+func (TxThreads) MessageSeqs(ctx context.Context, tx pgx.Tx, threadID string) (map[string]int64, error) {
+	rows, err := store.New(tx).MessageSeqsInThread(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]int64, len(rows))
+	for _, r := range rows {
+		out[r.ID] = r.Seq
+	}
+	return out, nil
+}
+
 func pick(profiles map[string]auth.Profile, ids []string) []auth.Profile {
 	if len(ids) == 0 {
 		return nil

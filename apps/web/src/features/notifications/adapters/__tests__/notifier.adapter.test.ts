@@ -129,6 +129,7 @@ describe("browser notifier adapter", () => {
 			title: "Bob replied",
 			body: "PR is up",
 			tag: "inb_1",
+			threadId: "msg_1",
 			onClick: () => opened.push("thread"),
 		});
 
@@ -139,5 +140,23 @@ describe("browser notifier adapter", () => {
 		expect(opened).toEqual(["thread"]);
 		expect(tab.focused).toBe(1);
 		expect(shown[0]?.closed).toBe(true);
+	});
+
+	it("closes the notifications still on screen for a thread, and only that thread's", () => {
+		const { api, shown } = fakeApi("granted");
+		const notifier = createBrowserNotifierAdapter(
+			createStorageAdapter(memoryStorage()),
+			api,
+			page(false, false),
+		);
+		const show = (tag: string, threadId: string) =>
+			notifier.show({ title: "Bob replied", body: "", tag, threadId, onClick: () => {} });
+		show("inb_1", "msg_1");
+		show("inb_2", "msg_1");
+		show("inb_3", "msg_9");
+
+		notifier.closeThread("msg_1");
+
+		expect(shown.map((notification) => notification.closed)).toEqual([true, true, false]);
 	});
 });

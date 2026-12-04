@@ -20,8 +20,12 @@ export interface INotifierAdapter {
 		readonly body: string;
 		/** One notification per tag: an item shown twice replaces itself. */
 		readonly tag: string;
+		/** The thread it is about, so reading the thread can close it. */
+		readonly threadId: string;
 		readonly onClick: () => void;
 	}): void;
+	/** Closes the notifications still on screen for a thread (you read it). */
+	closeThread(threadId: string): void;
 }
 
 export const NotifierAdapterToken = createToken<INotifierAdapter>("NotifierAdapter");
@@ -59,6 +63,8 @@ export function createBrowserNotifierAdapter(
 		focus: () => window.focus(),
 	},
 ): INotifierAdapter {
+	// The notifications this tab has shown that may still be on screen, by thread.
+	const shown = new Map<string, { close(): void }[]>();
 	const permission = (): NotificationPermissionState => api?.permission ?? "unsupported";
 	const settings = (): NotificationSettings => ({
 		enabled: permission() === "granted" && storage.get(enabledKey) === "true",
@@ -80,16 +86,23 @@ export function createBrowserNotifierAdapter(
 			return settings();
 		},
 		isAppInView: () => page.visibilityState === "visible" && page.hasFocus(),
-		show({ title, body, tag, onClick }) {
+		show({ title, body, tag, threadId, onClick }) {
 			if (api?.permission !== "granted") {
 				return;
 			}
 			const notification = new api(title, { body, tag });
+			shown.set(threadId, [...(shown.get(threadId) ?? []), notification]);
 			notification.onclick = () => {
 				page.focus();
 				onClick();
 				notification.close();
 			};
+		},
+		closeThread(threadId) {
+			for (const notification of shown.get(threadId) ?? []) {
+				notification.close();
+			}
+			shown.delete(threadId);
 		},
 	};
 }

@@ -34,6 +34,7 @@ export function toInboxNotification({
 	const text = (message?.body ?? "").replace(/\s+/g, " ").trim();
 	return {
 		itemId: arrival.itemId,
+		threadId: arrival.threadId,
 		title: translate(titles[arrival.kind], { author: message?.author.display_name ?? "" }),
 		body: text.length > previewLength ? `${text.slice(0, previewLength - 1)}…` : text,
 		path:

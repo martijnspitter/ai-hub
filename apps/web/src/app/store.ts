@@ -3,6 +3,7 @@ import {
 	type ActionContextRootState,
 	actionContextReducer,
 } from "@/core/store/action-context.slice";
+import { type AppViewRootState, appViewReducer } from "@/core/store/app-view.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
 import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
@@ -55,6 +56,7 @@ import { type WorkRootState, workReducer } from "@/features/work";
  * compile when a feature's reducer is missing.
  */
 export type RootState = SyncRootState &
+	AppViewRootState &
 	NoticesRootState &
 	RequestsRootState &
 	ServerInfoRootState &
@@ -86,6 +88,7 @@ export function createAppStore() {
 	return configureStore<RootState>({
 		reducer: {
 			sync: syncReducer,
+			appView: appViewReducer,
 			notices: noticesReducer,
 			requests: requestsReducer,
 			serverInfo: serverInfoReducer,

@@ -591,6 +591,19 @@ export async function mockCompleteInboxItem(page: Page) {
 	return requests;
 }
 
+/** Answers `POST /v1/threads/{thread_id}/read` (mark_thread_read) and records the requests. */
+export async function mockMarkThreadRead(page: Page) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => /^\/v1\/threads\/[^/]+\/read$/.test(url.pathname),
+		(route) => {
+			requests.push(route.request());
+			return route.fulfill({ json: { completed: 1, seq: 1 } });
+		},
+	);
+	return requests;
+}
+
 /** Answers `POST /v1/asks/{ask_id}/answer` (answer_ask) with an empty ask; records the requests. */
 export async function mockAnswerAsk(page: Page) {
 	const requests: Request[] = [];
