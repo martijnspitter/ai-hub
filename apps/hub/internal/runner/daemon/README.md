@@ -196,6 +196,10 @@ in an OS sandbox, built per turn (`sandbox.go`):
   for the turn and the copy is deleted after it. Claude Code's login is in the keychain, which a sandbox can't read, so it needs
   its own token (`claude setup-token`, in a 0600 file via `--claude-token-file`/`HUB_DAEMON_CLAUDE_TOKEN_FILE`, or in
   `CLAUDE_CODE_OAUTH_TOKEN`/`ANTHROPIC_API_KEY`); the daemon refuses to start with `--isolation` and claude-code without one.
+- **srt and a hub on this machine:** refused at start (exit code for bad configuration). srt can't limit loopback to the
+  hub's port: `allowLocalBinding` opens every loopback port (srt 0.0.83), so the sandbox would reach every local service. Use
+  `--isolation nono`, or a hub that isn't on this machine (127.0.0.0/8, `::1`, `localhost` and names resolving only to
+  loopback count as this machine). srt with a remote hub is unchanged.
 - **Fail closed:** a missing sandbox binary at start refuses to start; a wrap that fails at a turn fails the turn.
 - The runner reports its isolation (name, version) with its inventory: `hub runners`, the cockpit.
 - Install: `brew install nono` (macOS; Linux see nono.sh) or `npm i -g @anthropic-ai/sandbox-runtime`.
@@ -210,10 +214,7 @@ in an OS sandbox, built per turn (`sandbox.go`):
   to an IP is refused, and `--open-port` opens only that loopback port (another loopback port is refused). Files need
   Landlock (kernel 5.13+); native TCP rules need ABI v4 (kernel 6.7+), older kernels fall back to seccomp for the network
   (nono's `auto` mode). Not tried: those older kernels, and the daemon's whole loop on Linux (CI has no nono).
-- **srt on macOS, a hub on this machine:** still open. `allowLocalBinding` is the only way a sandboxed process reaches
-  loopback (srt 0.0.83, the newest): it opens **every** loopback port; srt has no per-port setting for it. srt's
-  proxy can allow `127.0.0.1:<port>`, but srt sets `NO_PROXY=localhost,127.0.0.1,…` so clients connect directly, which is
-  refused with the setting off. Use a hub that isn't on loopback, or nono. Whether srt stays supported is the owner's call.
+- **srt and loopback:** srt 0.0.83 has no per-port loopback rule (`allowLocalBinding` opens every port; its proxy can't help because srt sets `NO_PROXY` for loopback), hence the rule above: srt only with a hub that isn't on this machine (owner's decision, #183).
 - Other gaps: the model login of pi is a copy, not nono's credential proxy; per-session hub tokens (#149) and the hub-side
   guard ("requires a runner that reports isolation") are not built.
 

@@ -115,6 +115,10 @@ func problemError(p *client.Problem, status int) error {
 	if p.Hint != nil {
 		hint = *p.Hint
 	}
+	if p.Code == "client_incompatible" {
+		// The way out is always a CLI that matches the hub; the server's hint says which version.
+		hint = strings.TrimSpace(hint + " Run `hub update` to install the latest hub CLI.")
+	}
 	return &exitError{code: exitCodeFor(p), msg: msg, hint: hint}
 }
 

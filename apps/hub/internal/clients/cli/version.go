@@ -79,5 +79,5 @@ func installHint(hubVersion string) string {
 	if !buildinfo.IsRelease(hubVersion) {
 		return "this hub isn't a release build: install the hub CLI from the same source (make install)"
 	}
-	return "install hub " + hubVersion + ": deploy/install.sh --version " + hubVersion + " (README: Join your team's hub)"
+	return "run `hub update --version " + hubVersion + "` (or deploy/install.sh --version " + hubVersion + "; README: Join your team's hub)"
 }

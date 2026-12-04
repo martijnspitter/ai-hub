@@ -153,3 +153,22 @@ func TestIsolationNeedsItsSandboxInstalled(t *testing.T) {
 		t.Fatalf("no isolation needs nothing: %+v, %v", cfg, err)
 	}
 }
+
+func TestSrtIsRefusedWithAHubOnThisMachine(t *testing.T) {
+	var ee *exitError
+	err := refuseSrtWithLocalHub(t.Context(), "srt", "http://127.0.0.1:8080")
+	if !errors.As(err, &ee) || ee.code != ExitConfig || !strings.Contains(ee.hint, "--isolation nono") {
+		t.Fatalf("srt with a loopback hub: %v", err)
+	}
+	if err := refuseSrtWithLocalHub(t.Context(), "srt", "http://localhost:8080"); err == nil {
+		t.Fatal("srt with localhost was accepted")
+	}
+	if err := refuseSrtWithLocalHub(t.Context(), "srt", "https://203.0.113.7"); err != nil {
+		t.Fatalf("srt with a remote hub: %v", err)
+	}
+	for _, name := range []string{"nono", "none"} {
+		if err := refuseSrtWithLocalHub(t.Context(), name, "http://127.0.0.1:8080"); err != nil {
+			t.Fatalf("%s with a loopback hub: %v", name, err)
+		}
+	}
+}
