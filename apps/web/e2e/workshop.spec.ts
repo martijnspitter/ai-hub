@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 
 // The component workshop (#214): every shared component in every state, in light, dark and high contrast. Each theme
-// is checked for what is on the page and screenshotted: against a committed baseline where one exists for this
-// platform (the baselines are macOS renderings; Linux CI has none and only attaches the image), and into
+// is checked for what is on the page and screenshotted: against the committed baseline of this platform
+// (`-darwin` from a Mac, `-linux` from CI's runner: see UPDATE_WORKSHOP_BASELINES below), and into
 // docs/screenshots/214-workshop-*.png with DESIGN_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";

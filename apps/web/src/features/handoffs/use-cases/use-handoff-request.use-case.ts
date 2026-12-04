@@ -76,8 +76,7 @@ export function useHandoffRequest(threadId: string) {
 			},
 			onClose: () => void service.changeDraft(scope, closedDraft),
 			onRetryAgents: loadAgents,
-			onAgentChange: (event: ChangeEvent<HTMLSelectElement>) =>
-				void service.changeDraft(scope, { agent: event.target.value }),
+			onAgentChange: (agent: string) => void service.changeDraft(scope, { agent }),
 			onWhatChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
 				void service.changeDraft(scope, { what: event.target.value }),
 			onRepoChange: (event: ChangeEvent<HTMLInputElement>) =>

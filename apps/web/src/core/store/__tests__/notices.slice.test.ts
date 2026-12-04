@@ -10,4 +10,11 @@ describe("notices slice", () => {
 		state = noticesReducer(state, noticeDismissed(raised.payload.id));
 		expect(state.items).toEqual([]);
 	});
+
+	it("keeps at most three notices, the newest", () => {
+		let state = noticesReducer(undefined, { type: "init" });
+		const raised = ["a", "b", "c", "d", "e"].map((code) => noticeRaised({ code, title: code }));
+		for (const action of raised) state = noticesReducer(state, action);
+		expect(state.items.map((notice) => notice.failure.code)).toEqual(["c", "d", "e"]);
+	});
 });

@@ -49,12 +49,12 @@ export function Toast({ title, hint, tone = "neutral", dismissLabel, onDismiss }
 	);
 }
 
-/** The bottom-right stack the toasts sit in: a list, so wrap each `Toast` in an `li`. */
+/** The top-right stack the toasts sit in, below the page headers: never over the composer or the command centre: a list, so wrap each `Toast` in an `li`. */
 export function ToastRegion({ label, children }: { label: string; children: ReactNode }) {
 	return (
 		<ul
 			aria-label={label}
-			className="pointer-events-none fixed right-4 bottom-4 z-50 flex w-80 flex-col gap-2"
+			className="pointer-events-none fixed top-16 right-4 z-50 flex w-80 flex-col gap-2"
 		>
 			{children}
 		</ul>

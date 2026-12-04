@@ -20,23 +20,26 @@ export interface VisualizationLabels {
 type DrawState = "drawing" | "drawn" | "failed" | "refused";
 
 const darkScheme = "(prefers-color-scheme: dark)";
+const moreContrast = "(prefers-contrast: more)";
 
 /** The page's colour scheme changes with the OS (system) or with the theme picker (`data-theme` on <html>). */
 function subscribeToColorScheme(onChange: () => void): () => void {
-	const query = window.matchMedia(darkScheme);
-	query.addEventListener("change", onChange);
+	const queries = [window.matchMedia(darkScheme), window.matchMedia(moreContrast)];
+	for (const query of queries) query.addEventListener("change", onChange);
 	const observer = new MutationObserver(onChange);
 	observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 	return () => {
-		query.removeEventListener("change", onChange);
+		for (const query of queries) query.removeEventListener("change", onChange);
 		observer.disconnect();
 	};
 }
 
-/** Dark polarity: the dark and high-contrast themes (both dark), or the OS's choice when no theme is picked. */
+/** Dark polarity: the dark and high-contrast themes (both dark), or the OS's choice (dark, or more contrast) when no theme is picked. */
 function prefersDark(): boolean {
 	const theme = document.documentElement.dataset.theme;
-	return theme === undefined ? window.matchMedia(darkScheme).matches : theme !== "light";
+	return theme === undefined
+		? window.matchMedia(darkScheme).matches || window.matchMedia(moreContrast).matches
+		: theme !== "light";
 }
 
 /** Our tokens (`--color-*`, see app/tokens.generated.css) as sRGB hex: Mermaid and Vega can't parse oklch(). */

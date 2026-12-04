@@ -74,8 +74,8 @@ export function ThreadView({
 					<Button onClick={onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
-			{/* column-reverse keeps the newest message in view as new ones arrive */}
-			<div className="flex min-h-0 flex-1 flex-col-reverse overflow-y-auto px-4 lg:px-6">
+			{/* Top-aligned: a thread reads like a document, and the composer stays at the bottom. */}
+			<div className="min-h-0 flex-1 overflow-y-auto px-4 lg:px-6">
 				<ol aria-label={translate("thread.messages")} className="flex flex-col py-4">
 					{thread.status === "loading" && thread.messages.length === 0 && (
 						<li className="text-ink-muted">{translate("thread.loading")}</li>

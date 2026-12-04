@@ -98,15 +98,16 @@ test("Anna hands work off from a thread: she picks Bob's agent from the profiles
 	const panel = page.getByRole("region", { name: "Thread" });
 	await panel.getByRole("button", { name: "Hand off" }).click();
 	const form = panel.getByRole("form", { name: "Hand off work" });
-	const agent = form.getByLabel("Agent");
-	await expect(agent.getByRole("option")).toHaveText([
-		"Choose an agent",
-		"Bob's agent (@bob/agent)",
-	]);
+	const agent = form.getByRole("combobox", { name: "Agent" });
+	await expect(agent).toHaveText("Choose an agent");
+	await agent.click();
+	await expect(page.getByRole("option")).toHaveText(["Bob's agent (@bob/agent)"]);
+	await page.keyboard.press("Escape");
 	const send = form.getByRole("button", { name: "Ask" });
 	await expect(send).toBeDisabled();
 
-	await agent.selectOption("bob/agent");
+	await agent.click();
+	await page.getByRole("option", { name: "Bob's agent (@bob/agent)" }).click();
 	await expect(form).toContainText("Accepted by Bob");
 	await expect(form).toContainText("Backend and payments of acme/api.");
 	await expect(form).toContainText("Repos: github.com/acme/api");
@@ -146,7 +147,8 @@ test("a refused handoff keeps the form and says why", async ({ page }) => {
 	const panel = page.getByRole("region", { name: "Thread" });
 	await panel.getByRole("button", { name: "Hand off" }).click();
 	const form = panel.getByRole("form", { name: "Hand off work" });
-	await form.getByLabel("Agent").selectOption("bob/agent");
+	await form.getByRole("combobox", { name: "Agent" }).click();
+	await page.getByRole("option", { name: "Bob's agent (@bob/agent)" }).click();
 	await form.getByLabel("What should it do?").fill("Do it");
 	await form.getByRole("button", { name: "Ask" }).click();
 
