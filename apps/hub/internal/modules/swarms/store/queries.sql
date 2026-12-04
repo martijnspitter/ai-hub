@@ -35,3 +35,13 @@ LIMIT sqlc.arg(max_rows);
 
 -- name: SubAgentsOfSwarms :many
 SELECT * FROM swarm_sub_agents WHERE swarm_id = ANY(sqlc.arg(swarm_ids)::text[]) ORDER BY swarm_id, number;
+
+-- name: SetSettings :exec
+INSERT INTO swarm_settings (agent_id, model, sub_agent_model, max_sub_agents, updated_at) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (agent_id) DO UPDATE SET model = $2, sub_agent_model = $3, max_sub_agents = $4, updated_at = $5;
+
+-- name: SettingsOfAgent :one
+SELECT * FROM swarm_settings WHERE agent_id = $1;
+
+-- name: LockSettingsOfAgent :one
+SELECT * FROM swarm_settings WHERE agent_id = $1 FOR UPDATE;

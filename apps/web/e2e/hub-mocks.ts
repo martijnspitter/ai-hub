@@ -174,13 +174,27 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 }
 
 type WorkItem = components["schemas"]["WorkItem"];
+type Swarm = components["schemas"]["Swarm"];
 
 /**
  * Answers `GET /v1/work` (get_work_status) with what `items` says now, so a test can change the work between reads.
  * Counts the reads. Later mocks win.
  */
-export async function mockWorkStatus(page: Page, items: () => readonly WorkItem[]) {
+export async function mockWorkStatus(
+	page: Page,
+	items: () => readonly WorkItem[],
+	more: { swarms?: () => readonly Swarm[]; tasks?: () => readonly Task[] } = {},
+) {
 	const reads = { count: 0 };
+	// The home page also lists your agent's swarms at work and the tasks it holds (#191).
+	await page.route(
+		(url) => url.pathname === "/v1/swarms",
+		(route) => route.fulfill({ json: { data: more.swarms?.() ?? [], next_cursor: null } }),
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/tasks",
+		(route) => route.fulfill({ json: { data: more.tasks?.() ?? [], next_cursor: null } }),
+	);
 	await page.route(
 		(url) => url.pathname === "/v1/work",
 		(route) => {

@@ -21,6 +21,7 @@ const session: WorkItem = {
 	askId: null,
 	sessionId: "ses_1",
 	stoppable: true,
+	stopRequested: false,
 	statusText: "Fix the flaky sync test: working",
 };
 
@@ -78,6 +79,8 @@ describe("workSectionsViewModel", () => {
 		const status: WorkStatus = {
 			agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 			items: [session],
+			swarms: [],
+			tasks: [],
 		};
 		const sections = workSectionsViewModel(status, now);
 		expect(sections.map((s) => s.section)).toEqual([

@@ -6,11 +6,16 @@ import {
 	useWorkChangesRepository,
 	useWorkStatusRepository,
 } from "../repositories/use-work.repository";
-import { workSectionsViewModel } from "../services/work.mapper";
+import {
+	workSectionsViewModel,
+	workSwarmsViewModel,
+	workTasksViewModel,
+} from "../services/work.mapper";
 import { WorkServiceToken } from "../services/work.service";
 
 /**
- * Work in progress at a glance (#176): your agent's sessions, what you wait on, who waits on you, and what finished.
+ * Work in progress at a glance (#176): your agent's sessions, its swarms and the tasks it holds (#191), what you wait on,
+ * who waits on you, and what finished.
  * The hub derives it; it is read when the home page opens and again after every event that changes it.
  */
 export function useWorkStatus() {
@@ -32,10 +37,14 @@ export function useWorkStatus() {
 		viewModel: {
 			status: status ? ("ready" as const) : load,
 			sections: status ? workSectionsViewModel(status, Date.now()) : [],
+			swarms: status ? workSwarmsViewModel(status, Date.now()) : [],
+			tasks: status ? workTasksViewModel(status.tasks, Date.now()) : [],
 		},
 		handlers: {
 			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
 			onStop: (sessionId: string) => void service.stopSession(sessionId),
+			onStopSubAgent: (swarmId: string, number: number) =>
+				void service.stopSubAgent(swarmId, number),
 		},
 	};
 }

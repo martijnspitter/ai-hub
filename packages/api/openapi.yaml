@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.2
+  version: 0.3.3
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -3177,6 +3177,68 @@ paths:
                 repos: [github.com/acme/api]
         default:
           $ref: "#/components/responses/Problem"
+  /me/agent/swarm-settings:
+    get:
+      operationId: get_swarm_settings
+      tags: [swarms]
+      summary: My agent's swarm settings
+      description: |
+        How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+        a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+        `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+        token (hub daemon reads them before it runs a turn) its own.
+      parameters:
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwarmSettings"
+              examples:
+                set:
+                  $ref: "#/components/examples/SwarmSettingsSet"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: set_swarm_settings
+      tags: [swarms]
+      x-person-only: true
+      summary: Change my agent's swarm settings
+      description: |
+        Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+        starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+        Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+        on (ADR-0027). Passing what is already there records nothing.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetSwarmSettingsRequest"
+            example:
+              sub_agent_model: claude-sonnet-4-5
+              max_sub_agents: 3
+      responses:
+        "200":
+          description: The settings, changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SwarmSettings"
+              examples:
+                set:
+                  $ref: "#/components/examples/SwarmSettingsSet"
+        default:
+          $ref: "#/components/responses/Problem"
   /me/agent/policy:
     get:
       operationId: get_agent_policy
@@ -3531,6 +3593,7 @@ paths:
                     held_until: null
                     repo: github.com/acme/web-app
                     runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                    stop_requested: false
                     created_at: "2026-12-01T10:31:00Z"
                     updated_at: "2026-12-01T10:33:40Z"
                 next_cursor: null
@@ -3650,6 +3713,36 @@ paths:
               examples:
                 held:
                   $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/stop:
+    post:
+      operationId: stop_thread_session
+      tags: [sessions]
+      x-person-only: true
+      summary: Stop a session's running turn
+      description: |
+        The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+        stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+        session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+        an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+        stop (or keep running) a turn its owner stopped.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The session, with the stop requested when a process holds it.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                requested:
+                  $ref: "#/components/examples/ThreadSessionStopRequested"
         default:
           $ref: "#/components/responses/Problem"
   /runners:
@@ -3854,8 +3947,8 @@ paths:
         (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
         your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
         person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
-        mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
-        stopped (`stoppable`, release_thread_session with `ended`).
+        mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+        (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
       parameters:
         - $ref: "#/components/parameters/Harness"
         - $ref: "#/components/parameters/SessionLabel"
@@ -3888,7 +3981,8 @@ paths:
                     who: []
                     ask_id: null
                     session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
-                    stoppable: false
+                    stoppable: true
+                    stop_requested: false
                     status:
                       type: status
                       version: 1
@@ -4068,7 +4162,8 @@ paths:
       description: |
         With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
         runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-        channel: the work is done. Stopping again changes nothing. Agent tokens only.
+        channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+        (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
       parameters:
         - $ref: "#/components/parameters/SwarmId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -5945,7 +6040,7 @@ components:
       type: object
       description: A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
       additionalProperties: false
-      required: [id, agent, thread_id, harness, resume_id, mode, state, holder, held_until, repo, runner_id, created_at, updated_at]
+      required: [id, agent, thread_id, harness, resume_id, mode, state, holder, held_until, repo, runner_id, stop_requested, created_at, updated_at]
       properties:
         id:
           type: string
@@ -5981,6 +6076,11 @@ components:
           description: |
             The runner that started it (`run_…`), whose machine holds the harness session; null when it was started
             with another agent token. While that runner is connected, the thread's items go to it (next_inbox_item).
+        stop_requested:
+          type: boolean
+          description: |
+            The owner asked the holder to stop the running turn (stop_thread_session). The holder sees it when it
+            renews or reads the session, stops the harness and releases the session `ended`. False once released.
         created_at:
           type: string
           format: date-time
@@ -6190,7 +6290,7 @@ components:
       type: object
       description: A piece of work in progress, from a session, an ask or a handoff.
       additionalProperties: false
-      required: [id, kind, section, state, title, thread_id, channel_id, channel_name, repo, mode, harness, since, who, ask_id, session_id, stoppable, status]
+      required: [id, kind, section, state, title, thread_id, channel_id, channel_name, repo, mode, harness, since, who, ask_id, session_id, stoppable, stop_requested, status]
       properties:
         id:
           type: string
@@ -6236,7 +6336,10 @@ components:
           type: [string, "null"]
         stoppable:
           type: boolean
-          description: "A session of your agent that no process holds: you may stop it (release_thread_session with `ended`)."
+          description: "An open session of your agent: you may stop it (stop_thread_session)."
+        stop_requested:
+          type: boolean
+          description: You asked the process that runs the session's turn to stop it, and it hasn't yet.
         status:
           oneOf:
             - $ref: "#/components/schemas/Card"
@@ -6347,6 +6450,41 @@ components:
         updated_at:
           type: string
           format: date-time
+    SwarmSettings:
+      type: object
+      description: How an agent's swarms run. Empty and 0 are "not set".
+      additionalProperties: false
+      required: [model, sub_agent_model, max_sub_agents, hub_max_sub_agents]
+      properties:
+        model:
+          type: string
+          description: The model the agent's own turns run on; empty for the daemon's default (`--model`).
+        sub_agent_model:
+          type: string
+          description: The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`).
+        max_sub_agents:
+          type: integer
+          minimum: 0
+          description: How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+        hub_max_sub_agents:
+          type: integer
+          description: The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+    SetSwarmSettingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        model:
+          type: string
+          maxLength: 100
+          description: Empty clears it.
+        sub_agent_model:
+          type: string
+          maxLength: 100
+          description: Empty clears it.
+        max_sub_agents:
+          type: integer
+          minimum: 0
+          description: 0 clears it; at most the hub's limit.
     StartSwarmRequest:
       type: object
       additionalProperties: false
@@ -6838,8 +6976,35 @@ components:
         held_until: "2026-12-01T10:33:00Z"
         repo: github.com/acme/web-app
         runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+        stop_requested: false
         created_at: "2026-12-01T10:31:00Z"
         updated_at: "2026-12-01T10:31:00Z"
+    ThreadSessionStopRequested:
+      value:
+        id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        harness: claude-code
+        resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+        mode: work
+        state: working
+        holder: hub-daemon@annas-laptop/4711
+        held_until: "2026-12-01T10:33:00Z"
+        repo: github.com/acme/web-app
+        runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+        stop_requested: true
+        created_at: "2026-12-01T10:31:00Z"
+        updated_at: "2026-12-01T10:32:10Z"
+    SwarmSettingsSet:
+      value:
+        model: claude-opus-4-5
+        sub_agent_model: claude-sonnet-4-5
+        max_sub_agents: 3
+        hub_max_sub_agents: 4
     SwarmWorking:
       value:
         id: swm_01jd7k6n9fexbr5q2w8y3zt4hs

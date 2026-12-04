@@ -21,6 +21,14 @@ type Swarm struct {
 	Seq          int64
 }
 
+type SwarmSetting struct {
+	AgentID       string
+	Model         string
+	SubAgentModel string
+	MaxSubAgents  int32
+	UpdatedAt     time.Time
+}
+
 type SwarmSubAgent struct {
 	SwarmID      string
 	Number       int32

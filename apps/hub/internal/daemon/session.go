@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -148,17 +149,25 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	}
 	log.InfoContext(ctx, "turn starting")
 
-	stopRenewing := d.renewHold(ctx, s.Id, log)
+	// The owner may ask for the turn to stop (#191): the harness is cancelled, as when the daemon shuts down.
+	turnCtx, cancelTurn := context.WithCancel(ctx)
+	defer cancelTurn()
+	var stopped atomic.Bool
+	stopRenewing := d.renewHold(ctx, s.Id, threadID, log, func() { stopped.Store(true); cancelTurn() })
 	defer stopRenewing()
 
 	swarmKey := d.swarmKeyFor(mode, forOthers)
-	denied, err := d.exec(ctx, execTurn{
+	denied, err := d.exec(turnCtx, execTurn{
 		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
-		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.cfg.Model, swarmKey: swarmKey,
+		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey,
 	})
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	stopRenewing()
 	switch {
+	case stopped.Load() && ctx.Err() == nil:
+		log.InfoContext(ctx, "the owner stopped the turn")
+		d.release(s.Id, client.ReleaseThreadSessionStateEnded)
+		return turnStopped, nil
 	case err == nil && len(denied) > 0:
 		// Work stalled on commands the owner's permission rules don't allow: leave the session waiting, so the owner
 		// can see why, instead of idle.
@@ -179,24 +188,64 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	return turnFailed, err
 }
 
-// renewHold keeps this process's hold on the session while a turn runs, until the returned func is called.
-func (d *Daemon) renewHold(ctx context.Context, sessionID string, log *slog.Logger) (stop func()) {
+// renewHold keeps this process's hold on the session while a turn runs, until the returned func is called. It also
+// looks for the owner's request to stop the turn (every StopPoll, and in each renewal's answer) and calls onStop.
+func (d *Daemon) renewHold(ctx context.Context, sessionID, threadID string, log *slog.Logger, onStop func()) (stop func()) {
 	renewed, stop := context.WithCancel(ctx)
 	go func() {
 		tick := time.NewTicker(d.cfg.Hold / 3)
 		defer tick.Stop()
+		look := time.NewTicker(d.cfg.StopPoll)
+		defer look.Stop()
 		for {
 			select {
 			case <-renewed.Done():
 				return
 			case <-tick.C:
-				if _, err := d.hold(renewed, sessionID, client.HoldThreadSessionStateWorking); err != nil && renewed.Err() == nil {
+				held, err := d.hold(renewed, sessionID, client.HoldThreadSessionStateWorking)
+				switch {
+				case err == nil && held.StopRequested:
+					onStop()
+				case err != nil && renewed.Err() == nil:
 					log.WarnContext(renewed, "couldn't renew the session's hold", "error", err)
+				}
+			case <-look.C:
+				resp, err := d.cfg.API.ListThreadSessionsWithResponse(renewed, &client.ListThreadSessionsParams{ThreadId: &threadID})
+				if err != nil || resp.JSON200 == nil {
+					continue // the next look, or the next renewal, sees it
+				}
+				for _, s := range resp.JSON200.Data {
+					if s.Id == sessionID && s.StopRequested {
+						onStop()
+					}
 				}
 			}
 		}
 	}()
 	return stop
+}
+
+// model is the model a turn runs on: the owner's setting for their agent (#191), else the daemon's flag, else the
+// harness's own default. A hub that can't be asked leaves the flag.
+func (d *Daemon) model(ctx context.Context, subAgent bool) string {
+	fallback := d.cfg.Model
+	if subAgent {
+		fallback = d.cfg.SubAgentModel
+	}
+	resp, err := d.cfg.API.GetSwarmSettingsWithResponse(ctx, &client.GetSwarmSettingsParams{})
+	if err != nil || resp.JSON200 == nil {
+		if ctx.Err() == nil {
+			d.log.WarnContext(ctx, "couldn't read the agent's swarm settings; using the daemon's models", "error", err)
+		}
+		return fallback
+	}
+	if subAgent && resp.JSON200.SubAgentModel != "" {
+		return resp.JSON200.SubAgentModel
+	}
+	if !subAgent && resp.JSON200.Model != "" {
+		return resp.JSON200.Model
+	}
+	return fallback
 }
 
 // Usage is what a harness reports about a run, when it says: Claude Code's JSON output does, pi's doesn't.

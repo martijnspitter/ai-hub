@@ -114,9 +114,16 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
   swarm uses are dropped. Any other requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode
   also denies `Bash(hub swarm *)`. **Residual risk (ADR-0029, accepted):** an *unisolated* pi talk session has bash and could
   read a running work turn's environment (`HUB_SWARM_KEY`) while that turn runs; `--isolation` closes it.
-- **Models:** `--model` / `HUB_DAEMON_MODEL` for your agent's own sessions, `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` for
-  sub-agents (the harness's `--model`; the daemon is per harness, so these are per harness). Unset: the harness's default.
-- **Limits:** the hub allows `HUB_MAX_SUB_AGENTS` (default 4) sub-agents at work per swarm, and the swarm may ask for fewer;
+- **Models (#191):** you choose them in the web (**My agent → Swarm settings**, owner-only: an agent can't pick its own model): one
+  for your agent's own turns, one for its sub-agents. The daemon reads them (`get_swarm_settings`) before every turn and sub-agent.
+  Anything left empty falls back to `--model` / `HUB_DAEMON_MODEL` and `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` (the
+  harness's `--model`; the daemon is per harness, so these are per harness), and then the harness's default. A model name never
+  starts with a dash, so it can't be taken for a flag.
+- **Stopping a running turn (#191):** "Stop session" in the web asks the holder to stop (`stop_thread_session`). A running turn
+  looks for the request every `StopPoll` (5 s) and in every renewal, stops the harness (SIGTERM, then kill) and releases the
+  session `ended`; its inbox items are done, not retried. A sub-agent's session stops the same way (or through its lead).
+- **Limits:** the hub allows `HUB_MAX_SUB_AGENTS` (default 4) sub-agents at work per swarm (the owner's setting in the web is the
+  default for a new swarm, never above it), and the swarm may ask for fewer;
   `--max-sub-agents` (default 4) is how many run at once on this machine. Sub-agents' posts count in the loop guard
   (their trigger is their brief) and in the agent's write rate limit.
 - Sub-agents are work sessions of your agent: they run with your rights, outside `--isolation` like your own work mode.

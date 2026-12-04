@@ -229,6 +229,16 @@ func (s *Service) Release(ctx context.Context, a auth.Actor, idemKey, id, holder
 		})
 }
 
+// Stop is the owner's request to stop a session's running turn (#191): its holder is asked to, a session nobody holds
+// ends at once. Person tokens only (the handler and the spec's x-person-only): the agent never decides this.
+func (s *Service) Stop(ctx context.Context, a auth.Actor, idemKey, id string) (SessionView, error) {
+	if a.Credential != auth.CredentialPerson {
+		return SessionView{}, auth.ErrPersonOnly
+	}
+	return s.change(ctx, a, "stop_thread_session", idemKey, eventstore.HashRequest(id), id,
+		domain.RequestStop)
+}
+
 func (s *Service) change(ctx context.Context, a auth.Actor, op, idemKey, hash, id string, decide func(domain.Session, time.Time) ([]kernel.Event, error)) (SessionView, error) {
 	agentID, err := s.agentOf(ctx, a)
 	if err != nil {
@@ -308,6 +318,8 @@ func decision(agentID, sessionID string, events []kernel.Event, err error) (even
 		case domain.SessionReleased:
 			subject = ev.SessionID
 		case domain.SessionHeld:
+			subject = ev.SessionID
+		case domain.SessionStopRequested:
 			subject = ev.SessionID
 		}
 		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: ActorScope(agentID), Data: e}

@@ -7,10 +7,11 @@ import {
 	createGetWorkStatusHandler,
 	GetWorkStatusCommand,
 } from "./commands/get-work-status.command";
+import { createStopSubAgentHandler, StopSubAgentCommand } from "./commands/stop-sub-agent.command";
 import {
-	createReleaseThreadSessionHandler,
-	ReleaseThreadSessionCommand,
-} from "./commands/release-thread-session.command";
+	createStopThreadSessionHandler,
+	StopThreadSessionCommand,
+} from "./commands/stop-thread-session.command";
 import { WorkService, WorkServiceToken } from "./services/work.service";
 
 /** Wires the work feature (work in progress at a glance, #176) into the app container and bus. */
@@ -20,5 +21,6 @@ export function registerWorkFeature(container: Container, bus: CommandBus): void
 		.register(WorkServiceToken, (c) => new WorkService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(WorkAdapterToken);
 	bus.register(GetWorkStatusCommand, createGetWorkStatusHandler(adapter));
-	bus.register(ReleaseThreadSessionCommand, createReleaseThreadSessionHandler(adapter));
+	bus.register(StopThreadSessionCommand, createStopThreadSessionHandler(adapter));
+	bus.register(StopSubAgentCommand, createStopSubAgentHandler(adapter));
 }

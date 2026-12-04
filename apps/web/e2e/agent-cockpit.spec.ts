@@ -60,6 +60,7 @@ const idleSession: ThreadSession = {
 	held_until: null,
 	repo: "github.com/acme/web-app",
 	runner_id: "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+	stop_requested: false,
 	created_at: "2026-12-01T10:31:00Z",
 	updated_at: "2026-12-01T10:33:40Z",
 };

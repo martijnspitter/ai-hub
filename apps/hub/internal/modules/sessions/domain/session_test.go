@@ -117,3 +117,17 @@ func TestSessionInputsAreChecked(t *testing.T) {
 	kerneltest.Given(t, Session{}, apply, started).When(hold(daemon, StateEnded, now)).ThenError("invalid_thread_session_state")
 	kerneltest.Given(t, Session{}, apply, started).When(release(daemon, StateWorking, now)).ThenError("invalid_thread_session_state")
 }
+
+func TestTheOwnerStopsARunningTurnByAskingItsHolder(t *testing.T) {
+	stop := func(at time.Time) func(Session) ([]kernel.Event, error) {
+		return func(s Session) ([]kernel.Event, error) { return RequestStop(s, at) }
+	}
+	// Held: the holder is asked.
+	kerneltest.Given(t, Session{}, apply, started).When(stop(now)).Then(SessionStopRequested{SessionID: "ses_1", AgentID: agent})
+	// Nobody holds it (released, or the hold expired): it ends at once.
+	kerneltest.Given(t, Session{}, apply, started, released).When(stop(now)).Then(SessionReleased{SessionID: "ses_1", AgentID: agent, State: StateEnded})
+	kerneltest.Given(t, Session{}, apply, started).When(stop(now.Add(DefaultHold))).Then(SessionReleased{SessionID: "ses_1", AgentID: agent, State: StateEnded})
+	// Ended stays ended; a session that doesn't exist can't be stopped.
+	kerneltest.Given(t, Session{}, apply, started, SessionReleased{SessionID: "ses_1", AgentID: agent, State: StateEnded}).When(stop(now)).ThenNothing()
+	kerneltest.Given(t, Session{}, apply).When(stop(now)).ThenError("thread_session_not_found")
+}

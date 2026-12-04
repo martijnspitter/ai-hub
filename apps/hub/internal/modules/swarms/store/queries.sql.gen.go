@@ -115,6 +115,23 @@ func (q *Queries) ListSwarms(ctx context.Context, arg ListSwarmsParams) ([]Swarm
 	return items, nil
 }
 
+const lockSettingsOfAgent = `-- name: LockSettingsOfAgent :one
+SELECT agent_id, model, sub_agent_model, max_sub_agents, updated_at FROM swarm_settings WHERE agent_id = $1 FOR UPDATE
+`
+
+func (q *Queries) LockSettingsOfAgent(ctx context.Context, agentID string) (SwarmSetting, error) {
+	row := q.db.QueryRow(ctx, lockSettingsOfAgent, agentID)
+	var i SwarmSetting
+	err := row.Scan(
+		&i.AgentID,
+		&i.Model,
+		&i.SubAgentModel,
+		&i.MaxSubAgents,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const lockSwarm = `-- name: LockSwarm :one
 SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms WHERE id = $1 FOR UPDATE
 `
@@ -136,6 +153,30 @@ func (q *Queries) LockSwarm(ctx context.Context, id string) (Swarm, error) {
 		&i.Seq,
 	)
 	return i, err
+}
+
+const setSettings = `-- name: SetSettings :exec
+INSERT INTO swarm_settings (agent_id, model, sub_agent_model, max_sub_agents, updated_at) VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (agent_id) DO UPDATE SET model = $2, sub_agent_model = $3, max_sub_agents = $4, updated_at = $5
+`
+
+type SetSettingsParams struct {
+	AgentID       string
+	Model         string
+	SubAgentModel string
+	MaxSubAgents  int32
+	UpdatedAt     time.Time
+}
+
+func (q *Queries) SetSettings(ctx context.Context, arg SetSettingsParams) error {
+	_, err := q.db.Exec(ctx, setSettings,
+		arg.AgentID,
+		arg.Model,
+		arg.SubAgentModel,
+		arg.MaxSubAgents,
+		arg.UpdatedAt,
+	)
+	return err
 }
 
 const setSubAgentFinished = `-- name: SetSubAgentFinished :exec
@@ -216,6 +257,23 @@ type SetSwarmStoppedParams struct {
 func (q *Queries) SetSwarmStopped(ctx context.Context, arg SetSwarmStoppedParams) error {
 	_, err := q.db.Exec(ctx, setSwarmStopped, arg.ID, arg.UpdatedAt)
 	return err
+}
+
+const settingsOfAgent = `-- name: SettingsOfAgent :one
+SELECT agent_id, model, sub_agent_model, max_sub_agents, updated_at FROM swarm_settings WHERE agent_id = $1
+`
+
+func (q *Queries) SettingsOfAgent(ctx context.Context, agentID string) (SwarmSetting, error) {
+	row := q.db.QueryRow(ctx, settingsOfAgent, agentID)
+	var i SwarmSetting
+	err := row.Scan(
+		&i.AgentID,
+		&i.Model,
+		&i.SubAgentModel,
+		&i.MaxSubAgents,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const subAgentsOfSwarms = `-- name: SubAgentsOfSwarms :many

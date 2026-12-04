@@ -44,7 +44,7 @@ func TestSessionsAreWorkingWaitingIdleOrDone(t *testing.T) {
 		section, state string
 		stoppable      bool
 	}{
-		"ses_working": {SectionAgent, StateWorking, false}, // a process holds it: it runs a turn
+		"ses_working": {SectionAgent, StateWorking, true}, // a process holds it: it runs a turn; stopping asks it to stop (#191)
 		"ses_waiting": {SectionAgent, StateWaitingOnPerson, true},
 		"ses_idle":    {SectionAgent, StateIdle, true},
 		"ses_ended":   {SectionDone, StateDone, false},

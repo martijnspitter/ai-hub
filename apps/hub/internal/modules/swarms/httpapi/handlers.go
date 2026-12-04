@@ -7,6 +7,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/swarms/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/swarms/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/auth"
 )
 
@@ -187,4 +188,35 @@ func toActor(p auth.Profile) api.Actor {
 		a.OnBehalfOf = &owner
 	}
 	return a
+}
+
+// GetSwarmSettings implements get_swarm_settings.
+func (h *Swarms) GetSwarmSettings(ctx context.Context, _ api.GetSwarmSettingsRequestObject) (api.GetSwarmSettingsResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.SettingsOf(ctx, a)
+	if err != nil {
+		return nil, err
+	}
+	return api.GetSwarmSettings200JSONResponse(toSettings(v)), nil
+}
+
+// SetSwarmSettings implements set_swarm_settings (x-person-only).
+func (h *Swarms) SetSwarmSettings(ctx context.Context, req api.SetSwarmSettingsRequestObject) (api.SetSwarmSettingsResponseObject, error) {
+	a, err := auth.RequirePerson(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.ChangeSettings(ctx, a, req.Params.IdempotencyKey,
+		domain.SettingsChange{Model: req.Body.Model, SubAgentModel: req.Body.SubAgentModel, MaxSubAgents: req.Body.MaxSubAgents})
+	if err != nil {
+		return nil, err
+	}
+	return api.SetSwarmSettings200JSONResponse(toSettings(v)), nil
+}
+
+func toSettings(v app.SettingsView) api.SwarmSettings {
+	return api.SwarmSettings{Model: v.Model, SubAgentModel: v.SubAgentModel, MaxSubAgents: v.MaxSubAgents, HubMaxSubAgents: v.HubMaxSubAgents}
 }

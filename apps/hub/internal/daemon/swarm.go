@@ -155,12 +155,16 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		log.ErrorContext(ctx, "couldn't make the sub-agent's worktree", "error", err)
 		return
 	}
-	log.InfoContext(ctx, "sub-agent starting", "session", c.session.Id, "model", d.cfg.SubAgentModel)
-	stopRenewing := d.renewHold(runCtx, c.session.Id, log)
+	model := d.model(runCtx, true)
+	log.InfoContext(ctx, "sub-agent starting", "session", c.session.Id, "model", model)
+	// The owner may stop its session from the web as well as through the lead (#191).
+	subCtx, stopSub := context.WithCancel(runCtx)
+	defer stopSub()
+	stopRenewing := d.renewHold(runCtx, c.session.Id, sub.ThreadId, log, stopSub)
 	label := "sub-agent " + strconv.Itoa(sub.Number)
-	_, err = d.exec(runCtx, execTurn{
+	_, err = d.exec(subCtx, execTurn{
 		sessionID: c.session.ResumeId, threadID: sub.ThreadId, spaceID: sw.ChannelId, trigger: sub.ThreadId, mode: client.WakeModeWork,
-		dir: dir, branch: branch, model: d.cfg.SubAgentModel, label: label, usage: &usage,
+		dir: dir, branch: branch, model: model, label: label, usage: &usage,
 		prompt: d.cfg.Recipe.SubAgentPrompt(label, sub.ThreadId, sw.ChannelId, branch),
 	})
 	stopRenewing()
@@ -168,8 +172,8 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	switch {
 	case err == nil:
 		state = client.SubAgentEndStateDone
-	case runCtx.Err() != nil && ctx.Err() == nil:
-		state = client.SubAgentEndStateStopped // the lead stopped it
+	case (runCtx.Err() != nil || subCtx.Err() != nil) && ctx.Err() == nil:
+		state = client.SubAgentEndStateStopped // the lead or the owner stopped it
 	default:
 		log.WarnContext(ctx, "the sub-agent failed", "error", err)
 	}

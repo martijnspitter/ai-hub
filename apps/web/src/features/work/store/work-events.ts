@@ -1,5 +1,5 @@
 /**
- * The event types that change what the overview shows: sessions, asks, handoffs, and a message edited or a card
+ * The event types that change what the overview shows: sessions, swarms, claimed tasks, asks, handoffs, and a message edited or a card
  * updated in place (the thread's status card). Their payloads name people only by id, so any of them counts as a
  * change and the overview reads the work again.
  */
@@ -7,6 +7,19 @@ export const workEventTypes = [
 	"thread_session.started",
 	"thread_session.held",
 	"thread_session.released",
+	"thread_session.stop_requested",
+	"swarm.started",
+	"swarm.sub_agent_added",
+	"swarm.sub_agent_started",
+	"swarm.sub_agent_stop_requested",
+	"swarm.sub_agent_finished",
+	"swarm.stopped",
+	"task.claimed",
+	"task.released",
+	"task.lease_expired",
+	"task.completed",
+	"task.failed",
+	"task.cancelled",
 	"ask.created",
 	"ask.answered",
 	"ask.expired",

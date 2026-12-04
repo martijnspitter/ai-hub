@@ -7,6 +7,8 @@ import { createGetWorkStatusHandler, GetWorkStatusCommand } from "../get-work-st
 const status: WorkStatus = {
 	agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 	items: [],
+	swarms: [],
+	tasks: [],
 };
 
 describe("GetWorkStatusCommand handler", () => {
@@ -18,7 +20,8 @@ describe("GetWorkStatusCommand handler", () => {
 		const dispatched: UnknownAction[] = [];
 		const handler = createGetWorkStatusHandler({
 			getWorkStatus: async () => status,
-			releaseThreadSession: async () => {},
+			stopThreadSession: async () => {},
+			stopSubAgent: async () => {},
 		});
 		const result = await handler(GetWorkStatusCommand(), { dispatch: (a) => dispatched.push(a) });
 		expect(result).toEqual(status);

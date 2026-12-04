@@ -43,6 +43,12 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetReleased(ctx, SetReleasedParams{ID: ev.SessionID, State: ev.State, UpdatedAt: e.OccurredAt})
+	case domain.TypeSessionStopRequested:
+		var ev domain.SessionStopRequested
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetStopRequested(ctx, SetStopRequestedParams{ID: ev.SessionID, StopRequestedAt: &e.OccurredAt})
 	}
 	return nil
 }

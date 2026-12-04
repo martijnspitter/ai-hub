@@ -52,6 +52,7 @@ type Config struct {
 	FreshFor      time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
 	Hold          time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
 	Poll          time.Duration // the inbox long-poll (default 30s)
+	StopPoll      time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
 	MaxAttempts   int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger        *slog.Logger
 
@@ -92,6 +93,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.Hold <= 0 {
 		c.Hold = 2 * time.Minute
+	}
+	if c.StopPoll <= 0 {
+		c.StopPoll = 5 * time.Second
 	}
 	if c.Poll <= 0 {
 		c.Poll = 30 * time.Second
@@ -446,9 +450,10 @@ func (d *Daemon) stopWorking(threadID string) {
 type outcome int
 
 const (
-	turnDone   outcome = iota // the harness exited 0
-	turnFailed                // it didn't
-	turnBusy                  // another process holds the thread's session
+	turnDone    outcome = iota // the harness exited 0
+	turnFailed                 // it didn't
+	turnBusy                   // another process holds the thread's session
+	turnStopped                // the owner stopped it (#191): its items are done, not retried
 )
 
 // turn runs one turn of the thread's session for the items, then settles them: done after a successful turn;
@@ -468,6 +473,12 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 	switch res {
 	case turnDone:
 		log.InfoContext(ctx, "turn done")
+		for _, it := range items {
+			d.transition(ctx, it.Id, "done")
+			d.settle(it.Id)
+		}
+	case turnStopped:
+		log.InfoContext(ctx, "turn stopped by the owner")
 		for _, it := range items {
 			d.transition(ctx, it.Id, "done")
 			d.settle(it.Id)
