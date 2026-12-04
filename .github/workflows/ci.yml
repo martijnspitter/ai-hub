@@ -82,11 +82,14 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # lint-api-compat needs the v* tags and origin/main
       - uses: ./.github/actions/setup-go-cached
         with:
           cache-name: gen
       - uses: ./.github/actions/setup-pnpm
       - run: make lint-api
+      - run: make lint-api-compat # breaking changes land in the job summary (no PR comment: that needs write permissions)
       - run: make gen-check
 
   web:
