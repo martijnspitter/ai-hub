@@ -202,11 +202,18 @@ ${declarations(themes[id], "\t")}
 `,
 	)
 	.join("\n")}
-/* \`system\` leaves data-theme off and follows the operating system. */
+/* \`system\` leaves data-theme off and follows the operating system: dark, and high contrast (which wins) when it asks for more contrast. */
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme]) {
 		color-scheme: dark;
 ${declarations(themes.dark, "\t\t")}
+	}
+}
+
+@media (prefers-contrast: more) {
+	:root:not([data-theme]) {
+		color-scheme: dark;
+${declarations(themes["high-contrast"], "\t\t")}
 	}
 }
 `;

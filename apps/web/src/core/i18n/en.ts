@@ -73,6 +73,7 @@ export const en = {
 	"thread.loading": "Loading thread…",
 	"thread.failed": "Couldn't load this thread.",
 	"thread.messages": "Messages",
+	"thread.newMessages": "New messages ↓",
 
 	"message.agent": "Agent",
 	"author.you": "You",

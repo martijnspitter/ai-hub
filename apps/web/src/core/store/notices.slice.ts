@@ -11,6 +11,9 @@ export interface NoticesState {
 	readonly items: readonly Notice[];
 }
 
+/** The most toasts on screen at once: the oldest give way, so a burst of failures never fills the page. */
+export const maxNotices = 3;
+
 const initialState: NoticesState = { items: [] };
 
 const noticesSlice = createSlice({
@@ -19,7 +22,7 @@ const noticesSlice = createSlice({
 	reducers: {
 		noticeRaised: {
 			reducer(state, action: PayloadAction<Notice>) {
-				state.items.push(action.payload);
+				state.items = [...state.items, action.payload].slice(-maxNotices);
 			},
 			prepare(failure: CommandFailure) {
 				return { payload: { id: nanoid(), failure } };

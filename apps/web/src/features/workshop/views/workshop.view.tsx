@@ -54,7 +54,7 @@ export function WorkshopView() {
 	const { viewModel } = useWorkshop();
 	return (
 		<TooltipProvider>
-			<div id="workshop" className="flex max-w-5xl flex-col gap-8">
+			<div id="workshop" className="flex max-w-6xl flex-col gap-8 p-6 lg:p-8">
 				<header className="flex flex-col gap-1">
 					<h1 className="font-semibold text-2xl">{translate("workshop.title")}</h1>
 					<p className="text-ink-muted text-sm">{translate("workshop.description")}</p>

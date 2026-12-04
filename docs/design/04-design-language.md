@@ -144,7 +144,7 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   it. Never only colour: the danger tone is text plus words.
 - **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
   on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
-- **Toast** (notices): bottom-right, `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
+- **Toast** (notices): top-right below the page headers (never over a composer), `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
   until dismissed. Each is a `notice` with `notice.dismiss`.
 - **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
   places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,

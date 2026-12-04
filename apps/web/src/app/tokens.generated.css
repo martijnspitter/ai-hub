@@ -177,7 +177,7 @@
 	--shadow-overlay: 0 20px 50px oklch(0 0 0 / 0.6);
 }
 
-/* `system` leaves data-theme off and follows the operating system. */
+/* `system` leaves data-theme off and follows the operating system: dark, and high contrast (which wins) when it asks for more contrast. */
 @media (prefers-color-scheme: dark) {
 	:root:not([data-theme]) {
 		color-scheme: dark;
@@ -220,6 +220,54 @@
 		--color-code-token-parameter: oklch(0.615 0.08 30);
 		--color-code-token-string: oklch(0.593 0.12 150);
 		--color-code-token-string-expression: oklch(0.593 0.12 150);
+		--color-scrim: oklch(0 0 0 / 0.55);
+		--shadow-panel: 0 1px 2px oklch(0 0 0 / 0.4);
+		--shadow-overlay: 0 20px 50px oklch(0 0 0 / 0.6);
+	}
+}
+
+@media (prefers-contrast: more) {
+	:root:not([data-theme]) {
+		color-scheme: dark;
+		--color-canvas: oklch(0 0 262);
+		--color-surface: oklch(0.06 0.006 262);
+		--color-panel: oklch(0.036 0.006 262);
+		--color-surface-sunken: oklch(0 0 262);
+		--color-hover: oklch(0.098 0.006 262);
+		--color-selected: oklch(0.146 0.006 262);
+		--color-line: oklch(0.481 0.006 262);
+		--color-line-soft: oklch(0.127 0.006 262);
+		--color-ink: oklch(0.922 0.006 262);
+		--color-ink-muted: oklch(0.705 0.006 262);
+		--color-accent: oklch(0.72 0.145 273);
+		--color-accent-strong: oklch(0.77 0.117 273);
+		--color-accent-soft: oklch(0.18 0.06 273);
+		--color-accent-ink: oklch(0.14 0.01 262);
+		--color-focus: oklch(0.72 0.145 273);
+		--color-success: oklch(0.695 0.13 150);
+		--color-success-soft: oklch(0.18 0.05 150);
+		--color-warning: oklch(0.711 0.13 75);
+		--color-warning-soft: oklch(0.18 0.038 75);
+		--color-danger: oklch(0.723 0.171 25);
+		--color-danger-soft: oklch(0.18 0.06 25);
+		--color-unit-1: oklch(0.76 0.143 25);
+		--color-unit-2: oklch(0.76 0.11 65);
+		--color-unit-3: oklch(0.76 0.12 135);
+		--color-unit-4: oklch(0.76 0.09 195);
+		--color-unit-5: oklch(0.76 0.127 250);
+		--color-unit-6: oklch(0.76 0.137 295);
+		--color-unit-7: oklch(0.76 0.17 340);
+		--color-unit-8: oklch(0.76 0.05 260);
+		--color-unit-ink: oklch(0.14 0.01 262);
+		--color-code-foreground: oklch(0.845 0.006 262);
+		--color-code-token-comment: oklch(0.678 0.006 262);
+		--color-code-token-constant: oklch(0.688 0.12 55);
+		--color-code-token-function: oklch(0.679 0.13 255);
+		--color-code-token-keyword: oklch(0.7 0.17 330);
+		--color-code-token-link: oklch(0.686 0.15 273);
+		--color-code-token-parameter: oklch(0.687 0.08 30);
+		--color-code-token-string: oklch(0.665 0.12 150);
+		--color-code-token-string-expression: oklch(0.665 0.12 150);
 		--color-scrim: oklch(0 0 0 / 0.55);
 		--shadow-panel: 0 1px 2px oklch(0 0 0 / 0.4);
 		--shadow-overlay: 0 20px 50px oklch(0 0 0 / 0.6);

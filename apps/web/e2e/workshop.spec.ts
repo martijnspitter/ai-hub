@@ -1,8 +1,8 @@
 /// <reference lib="dom" />
 
 // The component workshop (#214): every shared component in every state, in light, dark and high contrast. Each theme
-// is checked for what is on the page and screenshotted: against a committed baseline where one exists for this
-// platform (the baselines are macOS renderings; Linux CI has none and only attaches the image), and into
+// is checked for what is on the page and screenshotted: against the committed baseline of this platform
+// (`-darwin` from a Mac, `-linux` from CI's ubuntu runner), and into
 // docs/screenshots/214-workshop-*.png with DESIGN_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -47,7 +47,9 @@ async function shoot(target: Locator, name: string, info: TestInfo, docName?: st
 		await target.screenshot({ path: join(docs, docName), animations: "disabled" });
 	}
 	if (process.env.UPDATE_WORKSHOP_BASELINES) {
-		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines.
+		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines. Linux ones: run CI once with that env on
+		// the e2e step and an upload-artifact of e2e/workshop.spec.ts-snapshots (a temporary commit), then commit the
+		// `-linux` files from the artifact; the runner's fonts differ from any local Docker image.
 		mkdirSync(dirname(info.snapshotPath(name)), { recursive: true });
 		writeFileSync(info.snapshotPath(name), body);
 	}

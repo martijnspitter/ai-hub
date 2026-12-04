@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { fieldClass } from "@/shared/ui/field-styles";
 import { Input } from "@/shared/ui/input";
+import { Select } from "@/shared/ui/select";
 import { Textarea } from "@/shared/ui/textarea";
 import { useHandoffRequest } from "../use-cases/use-handoff-request.use-case";
 
@@ -38,22 +39,19 @@ export function HandoffRequestView({ threadId }: { threadId: string }) {
 							<Button onClick={handlers.onRetryAgents}>{translate("common.retry")}</Button>
 						</div>
 					)}
-					<label className="flex flex-col gap-1 text-sm">
+					<div className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("handoffs.agent")}</span>
-						<select
-							className={fieldClass}
-							name="agent"
-							value={viewModel.form.agent}
-							onChange={handlers.onAgentChange}
-						>
-							<option value="">{translate("handoffs.agentPlaceholder")}</option>
-							{viewModel.options.map((option) => (
-								<option key={option.handle} value={option.handle}>
-									{option.label}
-								</option>
-							))}
-						</select>
-					</label>
+						<Select
+							aria-label={translate("handoffs.agent")}
+							placeholder={translate("handoffs.agentPlaceholder")}
+							options={viewModel.options.map((option) => ({
+								value: option.handle,
+								label: option.label,
+							}))}
+							value={viewModel.form.agent || null}
+							onValueChange={handlers.onAgentChange}
+						/>
+					</div>
 					{viewModel.picked && (
 						<div className="flex flex-col gap-0.5 text-ink-muted text-xs">
 							<p>{viewModel.picked.owner}</p>

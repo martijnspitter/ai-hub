@@ -154,6 +154,7 @@ describe("tokens.json", () => {
 		expect(css).toContain("--ease-standard: cubic-bezier(0.2, 0, 0, 1);");
 		expect(css).toContain(':root[data-theme="high-contrast"]');
 		expect(css).toContain("@media (prefers-color-scheme: dark)");
+		expect(css).toContain("@media (prefers-contrast: more)");
 		expect(tokens.length).toBeGreaterThan(20);
 		expect(cssNameOf("primitive.color.base")).toBeNull();
 	});
