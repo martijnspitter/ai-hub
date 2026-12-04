@@ -115,14 +115,17 @@ func (d *Daemon) cleanWorktrees(ctx context.Context) {
 		d.log.WarnContext(ctx, "couldn't list sessions to clean worktrees", "error", err)
 		return
 	}
+	mine := strings.TrimSuffix(filepath.Base(d.worktreePath("x")), "x") // the names of this home folder's worktrees
 	var path string
 	for _, line := range append(strings.Split(list, "\n"), "") {
 		switch {
 		case strings.HasPrefix(line, "worktree "):
 			path = strings.TrimPrefix(line, "worktree ")
-		case strings.HasPrefix(line, "branch refs/heads/"+branchPrefix):
+		case strings.HasPrefix(line, "branch refs/heads/"):
+			// Whatever the branch is called: a session may switch to its own (feat/187-…), the worktree is the thread's.
 			branch := strings.TrimPrefix(line, "branch refs/heads/")
-			if strings.HasPrefix(path, root) && !live[strings.TrimPrefix(branch, branchPrefix)] {
+			name := filepath.Base(path)
+			if strings.HasPrefix(path, root) && strings.HasPrefix(name, mine) && !live[strings.TrimPrefix(name, mine)] {
 				d.cleanWorktree(ctx, path, branch)
 			}
 		}
@@ -131,11 +134,13 @@ func (d *Daemon) cleanWorktrees(ctx context.Context) {
 
 func (d *Daemon) cleanWorktree(ctx context.Context, path, branch string) {
 	if status, err := d.git(ctx, path, "status", "--porcelain"); err != nil || status != "" {
+		d.log.InfoContext(ctx, "keeping the worktree of a finished session: it has uncommitted changes", "path", path, "branch", branch)
 		return
 	}
 	_, mergeErr := d.git(ctx, d.cfg.Home, "merge-base", "--is-ancestor", branch, "HEAD")
 	track, _ := d.git(ctx, d.cfg.Home, "for-each-ref", "--format=%(upstream:track)", "refs/heads/"+branch)
 	if mergeErr != nil && track != "[gone]" {
+		d.log.InfoContext(ctx, "keeping the worktree of a finished session: its branch isn't merged into the home folder's HEAD and its upstream isn't gone (unpushed or unmerged work)", "path", path, "branch", branch)
 		return
 	}
 	if _, err := d.git(ctx, d.cfg.Home, "worktree", "remove", path); err != nil {

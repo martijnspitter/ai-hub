@@ -178,21 +178,41 @@ func (r Recipe) WorkPrompt(threadID, spaceID, branch string) string {
 
 // LeadWakePrompt is what a lead is told when a sub-agent of its swarm ended (#195): read what its sub-agents posted,
 // act on it, and stop the swarm when the work is done. branch is the lead's worktree branch, "" in the home folder.
-func (r Recipe) LeadWakePrompt(threadID, spaceID, branch string) string {
+func (r Recipe) LeadWakePrompt(threadID, spaceID, branch, swarmID string, ended []EndedSubAgent) string {
 	where := "You are in work mode: you may change code here."
 	if branch != "" {
 		where = fmt.Sprintf("You are in work mode: you may change code in this git worktree, on branch %s.", branch)
 	}
 	return strings.Join([]string{
 		fmt.Sprintf("A sub-agent of your swarm ended: you are its lead, woken in your own hub thread %s (space %s).", threadID, spaceID),
+		endedText(swarmID, ended),
 		"First read your memory with `hub memory`.",
-		"Then see your swarm's sub-agents with `hub swarm status` and read what each reported in its thread with `hub read <thread>`.",
+		"Then read what each of them reported in its brief thread with `hub read <thread>` (`hub swarm status` shows the rest of your swarm).",
 		"A sub-agent that needs an answer posts its question and ends its turn: answer it by adding a follow-up sub-agent with `hub swarm add` (your swarm key is set), or ask your owner in your thread.",
 		fmt.Sprintf("Report to your owner with `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
 		"When the work is done, run `hub swarm stop <swarm-id>`: until you do, you are woken each time a sub-agent ends.",
 		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		where,
 	}, " ")
+}
+
+// EndedSubAgent is a sub-agent that ended since its lead was last woken: its number, how it ended (done, failed, or
+// asked: it ended its turn on a question) and its brief thread.
+type EndedSubAgent struct {
+	Number int
+	How    string
+	Thread string
+}
+
+func endedText(swarmID string, ended []EndedSubAgent) string {
+	if len(ended) == 0 {
+		return ""
+	}
+	parts := make([]string, len(ended))
+	for i, e := range ended {
+		parts[i] = fmt.Sprintf("sub-agent %d %s (brief thread %s)", e.Number, e.How, e.Thread)
+	}
+	return fmt.Sprintf("Ended in swarm %s: %s.", swarmID, strings.Join(parts, "; "))
 }
 
 func (r Recipe) prompt(threadID, spaceID, mode string) string {

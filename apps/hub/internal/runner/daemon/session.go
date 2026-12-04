@@ -164,7 +164,10 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 			return turnDone, nil
 		}
-		prompt = d.cfg.Recipe.LeadWakePrompt(threadID, latest.ChannelId, branch)
+		d.mu.Lock()
+		told := d.wakeTold[threadID]
+		d.mu.Unlock()
+		prompt = d.cfg.Recipe.LeadWakePrompt(threadID, latest.ChannelId, branch, told.Swarm, told.Ended)
 	} else {
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}

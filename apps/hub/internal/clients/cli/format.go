@@ -87,7 +87,9 @@ func handles(as []client.Actor) string {
 	return strings.Join(out, " ")
 }
 
-func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *string) error {
+// renderThread prints a thread. A sub-agent's brief thread starts with its whole brief, signed by the lead: a title
+// line and a hint show it folded, long shows all of it (#219).
+func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *string, long bool) error {
 	where := "#" + t.ChannelName
 	if t.Kind == client.ThreadKindDirect && t.Participants != nil {
 		where = "Direct conversation with " + actors(*t.Participants)
@@ -95,6 +97,13 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 	_, _ = fmt.Fprintf(w, "%s · thread %s · %s\n", where, t.Id, replies(t.ReplyCount))
 	for _, m := range msgs {
 		_, _ = fmt.Fprintf(w, "\n%s · %s\n", byline(m), postedAt(m))
+		if brief := t.Kind == client.ThreadKindSwarm && m.Id == t.Id && m.DeletedAt == nil && !long; brief {
+			_, _ = fmt.Fprintln(w, "  "+briefText(m.Body, false))
+			if strings.Contains(strings.TrimSpace(m.Body), "\n") {
+				_, _ = fmt.Fprintln(w, "  (the brief, folded: hub read "+t.Id+" --long shows it in full)")
+			}
+			continue
+		}
 		for _, line := range strings.Split(shownBody(m), "\n") {
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}

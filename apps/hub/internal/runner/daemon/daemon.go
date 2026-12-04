@@ -56,6 +56,7 @@ type Config struct {
 	Hold                   time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
 	Poll                   time.Duration // the inbox long-poll (default 30s)
 	StopPoll               time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
+	LeadWakeBackoff        time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts            int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger                 *slog.Logger
 
@@ -103,6 +104,9 @@ func (c Config) withDefaults() Config {
 	if c.Poll <= 0 {
 		c.Poll = 30 * time.Second
 	}
+	if c.LeadWakeBackoff <= 0 {
+		c.LeadWakeBackoff = 5 * time.Second
+	}
 	if c.MaxAttempts <= 0 {
 		c.MaxAttempts = 3
 	}
@@ -132,6 +136,9 @@ type Daemon struct {
 	handoffs   map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
 	threads    map[string]*threadQueue       // threads with items waiting for, or in, a turn
 	attempts   map[string]int                // failed turns per item
+	leadEnded  map[string]pendingWake        // sub-agents that ended and their lead hasn't been told of, by swarm key hash (#219)
+	leadFails  map[string]int                // failed lead wakes in a row, by swarm key hash (#195)
+	wakeTold   map[string]pendingWake        // what the lead wake turn running in a thread is about to be told
 	leadWakes  map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
 	turns      int                           // turns running now: the runner is working while there are any
 	swarmKeys  map[string]swarmKeyEntry      // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
@@ -154,7 +161,7 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
 	}
 	d.loadSwarmKeys()
 	return d

@@ -82,6 +82,7 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 
 func newSwarmAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	var key string
+	var long bool
 	cmd := &cobra.Command{
 		Use:   "add <swarm-id> <brief|->",
 		Short: "Add a sub-agent with its brief (your agent); - reads the brief from stdin",
@@ -103,16 +104,18 @@ func newSwarmAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Com
 			if resp.JSON201 == nil {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
-			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON201}, resp.JSON201)
+			return outputSwarms(opts, stdout, long, []client.Swarm{*resp.JSON201}, resp.JSON201)
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.Flags().BoolVar(&long, "long", false, "show every sub-agent's whole brief, not its first line")
 	return cmd
 }
 
 func newSwarmStopCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var subAgent int
 	var key string
+	var long bool
 	cmd := &cobra.Command{
 		Use:   "stop <swarm-id> [--sub-agent n]",
 		Short: "Stop a sub-agent, or the swarm and archive its channel (your agent)",
@@ -133,9 +136,10 @@ func newSwarmStopCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if resp.JSON200 == nil {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
-			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON200}, resp.JSON200)
+			return outputSwarms(opts, stdout, long, []client.Swarm{*resp.JSON200}, resp.JSON200)
 		},
 	}
+	cmd.Flags().BoolVar(&long, "long", false, "show every sub-agent's whole brief, not its first line")
 	cmd.Flags().IntVar(&subAgent, "sub-agent", 0, "stop only this sub-agent (its number)")
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	return cmd
@@ -195,7 +199,7 @@ func outputSwarms(opts *options, stdout io.Writer, long bool, swarms []client.Sw
 		return encode(stdout, asJSON)
 	}
 	if len(swarms) == 0 {
-		_, err := fmt.Fprintln(stdout, "No swarms. Your agent starts one with: hub swarm start \"<job>\"")
+		_, err := fmt.Fprintln(stdout, "No swarms. Your agent starts one with: hub swarm start \"<job>\" (stopped swarms: hub swarm status --stopped)")
 		return err
 	}
 	for _, sw := range swarms {
