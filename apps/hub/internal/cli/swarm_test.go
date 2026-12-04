@@ -43,6 +43,17 @@ func TestSwarmCommandsStartAddStatusStop(t *testing.T) {
 		!strings.Contains(out, "requested") {
 		t.Fatalf("swarm add: %d %q %q", code, out, errOut)
 	}
+	// A brief from stdin (-) is stored whole; status shows its first line, --long all of it.
+	t.Setenv("HUB_SWARM_KEY", "lead-key")
+	if code, _, errOut := runWithStdin(t, "Second brief line one\nsecond line", "swarm", "add", swarm.ID, "-"); code != ExitOK {
+		t.Fatalf("swarm add -: %d %q", code, errOut)
+	}
+	if code, out, _ := run(t, "swarm", "status"); code != ExitOK || !strings.Contains(out, "Second brief line one …") || strings.Contains(out, "second line") || strings.Contains(out, "  -\n") {
+		t.Fatalf("swarm status first line: %d %q", code, out)
+	}
+	if code, out, _ := run(t, "swarm", "status", "--long"); code != ExitOK || !strings.Contains(out, "second line") {
+		t.Fatalf("swarm status --long: %d %q", code, out)
+	}
 	if code, out, errOut := run(t, "swarm", "status"); code != ExitOK || !strings.Contains(out, "Migrate the billing tests") || !strings.Contains(out, "sub-agent 1") {
 		t.Fatalf("swarm status: %d %q %q", code, out, errOut)
 	}
