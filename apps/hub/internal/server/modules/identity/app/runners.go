@@ -65,6 +65,9 @@ func runnerEvent(e kernel.Event) eventstore.NewEvent {
 		runnerID, agentID = ev.RunnerID, ev.AgentID
 	case domain.RunnerPresenceChanged:
 		runnerID, scope = ev.RunnerID, "org"
+	case domain.RepoDiscovered:
+		// Org-wide metadata (a remote, no content); it names an agent, never a runner or a machine.
+		return eventstore.NewEvent{Subject: "repo:" + ev.RepoID, Scope: "org", Data: e}
 	}
 	if scope == "" {
 		scope = RunnerScope(agentID)
@@ -287,7 +290,11 @@ func (s *Service) ReportRunnerStatus(ctx context.Context, a auth.Actor, presence
 		case !errors.Is(err, pgx.ErrNoRows):
 			return eventstore.Decision[string]{}, err
 		}
-		events, err := domain.ReportStatus(r, presence, inv)
+		known, err := store.New(tx).KnownRepos(ctx, append(append([]string{}, r.Repos...), inv.Repos...))
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		events, err := domain.ReportStatus(r, presence, inv, domain.Discovery{Known: known, NewRepoID: func() string { return kernel.NewID("repo") }})
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}

@@ -113,6 +113,12 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			ID: ev.RunnerID, Harnesses: ev.Harnesses, Repos: ev.Repos,
 			Isolation: orNone(ev.Isolation), IsolationVersion: ev.IsolationVersion,
 		})
+	case domain.TypeRepoDiscovered:
+		var ev domain.RepoDiscovered
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertRepo(ctx, InsertRepoParams{ID: ev.RepoID, Remote: ev.Remote, DiscoveredAt: e.OccurredAt, DiscoveredByAgentID: ev.AgentID})
 	case domain.TypeRunnerRevoked:
 		var ev domain.RunnerRevoked
 		if err := e.Decode(&ev); err != nil {
@@ -138,6 +144,7 @@ func setDeactivatedAt(ctx context.Context, q *Queries, userID string, at *time.T
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
 		SET CONSTRAINTS api_tokens_user_id_fkey, api_tokens_agent_id_fkey, api_tokens_runner_id_fkey, runner_assertions_runner_id_fkey DEFERRED;
+		DELETE FROM repos;
 		DELETE FROM runners;
 		DELETE FROM login_identities;
 		DELETE FROM agents;

@@ -20,6 +20,7 @@ const (
 	TypeRunnerPresenceChanged   = "runner.presence_changed"
 	TypeRunnerInventoryReported = "runner.inventory_reported"
 	TypeRunnerRevoked           = "runner.revoked"
+	TypeRepoDiscovered          = "repo.discovered"
 )
 
 // Presence of a runner, and of an agent through its runners.
@@ -82,6 +83,25 @@ type RunnerRevoked struct {
 
 // EventType implements kernel.Event.
 func (RunnerRevoked) EventType() string { return TypeRunnerRevoked }
+
+// RepoDiscovered records that the hub saw a repo for the first time, in a runner's inventory (ADR-0013). A repo is its
+// normalised remote: org-wide metadata with no content. It names the agent whose runner reported it (agents and the
+// repos they report are already org-visible through find_agents), never the runner or a machine.
+type RepoDiscovered struct {
+	RepoID  string `json:"repo_id"`
+	Remote  string `json:"remote"`
+	AgentID string `json:"agent_id"` // the agent whose runner reported it first
+}
+
+// EventType implements kernel.Event.
+func (RepoDiscovered) EventType() string { return TypeRepoDiscovered }
+
+// Discovery is what ReportStatus needs to record repos the hub hasn't seen: which of the reported repos it knows,
+// and ids for the new ones.
+type Discovery struct {
+	Known     []string // the remotes of repos that already exist
+	NewRepoID func() string
+}
 
 // Runner is what runner decisions need to know about one.
 type Runner struct {
@@ -168,7 +188,10 @@ var isolationVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+_-]{0,50}$`)
 
 // ReportStatus records a runner's presence (working, idle or offline) and, when given, its inventory. Only changes
 // are recorded: a report that changes nothing is a heartbeat.
-func ReportStatus(r Runner, presence string, inv Inventory) ([]kernel.Event, error) {
+//
+// Every repo of the runner's inventory that is not in d.Known is recorded as repo.discovered, once: the repos the
+// runner reported before repo.discovered existed are recorded by its next report.
+func ReportStatus(r Runner, presence string, inv Inventory, d Discovery) ([]kernel.Event, error) {
 	if !r.Exists || r.Revoked {
 		return nil, ErrRunnerNotFound
 	}
@@ -199,6 +222,11 @@ func ReportStatus(r Runner, presence string, inv Inventory) ([]kernel.Event, err
 			RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos),
 			Isolation: isolation, IsolationVersion: version,
 		})
+	}
+	for _, repo := range repos {
+		if !slices.Contains(d.Known, repo) {
+			out = append(out, RepoDiscovered{RepoID: d.NewRepoID(), Remote: repo, AgentID: r.AgentID})
+		}
 	}
 	if presence != r.Presence {
 		out = append(out, RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: presence})
