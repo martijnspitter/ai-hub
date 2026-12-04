@@ -48,20 +48,57 @@ func TestRegisterRunnerChecksItsNameAndKey(t *testing.T) {
 }
 
 func report(presence string, inv Inventory) func(Runner) ([]kernel.Event, error) {
-	return func(r Runner) ([]kernel.Event, error) { return ReportStatus(r, presence, inv) }
+	return reportKnowing(nil, presence, inv)
+}
+
+// reportKnowing reports when the hub already knows the repos known; new repos get ids repo_1, repo_2, …
+func reportKnowing(known []string, presence string, inv Inventory) func(Runner) ([]kernel.Event, error) {
+	return func(r Runner) ([]kernel.Event, error) {
+		n := 0
+		return ReportStatus(r, presence, inv, Discovery{Known: known, NewRepoID: func() string { n++; return fmt.Sprintf("repo_%d", n) }})
+	}
+}
+
+func TestReportStatusDiscoversEachRepoOnce(t *testing.T) {
+	inv := Inventory{Repos: []string{"github.com/acme/web-app", "github.com/acme/api"}}
+	reported := RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{}, Repos: []string{"github.com/acme/api", "github.com/acme/web-app"}}
+	// First sighting: both are recorded, sorted like the inventory.
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, inv)).Then(
+		reported,
+		RepoDiscovered{RepoID: "repo_1", Remote: "github.com/acme/api", AgentID: "agt_anna"},
+		RepoDiscovered{RepoID: "repo_2", Remote: "github.com/acme/web-app", AgentID: "agt_anna"},
+		connected,
+	)
+	// Another runner already reported one: only the other is new.
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(reportKnowing([]string{"github.com/acme/api"}, PresenceIdle, inv)).Then(
+		reported,
+		RepoDiscovered{RepoID: "repo_1", Remote: "github.com/acme/web-app", AgentID: "agt_anna"},
+		connected,
+	)
+	// Both known: nothing is discovered, and a heartbeat records nothing.
+	known := []string{"github.com/acme/api", "github.com/acme/web-app"}
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceIdle, inv)).ThenNothing()
+	// A repo reported before repo.discovered existed is recorded by the next report, even without a change.
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known[:1], PresenceIdle, Inventory{})).Then(
+		RepoDiscovered{RepoID: "repo_1", Remote: "github.com/acme/web-app", AgentID: "agt_anna"},
+	)
+	// A repo that is refused is never discovered.
+	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, Inventory{Repos: []string{"/Users/anna/src/web-app"}})).ThenError("invalid_repo")
 }
 
 func TestReportStatusRecordsOnlyChanges(t *testing.T) {
 	inv := Inventory{Harnesses: []string{"pi", "claude-code", "pi"}, Repos: []string{"github.com/acme/web-app"}}
 	kerneltest.Given(t, Runner{}, applyRunner, registered).When(report(PresenceIdle, inv)).Then(
 		RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{"claude-code", "pi"}, Repos: []string{"github.com/acme/web-app"}},
+		RepoDiscovered{RepoID: "repo_1", Remote: "github.com/acme/web-app", AgentID: "agt_anna"},
 		connected,
 	)
 	reported := RunnerInventoryReported{RunnerID: "run_1", AgentID: "agt_anna", Harnesses: []string{"claude-code", "pi"}, Repos: []string{"github.com/acme/web-app"}}
 	// A heartbeat: nothing changed.
-	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(report(PresenceIdle, inv)).ThenNothing()
-	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(report(PresenceIdle, Inventory{})).ThenNothing()
-	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(report(PresenceWorking, Inventory{})).Then(
+	known := []string{"github.com/acme/web-app"}
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceIdle, inv)).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceIdle, Inventory{})).ThenNothing()
+	kerneltest.Given(t, Runner{}, applyRunner, registered, reported, connected).When(reportKnowing(known, PresenceWorking, Inventory{})).Then(
 		RunnerPresenceChanged{RunnerID: "run_1", AgentID: "agt_anna", Presence: PresenceWorking},
 	)
 	kerneltest.Given(t, Runner{}, applyRunner, registered, connected).When(report("online", Inventory{})).ThenError("invalid_presence")

@@ -78,3 +78,11 @@ VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7);
 -- name: AgentHasRunner :one
 -- Whether the agent has a runner that isn't revoked.
 SELECT EXISTS (SELECT 1 FROM runners WHERE agent_id = $1 AND revoked_at IS NULL);
+
+-- name: InsertRepo :exec
+-- Idempotent: a repo is discovered once, so a replay or a race changes nothing.
+INSERT INTO repos (id, remote, discovered_at, discovered_by_agent_id) VALUES ($1, $2, $3, $4) ON CONFLICT (remote) DO NOTHING;
+
+-- name: KnownRepos :many
+-- Which of these remotes the hub already has a repo for.
+SELECT remote FROM repos WHERE remote = ANY(sqlc.arg(remotes)::text[]) ORDER BY remote;

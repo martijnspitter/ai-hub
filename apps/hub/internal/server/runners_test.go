@@ -163,7 +163,12 @@ func TestRunnerPresenceAndInventory(t *testing.T) {
 		r.JSON200.LastSeenAt == nil {
 		t.Fatalf("report_runner_status: %d %s", r.StatusCode(), r.Body)
 	}
-	// Others see the presence change on the stream, but not the runner's inventory (its agent's unit only).
+	// Others see the presence change on the stream, and the repo discovered (org-wide metadata: the remote, and
+	// the agent that reported it), but not the runner's inventory (its agent's unit only).
+	if e := next(t, stream); e.Type != "repo.discovered" || e.Payload["remote"] != "github.com/acme/web-app" || e.Payload["agent_id"] != annaMe.Agent.Id ||
+		e.Payload["runner_id"] != nil {
+		t.Fatalf("bob's stream: %+v", e)
+	}
 	if e := next(t, stream); e.Type != "runner.presence_changed" {
 		t.Fatalf("bob's stream: %+v", e)
 	}

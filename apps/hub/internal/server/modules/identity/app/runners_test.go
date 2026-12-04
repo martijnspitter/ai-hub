@@ -206,3 +206,97 @@ func TestWorkForOthersNeedsAConnectedIsolatedRunner(t *testing.T) {
 		t.Fatalf("a connected isolated runner: %v", err)
 	}
 }
+
+// Two runners reporting the same repo record one repo (ADR-0013, #149); a rebuild brings the same repos back.
+func TestARepoIsDiscoveredOnceAcrossRunners(t *testing.T) {
+	ctx := context.Background()
+	pool, err := db.Open(ctx, testpg.Database(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(pool.Close)
+	if err := db.Migrate(ctx, pool, slog.New(slog.DiscardHandler)); err != nil {
+		t.Fatal(err)
+	}
+	c := &clock{now: time.Now().UTC()}
+	events := eventstore.New(pool, eventstore.Options{Projectors: store.Projectors()})
+	svc := app.New(events, pool, c, app.WithInstanceID(hubInstance))
+
+	// runner registers a runner for a new person and returns an actor using its token.
+	runner := func(email, name string) auth.Actor {
+		p, err := svc.SignIn(ctx, dev(email, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		owner := auth.Actor{Kind: auth.KindUser, ID: p.ID, UserID: p.ID, Credential: auth.CredentialPerson}
+		pub, priv, _ := ed25519.GenerateKey(nil)
+		r, err := svc.RegisterRunner(ctx, owner, "k-"+name, "laptop", base64.RawURLEncoding.EncodeToString(pub))
+		if err != nil {
+			t.Fatal(err)
+		}
+		signed, err := runnerauth.Sign(priv, r.Runner.ID, hubInstance, c.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		issued, err := svc.IssueRunnerToken(ctx, signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, err := svc.Authenticate(ctx, issued.Token, "", "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	anna, bob := runner("anna@acme.test", "Anna"), runner("bob@acme.test", "Bob")
+	report := func(a auth.Actor, repos ...string) {
+		t.Helper()
+		if _, err := svc.ReportRunnerStatus(ctx, a, domain.PresenceIdle, domain.Inventory{Repos: repos}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	type row struct{ id, remote, agent string }
+	repos := func() []row {
+		t.Helper()
+		rows, err := pool.Query(ctx, `SELECT id, remote, discovered_by_agent_id FROM repos ORDER BY remote`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []row
+		for rows.Next() {
+			var r row
+			if err := rows.Scan(&r.id, &r.remote, &r.agent); err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, r)
+		}
+		return out
+	}
+
+	report(anna, "github.com/acme/api", "github.com/acme/web-app")
+	report(anna, "github.com/acme/api", "github.com/acme/web-app") // a heartbeat
+	report(bob, "github.com/acme/api", "github.com/acme/tools")    // api again: only tools is new
+	before := repos()
+	if len(before) != 3 || before[0].remote != "github.com/acme/api" || before[0].agent != anna.ID ||
+		before[1].remote != "github.com/acme/tools" || before[1].agent != bob.ID || before[2].remote != "github.com/acme/web-app" {
+		t.Fatalf("repos = %+v", before)
+	}
+	var discovered int
+	if err := pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'repo.discovered'`).Scan(&discovered); err != nil || discovered != 3 {
+		t.Fatalf("repo.discovered events: %d %v", discovered, err)
+	}
+
+	if _, err := events.Rebuild(ctx, eventstore.AllProjections); err != nil {
+		t.Fatal(err)
+	}
+	after := repos()
+	if len(after) != len(before) {
+		t.Fatalf("after a rebuild: %+v, want %+v", after, before)
+	}
+	for i := range before {
+		if after[i] != before[i] {
+			t.Fatalf("after a rebuild: %+v, want %+v", after, before)
+		}
+	}
+}
