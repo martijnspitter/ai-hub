@@ -1,0 +1,124 @@
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { cx } from "../lib/cx";
+import { Button } from "./button";
+
+/** Within this many pixels of the end still counts as "at the bottom" (about a line of text). */
+const NEAR_BOTTOM = 32;
+
+export interface FollowScrollProps {
+	/** What is shown (a thread id): a new one starts over, scrolled to the newest content once there is some. */
+	readonly resetKey: string;
+	/** Identifies the newest item; it changes when something arrives. Empty while nothing has loaded yet. */
+	readonly tailKey: string;
+	/** Changes when the person adds something themselves: always scrolls to it, wherever they were. */
+	readonly ownKey: string;
+	/** The label of the "new messages" button (already translated). */
+	readonly newLabel: string;
+	readonly className?: string;
+	readonly children: ReactNode;
+}
+
+/**
+ * A scrolling column that stays with its newest content, where a flow reads top-down (a thread). Content shorter than
+ * the view stays top-aligned. A long one opens at its end and keeps following while you are at the bottom; once you
+ * scroll up to read it doesn't move, and a "new messages" button brings you back. Scroll position is DOM behaviour,
+ * so it lives here, like `Selectable` owns focus.
+ */
+export function FollowScroll({
+	resetKey,
+	tailKey,
+	ownKey,
+	newLabel,
+	className,
+	children,
+}: FollowScrollProps) {
+	const scroller = useRef<HTMLDivElement>(null);
+	const content = useRef<HTMLDivElement>(null);
+	const stuck = useRef(true);
+	const opening = useRef(true);
+	const seen = useRef({ tail: tailKey, own: ownKey });
+	const [unseen, setUnseen] = useState(false);
+
+	const toBottom = () => {
+		const element = scroller.current;
+		if (element) {
+			element.scrollTop = element.scrollHeight;
+		}
+		stuck.current = true;
+		setUnseen(false);
+	};
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: a new thread starts over
+	useLayoutEffect(() => {
+		opening.current = true;
+		stuck.current = true;
+		seen.current = { tail: "", own: ownKey };
+		setUnseen(false);
+	}, [resetKey]);
+
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reacts to what arrived, not to the helper
+	useLayoutEffect(() => {
+		const before = seen.current;
+		seen.current = { tail: tailKey, own: ownKey };
+		if (opening.current) {
+			if (tailKey) {
+				opening.current = false;
+				toBottom();
+			}
+			return;
+		}
+		if (ownKey && ownKey !== before.own) {
+			toBottom();
+		} else if (tailKey !== before.tail) {
+			if (stuck.current) {
+				toBottom();
+			} else {
+				setUnseen(true);
+			}
+		}
+	}, [tailKey, ownKey]);
+
+	// Content that grows after it arrived (a code block, a card) keeps the bottom in view while you follow it.
+	useEffect(() => {
+		const element = content.current;
+		if (!element || typeof ResizeObserver === "undefined") {
+			return;
+		}
+		const observer = new ResizeObserver(() => {
+			if (stuck.current && scroller.current) {
+				scroller.current.scrollTop = scroller.current.scrollHeight;
+			}
+		});
+		observer.observe(element);
+		return () => observer.disconnect();
+	}, []);
+
+	const onScroll = () => {
+		const element = scroller.current;
+		if (!element) {
+			return;
+		}
+		const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight <= NEAR_BOTTOM;
+		stuck.current = atBottom;
+		if (atBottom) {
+			setUnseen(false);
+		}
+	};
+
+	return (
+		<div className="relative min-h-0 flex-1">
+			<div ref={scroller} onScroll={onScroll} className={cx("h-full overflow-y-auto", className)}>
+				<div ref={content}>{children}</div>
+			</div>
+			{unseen && (
+				<Button
+					variant="secondary"
+					className="-translate-x-1/2 absolute bottom-3 left-1/2 shadow-md"
+					onClick={toBottom}
+				>
+					{newLabel}
+				</Button>
+			)}
+		</div>
+	);
+}

@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { HandoffRequestView } from "@/features/handoffs";
 import { ThreadTaskView } from "@/features/tasks";
 import { Button } from "@/shared/ui/button";
+import { FollowScroll } from "@/shared/ui/follow-scroll";
 import type { ApprovalHandlers } from "../types/card.types";
 import type { SpaceLink } from "../types/chat.types";
 import type { OpenThreadViewModel } from "../types/thread.types";
@@ -74,8 +75,14 @@ export function ThreadView({
 					<Button onClick={onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
-			{/* Top-aligned: a thread reads like a document, and the composer stays at the bottom. */}
-			<div className="min-h-0 flex-1 overflow-y-auto px-4 lg:px-6">
+			{/* Top-aligned, a thread reads like a document; a long one opens at, and follows, its newest message. */}
+			<FollowScroll
+				resetKey={thread.id}
+				tailKey={thread.pending.at(-1)?.clientId ?? thread.messages.at(-1)?.id ?? ""}
+				ownKey={thread.pending.at(-1)?.clientId ?? ""}
+				newLabel={translate("thread.newMessages")}
+				className="px-4 lg:px-6"
+			>
 				<ol aria-label={translate("thread.messages")} className="flex flex-col py-4">
 					{thread.status === "loading" && thread.messages.length === 0 && (
 						<li className="text-ink-muted">{translate("thread.loading")}</li>
@@ -98,7 +105,7 @@ export function ThreadView({
 						</li>
 					))}
 				</ol>
-			</div>
+			</FollowScroll>
 			<div className="border-line border-t px-4 py-3 lg:px-6">
 				<ComposerView
 					target={target}
