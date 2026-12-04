@@ -28,6 +28,19 @@ const labels = {
 	stopped: "swarms.subAgent.stopped",
 } as const satisfies Record<SubAgentState, Parameters<typeof translate>[0]>;
 
+/**
+ * A sub-agent's thread starts with its whole brief, signed by the lead: folded to its first line (like `hub read`,
+ * #219). Null when the brief is one line, so there is nothing to fold.
+ */
+export function foldedBrief(body: string): { firstLine: string } | null {
+	const lines = body
+		.trim()
+		.split("\n")
+		.map((line) => line.trim());
+	const firstLine = lines[0]?.replace(/^#+\s*/, "") ?? "";
+	return lines.length > 1 ? { firstLine } : null;
+}
+
 /** The sub-agents of a swarm channel with the messages of their threads, oldest first as the hub sends them. */
 export function swarmSubAgentsViewModel(channel: SwarmChannel): SwarmSubAgentViewModel[] {
 	return channel.swarm.subAgents.map((sub) => ({
@@ -42,6 +55,7 @@ export function swarmSubAgentsViewModel(channel: SwarmChannel): SwarmSubAgentVie
 			author: message.authorName,
 			when: formatDateTime(message.createdAt),
 			body: message.deleted ? translate("swarms.messageDeleted") : message.body,
+			brief: message.id === sub.threadId && !message.deleted ? foldedBrief(message.body) : null,
 		})),
 	}));
 }
