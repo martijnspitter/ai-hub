@@ -46,6 +46,7 @@ import {
 } from "@/features/session";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
+import { type ThemeRootState, themeReducer } from "@/features/theme";
 import { type WorkRootState, workReducer } from "@/features/work";
 
 /**
@@ -69,6 +70,7 @@ export type RootState = SyncRootState &
 	InboxRootState &
 	AskConfirmationsRootState &
 	NotificationsRootState &
+	ThemeRootState &
 	AgentRootState &
 	ProfilesRootState &
 	SwarmsRootState &
@@ -98,6 +100,7 @@ export function createAppStore() {
 			inbox: inboxReducer,
 			askConfirmations: askConfirmationsReducer,
 			notifications: notificationsReducer,
+			theme: themeReducer,
 			agent: agentReducer,
 			profiles: profilesReducer,
 			swarms: swarmsReducer,

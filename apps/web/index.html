@@ -4,6 +4,16 @@
 		<meta charset="UTF-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
 		<title>AI Hub</title>
+		<script>
+			// Apply the stored theme before the first paint, so a dark or high-contrast choice never flashes light.
+			// Same key and values as the theme feature's adapter; "system" (or nothing stored) leaves data-theme off.
+			try {
+				const t = localStorage.getItem("ai-hub:theme");
+				if (t === "light" || t === "dark" || t === "high-contrast") {
+					document.documentElement.dataset.theme = t;
+				}
+			} catch {}
+		</script>
 	</head>
 	<body>
 		<div id="root"></div>

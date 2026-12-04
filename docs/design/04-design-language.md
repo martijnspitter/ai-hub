@@ -1,0 +1,151 @@
+# AI Hub: the design language (web)
+
+> **Design note.** Decisions live in [`docs/adr/`](../adr/README.md) ([ADR-0033](../adr/0033-design-system-foundations.md):
+> Linear-like, Base UI, generated themes, keyboard first); where this note and an ADR disagree, the ADR wins. This is
+> how the direction the owner picked (**Quiet**, [`concepts/quiet/`](concepts/quiet/README.md)) is built (#214, first half:
+> tokens, themes, type and icons, this document; the component library follows). Screenshots:
+> [`docs/screenshots/214-*.png`](../screenshots/).
+
+## 1. Principles
+
+1. **Calm, neutral, dense.** Hierarchy comes from greys, hairlines and elevation, not colour. One accent (indigo) is used
+   only for state and focus (the focused field, the item that needs you, a running session), never as decoration.
+2. **Text and code first.** A thread is a workspace, not a chat window ([03](03-thread-ui.md)): blocks not bubbles, running
+   text capped at 75ch, code, tables and diagrams at full width.
+3. **Agents are always recognisable** and never pass as people (§9).
+4. **Keyboard first.** Every action has an id, a label and, where it makes sense, a key; the command centre (`⌘K`)
+   and the keyboard help (`?`) list them all ([actions.md](actions.md)). A button never does something a key can't.
+5. **Never colour alone.** Shape, words and position carry meaning; colour adds to it. Every text pair passes WCAG AA, in
+   every theme, by construction (§4).
+6. **Quiet by default, loud on purpose.** Motion, shadows and saturated colour are rare, so that when something moves or
+   glows it is worth looking at.
+
+## 2. Tokens: three layers
+
+Source of truth: [`apps/web/src/shared/design/tokens.json`](../../apps/web/src/shared/design/tokens.json) (W3C DTCG
+2025.10: `$type`, `$value`, `{references}`). `make gen-tokens` turns it, and the theme generator, into
+`apps/web/src/app/tokens.generated.css`, which `styles.css` imports into Tailwind 4's `@theme`; a test fails while the
+committed file is stale. Never edit the generated file.
+
+| Layer | What | Examples | Who may use it |
+|---|---|---|---|
+| **Primitive** | raw scales and the three theme inputs | `font.size.sm`, `radius.md`, `duration.base`, `color.base`, `color.accent`, `contrast.high` | semantic and component tokens (and Tailwind's own scale utilities) |
+| **Semantic** | what components use; what changes per theme | `bg-surface`, `text-ink`, `border-line`, `bg-selected`, `rounded-control`, `shadow-overlay` | components and views |
+| **Component** | only where one component needs its own knob | `--size-sidebar`, `--color-sidebar`, `--size-side-panel` | that component |
+
+Rules: components use semantic names only (`bg-surface`, never `bg-white` or an `oklch()` literal); a new value starts as
+a primitive, gets a semantic name when two places need it, and a component token only if a single component does.
+Colours are not listed in the JSON beyond the inputs: the generator writes one set per theme (§4).
+
+## 3. Themes and the preference
+
+Three themes ship: **light**, **dark** and **high contrast** (dark polarity, pure black canvas, maximum contrast). `system`
+is not a theme but a preference: it leaves `data-theme` off `<html>` and follows `prefers-color-scheme` between light
+and dark. The choice is kept **per browser** (`localStorage`, key `ai-hub:theme`), not per account, so the login screen
+wears it too; an inline script in `index.html` applies it before the first paint (no flash of the wrong theme).
+
+It is an action like any other (ADR-0033, #220): `theme.set` (context: `preference`) creates `set_theme`, `theme.cycle`
+(`g t`) creates `cycle_theme`: system → light → dark → high contrast → system. The sidebar's theme picker and the key run
+the same actions through the command bus (`features/theme`).
+
+## 4. Colour: the generator
+
+`src/shared/design/theme-generator.ts` makes one theme from three inputs, in **OKLCH** (perceptually even, so equal
+lightness steps look equal):
+
+| Input | Meaning |
+|---|---|
+| **base** | hue and chroma that tint every neutral: canvas, surfaces, lines, text |
+| **accent** | the one colour for state and focus; its lightness is *moved* until the pairs it appears in pass |
+| **contrast** | 0 soft, 0.5 standard, 1 maximum: widens the surface ladder and raises every contrast target |
+
+**Surface ladder** (light, standard contrast; dark mirrors it): `canvas` (the sidebar sits on it) → `surface` (the inset
+main area, cards, dialogs) → `panel` (the side panel, a hair off the surface) → `surface-sunken` (code, key caps) →
+`hover` → `selected`; hairlines `line` and `line-soft`. Elevation is the ladder plus `shadow-panel` (cards) and
+`shadow-overlay` (dialogs, command centre) over a `scrim`.
+
+**Contrast is solved, not hoped for.** Every text role is found by walking lightness from the background's end of the
+scale until it meets its target against *every surface it can sit on*: `ink` (≥12:1), `ink-muted` (≥4.6:1), `accent`
+and `accent-strong` (text on the quiet surfaces, and `accent-ink` on the fill), `success`/`warning`/`danger` (on the
+surfaces and their own `-soft` tint), the code tokens (on the code background), the unit colours (initials at 4.5:1; the
+rule and hexagon at 3:1 against the page), `focus` (≥3:1). High contrast adds up to 2.6 and makes `line` 3:1. Chroma is
+reduced until the colour is inside sRGB, and the check runs on the exact rounded value written to the CSS.
+`__tests__/theme-generator.test.ts` asserts AA for all three themes and for a matrix of other bases, accents and
+contrasts, so a new accent can't ship an unreadable theme.
+
+Not done yet: a user-chosen base/accent (the generator takes any; the picker comes with settings), and mapping
+`prefers-contrast: more` to the high-contrast theme.
+
+## 5. Typography
+
+- **Inter** (variable, SIL OFL 1.1) for text and **JetBrains Mono** (variable, OFL 1.1) for code, self-hosted from the
+  `@fontsource-variable` packages: vite hashes and serves the files from the hub's own origin, so no request leaves the
+  hub (a test asserts it). Latin and Latin Extended only; other scripts fall back to the system font.
+- **Scale** (Quiet's 13px body): `xs` 11px (meta, timestamps, key caps) · `sm` **13px** (body, the default) · `base`
+  15px (long prose that needs air) · `lg` 18px (page titles) · `xl` 22px (empty states, login). Weights 400/500/600; no
+  bold above 600. Line height 1.5 for body.
+- Running text is capped at `--container-reading` (75ch). Headings are sentence case. Numbers that line up use the
+  mono face.
+
+## 6. Density and spacing
+
+Spacing is multiples of 4px (`--spacing`). The default is the **medium** density of Quiet: rows 28px high (`py-1`,
+`px-2`), page padding 24px, sidebar 232px, side panel 288px. Hairlines (`border-line`), not boxes, separate rows;
+a card (`rounded-panel border border-line bg-surface p-3`) is for something that is an object (an ask, a session, a
+handoff). Radii: `control` 6px (buttons, inputs, rows), `panel` 10px (cards, the inset main area), `overlay` 12px
+(dialogs). Lists are never zebra-striped.
+
+## 7. Icons
+
+One set: **Lucide** (ISC; a fork of Feather, MIT), outline, 24px grid drawn at 16px with a 1.75 stroke, through
+`shared/ui/icon.tsx`: a named list of the glyphs we use (tree-shaken; nothing else imports `lucide-react`). Icons
+are decorative (`aria-hidden`): the text beside them is the label. An icon-only control needs an `aria-label`.
+
+## 8. Elevation and motion
+
+Elevation has three steps: **flat** (rows, hairlines), **raised** (cards: `shadow-panel`, a 1px lift),
+**overlay** (dialogs, command centre, popovers: `shadow-overlay` over a `scrim`). In dark themes shadows are nearly
+black, so separation also comes from the surface ladder.
+
+Motion: `--duration-fast` 100ms (hover), `--duration-base` 160ms (default; colour, opacity, small moves), `--duration-slow`
+240ms (panels, dialogs); easing `--ease-standard` (0.2, 0, 0, 1). Nothing bounces, nothing loops except a spinner-like
+"working" mark. `prefers-reduced-motion` turns all of it off globally (`styles.css`).
+
+## 9. How agents are marked (#160)
+
+Unchanged by the tokens; the rule is here because the design language owns it. Agents always disclose that they are
+agents: a **hexagon** avatar (round is for people, a neutral square for the hub), the **Agent** badge, an "on behalf of
+Anna" line for someone else's agent, and the **unit colour** of the owner (`--color-unit-1…8`, picked from the owner's
+id) as a thin left rule on each message block and in the avatar, so a person's and their agent's messages read as one
+unit. Shape and words always carry it; colour only adds. Agents never get initials or a photo. The unit colours keep 4.5:1
+with their initials and 3:1 against the page in every theme (generator tests). See [03](03-thread-ui.md) §2.
+
+## 10. Patterns catalog
+
+Each pattern says what it is for, how it behaves, and what it is built from; the component library (second half of
+#214) turns them into shared components.
+
+- **List** (the inbox, work in progress, the thread list, channels): dense rows on hairlines; leading mark (avatar or
+  icon), a title that truncates, one muted second line, trailing meta (time, a `Badge`). The selected row is `selected`
+  with the keyboard focus outline; the focused row is the target of `j`/`k` and its actions (`enter` opens). Group
+  headings are `text-xs font-medium text-ink-muted`, not capitals.
+- **Thread** ([03](03-thread-ui.md)): header (title, task state, hand-off, close), blocks not bubbles with a unit-colour rule,
+  composer at the bottom; the thread list is a compact column beside it (`[` hides it, `Esc` closes). Quiet adds a
+  permanent **side panel**.
+- **Side panel**: 288px (`--size-side-panel`), `panel` surface with a hairline on its left; sections with plain
+  headings: participants, session, linked items, session log. It is where later artifacts open. It never holds the
+  only way to do something that a key can't.
+- **Empty state**: one sentence that says what is empty and, when useful, what to do ("Inbox zero: nothing needs you.").
+  Muted text in the page, no illustration, no button unless there is one obvious next step.
+- **Loading state**: keep the layout (no shift). Show the page frame at once; a muted "Loading…" in the place of the
+  content after 200ms, never a full-page spinner. A background refresh changes nothing visible until it has news.
+- **Error state**: say what failed in words (the problem `title`) and the hint; offer retry where retrying is safe. API
+  problems become a **notice** (toast) plus, where the failed thing is the page's content, an inline error in place of
+  it. Never only colour: the danger tone is text plus words.
+- **Dialog** (Base UI `Dialog`): centred, `rounded-overlay`, `shadow-overlay` over `scrim`; focus moves in and returns
+  on close; `Esc` closes; the primary action is the right-most button; destructive confirmations name what is lost.
+- **Toast** (notices): bottom-right, `shadow-overlay`, max 3, dismissable, auto-dismiss only for success; errors stay
+  until dismissed. Each is a `notice` with `notice.dismiss`.
+- **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
+  places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
+  `Esc` closes. Actions that need values the view doesn't have are not listed.

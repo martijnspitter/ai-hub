@@ -40,6 +40,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.channels` | Go to the channels | `g c` | `navigate` |
 | `nav.newDirect` | Start a direct conversation | `g d` | `navigate` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
+| `theme.set` | Choose a theme |  | `set_theme` |
+| `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
 | `session.stop` | Stop a session |  | `stop_thread_session` |
 
 ## In a thread

@@ -19,7 +19,7 @@ export interface CodeToken {
 	readonly bold: boolean;
 }
 
-// Colours come from CSS variables (`--color-code-*` in app/styles.css): the theme follows our tokens and the colour
+// Colours come from CSS variables (`--color-code-*` in app/tokens.generated.css): the theme follows our tokens and the colour
 // scheme by itself.
 const theme = createCssVariablesTheme({ name: "hub", variablePrefix: "--color-code-" });
 

@@ -46,6 +46,7 @@ import { accountActions, registerSessionFeature } from "@/features/session";
 import { clipboardActions, navigationActions } from "@/features/shell";
 import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
+import { registerThemeFeature, themeActions } from "@/features/theme";
 import {
 	registerWorkFeature,
 	subAgentActions,
@@ -70,6 +71,7 @@ export function bootstrapApp() {
 		...grantActions,
 		...workSessionActions,
 		...notificationsActions,
+		...themeActions,
 		...accountActions,
 		...noticeActions,
 		...inboxActions,
@@ -141,6 +143,7 @@ export function bootstrapApp() {
 	registerHandoffsFeature(container, bus);
 	registerTasksFeature(container, bus);
 	registerWorkFeature(container, bus);
+	registerThemeFeature(container, bus);
 	registerCommandCentreFeature(container, bus, registry);
 	// A clicked notification opens its thread like any link does: through the nav.open action.
 	const actions = container.resolve(ActionServiceToken);

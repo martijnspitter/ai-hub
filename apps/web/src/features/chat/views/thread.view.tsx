@@ -44,7 +44,7 @@ export function ThreadView({
 			<header className="flex items-center gap-2 border-line border-b px-4 py-2 lg:px-6">
 				<SpaceLinkView
 					link={link}
-					className="shrink-0 rounded-control px-2 py-1 text-accent-strong text-sm hover:bg-surface-sunken lg:hidden"
+					className="shrink-0 rounded-control px-2 py-1 text-accent-strong text-sm hover:bg-hover lg:hidden"
 				>
 					{thread.backLabel}
 				</SpaceLinkView>
@@ -62,7 +62,7 @@ export function ThreadView({
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				<SpaceLinkView
 					link={link}
-					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink lg:inline-flex"
+					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-hover hover:text-ink lg:inline-flex"
 					aria-label={translate("thread.close")}
 				>
 					<span title={translate("thread.close.hint")}>{translate("thread.close")}</span>
