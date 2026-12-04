@@ -19,6 +19,8 @@ type RunnerPresence = components["schemas"]["RunnerPresence"];
 type Runner = components["schemas"]["Runner"];
 type ThreadSession = components["schemas"]["ThreadSession"];
 type WakeGrant = components["schemas"]["WakeGrant"];
+type Onboarding = components["schemas"]["Onboarding"];
+type OnboardingItem = components["schemas"]["OnboardingItem"];
 
 /** The `get_server_info` example from packages/api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -171,6 +173,7 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 	await mockUsers(page, [bootstrapExample.me.user]);
 	await mockAgentPresence(page, () => "offline");
 	await mockWorkStatus(page, () => []);
+	await mockOnboarding(page, () => finishedOnboarding);
 }
 
 type WorkItem = components["schemas"]["WorkItem"];
@@ -763,4 +766,85 @@ export async function mockCreateHandoff(
 		},
 	);
 	return sent;
+}
+
+/** The runner's commands, as the hub fills them in for this hub. */
+export const runnerCommands: OnboardingItem["commands"] = [
+	{ key: "daemon_login", command: "hub daemon login --server https://hub.acme.test" },
+	{ key: "daemon", command: "hub daemon --harness pi --server https://hub.acme.test" },
+];
+
+/** A checklist: `done` names the items that are done; the rest are open. Optional items follow the required ones. */
+export function onboardingOf(
+	done: readonly string[],
+	options: { dismissed?: boolean; admin?: boolean } = {},
+): Onboarding {
+	const item = (
+		key: string,
+		required: boolean,
+		commands: OnboardingItem["commands"] = [],
+	): OnboardingItem => ({
+		key,
+		required,
+		done: done.includes(key),
+		commands,
+	});
+	const items = [
+		item("signed_in", true),
+		item("hub_login", true, [
+			{
+				key: "install",
+				command: "curl -fsSL https://example.test/install.sh | sh -s -- --version v0.3.5",
+			},
+			{ key: "login", command: "hub login --server https://hub.acme.test" },
+		]),
+		item("runner", true, runnerCommands),
+		item("first_message", true),
+		item("first_answer", true),
+		item("profile", false),
+		item("channel", false),
+		...(options.admin ? [item("invite", false)] : []),
+	];
+	const finished = items.filter((i) => i.required).every((i) => i.done);
+	const dismissed = options.dismissed ?? false;
+	return {
+		hub_url: "https://hub.acme.test",
+		client_version: "0.3.5",
+		dismissed,
+		done: finished,
+		visible: !dismissed && !finished,
+		items,
+	};
+}
+
+/** Every required item done: the checklist is gone. What `mockSession` answers unless a test mocks it itself. */
+export const finishedOnboarding = onboardingOf([
+	"signed_in",
+	"hub_login",
+	"runner",
+	"first_message",
+	"first_answer",
+]);
+
+/**
+ * Answers `GET /v1/me/onboarding` (get_onboarding) with what `onboarding` says now, so a test can tick items between
+ * reads, and `POST /v1/me/onboarding/dismiss` with it too. Counts the reads and records the dismissals. Later mocks win.
+ */
+export async function mockOnboarding(page: Page, onboarding: () => Onboarding) {
+	const calls = { reads: 0, dismissals: 0 };
+	await page.route(
+		(url) => url.pathname === "/v1/me/onboarding",
+		(route) => {
+			calls.reads += 1;
+			return route.fulfill({ json: onboarding() });
+		},
+	);
+	await page.route(
+		(url) => url.pathname === "/v1/me/onboarding/dismiss",
+		(route) => {
+			calls.dismissals += 1;
+			return route.fulfill({ json: onboarding() });
+		},
+	);
+	return calls;
 }

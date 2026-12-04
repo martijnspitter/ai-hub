@@ -38,7 +38,10 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 						>
 							{translate("profiles.about")}
 						</h2>
-						<p>{profile.description || translate("profiles.aboutEmpty")}</p>
+						<p>
+							{profile.description ||
+								translate(viewModel.canEdit ? "profiles.aboutEmpty.owner" : "profiles.aboutEmpty")}
+						</p>
 						{profile.expertise && (
 							<>
 								<h3 className="font-medium text-sm">{translate("profiles.expertise")}</h3>

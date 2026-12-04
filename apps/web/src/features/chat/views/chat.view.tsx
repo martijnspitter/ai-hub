@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
+import { SelfChatEmptyView } from "@/features/onboarding";
 import { paths } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -86,9 +87,14 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 					{viewModel.status === "loading" && viewModel.isEmpty && (
 						<p className="text-ink-muted">{translate("chat.loading")}</p>
 					)}
-					{viewModel.status === "ready" && viewModel.isEmpty && viewModel.pending.length === 0 && (
-						<p className="text-ink-muted">{translate("chat.empty")}</p>
-					)}
+					{viewModel.status === "ready" &&
+						viewModel.isEmpty &&
+						viewModel.pending.length === 0 &&
+						(space.kind === "self" ? (
+							<SelfChatEmptyView />
+						) : (
+							<p className="text-ink-muted">{translate("chat.empty")}</p>
+						))}
 					{viewModel.older !== "none" && (
 						<Button
 							variant="ghost"

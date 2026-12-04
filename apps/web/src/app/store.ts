@@ -38,6 +38,7 @@ import {
 	inboxReducer,
 } from "@/features/inbox";
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
+import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
 import { type ProfilesRootState, profilesReducer } from "@/features/profiles";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
 import {
@@ -79,6 +80,7 @@ export type RootState = SyncRootState &
 	SwarmsRootState &
 	HandoffsRootState &
 	TasksRootState &
+	OnboardingRootState &
 	WorkRootState &
 	ActionContextRootState &
 	SelectionRootState &
@@ -111,6 +113,7 @@ export function createAppStore() {
 			swarms: swarmsReducer,
 			handoffs: handoffsReducer,
 			tasks: tasksReducer,
+			onboarding: onboardingReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,
 			selection: selectionReducer,

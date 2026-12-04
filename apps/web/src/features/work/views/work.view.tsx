@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { GetStartedCardView } from "@/features/onboarding";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -35,6 +36,7 @@ export function WorkView() {
 				<h1 className="font-semibold text-2xl">{translate("work.title")}</h1>
 				<p className="text-ink-muted text-sm">{translate("work.description")}</p>
 			</header>
+			<GetStartedCardView />
 			{viewModel.status === "loading" && (
 				<p className="text-ink-muted">{translate("work.loading")}</p>
 			)}

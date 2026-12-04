@@ -1497,6 +1497,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/onboarding": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get my "Get started" checklist
+         * @description The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
+         *     already happened on the hub (events), never from a click, so they are true whether the person used the web, the
+         *     TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+         *     have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
+         *     items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
+         *     sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
+         *     The commands come from the hub (its URL and release version), so a client never hard-codes them.
+         */
+        get: operations["get_onboarding"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/me/onboarding/dismiss": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hide my "Get started" checklist
+         * @description Dismisses the checklist for good: `visible` becomes false and stays false (the items keep ticking, and
+         *     get_onboarding still returns them, so the person can open the page later). Dismissing it twice records
+         *     nothing. Owner-only (ADR-0027).
+         */
+        post: operations["dismiss_onboarding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/agent/swarm-settings": {
         parameters: {
             query?: never;
@@ -2587,6 +2635,39 @@ export interface components {
             description?: string;
             expertise?: string;
             tags?: string[];
+        };
+        /** @description A person's "Get started" checklist (glossary: Onboarding checklist). */
+        Onboarding: {
+            /** @description This hub's public URL, what the commands point `hub` at. */
+            hub_url: string;
+            /** @description The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release). */
+            client_version: string;
+            dismissed: boolean;
+            /** @description Every required item is done. */
+            done: boolean;
+            /** @description Show the checklist in the app's chrome (neither dismissed nor done). */
+            visible: boolean;
+            items: components["schemas"]["OnboardingItem"][];
+        };
+        OnboardingItem: {
+            /** @description Open set, clients tolerate new keys: `signed_in`, `hub_login`, `runner`, `first_message`, `first_answer`, `profile`, `channel`, `invite` (admins only). */
+            key: string;
+            /** @description Required items finish the checklist; the others are optional extras. */
+            required: boolean;
+            done: boolean;
+            /**
+             * Format: date-time
+             * @description When it happened, when the hub knows (an item ticked from a token has none).
+             */
+            done_at?: string;
+            /** @description What to run in a terminal, in order, with this hub's URL and version filled in. */
+            commands: components["schemas"]["OnboardingCommand"][];
+        };
+        OnboardingCommand: {
+            /** @description Open set: `install`, `login`, `daemon_login`, `daemon`, `profile`. Clients label it by key. */
+            key: string;
+            /** @description A shell command line, safe to copy as shown. */
+            command: string;
         };
         /** @description One thing an agent remembers (glossary: Agent memory). */
         MemoryEntry: {
@@ -7457,6 +7538,156 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["AgentProfile"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_onboarding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checklist. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "hub_url": "https://hub.acme.test",
+                     *       "client_version": "0.3.4",
+                     *       "dismissed": false,
+                     *       "done": false,
+                     *       "visible": true,
+                     *       "items": [
+                     *         {
+                     *           "key": "signed_in",
+                     *           "required": true,
+                     *           "done": true,
+                     *           "done_at": "2026-12-01T10:00:00Z",
+                     *           "commands": []
+                     *         },
+                     *         {
+                     *           "key": "hub_login",
+                     *           "required": true,
+                     *           "done": false,
+                     *           "commands": [
+                     *             {
+                     *               "key": "install",
+                     *               "command": "curl -fsSL https://github.com/martijnspitter/ai-hub/releases/latest/download/install.sh | sh -s -- --version v0.3.4"
+                     *             },
+                     *             {
+                     *               "key": "login",
+                     *               "command": "hub login --server https://hub.acme.test"
+                     *             }
+                     *           ]
+                     *         },
+                     *         {
+                     *           "key": "runner",
+                     *           "required": true,
+                     *           "done": false,
+                     *           "commands": [
+                     *             {
+                     *               "key": "daemon_login",
+                     *               "command": "hub daemon login --server https://hub.acme.test"
+                     *             },
+                     *             {
+                     *               "key": "daemon",
+                     *               "command": "hub daemon --harness pi --server https://hub.acme.test"
+                     *             }
+                     *           ]
+                     *         },
+                     *         {
+                     *           "key": "first_message",
+                     *           "required": true,
+                     *           "done": false,
+                     *           "commands": []
+                     *         },
+                     *         {
+                     *           "key": "first_answer",
+                     *           "required": true,
+                     *           "done": false,
+                     *           "commands": []
+                     *         },
+                     *         {
+                     *           "key": "profile",
+                     *           "required": false,
+                     *           "done": false,
+                     *           "commands": [
+                     *             {
+                     *               "key": "profile",
+                     *               "command": "hub agent profile set --description \"Backend and payments of acme/api\" --server https://hub.acme.test"
+                     *             }
+                     *           ]
+                     *         },
+                     *         {
+                     *           "key": "channel",
+                     *           "required": false,
+                     *           "done": false,
+                     *           "commands": []
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Onboarding"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    dismiss_onboarding: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The checklist, dismissed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "hub_url": "https://hub.acme.test",
+                     *       "client_version": "0.3.4",
+                     *       "dismissed": true,
+                     *       "done": false,
+                     *       "visible": false,
+                     *       "items": [
+                     *         {
+                     *           "key": "signed_in",
+                     *           "required": true,
+                     *           "done": true,
+                     *           "done_at": "2026-12-01T10:00:00Z",
+                     *           "commands": []
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Onboarding"];
                 };
             };
             default: components["responses"]["Problem"];

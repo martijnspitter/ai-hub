@@ -1,5 +1,6 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { InboxEmptyView } from "@/features/onboarding";
 import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -15,7 +16,7 @@ export function InboxView() {
 		<div className="flex max-w-3xl flex-col gap-4">
 			<h1 className="font-semibold text-2xl">{translate("inbox.title")}</h1>
 			{!viewModel.loaded && <p className="text-ink-muted">{translate("inbox.loading")}</p>}
-			{viewModel.isEmpty && <p className="text-ink-muted">{translate("inbox.empty")}</p>}
+			{viewModel.isEmpty && <InboxEmptyView />}
 			{viewModel.items.length > 0 && (
 				<ul aria-label={translate("inbox.title")} className="flex flex-col gap-2">
 					{viewModel.items.map((item) => (

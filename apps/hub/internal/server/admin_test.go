@@ -174,6 +174,13 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 		t.Fatalf("revoke_runner: %s", r.Body)
 	}
 
+	// Onboarding (#260): Bob dismisses his checklist, and Anna talks to her agent, which answers.
+	if r, _ := bob.DismissOnboardingWithResponse(ctx, &client.DismissOnboardingParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("dismiss_onboarding: %s", r.Body)
+	}
+	hello := dmItem(t, anna, "anna/agent", annasAgent, "Hello agent, what does this repo do?")
+	reply(t, annasAgent, hello.ThreadId, "It's the billing service.")
+
 	before := readModels(t, pool)
 	var events, head int64
 	if err := pool.QueryRow(ctx, "SELECT count(*), max(seq) FROM events").Scan(&events, &head); err != nil {
@@ -194,7 +201,7 @@ func TestRebuildReproducesIdenticalReadModels(t *testing.T) {
 	}
 
 	r := rebuild(t, anna, "all")
-	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "tasks", "swarms"}, Events: events, Seq: head}
+	want := client.RebuiltProjections{Projections: []string{"identity", "messaging", "inbox", "asks", "sessions", "memory", "tasks", "swarms", "onboarding"}, Events: events, Seq: head}
 	if r.JSON200 == nil || !reflect.DeepEqual(*r.JSON200, want) {
 		t.Fatalf("rebuild all: %d %s, want %+v", r.StatusCode(), r.Body, want)
 	}

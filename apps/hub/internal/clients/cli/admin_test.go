@@ -20,7 +20,7 @@ func TestAdminRebuild(t *testing.T) {
 	}
 
 	code, out, errOut := run(t, "admin", "rebuild", "all")
-	if code != ExitOK || !strings.HasPrefix(out, "Rebuilt identity, messaging, inbox, asks, sessions, memory, tasks, swarms from ") {
+	if code != ExitOK || !strings.HasPrefix(out, "Rebuilt identity, messaging, inbox, asks, sessions, memory, tasks, swarms, onboarding from ") {
 		t.Fatalf("rebuild all: %d %q %q", code, out, errOut)
 	}
 	code, out, _ = run(t, "admin", "rebuild", "messaging", "--json")
@@ -31,7 +31,7 @@ func TestAdminRebuild(t *testing.T) {
 	if code != ExitOK || json.Unmarshal([]byte(out), &rebuilt) != nil || len(rebuilt.Projections) != 1 || rebuilt.Events == 0 {
 		t.Fatalf("rebuild messaging --json: %d %q", code, out)
 	}
-	if code, _, errOut = run(t, "admin", "rebuild", "nope"); code != ExitNotFound || !strings.Contains(errOut, "hint: Rebuild one of identity, messaging, inbox, asks, sessions, memory, tasks, swarms, or all.") {
+	if code, _, errOut = run(t, "admin", "rebuild", "nope"); code != ExitNotFound || !strings.Contains(errOut, "hint: Rebuild one of identity, messaging, inbox, asks, sessions, memory, tasks, swarms, onboarding, or all.") {
 		t.Fatalf("unknown projection: %d %q", code, errOut)
 	}
 	// An agent never administers the hub, not even the admin's own agent (ADR-0027).

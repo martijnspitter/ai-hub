@@ -18,7 +18,9 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 		.click();
 	await expect(page).toHaveURL(/\/me$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
-	await expect(page.getByText("No messages yet. Say hello below.")).toBeVisible();
+	await expect(
+		page.getByText("Say hello to your agent. It answers here, from your machine."),
+	).toBeVisible();
 	const conversations = page.getByRole("navigation", { name: "Conversations" });
 	await expect(conversations.getByRole("link", { name: "Anna's agent" })).toHaveAttribute(
 		"aria-current",

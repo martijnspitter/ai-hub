@@ -99,7 +99,7 @@ test("the owner writes their agent's profile from My agent, and the page follows
 	await page.goto("/agent");
 	await page.getByRole("link", { name: "Profile" }).click();
 	await expect(page.getByRole("heading", { name: "Anna's agent" })).toBeVisible();
-	await expect(page.getByText("Its owner hasn't written anything yet.")).toBeVisible();
+	await expect(page.getByText("Tell your org what your agent is good at.")).toBeVisible();
 
 	const save = page.getByRole("button", { name: "Save profile" });
 	await expect(save).toBeDisabled();
@@ -112,7 +112,7 @@ test("the owner writes their agent's profile from My agent, and the page follows
 		.toEqual([{ description: "Frontend of acme/web-app.", tags: ["web", "design-system"] }]);
 
 	// Nothing changes until the hub says so on the event stream.
-	await expect(page.getByText("Its owner hasn't written anything yet.")).toBeVisible();
+	await expect(page.getByText("Tell your org what your agent is good at.")).toBeVisible();
 	stream.publish(
 		hubEvent(1, "agent.profile_updated", "agent:agt_anna", {
 			agent_id: annasAgent.id,

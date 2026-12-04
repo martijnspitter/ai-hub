@@ -205,6 +205,19 @@ func (q *Queries) HandlesLike(ctx context.Context, base string) ([]string, error
 	return items, nil
 }
 
+const hasCLIToken = `-- name: HasCLIToken :one
+SELECT EXISTS (SELECT 1 FROM api_tokens WHERE user_id = $1 AND kind = 'person' AND name LIKE 'hub CLI%')
+`
+
+// Whether the person ever signed in with `hub login`: a person token named "hub CLI…" (the CLI's default names), even
+// if it expired or was revoked since. The onboarding checklist's "hub login" item ticks from it.
+func (q *Queries) HasCLIToken(ctx context.Context, userID string) (bool, error) {
+	row := q.db.QueryRow(ctx, hasCLIToken, userID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertAgent = `-- name: InsertAgent :exec
 INSERT INTO agents (id, kind, handle, display_name, owner_user_id, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
