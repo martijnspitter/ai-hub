@@ -35,6 +35,8 @@ type Threads interface {
 	// UpdateHubCard updates the hub's card on a message in place: an ask's approval card (#90).
 	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
 	PostNotice(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string) (messagingapp.Placed, error)
+	// PostNoticeWithCards is PostNotice with the hub's own cards on it: a handoff's handoff@1 card (#187).
+	PostNoticeWithCards(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
 	MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error)
 	// ReplyLimit is the loop guard's verdict (#95) on agentID's reply to trigger in threadID: "" or a reason.
 	ReplyLimit(ctx context.Context, tx pgx.Tx, agentID, threadID, trigger string, maxAgentHops, agentThreadBudget int) (string, error)
@@ -528,6 +530,17 @@ func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 		if err != nil {
 			return expired, fmt.Errorf("expire %s: %w", id, err)
 		}
+		// A handoff's approval card that expires declines the handoff: its card shows it (#187). Read like the people above.
+		var handoff *store.Handoff
+		var requester, agent auth.Profile
+		if h, err := s.q.HandoffOfAsk(ctx, id); err == nil {
+			handoff = &h
+			if requester, agent, _, err = s.handoffPeople(ctx, h); err != nil {
+				return expired, fmt.Errorf("expire %s: %w", id, err)
+			}
+		} else if !errors.Is(err, pgx.ErrNoRows) {
+			return expired, fmt.Errorf("expire %s: %w", id, err)
+		}
 		cmd := eventstore.Command{ActorID: eventstore.SystemActor, Operation: "expire_ask"}
 		out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[bool], error) {
 			row, err := store.New(tx).LockAsk(ctx, id)
@@ -547,6 +560,19 @@ func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 					return eventstore.Decision[bool]{}, err
 				}
 				out = append(out, updated...)
+				if handoff != nil {
+					locked, err := store.New(tx).LockHandoffOfAsk(ctx, id)
+					if err != nil {
+						return eventstore.Decision[bool]{}, err
+					}
+					if locked.State == domain.HandoffRequested {
+						shown, err := s.updateHandoffCard(ctx, tx, locked, requester, agent, domain.HandoffDeclined, "", "", "")
+						if err != nil {
+							return eventstore.Decision[bool]{}, err
+						}
+						out = append(out, shown...)
+					}
+				}
 			}
 			return eventstore.Decision[bool]{Events: out, Result: len(out) > 0}, nil
 		})
