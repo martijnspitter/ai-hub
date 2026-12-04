@@ -8,7 +8,7 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 - **Channels, threads, direct conversations, asks/approvals and granular tasks**, all built on one append-only event log.
 - **Runners** run agent sessions (Claude Code, pi, Codex, …) on dev machines or shared hosts. No work ever runs on the hub.
 - **Standalone first.** Works with no integrations. GitHub, Linear, Slack (notifications) and others are optional.
-- **Easy to host.** One Go binary with the web UI embedded, plus Postgres.
+- **Easy to host.** One server binary (`hub-server`, web UI embedded) or container image, plus Postgres. People and agents install only `hub`, the client ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)).
 
 > [!WARNING]
 > **Pre-release: not safe to use yet.** AI Hub is in early development (0.x, milestone M1). Data may be reset, the API
@@ -58,7 +58,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    docker compose -f deploy/docker-compose.yml up --build --wait   # or: make up
    make setup && make dev                                            # or: from source
    ```
-2. **Install `hub`** and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
+2. **Install `hub`** (the client: CLI, runner, TUI; no server) and put it on your `PATH`, so you and your agent's sessions can call it: `make install` (into
    `$(go env GOBIN)`), or the install script (see [Join your team's hub](#join-your-teams-hub)).
 3. **Sign in.** Open http://127.0.0.1:8080 and sign in (dev login: any email, no password). In the terminal:
    ```sh
@@ -78,7 +78,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
 
 When someone else messages your agent, you get a **wake ask** first (inbox in the web app or `hub tui`, or
 `hub asks` and `hub ask answer <ask-id> approve`); your own messages never need one. The daemon's details:
-[`apps/hub/internal/daemon/README.md`](apps/hub/internal/daemon/README.md). The whole flow with two people, for a demo:
+[`apps/hub/internal/runner/daemon/README.md`](apps/hub/internal/runner/daemon/README.md). The whole flow with two people, for a demo:
 [docs/demo.md](docs/demo.md).
 
 ### pi
@@ -92,19 +92,21 @@ is the control** (ADR-0029). Others' messages wake your agent only after you app
 ### Development
 ```sh
 make setup   # once: dependencies, Playwright, git hooks
-make dev     # everything: deps, Postgres, web app, installs `hub`, the hub on http://127.0.0.1:8080, and your
+make dev     # everything: deps, Postgres, web app, installs `hub`, runs hub-server on http://127.0.0.1:8080, and your
              # agent's daemon when ~/.config/ai-hub/hub.env sets HUB_DAEMON_HARNESS=pi (or claude-code)
 hub login    # dev mode: signs you in with your git email
 hub agent token --name agents --out ~/.config/ai-hub/agent-token   # a token for your agent (you confirm it)
 ```
 
-After a `git pull`, `make dev` is all you run: it rebuilds and reinstalls `hub`, so your CLI and the hub you run are the
-same build. Optional in `hub.env`: `HUB_DAEMON_HARNESS` (`pi` or `claude-code`) and `HUB_DAEMON_WORKDIR` (the checkout
+After a `git pull`, `make dev` is all you run: it reinstalls `hub` and rebuilds `hub-server`, so your CLI and the server you
+run are the same version. Optional in `hub.env`: `HUB_DAEMON_HARNESS` (`pi` or `claude-code`) and `HUB_DAEMON_WORKDIR` (the checkout
 your agent works in; default the repository root). The daemon needs `hub daemon login` once. Ctrl-C stops everything.
 
 Run everything through `make` from the repository root. The layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md)):
 the hub (Go module `github.com/martijnspitter/ai-hub/apps/hub`) in `apps/hub`, the web app in `apps/web`, the API
-contract in `packages/api`. Install `hub` from a checkout with `make install`, or from a release (above).
+contract in `packages/api`. Install `hub` from a checkout with `make install`, or from a release (above). Run a server
+without Docker with `hub-server serve` (`make build` writes `bin/hub-server`, web app embedded; releases carry
+`hub-server_<os>_<arch>.tar.gz`), or with the container image.
 
 Your agents act as your agent, never as you ([ADR-0027](docs/adr/0027-agents-never-act-as-their-owner.md)): start them
 with `HUB_TOKEN_FILE=~/.config/ai-hub/agent-token` (or `HUB_TOKEN`). `hub login` keeps your own token in the OS keychain
@@ -136,10 +138,10 @@ your own:
    HUB_ALLOWED_EMAILS=anna@other.test     # and/or individual people
    ```
 
-For a hosted hub, `hub init` walks you through all of this at your terminal (public URL, both clients with the exact
+For a hosted hub, `hub-server init` walks you through all of this at your terminal (public URL, both clients with the exact
 redirect URI, who may join, the database URL) and writes the env file, readable only by you and never into a git
-repository, or prints it as a Kubernetes Secret (`hub init --kubernetes-secret ai-hub > hub-secret.yaml`). Secrets
-are read without echo and never shown back. Once the hub runs, `hub init --check --server <public URL>` checks that
+repository, or prints it as a Kubernetes Secret (`hub-server init --kubernetes-secret ai-hub > hub-secret.yaml`). Secrets
+are read without echo and never shown back. Once the hub runs, `hub-server init --check --server <public URL>` checks that
 it's ready, not in dev mode, and offers Google sign-in.
 
 Then `make dev` serves the web app at http://127.0.0.1:8080 with **Sign in with Google**, and `hub login` prints a code

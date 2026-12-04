@@ -38,6 +38,7 @@ jobs:
         with:
           version: ${{ steps.tools.outputs.golangci }}
           working-directory: apps/hub
+      - run: make lint-boundaries # the hub binary links no server package (ADR-0031)
       # actionlint (workflows) and shellcheck (deploy/install.sh; preinstalled on the runner).
       - run: make lint-release
 

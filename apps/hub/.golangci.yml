@@ -23,11 +23,11 @@ linters:
         domain-is-pure:
           list-mode: strict
           files:
-            - "**/internal/modules/*/domain/**"
+            - "**/internal/server/modules/*/domain/**"
           allow:
             - $gostd
-            - github.com/martijnspitter/ai-hub/apps/hub/internal/platform/kernel
-            - github.com/martijnspitter/ai-hub/apps/hub/internal/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel
+            - github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards # the card catalog (ADR-0026): pure, stdlib and kernel only
           deny:
             - pkg: net/http
               desc: "domain is pure (ADR-0015): HTTP belongs in <module>/http"
@@ -39,21 +39,53 @@ linters:
               desc: "domain is pure (ADR-0015)"
             - pkg: log
               desc: "domain is pure (ADR-0015): return errors/events, don't log"
-            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/db
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db
               desc: "domain is pure (ADR-0015)"
-            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/eventstore
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore
               desc: "domain is pure (ADR-0015)"
-            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver
               desc: "domain is pure (ADR-0015)"
         # ADR-0016: never hand-write HTTP clients; use the generated client.
         clients-use-generated-client:
           files:
-            - "**/internal/cli/**"
-            - "**/internal/daemon/**"
-            - "**/internal/tui/**"
+            - "**/internal/clients/cli/**"
+            - "**/internal/runner/daemon/**"
+            - "**/internal/clients/tui/**"
           deny:
             - pkg: net/http
-              desc: "use the generated client in internal/client (ADR-0016)"
+              desc: "use the generated client in internal/shared/client (ADR-0016)"
+        # ADR-0031: the server, the clients and the runner don't import each other; both sides may use internal/shared. Tests
+        # are excepted (they start a server). make lint-boundaries checks the hub binary's dependency graph as well.
+        server-is-not-a-client:
+          files:
+            - "**/internal/server/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/clients
+              desc: "the server never imports client code (ADR-0031)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/runner
+              desc: "the server never imports runner code (ADR-0031)"
+        clients-do-not-ship-the-server:
+          files:
+            - "**/internal/clients/**"
+            - "**/internal/runner/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server
+              desc: "the hub binary never links server code (ADR-0031); share pure packages through internal/shared"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/migrations
+              desc: "the hub binary never links server code (ADR-0031)"
+        shared-is-neutral:
+          files:
+            - "**/internal/shared/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server
+              desc: "internal/shared holds only what both the server and the clients use (ADR-0031)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/clients
+              desc: "internal/shared holds only what both the server and the clients use (ADR-0031)"
+            - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/runner
+              desc: "internal/shared holds only what both the server and the clients use (ADR-0031)"
     revive:
       rules:
         - name: exported

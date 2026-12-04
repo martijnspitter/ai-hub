@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // TestTheHubDecidesWakeUpsAsItemsArrive covers #155: the hub decides the talk-mode wake-up as an item lands in an

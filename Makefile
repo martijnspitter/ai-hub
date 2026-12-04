@@ -3,8 +3,9 @@
 HUB_DIR := apps/hub
 GO := go -C $(HUB_DIR)
 GO_TOOL := $(GO) tool -modfile=tools/go.mod
+MODULE := github.com/martijnspitter/ai-hub/apps/hub
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
-LDFLAGS := -X github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo.version=$(VERSION)
+LDFLAGS := -X github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo.version=$(VERSION)
 PNPM := pnpm --dir apps/web
 API_SPEC := packages/api/openapi.yaml
 REDOCLY_CONFIG := packages/api/redocly.yaml
@@ -16,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: assets docker db-reset install help setup web-add check lint lint-go lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
+.PHONY: assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -33,20 +34,31 @@ web-add: ## Add web dependencies: make web-add PKG="name …" (DEV=1 for devDepe
 	@test -n "$(PKG)" || (echo 'usage: make web-add PKG="name …" [DEV=1]' && exit 2)
 	$(PNPM) add $(if $(DEV),--save-dev) $(PKG)
 
-# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/apispec) and the hub
-# skill (internal/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
+# A Go module can't embed files outside it, so the hub embeds copies (#142): the spec (internal/shared/apispec) and the hub
+# skill (internal/shared/skills). They are gitignored build output: every target that builds, tests, lints or generates Go
 # depends on assets.
 assets: ## Copy the files the hub embeds (spec, hub skill) into apps/hub (cheap: copies only)
-	cp $(API_SPEC) $(HUB_DIR)/internal/apispec/openapi.yaml
-	mkdir -p $(HUB_DIR)/internal/skills/hub
-	cp skills/hub/SKILL.md $(HUB_DIR)/internal/skills/hub/SKILL.md
+	cp $(API_SPEC) $(HUB_DIR)/internal/shared/apispec/openapi.yaml
+	mkdir -p $(HUB_DIR)/internal/shared/skills/hub
+	cp skills/hub/SKILL.md $(HUB_DIR)/internal/shared/skills/hub/SKILL.md
 
 check: lint test ## Everything CI runs, except e2e
 
-lint: lint-api lint-go lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
+lint: lint-api lint-go lint-boundaries lint-web lint-migrations lint-release ## Lint API description, Go, web, migrations and the release files
 
 lint-go: assets
 	$(GO_TOOL) golangci-lint run ./...
+
+# ADR-0031: the hub binary (CLI, runner, TUI) must not link server code. Fails if the dependency graph of ./cmd/hub
+# holds a package under internal/server or the migrations. Test dependencies don't count (go list -deps without -test).
+SERVER_PACKAGES := $(MODULE)/internal/server $(MODULE)/migrations
+lint-boundaries: assets ## Fail if the hub binary depends on a server package (ADR-0031)
+	@bad="$$($(GO) list -deps ./cmd/hub | grep -E '^($(MODULE)/migrations|$(MODULE)/internal/server)(/|$$)' || true)"; \
+	if [ -n "$$bad" ]; then \
+		echo "error: cmd/hub links server packages (ADR-0031):"; echo "$$bad" | sed 's/^/  /'; \
+		echo "hint: server code belongs behind cmd/hub-server; move what both need to internal/shared"; \
+		exit 1; \
+	fi
 
 lint-web:
 	$(PNPM) lint
@@ -100,64 +112,71 @@ test-web:
 e2e: assets ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := $(HUB_DIR)/internal/api $(HUB_DIR)/internal/client $(HUB_DIR)/internal/modules apps/web/src/shared/api
+GEN_PATHS := $(HUB_DIR)/internal/server/api $(HUB_DIR)/internal/shared/client $(HUB_DIR)/internal/server/modules apps/web/src/shared/api
 
 gen: assets ## Regenerate Go server, Go client, TS types (web) and sqlc stores (from the copied spec)
 	$(GO_TOOL) sqlc generate
-	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/apispec/openapi.yaml
-	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/apispec/openapi.yaml
+	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/shared/apispec/openapi.yaml
+	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/shared/apispec/openapi.yaml
 	pnpm exec openapi-typescript --redocly $(REDOCLY_CONFIG)
 
 gen-check: gen ## Fail if generated code is out of date (CI)
 	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }
 
-build: build-web ## Build web assets and the hub binary, with the web app embedded, into bin/
+build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
 	$(MAKE) build-go GO_TAGS=webembed
 
 # Also copies apps/web/dist into the hub's webembed package (gitignored), which embeds it with the webembed build tag.
-WEBEMBED_DIST := $(HUB_DIR)/internal/webembed/dist
+WEBEMBED_DIST := $(HUB_DIR)/internal/server/webembed/dist
 build-web:
 	$(PNPM) build
 	rm -rf $(WEBEMBED_DIST)
 	cp -R apps/web/dist $(WEBEMBED_DIST)
 
-install: assets ## Install the hub binary into $(go env GOBIN) so agents can call `hub`
+install: assets ## Install the hub binary (no server) into $(go env GOBIN) so agents can call `hub`
 	$(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
 	@command -v hub >/dev/null 2>&1 || echo "note: add $$(go env GOBIN || echo $$(go env GOPATH)/bin) to your PATH to run hub"
 
-# GO_TAGS=webembed embeds the web app that build-web copied into package webembed; without it the hub serves a "web app
-# not built" page at /.
+# bin/hub is the client (ADR-0031): it never carries web assets. GO_TAGS=webembed embeds the web app that build-web copied
+# into package webembed in bin/hub-server; without it hub-server serves a "web app not built" page at /.
 build-go: assets
-	$(GO) build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub ./cmd/hub
+	$(GO) build -trimpath -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub ./cmd/hub
+	$(GO) build -trimpath -tags "$(GO_TAGS)" -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub-server ./cmd/hub-server
 
-# Release files (.github/workflows/release.yml): hub for each platform (web embedded) as hub_<os>_<arch>.tar.gz, the
-# install script, and checksums.txt (SHA-256) over all of them.
+# Release files (.github/workflows/release.yml): hub (the client, no web app) as hub_<os>_<arch>.tar.gz and hub-server
+# (web app embedded) as hub-server_<os>_<arch>.tar.gz for each platform, the install script (installs hub only), and
+# checksums.txt (SHA-256) over all of them.
 DIST := dist
 RELEASE_PLATFORMS := darwin/arm64 darwin/amd64 linux/arm64 linux/amd64
 dist: assets build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; default: git describe)
 	rm -rf $(DIST)
 	mkdir -p $(DIST)
 	@set -e; for p in $(RELEASE_PLATFORMS); do \
-		os=$${p%/*}; arch=$${p#*/}; out=$(DIST)/hub_$${os}_$${arch}; \
-		echo "hub $(VERSION) for $$os/$$arch"; \
-		mkdir -p $$out; \
-		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -tags webembed -ldflags "-s -w $(LDFLAGS)" -o $(CURDIR)/$$out/hub ./cmd/hub; \
-		cp LICENSE $$out/; \
-		tar -C $$out -czf $$out.tar.gz hub LICENSE; \
-		rm -r $$out; \
+		os=$${p%/*}; arch=$${p#*/}; \
+		for bin in hub hub-server; do \
+			out=$(DIST)/$${bin}_$${os}_$${arch}; tags=""; \
+			[ "$$bin" = hub-server ] && tags=webembed; \
+			echo "$$bin $(VERSION) for $$os/$$arch"; \
+			mkdir -p $$out; \
+			CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch $(GO) build -trimpath -tags "$$tags" -ldflags "-s -w $(LDFLAGS)" -o $(CURDIR)/$$out/$$bin ./cmd/$$bin; \
+			cp LICENSE $$out/; \
+			tar -C $$out -czf $$out.tar.gz $$bin LICENSE; \
+			rm -r $$out; \
+		done; \
 	done
 	cp deploy/install.sh $(DIST)/
 	cd $(DIST) && shasum -a 256 *.tar.gz install.sh > checksums.txt
 
-# make dev does everything for local use: dependencies, Postgres, the web app, `hub` built once (web app embedded) and
-# installed as your CLI, so the CLI and the server are always the same build, then the hub, and your agent's daemon
-# when HUB_DAEMON_HARNESS is set in $(HUB_ENV_FILE). Ctrl-C stops both (apps/hub/scripts/dev.sh).
+# make dev does everything for local use: dependencies, Postgres, the web app, `hub` installed as your CLI, `hub-server`
+# built from the same source (web app embedded) into bin/, then the server, and your agent's daemon when
+# HUB_DAEMON_HARNESS is set in $(HUB_ENV_FILE). Ctrl-C stops both (apps/hub/scripts/dev.sh).
 DEV_ADDR ?= 127.0.0.1:8080
-dev: assets db ## Run everything locally: deps, Postgres, web app, install `hub`, hub serve --dev on :8080, your agent's daemon (HUB_DAEMON_HARNESS)
+dev: assets db ## Run everything locally: deps, Postgres, web app, install `hub`, hub-server serve --dev on :8080, your agent's daemon (HUB_DAEMON_HARNESS)
 	pnpm install --frozen-lockfile --prefer-offline --reporter=silent
 	$(MAKE) build-web
-	$(GO) install -trimpath -tags webembed -ldflags "$(LDFLAGS)" ./cmd/hub
-	@sh $(HUB_DIR)/scripts/dev.sh "$$($(GO) env GOBIN | grep . || echo $$($(GO) env GOPATH)/bin)/hub" "$(HUB_ENV_FILE)" "$(DEV_DATABASE_URL)" "$(DEV_ADDR)"
+	$(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
+	$(GO) build -trimpath -tags webembed -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub-server ./cmd/hub-server
+	@sh $(HUB_DIR)/scripts/dev.sh "$$($(GO) env GOBIN | grep . || echo $$($(GO) env GOPATH)/bin)/hub" "$(CURDIR)/bin/hub-server" "$(HUB_ENV_FILE)" "$(DEV_DATABASE_URL)" "$(DEV_ADDR)"
 
 dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; use dev login there, Google redirects back to :8080)
 	$(PNPM) dev
@@ -165,7 +184,7 @@ dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; us
 db: ## Start only Postgres (Docker), published on 127.0.0.1:55432
 	$(COMPOSE) up -d --wait postgres
 
-docker: assets ## Build the self-hosting image (web app embedded) as ai-hub:dev
+docker: assets ## Build the self-hosting image (hub-server, web app embedded) as ai-hub:dev
 	docker build -f deploy/Dockerfile -t ai-hub:dev .
 
 db-reset: ## DELETE all local hub data (dev database volume) and start fresh Postgres

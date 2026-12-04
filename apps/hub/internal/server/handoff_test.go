@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // handoffFixture is two owners with their agents, a channel, and Bob's runner (not yet reporting isolation).

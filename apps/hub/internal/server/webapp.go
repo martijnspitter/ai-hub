@@ -6,8 +6,8 @@ import (
 	"path"
 	"strings"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/httpserver"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/problem"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/problem"
 )
 
 // webNotBuilt is served at / by a hub built without the web app (see package web).

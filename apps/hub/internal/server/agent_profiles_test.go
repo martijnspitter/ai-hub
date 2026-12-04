@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func TestAgentProfilesAreWrittenByOwnersAndFoundByEveryone(t *testing.T) {

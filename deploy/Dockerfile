@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Builds the single hub binary, with the web app embedded (ADR-0014), into a minimal non-root image.
+# Builds hub-server, with the web app embedded (ADR-0031), into a minimal non-root image.
 # Multi-platform builds (the release: linux/amd64 and linux/arm64) run the build stages natively and cross-compile.
 
 # 1. Web app → apps/web/dist
@@ -13,14 +13,14 @@ RUN pnpm install --frozen-lockfile
 COPY apps/web ./apps/web
 RUN pnpm --dir apps/web build
 
-# 2. Go binary (module apps/hub) with apps/web/dist embedded by package webembed (build tag webembed), and the spec and
+# 2. hub-server (module apps/hub) with apps/web/dist embedded by package webembed (build tag webembed), and the spec and
 # hub skill copied in by `make assets` (gitignored build output, #142)
 FROM --platform=$BUILDPLATFORM golang:1.27 AS build
 WORKDIR /src/apps/hub
 COPY apps/hub/go.mod apps/hub/go.sum ./
 RUN go mod download
 COPY apps/hub ./
-COPY --from=web /src/apps/web/dist ./internal/webembed/dist
+COPY --from=web /src/apps/web/dist ./internal/server/webembed/dist
 ARG VERSION=dev
 WORKDIR /src
 COPY Makefile ./
@@ -30,12 +30,12 @@ RUN make assets
 WORKDIR /src/apps/hub
 ARG TARGETOS TARGETARCH
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -tags webembed \
-      -ldflags "-s -w -X github.com/martijnspitter/ai-hub/apps/hub/internal/platform/buildinfo.version=${VERSION}" \
-      -o /out/hub ./cmd/hub
+      -ldflags "-s -w -X github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo.version=${VERSION}" \
+      -o /out/hub-server ./cmd/hub-server
 
 FROM gcr.io/distroless/static-debian12:nonroot
-COPY --from=build /out/hub /usr/local/bin/hub
+COPY --from=build /out/hub-server /usr/local/bin/hub-server
 USER nonroot:nonroot
 EXPOSE 8080
-ENTRYPOINT ["/usr/local/bin/hub"]
+ENTRYPOINT ["/usr/local/bin/hub-server"]
 CMD ["serve"]

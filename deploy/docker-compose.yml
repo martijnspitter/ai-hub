@@ -37,7 +37,7 @@ services:
     ports:
       - "127.0.0.1:8080:8080"
     healthcheck:
-      test: ["CMD", "/usr/local/bin/hub", "healthcheck"]
+      test: ["CMD", "/usr/local/bin/hub-server", "healthcheck"]
       interval: 5s
       timeout: 4s
       retries: 12

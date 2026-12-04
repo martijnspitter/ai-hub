@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // versioned is a client that sends Hub-Client-Version: apiVersion and records the versions the hub reports.

@@ -4,7 +4,7 @@ import (
 	"context"
 	"testing"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 func startSession(t *testing.T, c *client.ClientWithResponses, threadID, harness, resumeID, holder string) client.ThreadSession {

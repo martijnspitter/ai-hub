@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/client"
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
 )
 
 // secretWord is in the questions that get deleted: it must vanish everywhere.

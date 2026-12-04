@@ -1,0 +1,498 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/spf13/cobra"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+)
+
+func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
+	var (
+		harness, home, workdir, bin, permissionMode, isolation, claudeTokenFile string
+		model, subAgentModel                                                    string
+		allowDomains                                                            []string
+		maxParallel, maxSubAgents                                               int
+		freshFor                                                                time.Duration
+	)
+	cmd := &cobra.Command{
+		Use:   "daemon [--harness pi|claude-code]",
+		Short: "Wake your agent: answer its inbox in headless pi or Claude Code sessions, one per thread",
+		Long: `Run your agent's runner (ADR-0006): take items from its inbox, ask its wake policy (and you, when the policy
+says so) whether it may wake up, and run one headless turn of the harness per thread: a new session for a new
+thread, the thread's session resumed for a follow-up. The session reads the thread with hub read and answers with
+hub reply; its own final output reaches nobody.
+
+Talking to your own agent is using its harness directly (ADR-0029): a message from you (or from your agent itself)
+wakes it in work mode, with the harness's normal tools and your own setup, in a git worktree of --home (branch
+agent/<thread>) when that is a git repo, so parallel threads don't collide. A message from anyone else wakes it in
+talk mode (read-only) in --home itself. Worktrees live in your user cache dir; those of finished sessions whose
+branch is merged or deleted are removed.
+Claude Code in work mode: your own Claude settings and permission rules apply. Headless runs can't prompt, so under
+--claude-permission-mode acceptEdits (the default) file edits are allowed and bash commands only as your allow rules
+in ~/.claude/settings.json say: allow the test and build commands your agent uses there, or opt in to
+bypassPermissions knowingly. That option applies to your own work-mode sessions only, never to talk mode.
+Isolation (ADR-0029, #152): with --isolation nono (preferred) or srt, every session that isn't your own work mode
+(today: every talk session; later work done for others) runs inside an OS sandbox: it reads the system, the harness,
+--home (the session's worktree is the only place it writes) and the agent token file, gets a HOME of its own with a
+copy of its model login (never your keychain, ~/.ssh or ~/.config), and reaches only its model provider, the hub
+(from HUB_SERVER) and --isolation-allow-domain hosts. If the sandbox can't be set up, the turn fails: it never runs
+unisolated. Install nono with: brew install nono (macOS; Linux: see nono.sh), or srt with:
+npm i -g @anthropic-ai/sandbox-runtime. Claude Code keeps its login in your keychain, out of a sandbox's reach: with
+--isolation, give it a token from claude setup-token (or an API key) in a 0600 file via --claude-token-file or
+HUB_DAEMON_CLAUDE_TOKEN_FILE, or in CLAUDE_CODE_OAUTH_TOKEN / ANTHROPIC_API_KEY. The runner reports its isolation
+(hub runners).
+Commands denied in a work turn leave the session waiting and show in the log. pi in work mode loads your own
+extensions and MCP tools like pi does when you use it directly.
+
+The daemon acts as your agent, never with your own sign-in (ADR-0027). Register this machine as a runner once:
+  hub daemon login
+  hub daemon --harness claude-code
+It then gets short-lived agent tokens with the runner's key (renewed as it runs) and reports its presence
+(working, idle, offline) and inventory (harnesses, repos as normalised remotes) to the hub; see hub runners.
+The simple path still works: with HUB_TOKEN or HUB_TOKEN_FILE set, it runs on that agent token instead
+(hub agent token --name daemon --out ~/.config/ai-hub/daemon-token), without reporting as a runner.
+Woken sessions get the agent token through HUB_TOKEN_FILE, and HUB_HARNESS, HUB_SESSION_LABEL and HUB_REPO (the
+workdir's origin remote, normalised) to say who answered and in which repo. With several runners, a thread stays
+with the runner that started its session while that runner is connected.
+
+Every harness reaches the hub through the hub CLI only (ADR-0029). In talk mode, Claude Code sessions may run bash for hub
+commands only. pi can't narrow bash, so a woken pi session has bash: your wake approval is the control
+(ADR-0029). Talk-mode pi sessions load none of your pi extensions or MCP tools.
+
+One turn per thread at a time (a message that arrives during a turn joins the thread's session in the next one),
+--max-parallel threads at once. A thread's session idle longer than --fresh-for is replaced by a new one that
+rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
+		Args: func(cmd *cobra.Command, args []string) error {
+			// `--harness --workdir x` takes the next flag as the harness and x as an argument.
+			if strings.HasPrefix(harness, "-") {
+				return &exitError{code: ExitUsage, msg: "--harness needs " + strings.Join(daemon.HarnessNames(), " or ")}
+			}
+			return cobra.NoArgs(cmd, args)
+		},
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			recipe, ok := daemon.Recipes[harness]
+			if !ok {
+				return &exitError{code: ExitUsage, msg: "unknown harness " + harness, hint: "use one of: " + strings.Join(daemon.HarnessNames(), ", ")}
+			}
+			if bin != "" {
+				recipe.Bin = bin
+			}
+			if _, err := exec.LookPath(recipe.Bin); err != nil {
+				return &exitError{code: ExitConfig, msg: fmt.Sprintf("can't find %s: %v", recipe.Bin, err), hint: "install it, or pass its path with --harness-bin"}
+			}
+			if permissionMode != "" && permissionMode != daemon.PermissionAcceptEdits && permissionMode != daemon.PermissionBypassPermissions {
+				return &exitError{code: ExitUsage, msg: "unknown --claude-permission-mode " + permissionMode, hint: "use acceptEdits or bypassPermissions"}
+			}
+			if workdir != "" {
+				home = workdir
+			}
+			sandbox, err := newSandboxConfig(cmd.Context(), isolation, recipe.Harness, claudeTokenFile, allowDomains)
+			if err != nil {
+				return err
+			}
+			dir, err := filepath.Abs(home)
+			if err != nil {
+				return &exitError{code: ExitUsage, msg: err.Error()}
+			}
+			creds, err := daemonCredentials(cmd.Context(), opts)
+			if err != nil {
+				return err
+			}
+			defer creds.cleanup()
+			s := creds.session
+			if err := requireAgent(cmd.Context(), s); err != nil {
+				return err
+			}
+			repos := workdirRepos(cmd.Context(), dir)
+			var inventory *daemon.RunnerInventory
+			if creds.runnerID != "" {
+				inventory = runnerInventory(recipe, repos)
+			}
+			repo := ""
+			if len(repos) > 0 {
+				repo = repos[0]
+			}
+			var handler slog.Handler = slog.NewTextHandler(stderr, nil)
+			if opts.json {
+				handler = slog.NewJSONHandler(stderr, nil)
+			}
+			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
+			defer stop()
+			d := daemon.New(daemon.Config{
+				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
+				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
+				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
+				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
+			})
+			return d.Run(ctx)
+		},
+	}
+	cmd.Flags().StringVar(&harness, "harness", daemon.Pi.Harness, "the harness to run: "+strings.Join(daemon.HarnessNames(), " or "))
+	cmd.Flags().StringVar(&bin, "harness-bin", "", "path to the harness's executable (default: pi or claude on PATH)")
+	cmd.Flags().StringVar(&home, "home", envOr("HUB_DAEMON_HOME", "."), "your agent's home folder: where it works from (env HUB_DAEMON_HOME; --workdir is the old name)")
+	cmd.Flags().StringVar(&permissionMode, "claude-permission-mode", envOr("HUB_DAEMON_CLAUDE_PERMISSION_MODE", ""),
+		"Claude Code's permission mode in work mode: acceptEdits (default) or bypassPermissions (env HUB_DAEMON_CLAUDE_PERMISSION_MODE)")
+	cmd.Flags().StringVar(&workdir, "workdir", "", "the old name of --home")
+	_ = cmd.Flags().MarkHidden("workdir")
+	cmd.Flags().StringVar(&isolation, "isolation", envOr("HUB_DAEMON_ISOLATION", daemon.IsolationNone),
+		"wrap sessions that aren't your own work mode in a sandbox: "+strings.Join(daemon.IsolationNames, ", ")+" (env HUB_DAEMON_ISOLATION)")
+	cmd.Flags().StringVar(&claudeTokenFile, "claude-token-file", envOr("HUB_DAEMON_CLAUDE_TOKEN_FILE", ""),
+		"with --isolation and claude-code: a file holding the token from `claude setup-token` (or an API key) (env HUB_DAEMON_CLAUDE_TOKEN_FILE)")
+	cmd.Flags().StringSliceVar(&allowDomains, "isolation-allow-domain", splitEnv("HUB_DAEMON_ISOLATION_ALLOW_DOMAINS"),
+		"a host sandboxed sessions may reach besides their model provider and the hub (repeatable)")
+	cmd.Flags().StringVar(&model, "model", envOr("HUB_DAEMON_MODEL", ""),
+		"the model your agent's own sessions run on, as the harness names it (env HUB_DAEMON_MODEL; default: the harness's own)")
+	cmd.Flags().StringVar(&subAgentModel, "sub-agent-model", envOr("HUB_DAEMON_SUB_AGENT_MODEL", ""),
+		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
+	cmd.Flags().IntVar(&maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine")
+	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
+	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
+	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
+	return cmd
+}
+
+// daemonCreds is what hub daemon acts with: an agent token from HUB_TOKEN / HUB_TOKEN_FILE, or the short-lived
+// tokens of the runner registered from this machine (hub daemon login). Woken sessions read tokenFile.
+type daemonCreds struct {
+	session   *session
+	tokenFile string
+	runnerID  string // the tokens come from this machine's runner key, so the daemon reports as that runner
+	cleanup   func()
+}
+
+// daemonCredentials picks the daemon's credentials: an explicit agent token wins (the simple path); otherwise this
+// machine's runner key for the server. Never the owner's sign-in (ADR-0027).
+func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) {
+	if os.Getenv("HUB_TOKEN") != "" || os.Getenv("HUB_TOKEN_FILE") != "" {
+		tokenFile, cleanup, err := daemonTokenFile()
+		if err != nil {
+			return daemonCreds{}, err
+		}
+		s, err := newSession(opts)
+		if err != nil {
+			cleanup()
+			return daemonCreds{}, err
+		}
+		return daemonCreds{session: s, tokenFile: tokenFile, cleanup: cleanup}, nil
+	}
+	server := serverURL(opts.server)
+	key, ok, err := runnerKeyFor(server)
+	if err != nil {
+		return daemonCreds{}, err
+	}
+	if !ok {
+		return daemonCreds{}, &exitError{
+			code: ExitUnauthenticated, msg: "hub daemon runs as your agent, not with your own sign-in",
+			hint: "register this machine as your agent's runner once: hub daemon login. " +
+				"Or give it an agent token: hub agent token --name daemon --out ~/.config/ai-hub/daemon-token, then HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon",
+		}
+	}
+	dir, err := os.MkdirTemp("", "hub-daemon-")
+	if err != nil {
+		return daemonCreds{}, err
+	}
+	cleanup := func() { _ = os.RemoveAll(dir) }
+	public, err := client.NewClientWithResponses(server+"/v1", client.WithCredentials(client.Credentials{}))
+	if err != nil {
+		cleanup()
+		return daemonCreds{}, &exitError{code: ExitUsage, msg: err.Error()}
+	}
+	tokens := daemon.NewRunnerTokens(key, public, filepath.Join(dir, "agent-token"))
+	if _, err := tokens.Token(ctx); err != nil {
+		cleanup()
+		if errors.Is(err, daemon.ErrRunnerRefused) {
+			return daemonCreds{}, &exitError{
+				code: ExitUnauthenticated, msg: "the hub refused this machine's runner " + key.RunnerID + ": it was revoked, or its key doesn't match",
+				hint: "register this machine again: hub daemon login",
+			}
+		}
+		return daemonCreds{}, unreachable(server, err)
+	}
+	s, err := openSessionOf(opts, server, client.Credentials{
+		TokenSource: tokens.Token, Harness: os.Getenv("HUB_HARNESS"), Label: os.Getenv("HUB_SESSION_LABEL"),
+	}, true)
+	if err != nil {
+		cleanup()
+		return daemonCreds{}, err
+	}
+	return daemonCreds{session: s, tokenFile: filepath.Join(dir, "agent-token"), runnerID: key.RunnerID, cleanup: cleanup}, nil
+}
+
+// daemonTokenFile is the file holding the agent token for woken sessions: HUB_TOKEN_FILE, or a private copy of
+// HUB_TOKEN removed when the daemon stops. The daemon never runs on the owner's sign-in (ADR-0027).
+func daemonTokenFile() (path string, cleanup func(), err error) {
+	if os.Getenv("HUB_TOKEN") == "" {
+		if path = os.Getenv("HUB_TOKEN_FILE"); path != "" {
+			abs, err := filepath.Abs(path)
+			return abs, func() {}, err
+		}
+		return "", nil, &exitError{
+			code: ExitUnauthenticated, msg: "hub daemon runs with your agent's token, not your own sign-in",
+			hint: "mint one: hub agent token --name daemon --out ~/.config/ai-hub/daemon-token, then run HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon",
+		}
+	}
+	dir, err := os.MkdirTemp("", "hub-daemon-")
+	if err != nil {
+		return "", nil, err
+	}
+	path = filepath.Join(dir, "agent-token")
+	if err := writeSecretFile(path, os.Getenv("HUB_TOKEN")+"\n"); err != nil {
+		_ = os.RemoveAll(dir)
+		return "", nil, err
+	}
+	return path, func() { _ = os.RemoveAll(dir) }, nil
+}
+
+// requireAgent fails unless the token acts as an agent.
+func requireAgent(ctx context.Context, s *session) error {
+	resp, err := s.api.GetMeWithResponse(ctx, &client.GetMeParams{})
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if resp.JSON200 == nil {
+		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	if resp.JSON200.ActingAs.Type != client.ActorTypeAgent {
+		return &exitError{
+			code: ExitForbidden, msg: "this token acts as " + resp.JSON200.ActingAs.DisplayName + ", not as an agent",
+			hint: "give hub daemon an agent token (HUB_TOKEN_FILE): hub agent token --name daemon --out <file>",
+		}
+	}
+	return nil
+}
+
+func newSessionsCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var (
+		thread string
+		all    bool
+		key    string
+	)
+	cmd := &cobra.Command{
+		Use:   "sessions [--thread msg_…] [--all]",
+		Short: "List your agent's thread sessions: which harness session answers which thread",
+		Long: `List your agent's thread sessions, newest first (ADR-0006): each thread hub daemon woke your agent for has one
+session, resumed for every follow-up. Without --all, ended sessions are left out. Works with your own sign-in
+(your agent's sessions) and with the agent token.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			params := &client.ListThreadSessionsParams{}
+			if thread != "" {
+				root, err := threadRoot(cmd.Context(), s, thread)
+				if err != nil {
+					return err
+				}
+				params.ThreadId = &root
+			}
+			if all {
+				states := []client.ThreadSessionState{
+					client.ThreadSessionStateStarting, client.ThreadSessionStateWorking, client.ThreadSessionStateWaiting,
+					client.ThreadSessionStateIdle, client.ThreadSessionStateEnded,
+				}
+				params.State = &states
+			}
+			resp, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), params)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			return renderSessions(stdout, resp.JSON200.Data)
+		},
+	}
+	cmd.Flags().StringVar(&thread, "thread", "", "only this thread's sessions (any msg_… id in it)")
+	cmd.Flags().BoolVar(&all, "all", false, "include ended sessions")
+
+	restart := &cobra.Command{
+		Use:   "restart <thread-id>",
+		Short: "End a thread's session: its next wake-up starts a new one that rereads the thread",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			root, err := threadRoot(cmd.Context(), s, args[0])
+			if err != nil {
+				return err
+			}
+			list, err := s.api.ListThreadSessionsWithResponse(cmd.Context(), &client.ListThreadSessionsParams{ThreadId: &root})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if list.JSON200 == nil {
+				return problemError(list.ApplicationproblemJSONDefault, list.StatusCode())
+			}
+			if len(list.JSON200.Data) == 0 {
+				return &exitError{code: ExitNotFound, msg: "thread " + root + " has no open session", hint: "its next wake-up starts one; see hub sessions --all"}
+			}
+			resp, err := s.api.ReleaseThreadSessionWithResponse(cmd.Context(), list.JSON200.Data[0].Id,
+				&client.ReleaseThreadSessionParams{IdempotencyKey: newKey(key)},
+				client.ReleaseThreadSessionRequest{State: client.ReleaseThreadSessionStateEnded})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			if opts.json {
+				return encode(stdout, resp.JSON200)
+			}
+			_, err = fmt.Fprintf(stdout, "Ended session %s of thread %s; the next wake-up starts a new one.\n", resp.JSON200.Id, root)
+			return err
+		},
+	}
+	restart.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	cmd.AddCommand(restart)
+	return cmd
+}
+
+func renderSessions(w io.Writer, list []client.ThreadSession) error {
+	if len(list) == 0 {
+		_, err := fmt.Fprintln(w, "No thread sessions.")
+		return err
+	}
+	for _, s := range list {
+		repo, held := "", ""
+		if s.Repo != nil {
+			repo = " · " + client.ShortRepo(*s.Repo)
+		}
+		if s.Holder != nil {
+			held = " · held by " + *s.Holder
+		}
+		_, _ = fmt.Fprintf(w, "%s · thread %s · %s %s%s · %s · %s%s · resume id %s\n", s.Id, s.ThreadId, s.Harness, s.Mode, repo, s.State,
+			when(&s.UpdatedAt), held, s.ResumeId)
+	}
+	return nil
+}
+
+// envOr is the environment variable's value, or fallback when it is unset or empty.
+func envOr(name, fallback string) string {
+	if v := os.Getenv(name); v != "" {
+		return v
+	}
+	return fallback
+}
+
+func splitEnv(name string) []string {
+	var out []string
+	for _, v := range strings.Split(os.Getenv(name), ",") {
+		if v = strings.TrimSpace(v); v != "" {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// sandboxConfig is the daemon's isolation, checked at start.
+type sandboxConfig struct {
+	name, version    string
+	claudeCredential string // "VAR=value"; never printed
+}
+
+// newSandboxConfig checks that the chosen sandbox is installed, reads its version and, for Claude Code, the
+// credential it runs with inside it. Anything missing fails the start with a hint: isolation never silently drops.
+func newSandboxConfig(ctx context.Context, name, harness, claudeTokenFile string, allowDomains []string) (sandboxConfig, error) {
+	switch name {
+	case daemon.IsolationNone:
+		return sandboxConfig{name: name}, nil
+	case daemon.IsolationNono, daemon.IsolationSrt:
+	default:
+		return sandboxConfig{}, &exitError{code: ExitUsage, msg: "unknown --isolation " + name, hint: "use one of: " + strings.Join(daemon.IsolationNames, ", ")}
+	}
+	bin, err := exec.LookPath(name)
+	if err != nil {
+		hint := "install it with brew install nono (see nono.sh), or choose --isolation srt"
+		if name == daemon.IsolationSrt {
+			hint = "install it with npm i -g @anthropic-ai/sandbox-runtime, or choose --isolation nono"
+		}
+		return sandboxConfig{}, &exitError{code: ExitConfig, msg: "can't find " + name + ": " + err.Error(), hint: hint}
+	}
+	out, _ := exec.CommandContext(ctx, bin, "--version").Output()
+	cfg := sandboxConfig{name: name, version: lastField(string(out))}
+	if harness != "claude-code" {
+		return cfg, nil
+	}
+	cred, err := claudeCredential(claudeTokenFile)
+	if err != nil {
+		return sandboxConfig{}, err
+	}
+	cfg.claudeCredential = cred
+	return cfg, nil
+}
+
+func lastField(s string) string {
+	f := strings.Fields(s)
+	if len(f) == 0 {
+		return ""
+	}
+	v := f[len(f)-1]
+	if len(v) > 50 {
+		return ""
+	}
+	return v
+}
+
+// claudeCredential is what a sandboxed Claude Code session logs in with: the file's token, else the daemon's
+// environment. A token file must be readable by its owner only.
+func claudeCredential(file string) (string, error) {
+	hint := "run claude setup-token, save the token in a file (chmod 600) and pass it with --claude-token-file or HUB_DAEMON_CLAUDE_TOKEN_FILE"
+	token := ""
+	switch {
+	case file != "":
+		info, err := os.Stat(file)
+		if err != nil {
+			return "", &exitError{code: ExitConfig, msg: "can't read the Claude token file: " + err.Error(), hint: hint}
+		}
+		if info.Mode().Perm()&0o077 != 0 {
+			return "", &exitError{code: ExitConfig, msg: "the Claude token file is readable by others", hint: "chmod 600 " + file}
+		}
+		raw, err := os.ReadFile(file)
+		if err != nil {
+			return "", &exitError{code: ExitConfig, msg: "can't read the Claude token file: " + err.Error(), hint: hint}
+		}
+		token = strings.TrimSpace(string(raw))
+	case os.Getenv("CLAUDE_CODE_OAUTH_TOKEN") != "":
+		return "CLAUDE_CODE_OAUTH_TOKEN=" + os.Getenv("CLAUDE_CODE_OAUTH_TOKEN"), nil
+	case os.Getenv("ANTHROPIC_API_KEY") != "":
+		return "ANTHROPIC_API_KEY=" + os.Getenv("ANTHROPIC_API_KEY"), nil
+	}
+	if token == "" {
+		return "", &exitError{code: ExitConfig, msg: "isolated Claude Code sessions need their own login: your keychain is out of the sandbox's reach", hint: hint}
+	}
+	if strings.HasPrefix(token, "sk-ant-api") {
+		return "ANTHROPIC_API_KEY=" + token, nil
+	}
+	return "CLAUDE_CODE_OAUTH_TOKEN=" + token, nil
+}
+
+// swarmKeyFile is where the daemon remembers the swarm keys it issued (their SHA-256 only), so a restart keeps running
+// the sub-agents of its swarms (#175). Empty when there is no user cache directory: then a restart forgets them.
+func swarmKeyFile() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "ai-hub", "swarm-keys.json")
+}

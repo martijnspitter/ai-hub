@@ -21,7 +21,8 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 ├── AGENTS.md                 # rules for agents (CLAUDE.md symlinks to it)
 ├── apps/
 │   ├── hub/                  # the Go module (github.com/martijnspitter/ai-hub/apps/hub)
-│   │   ├── cmd/hub/          # single Go binary: serve | daemon | tui | cli commands (D32)
+│   │   ├── cmd/hub/          # client binary: daemon | tui | cli commands (D32, ADR-0031)
+│   │   ├── cmd/hub-server/   # server binary: serve | healthcheck | init (ADR-0031)
 │   │   ├── internal/
 │   │   │   ├── platform/     # cross-cutting infra: config, log, db, eventstore, http, auth, sse, secretguard
 │   │   │   ├── modules/      # one folder per bounded context (§3)
@@ -40,9 +41,13 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 └── docs/                     # exploration, domain model, ADRs
 ```
 
-## 2. Binaries (D32)
+## 2. Binaries (D32, superseded by ADR-0031)
 
-**Proposal: one binary `hub`** with subcommands: `hub serve` (server + embedded web), `hub daemon` (hubd),
+> Since [ADR-0031](../adr/0031-the-server-never-ships-in-the-client.md) there are two binaries: `hub` (CLI, `hub daemon`, `hub tui`) and
+> `hub-server` (`serve`, `healthcheck`, `init`). The proposal below is kept as history; `internal/` is grouped into
+> `server/`, `runner/`, `clients/` and `shared/`, and the paths in the tree above predate that.
+
+**Proposal: one binary `hub`** with subcommands: `hub-server serve` (server + embedded web), `hub daemon` (hubd),
 `hub tui`, and `hub post|read|ask|inbox|tasks …` (CLI).
 - Decided: one binary.
 - Pros: one download, one version, one install story ("install `hub`, run `hub login`").
@@ -66,7 +71,7 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
   ```
 
 ### Dependency rules (enforced by `go-arch-lint` / depguard in CI)
-- `domain` imports only stdlib + `apps/hub/internal/platform/kernel` (ids, time, errors). Never `store`, `http`, or other modules.
+- `domain` imports only stdlib + `apps/hub/internal/shared/kernel` (ids, time, errors). Never `store`, `http`, or other modules.
 - A module never imports another module's `store` or `domain`. Cross-module interaction goes through **events**
   (projectors/reactors) or a module's exported `app` interface.
 - `http` handlers contain no business logic: decode → call `app` → encode.
@@ -98,7 +103,7 @@ async reactors (own checkpoint per reactor, at-least-once, idempotent):
 | HTTP | stdlib `net/http` (Go 1.22+ routing) | no framework lock-in |
 | API codegen | `oapi-codegen` (strict server + client) | spec-first, typed handlers, typed Go client for CLI/hubd/TUI |
 | DB | `pgx/v5` + `sqlc` | typed SQL, no ORM |
-| Migrations | `goose`, embedded | runs on `hub serve` start |
+| Migrations | `goose`, embedded | runs on `hub-server serve` start |
 | Logging | `log/slog` (JSON in prod) | stdlib |
 | Config | env + optional file, one typed struct, validated at startup | fail fast on bad config |
 | CLI / TUI | `cobra`, Bubble Tea + Lip Gloss | standard |
@@ -229,7 +234,7 @@ Tailwind + Radix, remark/rehype (sanitized).
 - **i18n from day 1** (D39): English only for now, but every user-facing string goes through `translate()` with a real key. No hardcoded copy.
 
 ## 6. Go clients: CLI, hubd, TUI
-- All three use `apps/hub/internal/client`, generated from the same spec. They never handwrite HTTP.
+- All three use `apps/hub/internal/shared/client`, generated from the same spec. They never handwrite HTTP.
 - CLI: every command supports `--json`, has stable exit codes (`0` ok, `2` usage, `3` not found, `4` conflict, `5` blocked by policy,
   `6` secret detected, …), and prints API `hint`s to stderr.
 - `hubd`: harness adapters behind one interface (`Start`, `Resume`, `Stop`, `State`). Claude Code first, then pi and Codex.

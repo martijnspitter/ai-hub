@@ -4,14 +4,14 @@ sql:
   - engine: postgresql
     schema: migrations
     queries:
-      - internal/modules/identity/store/queries.sql
-      - internal/modules/identity/store/profiles.sql
-      - internal/modules/identity/store/runners.sql
-      - internal/modules/identity/store/agent_profiles.sql
+      - internal/server/modules/identity/store/queries.sql
+      - internal/server/modules/identity/store/profiles.sql
+      - internal/server/modules/identity/store/runners.sql
+      - internal/server/modules/identity/store/agent_profiles.sql
     gen:
       go:
         package: store
-        out: internal/modules/identity/store
+        out: internal/server/modules/identity/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -28,11 +28,11 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/messaging/store/queries.sql
+    queries: internal/server/modules/messaging/store/queries.sql
     gen:
       go:
         package: store
-        out: internal/modules/messaging/store
+        out: internal/server/modules/messaging/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -49,11 +49,11 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/inbox/store/queries.sql
+    queries: internal/server/modules/inbox/store/queries.sql
     gen:
       go:
         package: store
-        out: internal/modules/inbox/store
+        out: internal/server/modules/inbox/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -71,12 +71,12 @@ sql:
   - engine: postgresql
     schema: migrations
     queries:
-      - internal/modules/asks/store/queries.sql
-      - internal/modules/asks/store/handoffs.sql
+      - internal/server/modules/asks/store/queries.sql
+      - internal/server/modules/asks/store/handoffs.sql
     gen:
       go:
         package: store
-        out: internal/modules/asks/store
+        out: internal/server/modules/asks/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -93,11 +93,11 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/sessions/store/queries.sql
+    queries: internal/server/modules/sessions/store/queries.sql
     gen:
       go:
         package: store
-        out: internal/modules/sessions/store
+        out: internal/server/modules/sessions/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -114,11 +114,11 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/swarms/store/queries.sql
+    queries: internal/server/modules/swarms/store/queries.sql
     gen:
       go:
         package: store
-        out: internal/modules/swarms/store
+        out: internal/server/modules/swarms/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -135,11 +135,11 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/memory/store/queries.sql
+    queries: internal/server/modules/memory/store/queries.sql
     gen:
       go:
         package: store
-        out: internal/modules/memory/store
+        out: internal/server/modules/memory/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen
@@ -156,11 +156,11 @@ sql:
               pointer: true
   - engine: postgresql
     schema: migrations
-    queries: internal/modules/tasks/store/queries.sql
+    queries: internal/server/modules/tasks/store/queries.sql
     gen:
       go:
         package: store
-        out: internal/modules/tasks/store
+        out: internal/server/modules/tasks/store
         output_db_file_name: db.gen.go
         output_models_file_name: models.gen.go
         output_files_suffix: .gen

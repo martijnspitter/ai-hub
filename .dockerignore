@@ -12,4 +12,4 @@ apps/hub/tools
 apps/web/dist
 apps/web/playwright-report
 apps/web/test-results
-apps/hub/internal/webembed/dist
+apps/hub/internal/server/webembed/dist

@@ -23,7 +23,7 @@ Change it first; never hand-write routes or clients.
 `info.version` is the API version (semver). Clients send the one they were built against as `Hub-Client-Version`,
 and the hub refuses an incompatible one with 409 `client_incompatible` before the operation runs
 (`apps/hub/internal/server/api.go` → `requireCompatibleClient`; the CLI exits with code 12). Compatible means the same major
-version, and before 1.0 also the same minor (`apps/hub/internal/platform/buildinfo.APICompatible`). So, in the PR that makes the change:
+version, and before 1.0 also the same minor (`apps/hub/internal/shared/buildinfo.APICompatible`). So, in the PR that makes the change:
 - **Breaking** (removing or renaming an operation, field or enum value, a new required input, changed meaning): bump
   the minor while we're at 0.x (`0.1.3` → `0.2.0`), the major from 1.0.
 - **Additive** (a new operation, optional field or enum value clients may ignore): bump the patch at 0.x, the minor from 1.0.
@@ -34,7 +34,7 @@ version, and before 1.0 also the same minor (`apps/hub/internal/platform/buildin
 ## Browser sessions and CSRF (`cookieAuth`)
 The web app authenticates with the `hub_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/v1`, `Secure` outside dev
 mode), set by `create_dev_session` or `finish_google_login` and cleared by `delete_session`. It holds an API token from the same hashed token
-store as `hub login`; `apps/hub/internal/modules/identity/httpapi.Authenticate` resolves it. Rules:
+store as `hub login`; `apps/hub/internal/server/modules/identity/httpapi.Authenticate` resolves it. Rules:
 - **CSRF: a custom header.** An unsafe request (POST, PUT, PATCH, DELETE) that carries the cookie must send
   `Hub-CSRF: 1`, or it fails with 403 `csrf_header_missing`. Browsers only send custom headers cross-origin after a CORS
   preflight, and the hub grants none. The web's API client sends it on every request.
@@ -58,7 +58,7 @@ middleware hides; ours writes each SSE frame and flushes it with `http.ResponseC
 - Errors after the first byte can't become a problem response: the stream just ends and the client resumes from its
   last `seq`. Validate everything (auth, `Last-Event-ID`) before returning the response object.
 - `http.Server.Shutdown` doesn't cancel request contexts, so long-lived handlers also return on `httpserver.Stopping(ctx)`.
-- Clients read it with `client.FollowEvents` (`apps/hub/internal/client/events.go`); the generated `StreamEventsWithResponse`
+- Clients read it with `client.FollowEvents` (`apps/hub/internal/shared/client/events.go`); the generated `StreamEventsWithResponse`
   would wait for the body to end. Browsers' `EventSource` can't send `Authorization`: the web app uses the cookie.
 - Events with a scope other than `org` are delivered only if `auth.Visibility` (wired in `apps/hub/internal/server/server.go`)
   says the actor may see them.
@@ -66,7 +66,7 @@ middleware hides; ours writes each SSE frame and flushes it with `http.ResponseC
 ## Cards (ADR-0026)
 The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCardV1`). Adding a type or version:
 1. Add its schema with `x-card`, limits and `examples`, and list it in the `anyOf` of `CardInput.data` and `Card.data`.
-2. Add its entry to `apps/hub/internal/cards` (`catalog`: the schema name, a check that mirrors the schema and refuses control
+2. Add its entry to `apps/hub/internal/shared/cards` (`catalog`: the schema name, a check that mirrors the schema and refuses control
    characters, and its text version). `TestCatalogMatchesTheSpec` fails until spec and catalog agree.
 3. Add its component in the web (`shared/ui`, picked by `type@version` in `features/chat/views/card.view.tsx`);
    other clients print `text`, which the hub renders.
@@ -77,5 +77,5 @@ The card catalog is the schemas marked `x-card: <type>@<version>` (e.g. `FactsCa
 - **Quote YAML strings that contain `: `** (e.g. a description containing `Authorization: Bearer <token>` must be in double quotes).
 - Property names and `operationId`s must be snake_case; Redocly enforces it (`/redocly.yaml`).
 - Never edit `*.gen.*` files; `make gen-check` fails CI on drift.
-- The hub embeds a copy of the document (`apps/hub/internal/apispec`, written by `make assets`, gitignored; a Go module can't embed files
+- The hub embeds a copy of the document (`apps/hub/internal/shared/apispec`, written by `make assets`, gitignored; a Go module can't embed files
   outside it) and serves it at `GET /v1/openapi.json`. Edit `openapi.yaml` here, never the copy.

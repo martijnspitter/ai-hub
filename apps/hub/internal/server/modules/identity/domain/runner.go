@@ -1,0 +1,280 @@
+package domain
+
+import (
+	"encoding/base64"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+)
+
+// Runners (#11, ADR-0006): the machines that run an agent's sessions. The owner registers one with its Ed25519
+// public key (`hub daemon login`); the runner then trades signed assertions for short-lived agent tokens, reports
+// its presence and inventory, and stops working the moment it is revoked.
+
+// Runner event types.
+const (
+	TypeRunnerRegistered        = "runner.registered"
+	TypeRunnerPresenceChanged   = "runner.presence_changed"
+	TypeRunnerInventoryReported = "runner.inventory_reported"
+	TypeRunnerRevoked           = "runner.revoked"
+)
+
+// Presence of a runner, and of an agent through its runners.
+const (
+	PresenceWorking = "working" // connected, running at least one turn
+	PresenceIdle    = "idle"    // connected, nothing running
+	PresenceOffline = "offline" // not connected
+)
+
+// Inventory limits.
+const (
+	MaxRunnerHarnesses = 20
+	MaxRunnerRepos     = 200
+)
+
+// RunnerRegistered records that an owner registered a runner for their personal agent with its public key.
+type RunnerRegistered struct {
+	RunnerID  string `json:"runner_id"`
+	AgentID   string `json:"agent_id"`
+	UserID    string `json:"user_id"`
+	Name      string `json:"name"`
+	PublicKey string `json:"public_key"` // Ed25519, base64url without padding
+}
+
+// EventType implements kernel.Event.
+func (RunnerRegistered) EventType() string { return TypeRunnerRegistered }
+
+// RunnerPresenceChanged records that a runner connected (idle or working), changed between them, or disconnected
+// (offline: it said so, it stopped reporting, or it was revoked).
+type RunnerPresenceChanged struct {
+	RunnerID string `json:"runner_id"`
+	AgentID  string `json:"agent_id"`
+	Presence string `json:"presence"`
+}
+
+// EventType implements kernel.Event.
+func (RunnerPresenceChanged) EventType() string { return TypeRunnerPresenceChanged }
+
+// RunnerInventoryReported records what a runner can run: its harnesses and its repos, as normalised remotes only
+// (never local paths, ADR-0013).
+type RunnerInventoryReported struct {
+	RunnerID  string   `json:"runner_id"`
+	AgentID   string   `json:"agent_id"`
+	Harnesses []string `json:"harnesses"`
+	Repos     []string `json:"repos"`
+	// Isolation is the sandbox the runner wraps sessions in (#152): none, nono or srt; absent before #152: none.
+	Isolation        string `json:"isolation,omitempty"`
+	IsolationVersion string `json:"isolation_version,omitempty"`
+}
+
+// EventType implements kernel.Event.
+func (RunnerInventoryReported) EventType() string { return TypeRunnerInventoryReported }
+
+// RunnerRevoked records that a runner was revoked: by its owner, or because an admin deactivated its owner or
+// revoked all their credentials. Its tokens stop working at once and it can't get new ones.
+type RunnerRevoked struct {
+	RunnerID string `json:"runner_id"`
+	AgentID  string `json:"agent_id"`
+}
+
+// EventType implements kernel.Event.
+func (RunnerRevoked) EventType() string { return TypeRunnerRevoked }
+
+// Runner is what runner decisions need to know about one.
+type Runner struct {
+	Exists           bool
+	ID               string
+	AgentID          string
+	Presence         string
+	Revoked          bool
+	Harnesses        []string
+	Repos            []string
+	Isolation        string
+	IsolationVersion string
+}
+
+// Errors of runners.
+var (
+	ErrRunnerNotFound = kernel.NotFound("runner_not_found", "your agent has no runner with this id",
+		"List your agent's runners with `hub runners` (GET /v1/runners).")
+	ErrRunnerTokenRequired = kernel.Forbidden("runner_token_required", "only a runner reports its status, with a token it got for its key",
+		"Run `hub daemon login` once, then `hub daemon`: it gets its tokens from its key and reports for itself.")
+	ErrIsolatedRunnerRequired = kernel.Conflict("isolated_runner_required",
+		"the agent has no connected runner that reports isolation, so it can't do work for someone else",
+		"Its owner starts `hub daemon --isolation nono` (or srt) on a machine, then accepts the handoff as work. Until then answer it as talk only.")
+	errInvalidRunnerName = kernel.Invalid("invalid_runner_name", "a runner's name must be 1–100 printable characters",
+		"Name the machine, e.g. hub daemon on anna-mbp.")
+	errInvalidPublicKey = kernel.Invalid("invalid_public_key", "the public key must be an Ed25519 key, base64url without padding",
+		"Send the 32-byte public key of the runner's Ed25519 keypair; the private key never leaves the runner.")
+	errInvalidPresence = kernel.Invalid("invalid_presence", "a runner reports working, idle or offline",
+		"Report working while a turn runs, idle otherwise, and offline when it stops.")
+	errInvalidRunnerHarness = kernel.Invalid("invalid_harness", "a harness must be a short lowercase name, at most 20 of them",
+		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
+	errInvalidIsolation = kernel.Invalid("invalid_isolation", "a runner's isolation is none, nono or srt, with a version of at most 50 characters",
+		"Report the sandbox hub daemon --isolation wraps sessions in, and its version.")
+	errInvalidRepo = kernel.Invalid("invalid_repo", "a repo must be a normalised git remote (host/owner/name), at most 200 of them",
+		"Report e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
+)
+
+// NewRunner is an owner's request to register a runner for their personal agent.
+type NewRunner struct {
+	RunnerID  string
+	AgentID   string
+	UserID    string
+	Name      string
+	PublicKey string
+}
+
+// RegisterRunner registers a runner for the owner's personal agent with its public key. It starts offline.
+func RegisterRunner(in NewRunner) ([]kernel.Event, error) {
+	name := strings.TrimSpace(in.Name)
+	if !printableUpTo(name, 100) {
+		return nil, errInvalidRunnerName
+	}
+	if !ValidPublicKey(in.PublicKey) {
+		return nil, errInvalidPublicKey
+	}
+	return []kernel.Event{
+		RunnerRegistered{RunnerID: in.RunnerID, AgentID: in.AgentID, UserID: in.UserID, Name: name, PublicKey: in.PublicKey},
+	}, nil
+}
+
+// ValidPublicKey reports whether key is a 32-byte Ed25519 public key in base64url without padding.
+func ValidPublicKey(key string) bool {
+	raw, err := base64.RawURLEncoding.DecodeString(key)
+	return err == nil && len(raw) == 32
+}
+
+// Inventory is what a runner reports it can run. Nil fields leave what it reported before.
+type Inventory struct {
+	Harnesses []string
+	Repos     []string
+	// Isolation (none, nono or srt) and its version; "" leaves what it reported before.
+	Isolation        string
+	IsolationVersion string
+}
+
+// Isolations a runner may report (#152).
+const (
+	IsolationNone = "none"
+	IsolationNono = "nono"
+	IsolationSrt  = "srt"
+)
+
+var isolationVersionPattern = regexp.MustCompile(`^[0-9A-Za-z.+_-]{0,50}$`)
+
+// ReportStatus records a runner's presence (working, idle or offline) and, when given, its inventory. Only changes
+// are recorded: a report that changes nothing is a heartbeat.
+func ReportStatus(r Runner, presence string, inv Inventory) ([]kernel.Event, error) {
+	if !r.Exists || r.Revoked {
+		return nil, ErrRunnerNotFound
+	}
+	if presence != PresenceWorking && presence != PresenceIdle && presence != PresenceOffline {
+		return nil, errInvalidPresence
+	}
+	harnesses, repos := r.Harnesses, r.Repos
+	if inv.Harnesses != nil {
+		if harnesses = normalizeList(inv.Harnesses); len(harnesses) > MaxRunnerHarnesses || !all(harnesses, harnessPattern.MatchString) {
+			return nil, errInvalidRunnerHarness
+		}
+	}
+	if inv.Repos != nil {
+		if repos = normalizeList(inv.Repos); len(repos) > MaxRunnerRepos || !all(repos, kernel.ValidRepo) {
+			return nil, errInvalidRepo
+		}
+	}
+	isolation, version := r.Isolation, r.IsolationVersion
+	if inv.Isolation != "" {
+		if !slices.Contains([]string{IsolationNone, IsolationNono, IsolationSrt}, inv.Isolation) || !isolationVersionPattern.MatchString(inv.IsolationVersion) {
+			return nil, errInvalidIsolation
+		}
+		isolation, version = inv.Isolation, inv.IsolationVersion
+	}
+	var out []kernel.Event
+	if !slices.Equal(harnesses, r.Harnesses) || !slices.Equal(repos, r.Repos) || isolation != r.Isolation || version != r.IsolationVersion {
+		out = append(out, RunnerInventoryReported{
+			RunnerID: r.ID, AgentID: r.AgentID, Harnesses: orEmpty(harnesses), Repos: orEmpty(repos),
+			Isolation: isolation, IsolationVersion: version,
+		})
+	}
+	if presence != r.Presence {
+		out = append(out, RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: presence})
+	}
+	return out, nil
+}
+
+// MarkOffline records that a connected runner stopped reporting. An offline or revoked one changes nothing.
+func MarkOffline(r Runner) []kernel.Event {
+	if !r.Exists || r.Revoked || r.Presence == PresenceOffline {
+		return nil
+	}
+	return []kernel.Event{RunnerPresenceChanged{RunnerID: r.ID, AgentID: r.AgentID, Presence: PresenceOffline}}
+}
+
+// RevokeRunner revokes a runner. Revoking a revoked runner changes nothing.
+func RevokeRunner(r Runner) ([]kernel.Event, error) {
+	if !r.Exists {
+		return nil, ErrRunnerNotFound
+	}
+	if r.Revoked {
+		return nil, nil
+	}
+	return []kernel.Event{RunnerRevoked{RunnerID: r.ID, AgentID: r.AgentID}}, nil
+}
+
+// AgentPresence is an agent's presence through its runners: working if one of them is, else idle if one is
+// connected, else offline.
+func AgentPresence(runners []string) string {
+	switch {
+	case slices.Contains(runners, PresenceWorking):
+		return PresenceWorking
+	case slices.Contains(runners, PresenceIdle):
+		return PresenceIdle
+	}
+	return PresenceOffline
+}
+
+var harnessPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+
+// normalizeList trims, sorts and deduplicates.
+func normalizeList(in []string) []string {
+	out := make([]string, 0, len(in))
+	for _, s := range in {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+func orEmpty(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
+}
+
+func all(list []string, ok func(string) bool) bool {
+	for _, s := range list {
+		if !ok(s) {
+			return false
+		}
+	}
+	return true
+}
+
+// printableUpTo reports whether s has 1 to max characters and no control characters.
+func printableUpTo(s string, maxLen int) bool {
+	n := 0
+	for _, r := range s {
+		if unicode.IsControl(r) {
+			return false
+		}
+		n++
+	}
+	return n >= 1 && n <= maxLen
+}

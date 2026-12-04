@@ -5,7 +5,7 @@ session on Bob's laptop reads the thread and answers as Bob's agent, and Anna's 
 Bob's own messages to his agent need no approval, and two agents that keep answering each other are stopped by the hub.
 
 The same flow runs in CI without a model: `TestMVPDemo` in
-[`apps/hub/internal/daemon/demo_test.go`](../apps/hub/internal/daemon/demo_test.go) (`make test-go`), with a fake
+[`apps/hub/internal/runner/daemon/demo_test.go`](../apps/hub/internal/runner/daemon/demo_test.go) (`make test-go`), with a fake
 harness that replies in the thread. This page is the manual version, with real Claude Code and pi.
 
 ## Before you start

@@ -1,0 +1,258 @@
+// Package domain holds the inbox rules: who a posted message needs the attention of, and the life of an
+// inbox item (pending → delivered → acked → done, or dismissed). Pure: no IO.
+package domain
+
+import (
+	"encoding/json"
+	"slices"
+	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
+)
+
+// Event types.
+const (
+	TypeItemCreated   = "inbox.item_created"
+	TypeItemDelivered = "inbox.item_delivered"
+	TypeItemAcked     = "inbox.item_acked"
+	TypeItemDone      = "inbox.item_done"
+	TypeItemDismissed = "inbox.item_dismissed"
+)
+
+// Kinds of item: why the recipient's attention is needed.
+const (
+	KindMention = "mention" // they were @mentioned
+	KindDM      = "dm"      // a message in a direct conversation they take part in
+	KindReply   = "reply"   // a reply in a thread they have posted in
+	KindAsk     = "ask"     // the message is an ask (a question that waits for them to answer, #12)
+)
+
+// Kinds are all kinds of item.
+var Kinds = []string{KindMention, KindDM, KindReply, KindAsk}
+
+// States of an item. done and dismissed are final.
+const (
+	StatePending   = "pending"   // waiting for the recipient
+	StateDelivered = "delivered" // handed to one of the recipient's clients (next_inbox_item), under a lease
+	StateAcked     = "acked"     // taken: the recipient has seen it and is on it
+	StateDone      = "done"
+	StateDismissed = "dismissed"
+)
+
+// OpenStates are the states of items that still need attention.
+var OpenStates = []string{StatePending, StateDelivered, StateAcked}
+
+// AllStates are all states, in lifecycle order.
+var AllStates = []string{StatePending, StateDelivered, StateAcked, StateDone, StateDismissed}
+
+// ItemCreated records a new item in the recipient's inbox.
+type ItemCreated struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+	Kind        string `json:"kind"`
+	MessageID   string `json:"message_id"`
+	ThreadID    string `json:"thread_id"`
+	SpaceID     string `json:"space_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemCreated) EventType() string { return TypeItemCreated }
+
+// DeliveryLease is how long a delivered item is the taker's: unless it is acked (or done, or dismissed) by then,
+// next_inbox_item hands it out again, so an item whose delivery got lost (a client crashed, the response never
+// arrived) isn't stuck in delivered (#61).
+const DeliveryLease = 5 * time.Minute
+
+// ItemDelivered records that an item was handed to one of the recipient's clients, theirs until LeaseExpiresAt.
+// Version 2 (#61) added the lease.
+type ItemDelivered struct {
+	ItemID         string    `json:"item_id"`
+	RecipientID    string    `json:"recipient_id"`
+	LeaseExpiresAt time.Time `json:"lease_expires_at"`
+}
+
+// EventType implements kernel.Event.
+func (ItemDelivered) EventType() string { return TypeItemDelivered }
+
+// EventVersion implements kernel.Event's versioning: version 2 added LeaseExpiresAt.
+func (ItemDelivered) EventVersion() int { return 2 }
+
+// UpcastItemDeliveredV1 turns a version 1 inbox.item_delivered payload into version 2. Version 1 deliveries had no
+// lease: they get one that has already expired, so the items they left stuck in delivered are handed out again.
+func UpcastItemDeliveredV1(payload json.RawMessage) (json.RawMessage, error) {
+	var v1 struct {
+		ItemID      string `json:"item_id"`
+		RecipientID string `json:"recipient_id"`
+	}
+	if err := json.Unmarshal(payload, &v1); err != nil {
+		return nil, err
+	}
+	return json.Marshal(ItemDelivered{ItemID: v1.ItemID, RecipientID: v1.RecipientID})
+}
+
+// ItemAcked records that the recipient has taken an item.
+type ItemAcked struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemAcked) EventType() string { return TypeItemAcked }
+
+// ItemDone records that the recipient has dealt with an item.
+type ItemDone struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemDone) EventType() string { return TypeItemDone }
+
+// ItemDismissed records that the recipient set an item aside without acting on it.
+type ItemDismissed struct {
+	ItemID      string `json:"item_id"`
+	RecipientID string `json:"recipient_id"`
+}
+
+// EventType implements kernel.Event.
+func (ItemDismissed) EventType() string { return TypeItemDismissed }
+
+// Posted is what the inbox needs to know about a posted message to decide whose attention it needs.
+type Posted struct {
+	AuthorID      string
+	Notice        bool            // written by the hub itself (e.g. "the wake-up was declined"): reaches only whom it mentions
+	Asked         []string        // the people the message asks, when it is an ask's question
+	Mentions      []string        // mentioned actor ids, in order
+	Direct        bool            // whether the message is in a direct conversation
+	Participants  []string        // the direct conversation's participants
+	ThreadAuthors []string        // everyone who has posted in the thread, this message included
+	Deactivated   map[string]bool // deactivated people and agents among them (#97): they get nothing
+}
+
+// Recipient is who gets an item, and why.
+type Recipient struct {
+	ActorID string
+	Kind    string
+}
+
+// Recipients decides who gets an item for a posted message: one item per recipient, never the author, with
+// precedence ask > mention > dm > reply:
+//   - ask: the people an ask's question asks: it waits for their answer, so it is the most specific reason;
+//   - mention: every mentioned actor;
+//   - dm: every participant of a direct conversation except the author, so a person and their own agent ping each
+//     other (talking to your agent is a direct conversation with it);
+//   - reply: everyone who has already posted in the thread, so an answer reaches whoever asked.
+//
+// Only the actor addressed gets an item: a message to a person never pings their agent, nor the other way round
+// (silent participant, ADR-0008). That holds because every rule names exact actor ids and never expands to units.
+// A notice from the hub reaches only the actors it mentions: it never wakes an agent that merely takes part.
+// Deactivated people and agents get no items.
+func Recipients(p Posted) []Recipient {
+	var out []Recipient
+	add := func(id, kind string) {
+		if id == p.AuthorID || p.Deactivated[id] || slices.ContainsFunc(out, func(r Recipient) bool { return r.ActorID == id }) {
+			return
+		}
+		out = append(out, Recipient{ActorID: id, Kind: kind})
+	}
+	for _, id := range p.Asked {
+		add(id, KindAsk)
+	}
+	for _, id := range p.Mentions {
+		add(id, KindMention)
+	}
+	if p.Notice {
+		return out
+	}
+	if p.Direct {
+		for _, id := range p.Participants {
+			add(id, KindDM)
+		}
+	}
+	for _, id := range p.ThreadAuthors {
+		add(id, KindReply)
+	}
+	return out
+}
+
+// Item is what decisions need to know about an inbox item.
+type Item struct {
+	Exists         bool
+	ID             string
+	RecipientID    string
+	State          string
+	LeaseExpiresAt time.Time // while delivered: when the taker's lease ends
+}
+
+// ErrItemNotFound is returned for unknown items and for other actors' items, so their existence isn't revealed.
+var ErrItemNotFound = kernel.NotFound("inbox_item_not_found", "no inbox item with this id in your inbox",
+	"List your inbox with GET /v1/inbox (hub inbox). Items belong to whoever you act as: you, or your agent with --as agent.")
+
+func (it Item) final() bool { return it.State == StateDone || it.State == StateDismissed }
+
+func (it Item) mine(actorID string) error {
+	if !it.Exists || it.RecipientID != actorID {
+		return ErrItemNotFound
+	}
+	return nil
+}
+
+// Deliverable reports whether next_inbox_item may hand the item out at now: it is pending, or it was delivered and
+// its lease has expired without an ack.
+func (it Item) Deliverable(now time.Time) bool {
+	return it.State == StatePending || (it.State == StateDelivered && !now.Before(it.LeaseExpiresAt))
+}
+
+// Deliver hands a deliverable item to one of the recipient's clients, under a lease of DeliveryLease from now;
+// other items are left as they are.
+func Deliver(it Item, actorID string, now time.Time) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if !it.Deliverable(now) {
+		return nil, nil
+	}
+	return []kernel.Event{ItemDelivered{ItemID: it.ID, RecipientID: it.RecipientID, LeaseExpiresAt: now.Add(DeliveryLease)}}, nil
+}
+
+// Ack marks an item as taken. Acking it again, or after it is done or dismissed, changes nothing.
+func Ack(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.State == StateAcked || it.final() {
+		return nil, nil
+	}
+	return []kernel.Event{ItemAcked{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}
+
+// Complete marks an item as done. Items that are already done or dismissed stay as they are.
+func Complete(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.final() {
+		return nil, nil
+	}
+	return []kernel.Event{ItemDone{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}
+
+// Dismiss sets an item aside. Items that are already done or dismissed stay as they are.
+func Dismiss(it Item, actorID string) ([]kernel.Event, error) {
+	if err := it.mine(actorID); err != nil {
+		return nil, err
+	}
+	if it.final() {
+		return nil, nil
+	}
+	return []kernel.Event{ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}}, nil
+}
+
+// DismissDeleted dismisses an item whose message was deleted (#99): nobody needs to act on it any more. Items that
+// are done or dismissed stay as they are.
+func DismissDeleted(it Item) []kernel.Event {
+	if !it.Exists || it.final() {
+		return nil
+	}
+	return []kernel.Event{ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}}
+}
