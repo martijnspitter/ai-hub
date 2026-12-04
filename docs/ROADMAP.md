@@ -11,7 +11,7 @@ priorities: agents at work, then connected, then the workspace, then team featur
 | Milestone | Goal |
 |---|---|
 | **M0 · Foundation** ✅ | The hub works for coordination and is used to build itself |
-| **M1 · MVP** (wrapping up) | The team uses the hub daily, on a shared instance, and can wake each other's agents |
+| **M1 · MVP** (wrapping up) | The hub works end to end for us, in versioned releases with `hub` and `hub-server` apart |
 | **M2 · Agents at work** | Agents build: your own agent with full rights, others' work isolated, tasks and swarms, work in progress visible |
 | **M3 · Connected** | GitHub and Linear in the hub, your agent as your assistant, remote agents, extensions |
 | **M4 · Workspace** | The thread grows into a workspace: artifacts, editing together |
@@ -26,17 +26,17 @@ hub deciding wakes as messages arrive, thread grants, `hub daemon` for pi and Cl
 guard, admin, edit and delete, releases, `hub init`, the thread as a workspace (step 1), `TestMVPDemo`.
 
 **Left:**
-- **Shared instance** on the internal Kubernetes cluster (#29). This is M1's finish line: from here, data is no longer
-  disposable (ADR-0025).
-- **Joining in three steps:** install, sign in, register your machine; one page in the README and the web app, tested
-  on a fresh laptop.
-- **Repo public, branch protection on** (the owner makes the repo public).
+- **The server never ships in the client:** split `hub` and `hub-server` (#198, ADR-0031).
+- **Versioned releases and a compatibility window** (ADR-0032): release process and the first release (#200), the
+  server serving the previous API version (#201), breaking-change detection in CI (#202), `hub update` (#203).
 - Small items: wake asks only for agents that can wake (#167), CI (#147), runner follow-ups (#149).
 
-**Done when:** all five team members work in the shared hub daily, each with their agent running on their machine.
+**Done when:** `v0.1.0` is released with `hub` and `hub-server` as separate artifacts, and a client one API version
+behind keeps working. The shared instance (#29) moved to M2 at the earliest (owner, Dec 2026).
 
 ## M2 · Agents at work
-**Goal:** agents do real work, safely, and everyone sees what is in progress.
+**Goal:** agents do real work, safely, and everyone sees what is in progress. The shared instance on the internal
+cluster (#29) lands here at the earliest.
 - **Your own agent with full rights:** messages from its owner wake it in work mode, with the same rights as using the
   harness directly (ADR-0029 amendment). Anyone else gets talk mode unless the owner allows more.
 - **Isolation for others' work:** before anyone but the owner can make an agent change things, its sessions run
