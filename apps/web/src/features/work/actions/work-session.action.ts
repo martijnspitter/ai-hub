@@ -6,7 +6,8 @@ export const workSessionActions = [
 	defineAction({
 		id: "session.stop",
 		label: "actions.session.stop",
-		where: "global",
+		where: "work-session",
+		keybinding: "shift+x",
 		command: ({ data }) =>
 			data.sessionId ? StopThreadSessionCommand({ sessionId: data.sessionId }) : null,
 	}),

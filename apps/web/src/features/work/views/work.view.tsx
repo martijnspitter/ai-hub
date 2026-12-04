@@ -3,8 +3,13 @@ import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Selectable } from "@/shared/ui/selectable";
 import type { WorkItemViewModel } from "../types/work.types";
 import { useWorkStatus } from "../use-cases/use-work-status.use-case";
+
+const rowClass = "rounded-control px-2 py-1 data-[selected=true]:bg-selected";
+const cardClass =
+	"rounded-panel border border-line bg-surface p-3 data-[selected=true]:bg-selected";
 
 function OpenLink({ item }: { item: WorkItemViewModel }) {
 	return (
@@ -57,11 +62,11 @@ export function WorkView() {
 							</div>
 							<ul className="flex flex-col gap-1">
 								{swarm.subAgents.map((sub) => (
-									<li
+									<Selectable
 										key={sub.key}
-										className="flex flex-wrap items-center gap-2 text-sm"
-										onFocus={() => handlers.onSelectSubAgent(sub.stop)}
-										onBlur={() => handlers.onSelectSubAgent(null)}
+										selected={sub.key === viewModel.selectedId}
+										onSelect={() => handlers.onSelect(sub.key)}
+										className={`${rowClass} flex flex-wrap items-center gap-2 text-sm`}
 									>
 										<span className="font-medium">{sub.label}</span>
 										<Badge tone={sub.tone}>{sub.stateLabel}</Badge>
@@ -75,7 +80,7 @@ export function WorkView() {
 												{translate("work.subAgent.stop")}
 											</Button>
 										)}
-									</li>
+									</Selectable>
 								))}
 							</ul>
 							<CommandLink
@@ -94,9 +99,11 @@ export function WorkView() {
 					{section.items.length === 0 && <p className="text-ink-muted text-sm">{section.empty}</p>}
 					<ul className="flex flex-col gap-2">
 						{section.items.map((item) => (
-							<li
+							<Selectable
 								key={item.id}
-								className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
+								selected={item.id === viewModel.selectedId}
+								onSelect={() => handlers.onSelect(item.id)}
+								className={`${cardClass} flex flex-col gap-1`}
 							>
 								<div className="flex flex-wrap items-center gap-2">
 									<span className="font-medium">{item.title}</span>
@@ -123,7 +130,7 @@ export function WorkView() {
 										</Button>
 									)}
 								</div>
-							</li>
+							</Selectable>
 						))}
 					</ul>
 				</section>
@@ -135,9 +142,11 @@ export function WorkView() {
 				)}
 				<ul className="flex flex-col gap-2">
 					{viewModel.tasks.map((task) => (
-						<li
+						<Selectable
 							key={task.id}
-							className="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface p-3"
+							selected={task.id === viewModel.selectedId}
+							onSelect={() => handlers.onSelect(task.id)}
+							className={`${cardClass} flex flex-wrap items-center gap-2`}
 						>
 							<span className="font-medium">{task.title}</span>
 							<span className="text-ink-muted text-sm">{task.elapsed}</span>
@@ -147,7 +156,7 @@ export function WorkView() {
 							>
 								{translate("work.open")}
 							</CommandLink>
-						</li>
+						</Selectable>
 					))}
 				</ul>
 			</section>

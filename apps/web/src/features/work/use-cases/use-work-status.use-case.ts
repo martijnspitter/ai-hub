@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
+import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
@@ -9,6 +10,7 @@ import {
 	useWorkStatusRepository,
 } from "../repositories/use-work.repository";
 import {
+	toWorkSelectables,
 	workSectionsViewModel,
 	workSwarmsViewModel,
 	workTasksViewModel,
@@ -36,21 +38,22 @@ export function useWorkStatus() {
 
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 
+	const swarms = status ? workSwarmsViewModel(status, Date.now()) : [];
+	const sections = status ? workSectionsViewModel(status, Date.now()) : [];
+	const tasks = status ? workTasksViewModel(status.tasks, Date.now()) : [];
+	// The page's rows are one list: `j`/`k`/`enter`, and "stop sub-agent" or "stop session" on the selected row.
+	const list = useListSelection(scope, toWorkSelectables(swarms, sections, tasks));
+
 	return {
 		viewModel: {
 			status: status ? ("ready" as const) : load,
-			sections: status ? workSectionsViewModel(status, Date.now()) : [],
-			swarms: status ? workSwarmsViewModel(status, Date.now()) : [],
-			tasks: status ? workTasksViewModel(status.tasks, Date.now()) : [],
+			sections,
+			swarms,
+			tasks,
+			selectedId: list.selectedId,
 		},
 		handlers: {
-			// The sub-agent whose row has focus is the selected one: "stop sub-agent" applies to it.
-			onSelectSubAgent: (selected: { swarmId: string; number: number } | null) =>
-				void actions.publish(
-					scope,
-					selected ? ["sub-agent"] : [],
-					selected ? { swarmId: selected.swarmId, number: String(selected.number) } : {},
-				),
+			...list.handlers,
 			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
 			onStop: (sessionId: string) => void actions.runById("session.stop", contextOf({ sessionId })),
 			onStopSubAgent: (swarmId: string, number: number) =>

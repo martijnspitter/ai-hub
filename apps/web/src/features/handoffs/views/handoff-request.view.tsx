@@ -1,10 +1,9 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { fieldClass } from "@/shared/ui/field-styles";
+import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { useHandoffRequest } from "../use-cases/use-handoff-request.use-case";
-
-const fieldClass =
-	"rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 
 /**
  * The "Hand off" action of a thread (glossary: Handoff, #187): opens a form to ask another person's agent to take on
@@ -81,8 +80,7 @@ export function HandoffRequestView({ threadId }: { threadId: string }) {
 					</label>
 					<label className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("handoffs.repo")}</span>
-						<input
-							className={fieldClass}
+						<Input
 							type="text"
 							name="repo"
 							maxLength={viewModel.maxRepo}

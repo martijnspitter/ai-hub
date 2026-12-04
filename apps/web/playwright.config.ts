@@ -14,7 +14,7 @@ export default defineConfig({
 	},
 	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
 	webServer: {
-		command: `VITE_COMMAND_SPY=1 pnpm build && pnpm preview --port ${port} --strictPort`,
+		command: `VITE_COMMAND_SPY=1 VITE_WORKSHOP=1 pnpm build && pnpm preview --port ${port} --strictPort`,
 		port,
 		reuseExistingServer: !process.env.CI,
 	},

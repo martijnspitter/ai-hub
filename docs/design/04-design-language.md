@@ -3,7 +3,7 @@
 > **Design note.** Decisions live in [`docs/adr/`](../adr/README.md) ([ADR-0033](../adr/0033-design-system-foundations.md):
 > Linear-like, Base UI, generated themes, keyboard first); where this note and an ADR disagree, the ADR wins. This is
 > how the direction the owner picked (**Quiet**, [`concepts/quiet/`](concepts/quiet/README.md)) is built (#214, first half:
-> tokens, themes, type and icons, this document; the component library follows). Screenshots:
+> tokens, themes, type and icons, this document; second half: the component library, the workshop and keyboard selection, §11). Screenshots:
 > [`docs/screenshots/214-*.png`](../screenshots/).
 
 ## 1. Principles
@@ -149,3 +149,30 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 - **Command centre** (`⌘K`): a dialog with a search field and grouped results (suggested for this view, recent, actions,
   places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed.
+
+## 11. The component library, the workshop and selection
+
+**Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,
+`Input`, `Textarea`, `Select`, `Combobox`, `Checkbox`, `Switch`, `Dialog`, `Popover`, `Menu`, `Tooltip`, `Toast`, `Tabs`,
+`Avatar` (person round, agent hexagon, hub square), `Badge`, and the patterns of §10: `List`/`ListRow` and `SidePanel`. They
+share three looks (`field-styles.ts`): the field, the popup (the overlay step of the elevation ladder) and a popup row (the
+highlighted row is `selected`). Rules: no copy inside a component (the caller passes `translate`d labels), semantic colour
+classes only, a visible focus ring everywhere, disabled is `opacity-50` and not clickable, an invalid field has a danger
+border (and `aria-invalid`), never colour alone. A `Menu` item and a `Dialog` button run an action: the caller passes the
+handler that runs it through `IActionService`.
+
+**The workshop** (`/workshop`, dev server and the e2e build only) shows every component in every state. Playwright opens it in
+light, dark and high contrast, checks the states and the overlays (dialog, menu, select, popover, tooltip) and screenshots
+them: [light](../screenshots/214-workshop-light.png), [dark](../screenshots/214-workshop-dark.png),
+[high contrast](../screenshots/214-workshop-high-contrast.png).
+
+**Selection** (#222): one model for every list. The selected row has the `selected` surface and DOM focus
+(`aria-current`); `j`/`k` move, `g g`/`G` jump, `enter` opens, and the row's own actions apply to it (`e` done, `a`/`d`
+approve and deny, `Shift X` stop). Focus or a click inside a row selects it, so the keyboard continues where the pointer
+was. The inbox, work in progress (one list across swarms, sessions and tasks), the channel list, a channel's threads, a
+channel's tasks and your agent's cockpit (sessions, then grants) use it; in an open thread `j`/`k` still move through the
+thread list (the selection is the open thread).
+
+**Side panel** (the Quiet details panel): beside an open thread from `xl` up: participants (from the messages' authors),
+your agent's session in the thread, the pull requests and issues its link cards point at, and the session log (its status
+cards). It only shows what the thread already holds.

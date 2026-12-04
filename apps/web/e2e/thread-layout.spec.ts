@@ -12,6 +12,7 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
+	mockThreadSessions,
 	thread,
 } from "./hub-mocks";
 
@@ -65,7 +66,8 @@ test("an open thread fills most of the width beside a compact thread list", asyn
 	await expect(pane(page).getByRole("article").nth(2).locator("header")).toHaveCount(1);
 
 	const box = await pane(page).boundingBox();
-	expect(box?.width ?? 0).toBeGreaterThanOrEqual(1440 * 0.6);
+	// What is left of 1440px after the sidebar (232), the thread list (288) and the side panel (288, #214).
+	expect(box?.width ?? 0).toBeGreaterThanOrEqual(1440 - 232 - 288 - 288 - 24);
 
 	await expect(list(page).getByRole("link", { name: /Plan for #159/ })).toHaveAttribute(
 		"aria-current",
@@ -116,4 +118,25 @@ test("below lg the thread takes the whole screen with a back control", async ({ 
 	await pane(page).getByRole("link", { name: "Back to #dev" }).click();
 	await expect(page).toHaveURL(/\/channels\/dev$/);
 	await expect(page.getByRole("heading", { level: 1, name: "#dev" })).toBeVisible();
+});
+
+test("the side panel lists the participants and your agent's session, and says what is missing (#214)", async ({
+	page,
+}) => {
+	await mockThreadSessions(page, []);
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto("/channels/dev/threads/msg_root");
+
+	const panel = page.getByRole("complementary", { name: "Thread details" });
+	await expect(panel).toBeVisible();
+	await expect(panel.getByRole("heading", { name: "Participants" })).toBeVisible();
+	await expect(panel.getByRole("listitem").filter({ hasText: "Your agent" })).toHaveCount(1);
+	await expect(panel.getByRole("listitem").filter({ hasText: "Bob" })).toHaveCount(1);
+	await expect(panel.getByText("Your agent has no session in this thread.")).toBeVisible();
+	await expect(panel.getByText("No pull requests or issues linked yet.")).toBeVisible();
+	await expect(panel.getByText("No status updates yet.")).toBeVisible();
+
+	// Below xl the thread keeps the room.
+	await page.setViewportSize({ width: 1100, height: 900 });
+	await expect(panel).toBeHidden();
 });

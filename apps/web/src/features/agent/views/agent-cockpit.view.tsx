@@ -3,6 +3,7 @@ import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Selectable } from "@/shared/ui/selectable";
 import { useAgentCockpit } from "../use-cases/use-agent-cockpit.use-case";
 import { AgentPresenceView } from "./agent-presence.view";
 
@@ -98,9 +99,11 @@ export function AgentCockpitView() {
 				)}
 				<ul aria-label={translate("agent.sessions.title")} className="flex flex-col gap-2">
 					{viewModel.sessions.list.map((session) => (
-						<li
+						<Selectable
 							key={session.id}
-							className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
+							selected={session.id === viewModel.selectedId}
+							onSelect={() => handlers.onSelect(session.id)}
+							className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3 data-[selected=true]:bg-selected"
 						>
 							<div className="flex items-center gap-2">
 								<span className="font-medium">{session.thread}</span>
@@ -112,7 +115,7 @@ export function AgentCockpitView() {
 								{session.heldBy && <span>{session.heldBy}</span>}
 								<span>{session.updated}</span>
 							</div>
-						</li>
+						</Selectable>
 					))}
 				</ul>
 			</section>
@@ -139,9 +142,11 @@ export function AgentCockpitView() {
 				)}
 				<ul aria-label={translate("agent.grants.title")} className="flex flex-col gap-2">
 					{viewModel.grants.list.map((grant) => (
-						<li
+						<Selectable
 							key={grant.id}
-							className="flex items-center justify-between gap-3 rounded-panel border border-line bg-surface p-3"
+							selected={grant.id === viewModel.selectedId}
+							onSelect={() => handlers.onSelect(grant.id)}
+							className="flex items-center justify-between gap-3 rounded-panel border border-line bg-surface p-3 data-[selected=true]:bg-selected"
 						>
 							<div className="flex flex-col gap-1">
 								<span className="font-medium">{grant.sender}</span>
@@ -153,7 +158,7 @@ export function AgentCockpitView() {
 							<Button onClick={() => handlers.onRevokeGrant(grant.id)}>
 								{translate("agent.grants.revoke")}
 							</Button>
-						</li>
+						</Selectable>
 					))}
 				</ul>
 			</section>

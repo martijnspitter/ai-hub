@@ -2,10 +2,8 @@ import { translate } from "@/core/i18n/translate";
 import { paths } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Input } from "@/shared/ui/input";
 import { useSwarmSettings } from "../use-cases/use-swarm-settings.use-case";
-
-const inputClass =
-	"rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 
 /** How your agent's swarms run: its models and how many sub-agents a swarm may have at work. Owner-only. */
 export function SwarmSettingsView() {
@@ -33,8 +31,7 @@ export function SwarmSettingsView() {
 				<form className="flex flex-col gap-3" onSubmit={handlers.onSubmit}>
 					<label className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("swarms.settings.model")}</span>
-						<input
-							className={inputClass}
+						<Input
 							type="text"
 							name="model"
 							maxLength={100}
@@ -45,8 +42,7 @@ export function SwarmSettingsView() {
 					</label>
 					<label className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("swarms.settings.subAgentModel")}</span>
-						<input
-							className={inputClass}
+						<Input
 							type="text"
 							name="sub_agent_model"
 							maxLength={100}
@@ -59,8 +55,7 @@ export function SwarmSettingsView() {
 					</label>
 					<label className="flex flex-col gap-1 text-sm">
 						<span className="font-medium">{translate("swarms.settings.maxSubAgents")}</span>
-						<input
-							className={inputClass}
+						<Input
 							type="text"
 							inputMode="numeric"
 							name="max_sub_agents"

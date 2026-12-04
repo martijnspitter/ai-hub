@@ -1,3 +1,4 @@
+import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import { shortRepo } from "@/shared/lib/repos";
@@ -155,4 +156,32 @@ export function wakeGrantsViewModel(
 			thread: translate("agent.session.thread", { thread: g.threadId }),
 			expires: translate("agent.grant.expires", { time: formatDateTime(g.expiresAt) }),
 		}));
+}
+
+/** The cockpit's sessions, then its grants, as one selectable list; a grant's own action is revoking it. */
+export function toCockpitRows(
+	sessions: readonly SessionViewModel[],
+	grants: readonly WakeGrantViewModel[],
+): ListRow[] {
+	return [
+		...sessions.map((session) => ({ id: session.id })),
+		...grants.map((grant) => ({
+			id: grant.id,
+			itemContexts: ["grant"],
+			itemData: { grantId: grant.id },
+		})),
+	];
+}
+
+/**
+ * The session of a thread, if your agent has one: the one still open, else the latest to have ended. Null for a
+ * thread your agent never ran in.
+ */
+export function threadSessionViewModel(
+	sessions: readonly AgentSession[],
+	threadId: string,
+	now: number,
+): SessionViewModel | null {
+	const ofThread = sessions.filter((session) => session.threadId === threadId);
+	return sessionsViewModel(ofThread, now)[0] ?? null;
 }

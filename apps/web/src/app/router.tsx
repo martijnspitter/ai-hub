@@ -1,5 +1,6 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { lazy } from "react";
 import { CodeCopyProvider, NavigationProvider } from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
 import { ChannelListView } from "@/features/channels";
@@ -160,6 +161,18 @@ const channelTasksRoute = createRoute({
 	},
 });
 
+// The component workshop (#214): the dev server and the e2e build (VITE_WORKSHOP=1) only. The condition is a build-time
+// constant, so a release has neither the route nor the page's code (it is a lazy chunk the bundler drops).
+const workshopEnabled = import.meta.env.DEV || Boolean(import.meta.env.VITE_WORKSHOP);
+const WorkshopPage = workshopEnabled
+	? lazy(() => import("@/features/workshop").then((module) => ({ default: module.WorkshopView })))
+	: null;
+const workshopRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/workshop",
+	component: WorkshopPage ?? NotFoundView,
+});
+
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	meRoute,
@@ -178,6 +191,7 @@ const routeTree = rootRoute.addChildren([
 	swarmRoute,
 	agentProfileRoute,
 	channelTasksRoute,
+	...(workshopEnabled ? [workshopRoute] : []),
 ]);
 
 export function createAppRouter() {
