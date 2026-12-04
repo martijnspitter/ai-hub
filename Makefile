@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: gen-actions gen-tokens assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
+.PHONY: gen-actions gen-tokens assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -90,7 +90,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh apps/hub/scripts/dev.sh
+SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
@@ -101,10 +101,13 @@ fmt: ## Format Go and web code
 	$(GO_TOOL) golangci-lint fmt ./...
 	$(PNPM) format
 
-test: test-go test-web ## Unit and integration tests (Go integration tests need Docker)
+test: test-go test-web test-release ## Unit and integration tests (Go integration tests need Docker)
 
 test-go: assets
 	$(GO) test -race ./...
+
+test-release: ## Tests of the release scripts (deploy/changelog.sh)
+	sh deploy/changelog_test.sh
 
 test-web:
 	$(PNPM) test
@@ -172,6 +175,14 @@ dist: assets build-web ## Build the release files into dist/ (VERSION=vX.Y.Z; de
 	done
 	cp deploy/install.sh $(DIST)/
 	cd $(DIST) && shasum -a 256 *.tar.gz install.sh > checksums.txt
+
+# The release notes a release would carry (RELEASING.md): VERSION=vX.Y.Z; TO=<ref> (default HEAD). Prints to stdout.
+release-notes: ## Print the release notes for VERSION=vX.Y.Z (summary, API version, changelog since the previous tag)
+	@sh deploy/changelog.sh "$(VERSION)" --to "$(or $(TO),HEAD)"
+
+# Cut a release: checks, then tags origin/main and pushes the tag; the release workflow does the rest (RELEASING.md).
+release: ## Cut a release: make release VERSION=vX.Y.Z (tags origin/main, pushes the tag; the workflow publishes)
+	@sh deploy/release.sh "$(VERSION)"
 
 # make dev does everything for local use: dependencies, Postgres, the web app, `hub` installed as your CLI, `hub-server`
 # built from the same source (web app embedded) into bin/, then the server, and your agent's daemon when

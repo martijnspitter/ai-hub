@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
@@ -144,11 +145,18 @@ func newVersionCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			info := buildinfo.Get()
-			if opts.json {
-				return json.NewEncoder(stdout).Encode(info)
+			api, err := apispec.InfoVersion()
+			if err != nil {
+				return err
 			}
-			_, err := fmt.Fprintf(stdout, "hub %s (commit %s, built %s, %s)\n",
-				info.Version, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
+			if opts.json {
+				return json.NewEncoder(stdout).Encode(struct {
+					buildinfo.Info
+					APIVersion string `json:"api_version"`
+				}{info, api})
+			}
+			_, err = fmt.Fprintf(stdout, "hub %s (API %s, commit %s, built %s, %s)\n",
+				info.Version, api, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
 			return err
 		},
 	}

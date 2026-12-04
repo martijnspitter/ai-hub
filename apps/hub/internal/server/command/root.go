@@ -4,6 +4,7 @@ package command
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -13,6 +14,8 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/exitcode"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
@@ -120,8 +123,40 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr, serverLog io.Wri
 		newServeCmd(serverLog),
 		newHealthcheckCmd(),
 		newInitCmd(opts, stdin, stdout, stderr),
+		newVersionCmd(opts, stdout),
 	)
 	return root
+}
+
+func newVersionCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the release version and the API version",
+		Args:  cobra.NoArgs,
+		RunE: func(_ *cobra.Command, _ []string) error {
+			info := buildinfo.Get()
+			api, err := apispec.InfoVersion()
+			if err != nil {
+				return err
+			}
+			if opts.json {
+				return json.NewEncoder(stdout).Encode(struct {
+					buildinfo.Info
+					APIVersion string `json:"api_version"`
+				}{info, api})
+			}
+			_, err = fmt.Fprintf(stdout, "hub-server %s (API %s, commit %s, built %s, %s)\n",
+				info.Version, api, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
+			return err
+		},
+	}
+}
+
+func orUnknown(s string) string {
+	if s == "" {
+		return "unknown"
+	}
+	return s
 }
 
 // serverURL resolves the hub base URL: --server, then $HUB_SERVER, then the local default.
