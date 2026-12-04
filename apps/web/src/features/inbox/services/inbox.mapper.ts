@@ -1,3 +1,4 @@
+import type { ListRow } from "@/core/actions/use-list-selection";
 import { formatDateTime } from "@/core/i18n/format";
 import { type TranslationKey, translate } from "@/core/i18n/translate";
 import { paths } from "@/shared/lib/paths";
@@ -96,4 +97,14 @@ export function toAskSelection(item: InboxItemViewModel, scope: string): Record<
 		...(approve ? { approve: approve.confirm ? "confirm" : "answer" } : {}),
 		...(deny ? { deny: "answer" } : {}),
 	};
+}
+
+/** The inbox as one selectable list: each item's id, where `enter` goes and what its own actions need. */
+export function toInboxRows(items: readonly InboxItemViewModel[], scope: string): ListRow[] {
+	return items.map((item) => ({
+		id: item.id,
+		openPath: item.path,
+		itemContexts: item.ask ? ["inbox-item", "ask"] : ["inbox-item"],
+		itemData: { ...toItemSelection(item), ...toAskSelection(item, scope) },
+	}));
 }

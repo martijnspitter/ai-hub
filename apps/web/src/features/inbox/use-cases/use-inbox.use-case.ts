@@ -1,11 +1,12 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
+import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
 import { useInboxRepository } from "../repositories/use-inbox.repository";
-import { toAskSelection, toInboxItemViewModel, toItemSelection } from "../services/inbox.mapper";
+import { toInboxItemViewModel, toInboxRows } from "../services/inbox.mapper";
 import { InboxServiceToken } from "../services/inbox.service";
 
 /**
@@ -26,23 +27,18 @@ export function useInbox() {
 	}, [service, scopes, scope]);
 
 	const itemViewModels = items.map((record) => toInboxItemViewModel(record, confirming));
+	// The list and its selected item: `j`/`k`/`enter`, and the item's own actions (open, done, approve, deny).
+	const list = useListSelection(scope, toInboxRows(itemViewModels, scope));
 
 	return {
 		viewModel: {
 			items: itemViewModels,
 			loaded,
 			isEmpty: loaded && items.length === 0,
+			selectedId: list.selectedId,
 		},
 		handlers: {
-			// The item with focus is the selected one: its actions (open, done) and its ask's (approve, deny) apply.
-			onSelect: (itemId: string | null) => {
-				const item = itemViewModels.find((candidate) => candidate.id === itemId);
-				void actions.publish(
-					scope,
-					item ? (item.ask ? ["inbox-item", "ask"] : ["inbox-item"]) : [],
-					item ? { ...toItemSelection(item), ...toAskSelection(item, scope) } : {},
-				);
-			},
+			...list.handlers,
 			onDone: (itemId: string) => void actions.runById("inbox.done", contextOf({ itemId })),
 			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => {
 				if (!confirm) {

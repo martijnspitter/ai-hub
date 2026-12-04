@@ -6,8 +6,8 @@ export type ButtonVariant = "primary" | "secondary" | "ghost";
 
 const variants: Record<ButtonVariant, string> = {
 	primary: "bg-accent text-accent-ink hover:bg-accent-strong",
-	secondary: "border border-line bg-surface text-ink hover:bg-surface-sunken",
-	ghost: "text-ink-muted hover:bg-surface-sunken hover:text-ink",
+	secondary: "border border-line bg-surface text-ink hover:bg-hover",
+	ghost: "text-ink-muted hover:bg-hover hover:text-ink",
 };
 
 export interface ButtonProps extends ComponentProps<"button"> {

@@ -6,8 +6,8 @@ import type { ThreadListItemViewModel } from "../types/thread.types";
 import { SpaceLinkView } from "./space-link.view";
 
 const entry =
-	"flex flex-col gap-0.5 border-line border-b px-4 py-2.5 hover:bg-surface-sunken focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2";
-const active = "bg-accent-soft hover:bg-accent-soft";
+	"flex flex-col gap-0.5 border-line border-b px-4 py-2.5 hover:bg-hover focus-visible:outline-2 focus-visible:outline-focus focus-visible:-outline-offset-2";
+const active = "bg-selected hover:bg-selected";
 
 /**
  * The space's threads beside the open one (#159), compact: each thread's first line, who started it, its replies and

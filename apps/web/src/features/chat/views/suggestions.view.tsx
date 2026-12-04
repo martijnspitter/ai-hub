@@ -36,8 +36,8 @@ export function SuggestionsView({
 					aria-selected={suggestion.active}
 					className={
 						suggestion.active
-							? "flex cursor-pointer items-baseline justify-between gap-2 rounded-control bg-accent-soft px-2 py-1 text-sm"
-							: "flex cursor-pointer items-baseline justify-between gap-2 rounded-control px-2 py-1 text-sm hover:bg-surface-sunken"
+							? "flex cursor-pointer items-baseline justify-between gap-2 rounded-control bg-selected px-2 py-1 text-sm"
+							: "flex cursor-pointer items-baseline justify-between gap-2 rounded-control px-2 py-1 text-sm hover:bg-hover"
 					}
 					onMouseDown={(event) => {
 						event.preventDefault();

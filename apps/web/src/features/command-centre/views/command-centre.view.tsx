@@ -14,11 +14,11 @@ export function CommandCentreView() {
 	return (
 		<Dialog.Root open={viewModel.open} onOpenChange={handlers.onOpenChange}>
 			<Dialog.Portal>
-				<Dialog.Backdrop className="fixed inset-0 bg-ink/30" />
+				<Dialog.Backdrop className="fixed inset-0 bg-scrim" />
 				<Dialog.Viewport className="fixed inset-0 flex items-start justify-center overflow-hidden p-4 pt-24">
 					<Dialog.Popup
 						aria-label={viewModel.label}
-						className="flex max-h-[min(32rem,calc(100dvh-8rem))] w-full max-w-xl flex-col overflow-hidden rounded-panel border border-line bg-surface text-ink shadow-panel"
+						className="flex max-h-[min(32rem,calc(100dvh-8rem))] w-full max-w-xl flex-col overflow-hidden rounded-overlay border border-line bg-surface text-ink shadow-overlay"
 					>
 						<Autocomplete.Root
 							open
@@ -60,7 +60,7 @@ export function CommandCentreView() {
 														key={item.id}
 														value={item}
 														onClick={() => handlers.onRun(item.id)}
-														className="flex cursor-default items-center justify-between gap-3 px-4 py-2 text-sm outline-none data-highlighted:bg-accent-soft"
+														className="flex cursor-default items-center justify-between gap-3 px-4 py-2 text-sm outline-none data-highlighted:bg-selected"
 													>
 														<span className="flex min-w-0 flex-col">
 															<span className="truncate">{item.label}</span>

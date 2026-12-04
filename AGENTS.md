@@ -12,7 +12,8 @@ permanent agent identity, and the agent's sessions run on that person's machine 
 1. [`docs/adr/README.md`](docs/adr/README.md): **canonical decisions**. If something is decided, it's here.
 2. [`docs/design/01-domain-model.md`](docs/design/01-domain-model.md): entities, events, flows.
 3. [`docs/design/02-architecture.md`](docs/design/02-architecture.md): backend, API and web architecture in detail.
-4. [`docs/design/00-exploration.md`](docs/design/00-exploration.md): how we got here (historical).
+4. [`docs/design/04-design-language.md`](docs/design/04-design-language.md): the web design language (tokens, themes, type, patterns).
+5. [`docs/design/00-exploration.md`](docs/design/00-exploration.md): how we got here (historical).
 
 ## Repository layout ([ADR-0028](docs/adr/0028-repository-layout-apps-and-packages.md))
 Apps and packages, with no monorepo tool: `make` is the single entry point and the pnpm workspace covers the TS packages.
@@ -127,6 +128,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
   | `make gen` | regenerate the Go server (`apps/hub/internal/server/api`), Go client (`apps/hub/internal/shared/client`) and TS types (`apps/web/src/shared/api`) from `packages/api/openapi.yaml`, and the sqlc stores (after `make assets`). Never edit `*.gen.*` files or the embedded copies. |
+  | `make gen-tokens` | regenerate `apps/web/src/app/tokens.generated.css` (design tokens and the light, dark and high-contrast themes) from `tokens.json` and the theme generator; a test fails while it is stale |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build (copied into `apps/hub/internal/server/webembed`) + `bin/hub` (client) and `bin/hub-server` (web app embedded; `hub-server serve` serves it at `/`) |
   | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` and `hub-server` for macOS/Linux × arm64/amd64, `install.sh` (installs `hub` only), `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |

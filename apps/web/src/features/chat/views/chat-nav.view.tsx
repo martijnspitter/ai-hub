@@ -6,8 +6,8 @@ import { useChatNav } from "../use-cases/use-chat-nav.use-case";
 import { SpaceLinkView } from "./space-link.view";
 
 const entry =
-	"flex items-center justify-between gap-2 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-surface-sunken hover:text-ink";
-const active = "bg-accent-soft font-medium text-ink";
+	"flex items-center justify-between gap-2 rounded-control px-2 py-1 text-ink-muted hover:bg-hover hover:text-ink";
+const active = "bg-selected font-medium text-ink";
 
 function Unread({ count }: { count: number }) {
 	return count > 0 ? (
@@ -23,10 +23,8 @@ export function ChatNavView() {
 	return (
 		<nav aria-label={translate("chat.nav")} className="flex flex-col gap-4">
 			<section className="flex flex-col gap-0.5">
-				<header className="flex items-center justify-between px-3">
-					<h2 className="font-medium text-ink-muted text-xs uppercase">
-						{translate("nav.direct")}
-					</h2>
+				<header className="flex items-center justify-between px-2">
+					<h2 className="font-medium text-ink-muted text-xs">{translate("nav.direct")}</h2>
 					<CommandLink
 						href={paths.direct}
 						className="text-accent-strong text-xs hover:underline"
@@ -58,10 +56,8 @@ export function ChatNavView() {
 				))}
 			</section>
 			<section className="flex flex-col gap-0.5">
-				<header className="flex items-center justify-between px-3">
-					<h2 className="font-medium text-ink-muted text-xs uppercase">
-						{translate("nav.channels")}
-					</h2>
+				<header className="flex items-center justify-between px-2">
+					<h2 className="font-medium text-ink-muted text-xs">{translate("nav.channels")}</h2>
 					<CommandLink href={paths.channels} className="text-accent-strong text-xs hover:underline">
 						{translate("chat.browse")}
 					</CommandLink>

@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
+import { useListSelection } from "@/core/actions/use-list-selection";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
@@ -39,6 +40,7 @@ import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import { toThreadListItemViewModels, toThreadTitle } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
+import { toThreadPanelViewModel } from "../services/thread-panel.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
 import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
@@ -155,6 +157,12 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			(a, b) => compareTimestamps(a.root.createdAt, b.root.createdAt) || a.id.localeCompare(b.id),
 		)
 		.map((summary) => toTimelineItemViewModel(summary, cardContext));
+	// Without a thread open, the timeline is the list of threads: `j`/`k`/`enter` select and open one. (With a thread
+	// open the thread actions move through the thread list.)
+	const list = useListSelection(
+		scope,
+		threadId ? [] : timeline.map((item) => ({ id: item.id, openPath: spacePath(link, item.id) })),
+	);
 	const waiting =
 		space.kind === "self" && !conversationsLoaded
 			? "loading"
@@ -164,6 +172,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 	const threadList = threadId
 		? toThreadListItemViewModels(threads, threadId, unreadThreads, me?.user.id ?? null)
 		: [];
+	const threadMessages = threadId ? toThreadMessageViewModels(thread.messages, cardContext) : [];
 	const openThread: OpenThreadViewModel | null = threadId
 		? {
 				id: threadId,
@@ -180,7 +189,8 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 					threadId,
 				),
 				list: threadList,
-				messages: toThreadMessageViewModels(thread.messages, cardContext),
+				messages: threadMessages,
+				panel: toThreadPanelViewModel(threadMessages),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
 					.map((message) => toPendingMessageViewModel(message, cardContext.meId)),
@@ -263,6 +273,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			spaceId,
 			status: waiting,
 			timeline,
+			selectedId: list.selectedId,
 			isEmpty: timeline.length === 0,
 			older:
 				typeof olderCursor !== "string"
@@ -279,6 +290,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			thread: openThread,
 		},
 		handlers: {
+			...list.handlers,
 			onRetryLoad: loadSpace,
 			onLoadOlder: loadOlder,
 			onRetryThread: loadThread,

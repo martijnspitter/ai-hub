@@ -132,3 +132,11 @@ export interface WorkSectionViewModel {
 	readonly empty: string;
 	readonly items: readonly WorkItemViewModel[];
 }
+
+/** One selectable row of the page: its id, where `enter` goes and what its own actions need (see `toListContext`). */
+export interface WorkSelectable {
+	readonly id: string;
+	readonly openPath: string;
+	readonly itemContexts: readonly string[];
+	readonly itemData: Readonly<Record<string, string>>;
+}

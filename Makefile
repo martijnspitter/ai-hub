@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: gen-actions assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
+.PHONY: gen-actions gen-tokens assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -125,6 +125,9 @@ gen-actions: ## Regenerate docs/design/actions.md (every web action, its keys an
 
 gen-check: gen ## Fail if generated code is out of date (CI)
 	@test -z "$$(git status --porcelain -- $(GEN_PATHS))" || { git status --short -- $(GEN_PATHS); echo "generated code is stale: run 'make gen' and commit"; exit 1; }
+
+gen-tokens: ## Regenerate apps/web/src/app/tokens.generated.css (design tokens and the three themes) from tokens.json and the theme generator
+	$(PNPM) gen:tokens
 
 build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
 	$(MAKE) build-go GO_TAGS=webembed

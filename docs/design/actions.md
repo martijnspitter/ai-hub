@@ -15,7 +15,6 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `grant.revoke` | Revoke a thread grant |  | `revoke_wake_grant` |
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `message.send` | Send the message | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent |  | `discard_pending_message` |
@@ -40,7 +39,14 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.channels` | Go to the channels | `g c` | `navigate` |
 | `nav.newDirect` | Start a direct conversation | `g d` | `navigate` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
-| `session.stop` | Stop a session |  | `stop_thread_session` |
+| `theme.set` | Choose a theme |  | `set_theme` |
+| `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
+
+## On the selected grant
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `grant.revoke` | Revoke a thread grant | `shift+x` | `revoke_wake_grant` |
 
 ## In a thread
 
@@ -68,8 +74,24 @@ link, with the values its command needs; it appears in the command centre only w
 | `inbox.open` | Open the thread of the selected inbox item | `o` | `navigate` |
 | `inbox.done` | Mark the selected inbox item done | `e` | `complete_inbox_item` |
 
+## In a list
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `list.next` | Select the next item in the list | `j` | `change_selection` |
+| `list.previous` | Select the previous item in the list | `k` | `change_selection` |
+| `list.first` | Select the first item in the list | `g g` | `change_selection` |
+| `list.last` | Select the last item in the list | `shift+g` | `change_selection` |
+| `list.open` | Open the selected item | `enter` | `navigate` |
+
 ## On the selected sub-agent
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `subAgent.stop` | Stop the selected sub-agent | `shift+x` | `stop_swarm` |
+
+## On the selected session
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `session.stop` | Stop a session | `shift+x` | `stop_thread_session` |

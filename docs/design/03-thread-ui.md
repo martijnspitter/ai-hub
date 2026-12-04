@@ -50,7 +50,7 @@ AIG), with a shape reserved for agents and "on behalf of" attribution (Atlassian
 | A service agent (acts for nobody) | hexagon | its name + `Agent` badge | its own |
 | The hub (system notices) | neutral square | its name, muted | none (neutral rule) |
 
-- **Unit colour:** a fixed palette of eight design tokens (`--color-unit-1` … `-8`, light and dark), picked
+- **Unit colour:** a fixed palette of eight design tokens (`--color-unit-1` … `-8`, per theme, generated), picked
   deterministically from the person's id (FNV-1a). An agent uses its owner's colour, so a person's and their agent's
   messages read as one unit. A thin left rule on each message block carries it; the avatar uses it too.
 - **Never colour alone:** shape, label and the `Agent` badge always carry the distinction; colour only adds to it.
@@ -73,7 +73,7 @@ code inside ran in the woken session. Agents now pass Markdown on stdin with a q
   is created by the first code block in a language we highlight; each grammar loads on demand in its own chunk. We
   highlight a curated set of about 30 common languages (`shared/lib/code-languages.ts`, with aliases like `ts`, `sh`,
   `yml`); any other language shows as plain text with its label.
-- **Theme from our tokens:** Shiki's css-variables theme reads `--color-code-*` (light and dark in `styles.css`), so
+- **Theme from our tokens:** Shiki's css-variables theme reads `--color-code-*` (light, dark and high contrast, generated: `app/tokens.generated.css`), so
   the colours follow the colour scheme with no second highlighting pass.
 - **No layout shift:** we render Shiki's tokens into the same line boxes the plain text uses, so the block keeps its
   size when the colours arrive.

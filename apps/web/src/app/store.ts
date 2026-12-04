@@ -5,6 +5,7 @@ import {
 } from "@/core/store/action-context.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
+import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
 import { type AgentRootState, agentReducer } from "@/features/agent";
 import {
@@ -46,6 +47,7 @@ import {
 } from "@/features/session";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
+import { type ThemeRootState, themeReducer } from "@/features/theme";
 import { type WorkRootState, workReducer } from "@/features/work";
 
 /**
@@ -69,6 +71,7 @@ export type RootState = SyncRootState &
 	InboxRootState &
 	AskConfirmationsRootState &
 	NotificationsRootState &
+	ThemeRootState &
 	AgentRootState &
 	ProfilesRootState &
 	SwarmsRootState &
@@ -76,6 +79,7 @@ export type RootState = SyncRootState &
 	TasksRootState &
 	WorkRootState &
 	ActionContextRootState &
+	SelectionRootState &
 	CommandCentreRootState;
 
 export function createAppStore() {
@@ -98,6 +102,7 @@ export function createAppStore() {
 			inbox: inboxReducer,
 			askConfirmations: askConfirmationsReducer,
 			notifications: notificationsReducer,
+			theme: themeReducer,
 			agent: agentReducer,
 			profiles: profilesReducer,
 			swarms: swarmsReducer,
@@ -105,6 +110,7 @@ export function createAppStore() {
 			tasks: tasksReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,
+			selection: selectionReducer,
 			commandCentre: commandCentreReducer,
 		},
 	});

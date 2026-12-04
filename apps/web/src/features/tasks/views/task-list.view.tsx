@@ -3,6 +3,7 @@ import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Selectable } from "@/shared/ui/selectable";
 import { useChannelTasks } from "../use-cases/use-channel-tasks.use-case";
 
 /** A channel's tasks: granular work agents claim with a lease (ADR-0010), each linking to its thread. */
@@ -33,9 +34,11 @@ export function TaskListView({ channel }: { channel: string }) {
 			)}
 			<ul aria-label={translate("tasks.list")} className="flex flex-col gap-2">
 				{viewModel.tasks.map((task) => (
-					<li
+					<Selectable
 						key={task.id}
-						className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3"
+						selected={task.id === viewModel.selectedId}
+						onSelect={() => handlers.onSelect(task.id)}
+						className="flex flex-col gap-1 rounded-panel border border-line bg-surface p-3 data-[selected=true]:bg-selected"
 					>
 						<div className="flex items-center gap-2">
 							<CommandLink
@@ -51,7 +54,7 @@ export function TaskListView({ channel }: { channel: string }) {
 							{task.assignee && <span>{task.assignee}</span>}
 							{task.result && <span>{task.result}</span>}
 						</div>
-					</li>
+					</Selectable>
 				))}
 			</ul>
 		</div>

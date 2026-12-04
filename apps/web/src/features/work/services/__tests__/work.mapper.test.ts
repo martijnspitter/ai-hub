@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { WorkItem, WorkStatus } from "../../types/work.types";
-import { elapsedLabel, workItemViewModel, workSectionsViewModel } from "../work.mapper";
+import {
+	elapsedLabel,
+	toWorkSelectables,
+	workItemViewModel,
+	workSectionsViewModel,
+} from "../work.mapper";
 
 const now = Date.parse("2026-12-01T12:00:00Z");
 
@@ -92,5 +97,54 @@ describe("workSectionsViewModel", () => {
 		expect(sections[0]?.title).toBe("Anna's agent's sessions");
 		expect(sections[0]?.items).toHaveLength(1);
 		expect(sections[2]).toMatchObject({ items: [], empty: "Nobody waits on you." });
+	});
+});
+
+describe("toWorkSelectables", () => {
+	it("lists sub-agents, items and tasks in the order shown, each with where enter goes and its own actions", () => {
+		const item = workItemViewModel(session, now);
+		const selectables = toWorkSelectables(
+			[
+				{
+					id: "swm_1",
+					title: "Swarm",
+					elapsed: "",
+					summary: "",
+					subAgents: [
+						{
+							key: "swm_1/1",
+							label: "Sub-agent 1",
+							brief: "",
+							stateLabel: "Working",
+							tone: "accent",
+							stop: { swarmId: "swm_1", number: 1 },
+						},
+						{
+							key: "swm_1/2",
+							label: "Sub-agent 2",
+							brief: "",
+							stateLabel: "Ended",
+							tone: "neutral",
+							stop: null,
+						},
+					],
+				},
+			],
+			[{ section: "agent", title: "", empty: "", items: [item] }],
+			[{ id: "tsk_1", title: "Task", elapsed: "", channel: "dev", threadId: "msg_9" }],
+		);
+
+		expect(selectables.map((s) => s.id)).toEqual(["swm_1/1", "swm_1/2", "ses_1", "tsk_1"]);
+		expect(selectables[0]).toMatchObject({
+			itemContexts: ["sub-agent"],
+			itemData: { swarmId: "swm_1", number: "1" },
+		});
+		expect(selectables[1]?.itemContexts).toEqual([]);
+		expect(selectables[2]).toMatchObject({
+			openPath: "/channels/dev/threads/msg_1",
+			itemContexts: ["work-session"],
+			itemData: { sessionId: "ses_1" },
+		});
+		expect(selectables[3]?.openPath).toBe("/channels/dev/threads/msg_9");
 	});
 });

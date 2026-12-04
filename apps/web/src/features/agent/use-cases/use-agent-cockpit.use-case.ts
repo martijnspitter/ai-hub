@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
+import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
@@ -12,7 +13,12 @@ import {
 	useWakeGrantsRepository,
 	useWakeGrantsStaleRepository,
 } from "../repositories/use-cockpit.repository";
-import { runnersViewModel, sessionsViewModel, wakeGrantsViewModel } from "../services/agent.mapper";
+import {
+	runnersViewModel,
+	sessionsViewModel,
+	toCockpitRows,
+	wakeGrantsViewModel,
+} from "../services/agent.mapper";
 import { AgentServiceToken } from "../services/agent.service";
 
 /**
@@ -51,8 +57,14 @@ export function useAgentCockpit() {
 		}
 	}, [grantsStale, scopes, scope, service]);
 
+	const sessionList = sessionsViewModel(Object.values(sessions ?? {}), Date.now());
+	const grantList = wakeGrantsViewModel(Object.values(grants ?? {}), Date.now());
+	// Sessions, then grants, are one list: `j`/`k`, and "revoke" on the selected grant.
+	const list = useListSelection(scope, toCockpitRows(sessionList, grantList));
+
 	return {
 		viewModel: {
+			selectedId: list.selectedId,
 			agentId,
 			agentName: translate("agent.cockpit.yourAgent"),
 			runners: {
@@ -61,14 +73,15 @@ export function useAgentCockpit() {
 			},
 			sessions: {
 				status: sessions ? ("ready" as const) : sessionsLoad,
-				list: sessionsViewModel(Object.values(sessions ?? {}), Date.now()),
+				list: sessionList,
 			},
 			grants: {
 				status: grants ? ("ready" as const) : grantsLoad,
-				list: wakeGrantsViewModel(Object.values(grants ?? {}), Date.now()),
+				list: grantList,
 			},
 		},
 		handlers: {
+			...list.handlers,
 			onRetryRunners: loadRunners,
 			onRetrySessions: loadSessions,
 			onRetryGrants: loadGrants,

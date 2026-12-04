@@ -252,11 +252,13 @@ describe("web architecture", () => {
 		/** Services a use case may call: reads, and drafts or selections (a field's text, what is selected). */
 		const readOrDraft = /^(?:load\w*|change\w*|restore|notify)$/;
 		/** The draft and selection commands a handler may execute directly (typing is a command, not an action). */
-		const draftCalls = /\.(?:changeDraft|changeConfirmation|changeDevLogin|change|publish)\(/;
+		const draftCalls =
+			/\.(?:changeDraft|changeConfirmation|changeDevLogin|changeSelection|change|publish)\(/;
 		/** Services that are not data services: they run the other services' commands. */
 		const notDataServices = new Set([
 			"ActionServiceToken",
 			"ViewScopeServiceToken",
+			"SelectionServiceToken",
 			"ActionRegistryToken",
 		]);
 		/** A use case that runs the listed item itself: its service decides which action it is. */

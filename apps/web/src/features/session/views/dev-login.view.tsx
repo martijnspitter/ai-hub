@@ -1,9 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { Input } from "@/shared/ui/input";
 import { useDevLogin } from "../use-cases/use-dev-login.use-case";
-
-const inputClass =
-	"rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 
 /** Dev login (dev mode only): an email and, for new people, a display name. Part of the login screen. */
 export function DevLoginView() {
@@ -14,8 +12,7 @@ export function DevLoginView() {
 			<form className="flex flex-col gap-3" onSubmit={handlers.onSubmit}>
 				<label className="flex flex-col gap-1 text-sm">
 					<span className="font-medium">{translate("session.email")}</span>
-					<input
-						className={inputClass}
+					<Input
 						type="email"
 						name="email"
 						autoComplete="email"
@@ -26,8 +23,7 @@ export function DevLoginView() {
 				</label>
 				<label className="flex flex-col gap-1 text-sm">
 					<span className="font-medium">{translate("session.displayName")}</span>
-					<input
-						className={inputClass}
+					<Input
 						type="text"
 						name="display_name"
 						autoComplete="name"
