@@ -103,6 +103,7 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 			item.harness,
 		].filter((detail): detail is string => detail !== null),
 		statusText: item.statusText,
+		note: item.note,
 		link: link(item),
 		openLabel: translate(item.section === "waiting_for_me" ? "work.answer" : "work.open"),
 		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,

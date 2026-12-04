@@ -17,6 +17,11 @@ export function ThreadSessionView({ threadId }: { threadId: string }) {
 			</div>
 			{session.repo && <span className="text-ink-muted text-xs">{session.repo}</span>}
 			{session.heldBy && <span className="text-ink-muted text-xs">{session.heldBy}</span>}
+			{session.note && (
+				<p className="whitespace-pre-line text-xs" data-testid="session-note">
+					{session.note}
+				</p>
+			)}
 			<span className="text-ink-muted text-xs">{session.updated}</span>
 		</div>
 	);

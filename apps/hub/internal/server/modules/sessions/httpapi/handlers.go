@@ -79,7 +79,7 @@ func (h *Sessions) HoldThreadSession(ctx context.Context, req api.HoldThreadSess
 		return nil, err
 	}
 	b := req.Body
-	v, err := h.svc.Hold(ctx, a, req.Params.IdempotencyKey, req.SessionId, b.Holder, string(b.State), seconds(b.HoldSeconds))
+	v, err := h.svc.Hold(ctx, a, req.Params.IdempotencyKey, req.SessionId, b.Holder, string(b.State), deref(b.Note), seconds(b.HoldSeconds))
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +134,7 @@ func toSession(v app.SessionView) api.ThreadSession {
 		out.Holder, out.HeldUntil = &holder, s.HeldUntil
 	}
 	out.Repo, out.RunnerId = s.Repo, s.RunnerID
+	out.Note = s.Note
 	// A stop request matters while someone holds the session; a hold that expired took it with it.
 	out.StopRequested = s.StopRequestedAt != nil && v.HeldBy() != ""
 	return out

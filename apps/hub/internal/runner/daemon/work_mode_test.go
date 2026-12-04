@@ -117,16 +117,24 @@ func TestWorkModeRunsInTheHomeFolderWhenItIsNotAGitRepo(t *testing.T) {
 	}
 }
 
-// A work turn that was denied commands leaves its session waiting.
-func TestADeniedCommandInWorkModeLeavesTheSessionWaiting(t *testing.T) {
+// A work turn that was denied commands leaves its session waiting, with a note that lists them for the owner. A
+// command with a secret-looking value is redacted by the hub (#184, ADR-0012).
+func TestADeniedCommandInWorkModeLeavesTheSessionWaitingWithANote(t *testing.T) {
 	r := newRig(t)
-	cfg := r.config(daemon.ClaudeCode, `FAKE_HARNESS_STDOUT={"type":"result","permission_denials":[{"tool_name":"Bash","tool_input":{"command":"make test"}}]}`)
+	token := "ghp_" + strings.Repeat("aB3dE5gH7j", 3) + "aB3dE5"
+	cfg := r.config(daemon.ClaudeCode, `FAKE_HARNESS_STDOUT={"type":"result","permission_denials":[`+
+		`{"tool_name":"Bash","tool_input":{"command":"make test"}},`+
+		`{"tool_name":"Bash","tool_input":{"command":"git push https://x:`+token+`@github.com/acme/web-app"}}]}`)
 	run(t, cfg)
 	own := dm(t, r.anna, "anna/agent", "Run the tests")
 	eventually(t, "the session waits", func() bool {
 		s := sessions(t, r.anna, own.ThreadId)
-		return len(s) == 1 && s[0].State == client.ThreadSessionStateWaiting
+		return len(s) == 1 && s[0].State == client.ThreadSessionStateWaiting && s[0].Note != nil
 	})
+	note := *sessions(t, r.anna, own.ThreadId)[0].Note
+	if !strings.Contains(note, "- Bash: make test") || strings.Contains(note, token) || !strings.Contains(note, "[redacted]") {
+		t.Fatalf("the session's note: %q", note)
+	}
 }
 
 // A finished work session's worktree goes when its branch is merged, unless the worktree has uncommitted changes.

@@ -80,7 +80,7 @@ export const en = {
 	"author.onBehalfOf": "on behalf of {owner}",
 	"message.onBehalfOf": "{agent} · on behalf of {owner}",
 	"message.provenance": "{provenance} · {part}",
-	"message.provenanceLabel": "Harness, repo and session label",
+	"message.provenanceLabel": "Harness, mode, repo and session label",
 	"message.deleted": "Message deleted by {by} · {time}",
 	"message.edited": "edited {time}",
 

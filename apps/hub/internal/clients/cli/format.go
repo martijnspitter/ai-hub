@@ -133,12 +133,15 @@ func shownBody(m client.Message) string {
 	return fmt.Sprintf("(message deleted by %s %s)", by, when(m.DeletedAt))
 }
 
-// byline is "Anna's agent (@anna/agent) · claude-code · acme/web-app · #13 agent CLI · mentions Bob (@bob)".
+// byline is "Anna's agent (@anna/agent) · claude-code · work mode · acme/web-app · #13 agent CLI · mentions Bob (@bob)".
 func byline(m client.Message) string {
 	parts := []string{fmt.Sprintf("%s (@%s)", m.Author.DisplayName, m.Author.Handle)}
 	if m.Via != nil {
 		if m.Via.Harness != nil && *m.Via.Harness != "" {
 			parts = append(parts, *m.Via.Harness)
+		}
+		if m.Via.Mode != nil && *m.Via.Mode != "" {
+			parts = append(parts, string(*m.Via.Mode)+" mode") // the hub's own record of the session (#184)
 		}
 		if m.Via.Repo != nil && *m.Via.Repo != "" {
 			parts = append(parts, client.ShortRepo(*m.Via.Repo))

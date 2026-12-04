@@ -28,6 +28,7 @@ const session: WorkItem = {
 	stoppable: true,
 	stopRequested: false,
 	statusText: "Fix the flaky sync test: working",
+	note: null,
 };
 
 describe("elapsedLabel", () => {
@@ -53,6 +54,12 @@ describe("workItemViewModel", () => {
 			openLabel: "Open thread",
 			stopSessionId: "ses_1",
 		});
+	});
+
+	it("shows a session's note, why it waits", () => {
+		const note = "Waiting: denied these commands:\n- Bash: make test";
+		expect(workItemViewModel({ ...session, note }, now).note).toBe(note);
+		expect(workItemViewModel(session, now).note).toBeNull();
 	});
 
 	it("opens a direct conversation's thread by its space, and calls answering what it is", () => {

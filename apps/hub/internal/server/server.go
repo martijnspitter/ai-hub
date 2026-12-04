@@ -116,9 +116,12 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	identity := identityapp.New(events, pool, nil,
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}),
 		identityapp.WithInstanceID(instanceID))
-	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}))
+	// Messages say the mode of the session they are written from (#184): messaging asks sessions, built right after it.
+	var sessions *sessionsapp.Service
+	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}),
+		messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}))
 	wake := eventstore.NewListener(pool, logger)
-	sessions := sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
+	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
 	memory := memoryapp.New(events, pool, identity)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
@@ -172,6 +175,16 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, identity: identity, InstanceID: instanceID}, nil
+}
+
+// sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.
+type sessionModes struct{ svc func() *sessionsapp.Service }
+
+func (m sessionModes) HeldMode(ctx context.Context, a auth.Actor, ref string) (string, string) {
+	if s := m.svc(); s != nil {
+		return s.HeldMode(ctx, a, ref)
+	}
+	return "", ""
 }
 
 // swarmChannels gives the swarms module its swarm channels, through messaging.

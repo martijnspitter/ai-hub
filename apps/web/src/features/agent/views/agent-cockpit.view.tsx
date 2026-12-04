@@ -115,6 +115,11 @@ export function AgentCockpitView() {
 								{session.heldBy && <span>{session.heldBy}</span>}
 								<span>{session.updated}</span>
 							</div>
+							{session.note && (
+								<p className="whitespace-pre-line text-sm" data-testid="session-note">
+									{session.note}
+								</p>
+							)}
 						</Selectable>
 					))}
 				</ul>

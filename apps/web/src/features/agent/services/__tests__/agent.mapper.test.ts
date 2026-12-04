@@ -53,6 +53,7 @@ describe("agent view models", () => {
 			holder: "hub-daemon@laptop/1",
 			heldUntil: "2026-12-01T10:05:00Z",
 			repo: "github.com/acme/web-app",
+			note: null,
 			createdAt: "2026-12-01T10:00:00Z",
 			updatedAt: "2026-12-01T10:01:00Z",
 		};
@@ -72,6 +73,24 @@ describe("agent view models", () => {
 		expect(
 			sessionsViewModel([{ ...s, mode: "work" }], Date.parse("2026-12-01T10:04:00Z"))[0]?.harness,
 		).toBe("pi · work mode");
+	});
+
+	it("carries a session's note: why it waits", () => {
+		const s: AgentSession = {
+			id: "ses_1",
+			threadId: "msg_1",
+			harness: "claude-code",
+			mode: "work",
+			state: "waiting",
+			holder: null,
+			heldUntil: null,
+			repo: null,
+			note: "Waiting: denied these commands:\n- Bash: make test",
+			createdAt: "2026-12-01T10:00:00Z",
+			updatedAt: "2026-12-01T10:01:00Z",
+		};
+		expect(sessionsViewModel([s], 0)[0]?.note).toBe(s.note);
+		expect(sessionsViewModel([{ ...s, note: null }], 0)[0]?.note).toBeNull();
 	});
 
 	it("lists the thread grants that still count, the soonest to expire first", () => {

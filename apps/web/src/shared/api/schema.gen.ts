@@ -2758,6 +2758,12 @@ export interface components {
              *     checked against the runner's reported repos when the request came with a runner's token.
              */
             repo?: string;
+            /**
+             * @description The mode of the session the agent wrote this from: `talk` or `work` (ADR-0008, #184). The hub decides it from
+             *     the agent's held session of the thread the message is in; no header or body field sets it. Absent when the
+             *     hub doesn't know a session for the write (a new thread, a person, a session that isn't running a turn).
+             */
+            mode?: components["schemas"]["WakeMode"];
         };
         Me: {
             user: components["schemas"]["User"];
@@ -3302,6 +3308,12 @@ export interface components {
              *     renews or reads the session, stops the harness and releases the session `ended`. False once released.
              */
             stop_requested: boolean;
+            /**
+             * @description Why the session waits, when its holder reported it (`note` of hold_thread_session): e.g. the commands the
+             *     harness was denied in work mode (#184). Secret-looking values are redacted and the text truncated by the hub.
+             *     Absent when there is none; the next hold or release clears it.
+             */
+            note?: string;
             /** Format: date-time */
             created_at: string;
             /**
@@ -3335,6 +3347,12 @@ export interface components {
              */
             state: "starting" | "working" | "waiting" | "idle";
             hold_seconds?: components["schemas"]["ThreadSessionHoldSeconds"];
+            /**
+             * @description Why the session is in this state, shown to the owner (session `note`), e.g. the commands a work turn was
+             *     denied. The hub redacts secret-looking values (ADR-0012), drops control characters and truncates it to 500
+             *     characters. Omitting it clears the note.
+             */
+            note?: string;
         };
         ReleaseThreadSessionRequest: {
             holder?: components["schemas"]["ThreadSessionHolder"];
@@ -3461,6 +3479,8 @@ export interface components {
             stoppable: boolean;
             /** @description You asked the process that runs the session's turn to stop it, and it hasn't yet. */
             stop_requested: boolean;
+            /** @description For a session, why it waits (`note` of the session), e.g. the commands a work turn was denied (#184). Absent otherwise. */
+            note?: string;
             /** @description The latest status card of the thread. */
             status: components["schemas"]["Card"] | null;
         };

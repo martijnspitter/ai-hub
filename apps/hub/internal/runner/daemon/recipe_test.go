@@ -107,3 +107,19 @@ func TestPermissionDenialsListTheDeniedCommands(t *testing.T) {
 		}
 	}
 }
+
+func TestDeniedNoteListsTheCommandsOnOneLineEach(t *testing.T) {
+	got := deniedNote([]string{"Bash: make\ttest\n  now", "Write"})
+	for _, want := range []string{"denied these commands", "- Bash: make test now", "- Write"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the note lacks %q: %q", want, got)
+		}
+	}
+	var many []string
+	for i := 0; i < 25; i++ {
+		many = append(many, "Bash: x")
+	}
+	if got := deniedNote(many); !strings.Contains(got, "… and 15 more") || strings.Count(got, "\n") > 11 {
+		t.Errorf("a long list isn't cut: %q", got)
+	}
+}

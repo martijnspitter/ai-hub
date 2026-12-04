@@ -155,6 +155,7 @@ const agentSlice = createSlice({
 								holder: p.holder,
 								heldUntil: p.held_until,
 								repo: p.repo ?? null,
+								note: null,
 								createdAt: at,
 								updatedAt: at,
 							};
@@ -168,6 +169,7 @@ const agentSlice = createSlice({
 								state: p.state,
 								holder: p.holder,
 								heldUntil: p.held_until,
+								note: p.note ?? null,
 								updatedAt: at,
 							};
 						}
@@ -188,6 +190,7 @@ const agentSlice = createSlice({
 								state: p.state,
 								holder: null,
 								heldUntil: null,
+								note: null,
 								updatedAt: at,
 							};
 						}

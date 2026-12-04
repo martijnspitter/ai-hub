@@ -41,7 +41,7 @@ func toItem(it app.Item) api.WorkItem {
 		Id: it.ID, Kind: api.WorkItemKind(it.Kind), Section: api.WorkSection(it.Section), State: api.WorkState(it.State), Title: it.Title,
 		ThreadId: it.ThreadID, ChannelId: it.ChannelID, ChannelName: it.ChannelName, Repo: optional(it.Repo), Harness: optional(it.Harness),
 		Since: it.Since, Who: make([]api.Actor, len(it.Who)), AskId: optional(it.AskID), SessionId: optional(it.SessionID),
-		Stoppable: it.Stoppable, StopRequested: it.StopRequested, Status: toCard(it.Status),
+		Stoppable: it.Stoppable, StopRequested: it.StopRequested, Note: optional(it.Note), Status: toCard(it.Status),
 	}
 	if it.Mode != "" {
 		mode := api.WakeMode(it.Mode)

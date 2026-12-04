@@ -127,3 +127,17 @@ func TestGuardPassesCleanEvents(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestRedactReplacesSecretsAndKeepsTheRest(t *testing.T) {
+	token := "ghp_" + strings.Repeat("aB3dE5gH7j", 3) + "aB3dE5"
+	got := Redact("Bash: curl -H 'x: " + token + "' https://example.test")
+	if strings.Contains(got, token) || !strings.Contains(got, Redacted) || !strings.HasPrefix(got, "Bash: curl -H 'x: ") || !strings.HasSuffix(got, "' https://example.test") {
+		t.Fatalf("Redact: %q", got)
+	}
+	if got := Redact("Bash: make test"); got != "Bash: make test" {
+		t.Fatalf("Redact changed text without a secret: %q", got)
+	}
+	if left := Scan(got); len(left) != 0 {
+		t.Fatalf("a secret is left: %+v", left)
+	}
+}

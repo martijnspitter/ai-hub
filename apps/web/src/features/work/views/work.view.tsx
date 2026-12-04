@@ -120,6 +120,11 @@ export function WorkView() {
 										{item.statusText}
 									</p>
 								)}
+								{item.note && (
+									<p className="whitespace-pre-line text-sm" data-testid="session-note">
+										{item.note}
+									</p>
+								)}
 								<div className="flex items-center gap-3 text-sm">
 									<OpenLink item={item} />
 									{item.stopSessionId && (

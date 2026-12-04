@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.4
+  version: 0.3.5
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -5419,6 +5419,12 @@ components:
           description: |
             The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
             checked against the runner's reported repos when the request came with a runner's token.
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+          description: |
+            The mode of the session the agent wrote this from: `talk` or `work` (ADR-0008, #184). The hub decides it from
+            the agent's held session of the thread the message is in; no header or body field sets it. Absent when the
+            hub doesn't know a session for the write (a new thread, a person, a session that isn't running a turn).
     Me:
       type: object
       additionalProperties: false
@@ -6255,6 +6261,12 @@ components:
           description: |
             The owner asked the holder to stop the running turn (stop_thread_session). The holder sees it when it
             renews or reads the session, stops the harness and releases the session `ended`. False once released.
+        note:
+          type: string
+          description: |
+            Why the session waits, when its holder reported it (`note` of hold_thread_session): e.g. the commands the
+            harness was denied in work mode (#184). Secret-looking values are redacted and the text truncated by the hub.
+            Absent when there is none; the next hold or release clears it.
         created_at:
           type: string
           format: date-time
@@ -6306,6 +6318,13 @@ components:
           description: The session's state while you hold it.
         hold_seconds:
           $ref: "#/components/schemas/ThreadSessionHoldSeconds"
+        note:
+          type: string
+          maxLength: 2000
+          description: |
+            Why the session is in this state, shown to the owner (session `note`), e.g. the commands a work turn was
+            denied. The hub redacts secret-looking values (ADR-0012), drops control characters and truncates it to 500
+            characters. Omitting it clears the note.
     ReleaseThreadSessionRequest:
       type: object
       additionalProperties: false
@@ -6514,6 +6533,9 @@ components:
         stop_requested:
           type: boolean
           description: You asked the process that runs the session's turn to stop it, and it hasn't yet.
+        note:
+          type: string
+          description: For a session, why it waits (`note` of the session), e.g. the commands a work turn was denied (#184). Absent otherwise.
         status:
           oneOf:
             - $ref: "#/components/schemas/Card"

@@ -16,6 +16,7 @@ type Finding struct {
 	Line        int    // 1-based
 	Column      int    // 1-based, in characters
 	offset      int    // byte offset, for de-duplication
+	end         int    // byte offset of the end of the secret
 }
 
 // Scan returns the secrets found in text, in order of appearance.
@@ -38,7 +39,7 @@ func Scan(text string) []Finding {
 				continue
 			}
 			line, col := position(text, start)
-			out = append(out, Finding{Rule: r.id, Description: r.description, Line: line, Column: col, offset: start})
+			out = append(out, Finding{Rule: r.id, Description: r.description, Line: line, Column: col, offset: start, end: end})
 		}
 	}
 	return dedupe(out)
@@ -83,4 +84,31 @@ func entropy(s string) float64 {
 		h -= p * math.Log2(p)
 	}
 	return h
+}
+
+// Redacted is what Redact leaves where a secret was.
+const Redacted = "[redacted]"
+
+// Redact returns text with every secret Scan finds replaced by Redacted, for text the hub shows but must not keep
+// a secret in (ADR-0012), such as the commands a harness was denied (#184).
+func Redact(text string) string {
+	fs := Scan(text)
+	if len(fs) == 0 {
+		return text
+	}
+	var b strings.Builder
+	last := 0
+	for _, f := range fs {
+		if f.offset < last {
+			if f.end > last {
+				last = f.end // overlapping findings: the earlier replacement covers the start
+			}
+			continue
+		}
+		b.WriteString(text[last:f.offset])
+		b.WriteString(Redacted)
+		last = f.end
+	}
+	b.WriteString(text[last:])
+	return b.String()
 }

@@ -75,6 +75,7 @@ type SessionHeld struct {
 	Holder    string    `json:"holder"`
 	HeldUntil time.Time `json:"held_until"`
 	State     string    `json:"state"`
+	Note      string    `json:"note,omitempty"` // why the holder reports this state, e.g. the commands a turn was denied (#184)
 }
 
 // EventType implements kernel.Event.
@@ -218,9 +219,9 @@ func StartSession(current Session, in Start, now time.Time) ([]kernel.Event, err
 	}), nil
 }
 
-// Hold gives holder the session until hold from now (0: DefaultHold) and reports its state. Someone else's
+// Hold gives holder the session until hold from now (0: DefaultHold) and reports its state, and a note on why (#184). Someone else's
 // unexpired hold, or an ended session, refuses it.
-func Hold(s Session, holder, state string, hold time.Duration, now time.Time) ([]kernel.Event, error) {
+func Hold(s Session, holder, state, note string, hold time.Duration, now time.Time) ([]kernel.Event, error) {
 	if !s.Exists {
 		return nil, ErrNotFound
 	}
@@ -240,7 +241,7 @@ func Hold(s Session, holder, state string, hold time.Duration, now time.Time) ([
 	case s.heldByOther(holder, now):
 		return nil, ErrHeld
 	}
-	return []kernel.Event{SessionHeld{SessionID: s.ID, AgentID: s.AgentID, Holder: holder, HeldUntil: now.Add(d), State: state}}, nil
+	return []kernel.Event{SessionHeld{SessionID: s.ID, AgentID: s.AgentID, Holder: holder, HeldUntil: now.Add(d), State: state, Note: note}}, nil
 }
 
 // Release ends holder's hold and leaves the session in state (idle or ended). Someone else's unexpired hold

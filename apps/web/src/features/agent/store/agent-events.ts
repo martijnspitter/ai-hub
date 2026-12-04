@@ -64,6 +64,8 @@ export interface ThreadSessionHeldPayload {
 	readonly holder: string;
 	readonly held_until: string;
 	readonly state: SessionState;
+	/** Why the holder reports this state (#184); already redacted by the hub. */
+	readonly note?: string;
 }
 
 export interface ThreadSessionReleasedPayload {

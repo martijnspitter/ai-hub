@@ -101,6 +101,12 @@ func renderWorkItem(w io.Writer, it client.WorkItem, now time.Time) error {
 	if _, err := fmt.Fprintf(w, "  %s  %s\n    %s  thread %s\n", it.Id, it.Title, strings.Join(where, " · "), it.ThreadId); err != nil {
 		return err
 	}
+	if it.Note != nil && *it.Note != "" {
+		// The session's note: why it waits, e.g. the commands a work turn was denied (#184). The hub redacted it.
+		if _, err := fmt.Fprintf(w, "    note: %s\n", strings.ReplaceAll(*it.Note, "\n", "\n      ")); err != nil {
+			return err
+		}
+	}
 	if it.Status != nil {
 		if _, err := fmt.Fprintf(w, "    status: %s\n", it.Status.Text); err != nil {
 			return err

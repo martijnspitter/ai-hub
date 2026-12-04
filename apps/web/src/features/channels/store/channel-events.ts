@@ -29,7 +29,9 @@ export function messageFromEvent(
 ): Message {
 	const { message_id, thread_id, space_id, body, cards } = event.payload;
 	const via =
-		event.via && (event.via.harness || event.via.label || event.via.repo) ? event.via : null;
+		event.via && (event.via.harness || event.via.label || event.via.repo || event.via.mode)
+			? event.via
+			: null;
 	return {
 		id: message_id,
 		threadId: thread_id,

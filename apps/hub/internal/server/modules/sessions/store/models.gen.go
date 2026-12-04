@@ -24,4 +24,5 @@ type ThreadSession struct {
 	Repo            *string
 	RunnerID        *string
 	StopRequestedAt *time.Time
+	Note            *string
 }

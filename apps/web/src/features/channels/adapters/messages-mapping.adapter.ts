@@ -31,7 +31,8 @@ export function toMessage(message: ApiMessage): Message {
 			? { cards: message.cards.map(({ type, version, data }) => ({ type, version, data })) }
 			: {}),
 		via:
-			message.via && (message.via.harness || message.via.label || message.via.repo)
+			message.via &&
+			(message.via.harness || message.via.label || message.via.repo || message.via.mode)
 				? message.via
 				: null,
 		createdAt: message.created_at,

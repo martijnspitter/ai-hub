@@ -4,15 +4,19 @@ VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10, $11, $12);
 
 -- name: SetHeld :exec
 -- A new holder (the old one's hold expired) doesn't inherit a stop request made of the old one.
-UPDATE thread_sessions SET holder = $2, held_until = $3, state = $4, updated_at = $5,
+UPDATE thread_sessions SET holder = $2, held_until = $3, state = $4, updated_at = $5, note = $6,
     stop_requested_at = CASE WHEN holder = $2 THEN stop_requested_at ELSE NULL END
 WHERE id = $1;
 
 -- name: SetReleased :exec
-UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_requested_at = NULL, updated_at = $3 WHERE id = $1;
+UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_requested_at = NULL, note = NULL, updated_at = $3 WHERE id = $1;
 
 -- name: SetStopRequested :exec
 UPDATE thread_sessions SET stop_requested_at = $2 WHERE id = $1;
+
+-- name: HeldSessionOfThread :one
+-- The agent's open session of the thread, for who wrote a message there (no lock: a read).
+SELECT * FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended';
 
 -- name: SessionByID :one
 SELECT * FROM thread_sessions WHERE id = $1;

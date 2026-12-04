@@ -36,6 +36,8 @@ export interface WorkItem {
 	readonly stopRequested: boolean;
 	/** The latest status card of the thread, as text. */
 	readonly statusText: string | null;
+	/** A session's note: why it waits, e.g. the commands a work turn was denied (#184); the hub redacted it. */
+	readonly note: string | null;
 }
 
 export type SubAgentState = components["schemas"]["SubAgentState"];
@@ -92,6 +94,8 @@ export interface WorkItemViewModel {
 	readonly details: readonly string[];
 	/** The thread's latest status card, as text. */
 	readonly statusText: string | null;
+	/** A session's note, why it waits (#184), or null. */
+	readonly note: string | null;
 	readonly link: WorkThreadLink;
 	/** What opening it is called: answering for what waits on you. */
 	readonly openLabel: string;

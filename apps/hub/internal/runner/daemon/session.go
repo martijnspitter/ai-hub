@@ -92,9 +92,18 @@ func optional(s string) *string {
 
 // hold takes or renews this process's hold on the session and reports its state.
 func (d *Daemon) hold(ctx context.Context, id string, state client.HoldThreadSessionRequestState) (client.ThreadSession, error) {
+	return d.holdWithNote(ctx, id, state, "")
+}
+
+// holdWithNote is hold with a note on why the session is in this state, for its owner (#184). The hub redacts
+// secret-looking values and truncates the note; "" sends none, which clears the previous one.
+func (d *Daemon) holdWithNote(ctx context.Context, id string, state client.HoldThreadSessionRequestState, note string) (client.ThreadSession, error) {
 	hold := int(d.cfg.Hold.Seconds())
-	resp, err := d.cfg.API.HoldThreadSessionWithResponse(ctx, id, &client.HoldThreadSessionParams{IdempotencyKey: uuid.NewString()},
-		client.HoldThreadSessionRequest{Holder: d.cfg.Holder, State: state, HoldSeconds: &hold})
+	req := client.HoldThreadSessionRequest{Holder: d.cfg.Holder, State: state, HoldSeconds: &hold}
+	if note != "" {
+		req.Note = &note
+	}
+	resp, err := d.cfg.API.HoldThreadSessionWithResponse(ctx, id, &client.HoldThreadSessionParams{IdempotencyKey: uuid.NewString()}, req)
 	if err != nil {
 		return client.ThreadSession{}, err
 	}
@@ -187,7 +196,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 		// can see why, instead of idle.
 		log.WarnContext(ctx, "the harness was denied commands in work mode; allow them in your own Claude settings, or opt in to bypassPermissions",
 			"denied", denied)
-		if _, herr := d.hold(ctx, s.Id, client.HoldThreadSessionStateWaiting); herr != nil {
+		if _, herr := d.holdWithNote(ctx, s.Id, client.HoldThreadSessionStateWaiting, deniedNote(denied)); herr != nil {
 			log.WarnContext(ctx, "couldn't mark the session as waiting", "error", herr)
 		}
 		return turnDone, nil
@@ -437,6 +446,21 @@ func permissionDenials(out []byte) []string {
 		}
 	}
 	return denied
+}
+
+// deniedNote is the session note for a turn that stalled on denied commands (#184). The commands may contain a token:
+// the hub redacts secret-looking values and truncates the note before it keeps it (ADR-0012), so this only lists them.
+func deniedNote(denied []string) string {
+	const shown = 10
+	lines := []string{"Waiting: the harness was denied these commands, allow them in your Claude settings:"}
+	for i, c := range denied {
+		if i == shown {
+			lines = append(lines, fmt.Sprintf("… and %d more", len(denied)-shown))
+			break
+		}
+		lines = append(lines, "- "+strings.Join(strings.Fields(c), " "))
+	}
+	return strings.Join(lines, "\n")
 }
 
 // tail keeps the last bytes written to it: a failed turn's output, for the log.
