@@ -32,7 +32,7 @@ func TestAnIncompatibleCLIIsRefusedWithItsOwnExitCode(t *testing.T) {
 	future := cliVersions{version: "v9.0.0", apiVersion: "9.0.0"}
 	for _, args := range [][]string{{"whoami"}, {"channels"}, {"post", "dev", "from the future"}} {
 		code, _, errOut := runAs(future, args...)
-		if code != ExitIncompatible || !strings.Contains(errOut, "client_incompatible") || !strings.Contains(errOut, "hint:") {
+		if code != ExitIncompatible || !strings.Contains(errOut, "client_incompatible") || !strings.Contains(errOut, "hint:") || !strings.Contains(errOut, "hub update") {
 			t.Fatalf("%v: %d %q", args, code, errOut)
 		}
 	}
@@ -66,7 +66,7 @@ func TestAnOlderCLIWarnsOncePerCommand(t *testing.T) {
 		{"same", cliVersions{version: "v0.3.0", apiVersion: "0.1.2"}, ""},
 		{"newer", cliVersions{version: "v0.4.0", apiVersion: "0.1.3"}, ""},
 		{"dev build", cliVersions{version: "v0.2.0-3-gabc123", apiVersion: "0.1.2"}, ""},
-		{"incompatible: the hub refuses it instead", cliVersions{version: "v0.1.0", apiVersion: "0.0.9"}, ""},
+		{"incompatible (newer API): the hub refuses it instead", cliVersions{version: "v0.1.0", apiVersion: "0.2.0"}, ""},
 	} {
 		var stderr bytes.Buffer
 		observe := warnWhenOlder(tc.cli, &stderr)
@@ -79,7 +79,7 @@ func TestAnOlderCLIWarnsOncePerCommand(t *testing.T) {
 			}
 			continue
 		}
-		want := "warning: " + tc.want + "\nhint: install hub v0.3.0: deploy/install.sh --version v0.3.0 (README: Join your team's hub)\n"
+		want := "warning: " + tc.want + "\nhint: run `hub update --version v0.3.0` (or deploy/install.sh --version v0.3.0; README: Join your team's hub)\n"
 		if got != want {
 			t.Errorf("%s: stderr = %q, want %q", tc.name, got, want)
 		}

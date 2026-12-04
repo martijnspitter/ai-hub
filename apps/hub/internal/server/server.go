@@ -122,7 +122,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	memory := memoryapp.New(events, pool, identity)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
-	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners))
+	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
+		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
@@ -165,7 +166,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
 		Work: workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute))
+	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters())
 	h.Handle("/", webApp(webembed.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})

@@ -600,6 +600,34 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mark a thread read
+         * @description Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+         *     for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+         *     `thread_id` is the id of any message in the thread.
+         *     - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+         *     - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+         *       arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+         *     - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+         *     - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+         *     A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+         */
+        post: operations["mark_thread_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/messages/{message_id}": {
         parameters: {
             query?: never;
@@ -2853,10 +2881,12 @@ export interface components {
             /** @description Version of the hub binary. */
             version: string;
             /**
-             * @description Version of this API description (`info.version`), semver. A client built against API version `c` is
-             *     compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
-             *     talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
-             *     additive ones the minor (the patch before 1.0).
+             * @description Version of this API description (`info.version`), semver. The hub serves clients built against its own API
+             *     version and the previous one: a client built against API version `c` is accepted when `c` has the hub's
+             *     major version or, from 1.0, the previous major version; before 1.0, when `c` has the hub's minor version
+             *     or the previous one (a `0.2.x` hub accepts `0.2.y` and `0.1.y`, not `0.3.0` or `0.0.9`). A client newer
+             *     than the hub is never accepted: upgrade the hub first. Breaking changes bump the major version (the minor
+             *     before 1.0), additive ones the minor (the patch before 1.0).
              */
             api_version: string;
             /**
@@ -3036,6 +3066,22 @@ export interface components {
             /**
              * Format: int64
              * @description Seq of the last event replayed. The read models now reflect the log up to here.
+             */
+            seq: number;
+        };
+        MarkThreadReadRequest: {
+            /**
+             * Format: int64
+             * @description Complete only items for messages posted at or before this position in the event log (the newest `seq` you have seen).
+             */
+            up_to_seq: number;
+        };
+        ThreadRead: {
+            /** @description How many items were marked `done`. */
+            completed: number;
+            /**
+             * Format: int64
+             * @description Seq of the last event this call wrote; 0 when it completed nothing.
              */
             seq: number;
         };
@@ -4919,6 +4965,47 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    mark_thread_read: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MarkThreadReadRequest"];
+            };
+        };
+        responses: {
+            /** @description How many items were completed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadRead"];
                 };
             };
             default: components["responses"]["Problem"];

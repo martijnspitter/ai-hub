@@ -22,6 +22,7 @@ export function createShowInboxNotificationHandler(
 				title: payload.title,
 				body: payload.body,
 				tag: payload.itemId,
+				threadId: payload.threadId,
 				onClick: () => openPath(payload.path),
 			});
 		}

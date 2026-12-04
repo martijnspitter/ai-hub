@@ -23,9 +23,11 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
 | `handoff.create` | Hand off a thread to another agent |  | `create_handoff` |
+| `thread.markRead` | Mark a thread you read as read |  | `mark_thread_read` |
 | `notice.dismiss` | Dismiss a notice |  | `dismiss_notice` |
 | `notifications.enable` | Turn on notifications |  | `enable_notifications` |
 | `notifications.disable` | Turn off notifications |  | `disable_notifications` |
+| `notifications.closeThread` | Close the browser notifications of a thread you read |  | `close_thread_notifications` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
 | `session.devSignIn` | Sign in with the dev login |  | `create_dev_session` |
 | `session.signOut` | Sign out |  | `delete_session` |

@@ -256,3 +256,31 @@ func DismissDeleted(it Item) []kernel.Event {
 	}
 	return []kernel.Event{ItemDismissed{ItemID: it.ID, RecipientID: it.RecipientID}}
 }
+
+// ReadItem is an item as marking a thread read sees it: the item, why it exists, the thread and where in the event
+// log its message was posted (not where the item was created, which is later).
+type ReadItem struct {
+	Item
+	Kind       string
+	ThreadID   string
+	MessageSeq int64
+}
+
+// ReadKinds are the kinds of item reading a thread completes. An ask is never one of them: it needs an answer or an
+// explicit dismiss, so seeing it doesn't deal with it.
+var ReadKinds = []string{KindMention, KindDM, KindReply}
+
+// MarkThreadRead completes the actor's own open items of kind mention, dm and reply for messages in the thread
+// posted at or before upToSeq. Items of other actors (an agent never clears its owner's items, nor the reverse,
+// ADR-0027), of other threads, of asks, of later messages and the ones that are done or dismissed stay as they are.
+func MarkThreadRead(items []ReadItem, actorID, threadID string, upToSeq int64) []kernel.Event {
+	var out []kernel.Event
+	for _, it := range items {
+		if it.RecipientID != actorID || it.ThreadID != threadID || !slices.Contains(ReadKinds, it.Kind) ||
+			it.MessageSeq > upToSeq || !slices.Contains(OpenStates, it.State) {
+			continue
+		}
+		out = append(out, ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})
+	}
+	return out
+}

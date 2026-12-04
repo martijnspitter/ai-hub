@@ -1837,6 +1837,12 @@ type LoginProvider struct {
 	Name string `json:"name"`
 }
 
+// MarkThreadReadRequest defines model for MarkThreadReadRequest.
+type MarkThreadReadRequest struct {
+	// UpToSeq Complete only items for messages posted at or before this position in the event log (the newest `seq` you have seen).
+	UpToSeq int64 `json:"up_to_seq"`
+}
+
 // Me defines model for Me.
 type Me struct {
 	// ActingAs Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -2071,10 +2077,12 @@ type RunnerTokenRequest struct {
 
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
-	// ApiVersion Version of this API description (`info.version`), semver. A client built against API version `c` is
-	// compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
-	// talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
-	// additive ones the minor (the patch before 1.0).
+	// ApiVersion Version of this API description (`info.version`), semver. The hub serves clients built against its own API
+	// version and the previous one: a client built against API version `c` is accepted when `c` has the hub's
+	// major version or, from 1.0, the previous major version; before 1.0, when `c` has the hub's minor version
+	// or the previous one (a `0.2.x` hub accepts `0.2.y` and `0.1.y`, not `0.3.0` or `0.0.9`). A client newer
+	// than the hub is never accepted: upgrade the hub first. Breaking changes bump the major version (the minor
+	// before 1.0), additive ones the minor (the patch before 1.0).
 	ApiVersion string `json:"api_version"`
 
 	// Dev True when the hub runs in dev mode (local login, no real authentication).
@@ -2395,6 +2403,15 @@ type Thread struct {
 
 // ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
+
+// ThreadRead defines model for ThreadRead.
+type ThreadRead struct {
+	// Completed How many items were marked `done`.
+	Completed int `json:"completed"`
+
+	// Seq Seq of the last event this call wrote; 0 when it completed nothing.
+	Seq int64 `json:"seq"`
+}
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
@@ -3803,6 +3820,23 @@ type GetThreadParams struct {
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
 }
 
+// MarkThreadReadParams defines parameters for MarkThreadRead.
+type MarkThreadReadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ReplyToThreadParams defines parameters for ReplyToThread.
 type ReplyToThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -3970,6 +4004,9 @@ type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
 
 // ReleaseThreadSessionJSONRequestBody defines body for ReleaseThreadSession for application/json ContentType.
 type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
+
+// MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
+type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
 
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
 type ReplyToThreadJSONRequestBody = PostMessageRequest
@@ -5878,6 +5915,40 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 	GetThread(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkThreadReadWithBody Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadReadWithBody(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// MarkThreadRead Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadRead(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReplyToThreadWithBody Reply in a thread
 	//
@@ -8775,6 +8846,62 @@ func (c *Client) StopThreadSession(ctx context.Context, sessionId ThreadSessionI
 // Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetThreadRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkThreadReadWithBody Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *Client) MarkThreadReadWithBody(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkThreadReadRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// MarkThreadRead Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *Client) MarkThreadRead(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewMarkThreadReadRequest(c.Server, threadId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15706,6 +15833,99 @@ func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadPara
 	return req, nil
 }
 
+// NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
+func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewMarkThreadReadRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewMarkThreadReadRequestWithBody constructs an http.Request for the MarkThreadRead method, with any body, and a specified content type
+func NewMarkThreadReadRequestWithBody(server string, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/read"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewReplyToThreadRequest calls the generic ReplyToThread builder with application/json body
 func NewReplyToThreadRequest(server string, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -17672,6 +17892,40 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 	GetThreadWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*GetThreadResponse, error)
+
+	// MarkThreadReadWithBodyWithResponse Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadReadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error)
+
+	// MarkThreadReadWithResponse Mark a thread read
+	//
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+	// `thread_id` is the id of any message in the thread.
+	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+	// - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+	//   arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+	// - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+	// - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+	// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+	MarkThreadReadWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error)
 
 	// ReplyToThreadWithBodyWithResponse Reply in a thread
 	//
@@ -22508,6 +22762,54 @@ func (r GetThreadResponse) ContentType() string {
 	return ""
 }
 
+type MarkThreadReadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadRead
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r MarkThreadReadResponse) GetJSON200() *ThreadRead {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r MarkThreadReadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r MarkThreadReadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r MarkThreadReadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r MarkThreadReadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r MarkThreadReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ReplyToThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25120,6 +25422,54 @@ func (c *ClientWithResponses) GetThreadWithResponse(ctx context.Context, threadI
 		return nil, err
 	}
 	return ParseGetThreadResponse(rsp)
+}
+
+// MarkThreadReadWithBodyWithResponse Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *ClientWithResponses) MarkThreadReadWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error) {
+	rsp, err := c.MarkThreadReadWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkThreadReadResponse(rsp)
+}
+
+// MarkThreadReadWithResponse Mark a thread read
+//
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
+// `thread_id` is the id of any message in the thread.
+//   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
+//   - **Only up to `up_to_seq`** (a position in the event log, e.g. the newest `seq` you have seen): a message that
+//     arrives after it keeps its item, so one that arrives just as you open the thread isn't swallowed.
+//   - **Only your own items** (the token's actor): an agent token never clears its owner's items, nor the reverse (ADR-0027).
+//   - Items that are already `done` or `dismissed` stay as they are, so repeating the call completes nothing more.
+//
+// A thread you can't see is a 404 `thread_not_found` (ADR-0007).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
+func (c *ClientWithResponses) MarkThreadReadWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error) {
+	rsp, err := c.MarkThreadRead(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseMarkThreadReadResponse(rsp)
 }
 
 // ReplyToThreadWithBodyWithResponse Reply in a thread
@@ -28519,6 +28869,39 @@ func ParseGetThreadResponse(rsp *http.Response) (*GetThreadResponse, error) {
 			NextCursor *NextCursor `json:"next_cursor"`
 			Thread     Thread      `json:"thread"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseMarkThreadReadResponse parses an HTTP response from a MarkThreadReadWithResponse call
+func ParseMarkThreadReadResponse(rsp *http.Response) (*MarkThreadReadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &MarkThreadReadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadRead
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

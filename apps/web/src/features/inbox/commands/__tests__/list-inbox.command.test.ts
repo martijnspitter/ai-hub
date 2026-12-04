@@ -10,6 +10,7 @@ function run(listInbox: IInboxAdapter["listInbox"]) {
 	const adapter: IInboxAdapter = {
 		listInbox,
 		completeInboxItem: () => Promise.reject(new Error("not used")),
+		markThreadRead: () => Promise.reject(new Error("not used")),
 		answerAsk: () => Promise.reject(new Error("not used")),
 	};
 	const result = createListInboxHandler(adapter)(ListInboxCommand(), {

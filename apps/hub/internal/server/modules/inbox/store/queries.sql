@@ -47,3 +47,11 @@ SELECT * FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delive
 SELECT * FROM inbox_items
 WHERE message_id = sqlc.arg(message_id)::text AND kind = sqlc.arg(kind)::text AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq;
+
+-- name: LockOpenItemsInThread :many
+-- The recipient's open items for messages in a thread, locked (before the append lock, like LockItem), oldest first.
+SELECT * FROM inbox_items
+WHERE recipient_id = sqlc.arg(recipient_id)::text AND thread_id = sqlc.arg(thread_id)::text
+  AND state IN ('pending', 'delivered', 'acked')
+ORDER BY seq
+FOR UPDATE;

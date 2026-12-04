@@ -236,3 +236,33 @@ func TestADeletedMessagesItemsAreDismissed(t *testing.T) {
 	kerneltest.Given(t, Item{}, apply, created, done).When(dismiss).ThenNothing()
 	kerneltest.Given(t, Item{}, apply, created, dismissed).When(dismiss).ThenNothing()
 }
+
+func TestMarkThreadRead(t *testing.T) {
+	open := func(id, kind, thread, recipient string, seq int64, state string) ReadItem {
+		return ReadItem{Item: Item{Exists: true, ID: id, RecipientID: recipient, State: state}, Kind: kind, ThreadID: thread, MessageSeq: seq}
+	}
+	doneOf := func(id, recipient string) kernel.Event { return ItemDone{ItemID: id, RecipientID: recipient} }
+	items := []ReadItem{
+		open("inb_a", KindMention, "msg_t", bob, 10, StatePending),
+		open("inb_b", KindDM, "msg_t", bob, 11, StateDelivered),
+		open("inb_c", KindReply, "msg_t", bob, 12, StateAcked),
+		open("inb_ask", KindAsk, "msg_t", bob, 10, StatePending),            // an ask needs an answer
+		open("inb_other", KindMention, "msg_other", bob, 10, StatePending),  // another thread
+		open("inb_late", KindReply, "msg_t", bob, 13, StatePending),         // arrived after what was read
+		open("inb_agent", KindMention, "msg_t", bobAgent, 10, StatePending), // somebody else's (ADR-0027)
+		open("inb_done", KindMention, "msg_t", bob, 10, StateDone),
+		open("inb_dismissed", KindMention, "msg_t", bob, 10, StateDismissed),
+	}
+	got := MarkThreadRead(items, bob, "msg_t", 12)
+	want := []kernel.Event{doneOf("inb_a", bob), doneOf("inb_b", bob), doneOf("inb_c", bob)}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	// The agent reading never clears its owner's items, and an item of a message not yet known stays too.
+	if got := MarkThreadRead(items[:3], bobAgent, "msg_t", 99); len(got) != 0 {
+		t.Fatalf("an actor completed somebody else's items: %+v", got)
+	}
+	if got := MarkThreadRead(items[:3], bob, "msg_t", 0); len(got) != 0 {
+		t.Fatalf("up to seq 0 completes nothing, got %+v", got)
+	}
+}

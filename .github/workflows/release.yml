@@ -1,7 +1,8 @@
 name: release
 
-# A `v*` tag publishes a release: hub for macOS and Linux (arm64, amd64, web app embedded), the install script,
-# SHA-256 checksums, and the container image on GHCR.
+# A `v*` tag publishes a release (RELEASING.md): hub and hub-server for macOS and Linux (arm64, amd64; hub-server has
+# the web app embedded), the install script, SHA-256 checksums, the GitHub release with its changelog, and the
+# container image on GHCR. All of it is built from the tagged commit with the tag as the version.
 # Pull requests run the same build as a dry run (nothing is published) and try the install script on it.
 on:
   push:
@@ -28,11 +29,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # A tag must look like vX.Y.Z (or a pre-release of it), point at a commit on main, and have its summary written.
+  verify:
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: tag is a release of main
+        run: |
+          case "$GITHUB_REF_NAME" in
+            v[0-9]*.[0-9]*.[0-9]*) ;;
+            *) echo "error: tag $GITHUB_REF_NAME is not vX.Y.Z"; exit 1 ;;
+          esac
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "error: $GITHUB_REF_NAME ($GITHUB_SHA) is not on main"
+            echo "hint: releases are tagged from main (RELEASING.md)"
+            exit 1
+          fi
+      - name: summary and changelog
+        run: sh deploy/changelog.sh "$GITHUB_REF_NAME" --to "$GITHUB_SHA" --require-summary
+
   dist:
+    needs: [verify]
+    # `verify` is skipped on pull requests: run anyway then, but never when it failed.
+    if: ${{ !cancelled() && !failure() }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: ./.github/actions/setup-go-cached
         with:
           cache-name: dist
@@ -42,11 +72,24 @@ jobs:
         run: make dist VERSION="$GITHUB_REF_NAME"
       - if: github.ref_type != 'tag'
         run: make dist
+      # Dry run: the changelog a release would carry, from the previous tag (or everything).
+      - if: github.ref_type != 'tag'
+        run: sh deploy/changelog.sh v0.0.0-dryrun
       # The install script against these very files: picks the build, verifies it, installs it without sudo.
       - name: install.sh
         run: |
           HUB_INSTALL_BASE_URL="file://$PWD/dist" sh deploy/install.sh --dir "$RUNNER_TEMP/bin"
           "$RUNNER_TEMP/bin/hub" version
+      # hub and hub-server of one release carry the same version, and the API version of the same spec.
+      - name: hub and hub-server versions
+        run: |
+          mkdir "$RUNNER_TEMP/server"
+          tar -C "$RUNNER_TEMP/server" -xzf dist/hub-server_linux_amd64.tar.gz hub-server
+          hub=$("$RUNNER_TEMP/bin/hub" version --json)
+          server=$("$RUNNER_TEMP/server/hub-server" version --json)
+          echo "$hub"; echo "$server"
+          [ "$(echo "$hub" | jq -r '.version + " " + .api_version')" = "$(echo "$server" | jq -r '.version + " " + .api_version')" ]
+          if [ "$GITHUB_REF_TYPE" = tag ]; then [ "$(echo "$server" | jq -r .version)" = "$GITHUB_REF_NAME" ]; fi
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -61,6 +104,9 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - uses: actions/download-artifact@v8
         with:
           name: dist
@@ -68,7 +114,12 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
+        run: |
+          sh deploy/changelog.sh "$GITHUB_REF_NAME" --to "$GITHUB_SHA" --require-summary >"$RUNNER_TEMP/notes.md"
+          prerelease=""
+          case "$GITHUB_REF_NAME" in *-*) prerelease=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" $prerelease
 
   image:
     if: github.ref_type == 'tag'

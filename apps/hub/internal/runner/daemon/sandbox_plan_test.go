@@ -59,9 +59,9 @@ func TestNonoCommandDeniesByDefault(t *testing.T) {
 		readDirs: []string{"/usr"}, readFiles: []string{"/run/token"}, writeDirs: []string{"/cache/pi"},
 		domains: []string{"api.anthropic.com"}, openPorts: []string{"8080"},
 	}
-	name, args := p.nonoCommand("/bin/nono", []string{"/usr/bin/env", "pi"})
+	name, args := p.nonoCommand("/bin/nono", "/tmp/p.json", []string{"/usr/bin/env", "pi"})
 	want := []string{
-		"run", "--silent", "--read", "/usr", "--read-file", "/run/token", "--allow", "/cache/pi",
+		"run", "--silent", "--profile", "/tmp/p.json", "--read", "/usr", "--read-file", "/run/token", "--allow", "/cache/pi",
 		"--allow-domain", "api.anthropic.com", "--open-port", "8080", "--", "/usr/bin/env", "pi",
 	}
 	if name != "/bin/nono" || !slices.Equal(args, want) {
@@ -119,5 +119,24 @@ func TestHubIsLoopback(t *testing.T) {
 	}
 	if _, err := hubIsLoopback(context.Background(), "not a url", lookup); err == nil {
 		t.Error("a bad URL was accepted")
+	}
+}
+
+// nono's broad default groups (all of /private on macOS: /tmp, /var/folders) are not part of a turn's sandbox.
+func TestNonoProfileDropsTheBroadDefaultGroups(t *testing.T) {
+	var got struct {
+		Groups  struct{ Exclude []string }
+		Workdir struct{ Access string }
+	}
+	if err := json.Unmarshal(nonoProfile(), &got); err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range []string{"system_read_macos", "system_write_macos"} {
+		if !slices.Contains(got.Groups.Exclude, g) {
+			t.Errorf("%s isn't excluded: %+v", g, got)
+		}
+	}
+	if got.Workdir.Access != "none" {
+		t.Errorf("the working directory is shared: %+v", got)
 	}
 }

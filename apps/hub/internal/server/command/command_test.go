@@ -116,3 +116,14 @@ func TestServeWithInvalidConfigExitsWithConfigCode(t *testing.T) {
 		}
 	}
 }
+
+func TestVersionShowsReleaseAndAPIVersion(t *testing.T) {
+	code, out, _ := run(t, "version")
+	if code != exitcode.OK || !strings.HasPrefix(out, "hub-server ") || !strings.Contains(out, "(API ") {
+		t.Fatalf("version: code %d, output %q", code, out)
+	}
+	code, out, _ = run(t, "version", "--json")
+	if code != exitcode.OK || !strings.Contains(out, `"version"`) || !strings.Contains(out, `"api_version":"`) {
+		t.Fatalf("version --json: code %d, output %q", code, out)
+	}
+}

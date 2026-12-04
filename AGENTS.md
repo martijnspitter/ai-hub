@@ -131,6 +131,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make gen-tokens` | regenerate `apps/web/src/app/tokens.generated.css` (design tokens and the light, dark and high-contrast themes) from `tokens.json` and the theme generator; a test fails while it is stale |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
   | `make build` | web build (copied into `apps/hub/internal/server/webembed`) + `bin/hub` (client) and `bin/hub-server` (web app embedded; `hub-server serve` serves it at `/`) |
+  | `make release-notes` / `make release` / `make test-release` | print the notes a release would carry (`VERSION=vX.Y.Z`) / cut a release: tag `origin/main` and push the tag, the workflow publishes (owner only, see [`RELEASING.md`](RELEASING.md)) / tests of the release scripts |
   | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` and `hub-server` for macOS/Linux × arm64/amd64, `install.sh` (installs `hub` only), `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
   | `make dev` | Everything for local use: deps, Postgres, web app, installs `hub`, builds and runs `hub-server` on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`), and the agent's daemon when `HUB_DAEMON_HARNESS` is set |

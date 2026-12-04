@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/buildinfo"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/termsafe"
 )
@@ -29,12 +30,13 @@ type system struct {
 	run         commandRunner               // runs the keychain tools for tokens stored in one
 	interactive func(io.Reader) bool        // whether stdin is a terminal a person types into
 	versions    func() (cliVersions, error) // what this CLI was built as; tests pretend to be other versions
+	updates     *updateSystem               // where `hub update` and the new-version notice look; nil: no notice
 }
 
 func osSystem() system {
 	return system{
 		keychain: systemKeychain(), run: runCommand, interactive: stdinIsTerminal,
-		versions: builtVersions,
+		versions: builtVersions, updates: osUpdates(),
 	}
 }
 
@@ -59,7 +61,9 @@ func runWith(ctx context.Context, sys system, args []string, stdin io.Reader, ra
 	root.SetOut(stdout)
 	root.SetErr(stderr)
 
+	check := startUpdateCheck(sys.updates, args)
 	err := root.ExecuteContext(ctx)
+	defer check.finish(opts, rawStderr, stderr)
 	if err == nil {
 		return ExitOK
 	}
@@ -133,6 +137,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newHandoffCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
 		newStatusCmd(opts, stdout),
+		newUpdateCmd(opts, stdout),
 	)
 	return root
 }
@@ -144,11 +149,18 @@ func newVersionCmd(opts *options, stdout io.Writer) *cobra.Command {
 		Args:  cobra.NoArgs,
 		RunE: func(_ *cobra.Command, _ []string) error {
 			info := buildinfo.Get()
-			if opts.json {
-				return json.NewEncoder(stdout).Encode(info)
+			api, err := apispec.InfoVersion()
+			if err != nil {
+				return err
 			}
-			_, err := fmt.Fprintf(stdout, "hub %s (commit %s, built %s, %s)\n",
-				info.Version, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
+			if opts.json {
+				return json.NewEncoder(stdout).Encode(struct {
+					buildinfo.Info
+					APIVersion string `json:"api_version"`
+				}{info, api})
+			}
+			_, err = fmt.Fprintf(stdout, "hub %s (API %s, commit %s, built %s, %s)\n",
+				info.Version, api, orUnknown(info.Commit), orUnknown(info.Date), info.GoVersion)
 			return err
 		},
 	}

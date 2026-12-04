@@ -9,6 +9,7 @@ import {
 
 const notification = {
 	itemId: "inb_1",
+	threadId: "msg_1",
 	title: "Bob replied in your thread",
 	body: "PR is up",
 	path: "/channels/dev/threads/msg_1",

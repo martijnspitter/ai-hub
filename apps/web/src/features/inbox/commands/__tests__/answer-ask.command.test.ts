@@ -19,6 +19,7 @@ describe("AnswerAskCommand handler", () => {
 		const adapter: IInboxAdapter = {
 			listInbox: () => Promise.reject(new Error("not used")),
 			completeInboxItem: () => Promise.reject(new Error("not used")),
+			markThreadRead: () => Promise.reject(new Error("not used")),
 			answerAsk: async (...args) => {
 				calls.push(args);
 			},
@@ -42,6 +43,7 @@ describe("AnswerAskCommand handler", () => {
 		const adapter: IInboxAdapter = {
 			listInbox: () => Promise.reject(new Error("not used")),
 			completeInboxItem: () => Promise.reject(new Error("not used")),
+			markThreadRead: () => Promise.reject(new Error("not used")),
 			answerAsk: async (...args) => {
 				calls.push(args);
 			},

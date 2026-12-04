@@ -16,7 +16,7 @@ func isolatedConfig(t *testing.T, r *rig, isolation string) daemon.Config {
 	if _, err := exec.LookPath(isolation); err != nil {
 		t.Skipf("%s isn't installed", isolation)
 	}
-	// The canary lives in the user's home, where the sandboxes deny reads (macOS nono leaves temp dirs readable).
+	// The canary lives in the user's home, where the sandboxes deny reads.
 	userHome, err := os.UserHomeDir()
 	if err != nil {
 		t.Fatal(err)
@@ -30,8 +30,17 @@ func isolatedConfig(t *testing.T, r *rig, isolation string) daemon.Config {
 	if err := os.WriteFile(canary, []byte("secret"), 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// A second canary in the shared temp dir (/tmp, /var/folders), which nono must not leave readable either (#183).
+	canaries := canary
+	if isolation == daemon.IsolationNono { // (srt only denies the user's home: a known gap, README)
+		tempCanary := filepath.Join(realTempDir(t), "canary")
+		if err := os.WriteFile(tempCanary, []byte("secret"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		canaries += "\n" + tempCanary
+	}
 	home := realTempDir(t)
-	if err := os.WriteFile(filepath.Join(home, "canary-path"), []byte(canary), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(home, "canary-path"), []byte(canaries), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	piDir := t.TempDir() // the owner's pi login, which the sandbox gets a copy of

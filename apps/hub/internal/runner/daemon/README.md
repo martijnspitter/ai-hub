@@ -187,7 +187,7 @@ runner of the agent reports isolation (#182).
 `--isolation none|nono|srt` (`HUB_DAEMON_ISOLATION`, default none) wraps the harness of every turn that isn't the owner's
 own work mode (talk turns, and work mode for someone else: the brief of a handoff its owner accepted as work, #173)
 in an OS sandbox, built per turn (`sandbox.go`):
-- **Files:** nono denies reads and writes by default; srt reads everywhere, so the user's home is denied and the plan's
+- **Files:** nono denies reads and writes by default (see its groups below); srt reads everywhere, so the user's home is denied and the plan's
   paths re-allowed. Readable: the system, the harness and node, `hub`, git, the home folder (talk) and the agent token
   file. Writable: the harness's own HOME (`<user cache dir>/ai-hub/sandbox/<harness>`, holding its sessions so they resume) and,
   in work mode, the session's worktree. The owner's `~/.ssh`, keychain, `~/.config` and harness config are not reachable.
@@ -203,8 +203,20 @@ in an OS sandbox, built per turn (`sandbox.go`):
 - **Fail closed:** a missing sandbox binary at start refuses to start; a wrap that fails at a turn fails the turn.
 - The runner reports its isolation (name, version) with its inventory: `hub runners`, the cockpit.
 - Install: `brew install nono` (macOS; Linux see nono.sh) or `npm i -g @anthropic-ai/sandbox-runtime`.
-- Known gaps: nono on macOS leaves temp dirs (`/tmp`, `/var/folders`) readable; the model login of pi is a copy, not nono's credential proxy; per-session
-  hub tokens (#149) and the hub-side guard ("requires a runner that reports isolation") are not built.
+- **nono's own groups (#183):** by default nono adds broad groups of its own. On macOS `system_read_macos` reads all of
+  `/private` (so `/tmp`, `/var/folders`, `/private/var`) and `/Applications`, and `system_write_macos` writes `/tmp` and
+  `/var/folders`. The daemon runs nono with a per-turn profile (`nonoProfile`) that excludes those groups
+  (and `user_tools`, `homebrew_macos`) and shares no working directory, so a turn gets exactly the plan's paths and its own
+  `TMPDIR` (`<its home>/tmp`). The test reads a canary in the shared temp dir. One side effect: Apple's `/usr/bin/git`
+  shim prints "couldn't create cache file" warnings to stderr (it wants `/var/folders/.../T`); git works. nono 0.83.0 needed.
+- **nono on Linux (Landlock), tried in Docker (nono 0.83.0, aarch64, kernel 7.2, Landlock V10):** works. Files default-deny
+  (`/tmp` and other paths are denied unless in the plan), the domain allowlist through nono's proxy, a direct connection
+  to an IP is refused, and `--open-port` opens only that loopback port (another loopback port is refused). Files need
+  Landlock (kernel 5.13+); native TCP rules need ABI v4 (kernel 6.7+), older kernels fall back to seccomp for the network
+  (nono's `auto` mode). Not tried: those older kernels, and the daemon's whole loop on Linux (CI has no nono).
+- **srt and loopback:** srt 0.0.83 has no per-port loopback rule (`allowLocalBinding` opens every port; its proxy can't help because srt sets `NO_PROXY` for loopback), hence the rule above: srt only with a hub that isn't on this machine (owner's decision, #183).
+- Other gaps: the model login of pi is a copy, not nono's credential proxy; per-session hub tokens (#149) and the hub-side
+  guard ("requires a runner that reports isolation") are not built.
 
 ## Limits
 - One turn per wake-up: long work belongs in tasks (later), not in a woken session.
