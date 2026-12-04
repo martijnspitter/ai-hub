@@ -177,6 +177,16 @@ func (TxThreads) PostNotice(ctx context.Context, tx pgx.Tx, threadID, messageID,
 	return Placed{MessageID: messageID, ThreadID: m.ThreadID, SpaceID: sp.ID, Scope: scope, Events: toEvents(scope, events)}, nil
 }
 
+// PostNoticeWithCards is PostNotice with the hub's own cards on the message (e.g. a handoff's handoff@1 card, #187).
+// It mentions nobody unless mentions says so, and so reaches nobody.
+func (t TxThreads) PostNoticeWithCards(ctx context.Context, tx pgx.Tx, threadID, messageID, body string, mentions []string, hubCards []cards.Card) (Placed, error) {
+	placed, err := t.PostNotice(ctx, tx, threadID, messageID, body, mentions)
+	if err != nil || len(hubCards) == 0 {
+		return placed, err
+	}
+	return withHubCards(placed, hubCards)
+}
+
 // MessageAuthor returns who wrote a message, read through tx; ok is false for unknown messages.
 func (TxThreads) MessageAuthor(ctx context.Context, tx pgx.Tx, messageID string) (authorID string, ok bool, err error) {
 	m, err := store.New(tx).MessageByID(ctx, messageID)

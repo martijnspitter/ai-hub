@@ -1,7 +1,7 @@
 -- name: InsertHandoff :exec
-INSERT INTO handoffs (id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, ask_id, created_at, updated_at, seq)
+INSERT INTO handoffs (id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, ask_id, card_message_id, created_at, updated_at, seq)
 VALUES (sqlc.arg(id), sqlc.arg(requester_id), sqlc.arg(agent_id), sqlc.arg(owner_id), sqlc.arg(thread_id), sqlc.arg(space_id),
-        sqlc.arg(repo), sqlc.arg(what), 'requested', sqlc.arg(ask_id), sqlc.arg(at), sqlc.arg(at), sqlc.arg(seq));
+        sqlc.arg(repo), sqlc.arg(what), 'requested', sqlc.arg(ask_id), sqlc.arg(card_message_id), sqlc.arg(at), sqlc.arg(at), sqlc.arg(seq));
 
 -- name: SetHandoffAccepted :exec
 UPDATE handoffs SET state = 'accepted', mode = $2, brief_message_ids = brief_message_ids || $3::text, updated_at = $4 WHERE id = $1;

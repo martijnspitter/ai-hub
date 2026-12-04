@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/modules/asks/store"
 	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/modules/inbox/app"
@@ -111,9 +112,9 @@ func (s *Service) RequestHandoff(ctx context.Context, a auth.Actor, idemKey stri
 		ownerID = agent.OnBehalfOf.ID
 		profiles[ownerID] = *agent.OnBehalfOf
 	}
-	handoffID, askID := kernel.NewID("hnd"), kernel.NewID("ask")
+	handoffID, askID, cardID := kernel.NewID("hnd"), kernel.NewID("ask"), kernel.NewID("msg")
 	requested, err := domain.RequestHandoff(domain.NewHandoff{
-		HandoffID: handoffID, AskID: askID, RequesterID: a.ID, AgentID: agentID, OwnerID: ownerID,
+		HandoffID: handoffID, AskID: askID, CardMessageID: cardID, RequesterID: a.ID, AgentID: agentID, OwnerID: ownerID,
 		RequesterOwns: slices.Contains(unit, agentID), ThreadID: thread.ID, SpaceID: thread.SpaceID, Repo: in.Repo, What: in.What,
 	})
 	if err != nil {
@@ -133,6 +134,10 @@ func (s *Service) RequestHandoff(ctx context.Context, a auth.Actor, idemKey stri
 	if err != nil {
 		return HandoffView{}, err
 	}
+	card, err := handoffCard(requested.HandoffID, domain.HandoffRequested, "", requested.What, requested.Repo, "", "", profiles[a.ID], agent)
+	if err != nil {
+		return HandoffView{}, err
+	}
 	hash := eventstore.HashRequest(in.Agent, in.ThreadRef, in.What, in.Repo)
 	out, err := eventstore.Execute(ctx, s.events, a.Command("request_handoff", idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -142,12 +147,49 @@ func (s *Service) RequestHandoff(ctx context.Context, a auth.Actor, idemKey stri
 			}
 			created := ask.Created(placed.MessageID, placed.ThreadID, placed.SpaceID, nil)
 			events := append(slices.Clone(placed.Events), askEvent(ask.ID, placed.Scope, created), handoffEvent(handoffID, agentID, requested))
+			// The requester's view of the handoff (#187): a hub card in the thread, updated in place from here on.
+			shown, err := s.Threads.PostNoticeWithCards(ctx, tx, thread.ID, cardID, handoffCardBody(profiles[a.ID], agent), nil, []cards.Card{card})
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events = append(events, shown.Events...)
 			return eventstore.Decision[string]{Events: events, Result: handoffID}, nil
 		})
 	if err != nil {
 		return HandoffView{}, err
 	}
 	return s.Handoff(ctx, a, out.Result)
+}
+
+// handoffCardBody is the text of the message that carries a handoff's card, for clients that don't draw cards.
+func handoffCardBody(requester, agent auth.Profile) string {
+	return fmt.Sprintf("Handoff: %s (@%s) asks %s (@%s) to take on some work.", requester.DisplayName, requester.Handle, agent.DisplayName, agent.Handle)
+}
+
+// handoffCard is a handoff's handoff@1 card (#187): where it stands, made to pass the card check whatever the
+// handoff holds (one-line text, only an http(s) pull request).
+func handoffCard(id, state, mode, what, repo, prURL, summary string, requester, agent auth.Profile) (cards.Card, error) {
+	return cards.HandoffV1{
+		HandoffID: id, State: state, Mode: mode, What: what, Repo: repo, PRURL: prURL, Summary: summary,
+		Requester: cardHandoffActor(requester), Agent: cardHandoffActor(agent),
+	}.Sanitized().Card()
+}
+
+func cardHandoffActor(p auth.Profile) cards.HandoffV1Actor {
+	return cards.HandoffV1Actor{ID: p.ID, Handle: p.Handle, DisplayName: p.DisplayName}
+}
+
+// updateHandoffCard shows a handoff's new state on its card in the thread, in the command's transaction (the hub's
+// update, messaging's message.card_updated). Handoffs from before the card have none.
+func (s *Service) updateHandoffCard(ctx context.Context, tx pgx.Tx, row store.Handoff, requester, agent auth.Profile, state, mode, prURL, summary string) ([]eventstore.NewEvent, error) {
+	if row.CardMessageID == "" {
+		return nil, nil
+	}
+	card, err := handoffCard(row.ID, state, mode, row.What, row.Repo, prURL, summary, requester, agent)
+	if err != nil {
+		return nil, err
+	}
+	return s.Threads.UpdateHubCard(ctx, tx, row.CardMessageID, card)
 }
 
 func handoffOptions(work bool) []string {
@@ -258,7 +300,15 @@ func (s *Service) handoffDecided(ctx context.Context, tx pgx.Tx, row store.Hando
 	if err != nil {
 		return nil, err
 	}
-	return append(events, placed.Events...), nil
+	state, mode := domain.HandoffDeclined, ""
+	if ev, ok := decided.(domain.HandoffAcceptedEvent); ok {
+		state, mode = domain.HandoffAccepted, ev.Mode
+	}
+	shown, err := s.updateHandoffCard(ctx, tx, row, requester, agent, state, mode, "", "")
+	if err != nil {
+		return nil, err
+	}
+	return append(append(events, placed.Events...), shown...), nil
 }
 
 // GoAheadHandoff is the owner's go-ahead for a handoff they accepted for talk only (plan first): the agent may now
@@ -314,7 +364,12 @@ func (s *Service) FinishHandoff(ctx context.Context, a auth.Actor, idemKey, hand
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
-			return eventstore.Decision[string]{Events: append([]eventstore.NewEvent{handoffEvent(row.ID, row.AgentID, decided)}, placed.Events...), Result: handoffID}, nil
+			shown, err := s.updateHandoffCard(ctx, tx, row, requester, agent, finished.Outcome, row.Mode, finished.PRURL, finished.Summary)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events := append([]eventstore.NewEvent{handoffEvent(row.ID, row.AgentID, decided)}, placed.Events...)
+			return eventstore.Decision[string]{Events: append(events, shown...), Result: handoffID}, nil
 		})
 	if err != nil {
 		return HandoffView{}, err

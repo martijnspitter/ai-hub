@@ -247,4 +247,119 @@ describe("toCardViewModels", () => {
 			expect(toCardViewModels(approval({ state: "cancelled" }))).toEqual([]);
 		});
 	});
+	describe("handoff@1 (#187)", () => {
+		const anna = { id: "usr_anna", handle: "anna", display_name: "Anna" };
+		const bobsAgent = { id: "agt_bob", handle: "bob/agent", display_name: "Bob's agent" };
+		const handoff = (data: Record<string, unknown>) => [
+			{
+				type: "handoff",
+				version: 1,
+				data: {
+					handoff_id: "hnd_1",
+					state: "requested",
+					what: "Add the retry column to the invoices API.",
+					repo: "github.com/acme/api",
+					requester: anna,
+					agent: bobsAgent,
+					...data,
+				},
+			},
+		];
+		const stepsOf = (card: unknown) =>
+			(card as { steps: { label: string; status: string }[] }).steps.map(
+				(s) => `${s.label}:${s.status}`,
+			);
+
+		it("shows who asked which agent, the work and the repo, with the state and its steps", () => {
+			const [card] = toCardViewModels(handoff({}));
+			expect(card).toMatchObject({
+				kind: "handoff@1",
+				handoffId: "hnd_1",
+				state: { label: "Waiting for the owner", tone: "accent" },
+				title: "Anna asks Bob's agent",
+				what: "Add the retry column to the invoices API.",
+				repo: "Repo: github.com/acme/api",
+				mode: null,
+				summary: null,
+				pullRequest: null,
+			});
+			expect(stepsOf(card)).toEqual([
+				"Requested:current",
+				"Accepted:pending",
+				"Working:pending",
+				"Done:pending",
+			]);
+		});
+
+		it("moves on in place: accepted (as work or talk only), working, done with its pull request", () => {
+			const [talk] = toCardViewModels(handoff({ state: "accepted", mode: "talk" }));
+			expect(talk).toMatchObject({
+				state: { label: "Accepted", tone: "accent" },
+				mode: "Plan first: talk only",
+			});
+			expect(stepsOf(talk)).toEqual([
+				"Requested:done",
+				"Accepted:current",
+				"Working:pending",
+				"Done:pending",
+			]);
+			const [working] = toCardViewModels(handoff({ state: "working", mode: "work" }));
+			expect(working).toMatchObject({ state: { label: "Working", tone: "accent" }, mode: "Work" });
+			expect(stepsOf(working)).toEqual([
+				"Requested:done",
+				"Accepted:done",
+				"Working:current",
+				"Done:pending",
+			]);
+			const [done] = toCardViewModels(
+				handoff({
+					state: "done",
+					mode: "work",
+					pr_url: "https://github.com/acme/api/pull/9",
+					summary: "Added a limiter.",
+				}),
+			);
+			expect(done).toMatchObject({
+				state: { label: "Done", tone: "success" },
+				summary: "Added a limiter.",
+				pullRequest: "https://github.com/acme/api/pull/9",
+			});
+			expect(stepsOf(done)).toEqual([
+				"Requested:done",
+				"Accepted:done",
+				"Working:done",
+				"Done:done",
+			]);
+		});
+
+		it("shows declined and failed as the last step", () => {
+			const [declined] = toCardViewModels(handoff({ state: "declined" }));
+			expect(declined).toMatchObject({ state: { label: "Declined", tone: "danger" } });
+			expect(stepsOf(declined)).toEqual(["Requested:done", "Declined:failed"]);
+			const [failed] = toCardViewModels(handoff({ state: "failed", mode: "work", summary: "No." }));
+			expect(failed).toMatchObject({ state: { label: "Failed", tone: "danger" } });
+			expect(stepsOf(failed)).toEqual([
+				"Requested:done",
+				"Accepted:done",
+				"Working:done",
+				"Failed:failed",
+			]);
+		});
+
+		it("links the pull request only when it is http(s), and leaves bad data out", () => {
+			for (const url of [
+				"javascript:alert(1)",
+				"data:text/html,x",
+				"ftp://x/y",
+				"//evil.test/x",
+				"not a url",
+			]) {
+				const [card] = toCardViewModels(handoff({ state: "done", pr_url: url }));
+				expect(card).toMatchObject({ pullRequest: null });
+			}
+			expect(toCardViewModels(handoff({ state: "paused" }))).toEqual([]);
+			expect(toCardViewModels(handoff({ requester: null }))).toEqual([]);
+			expect(toCardViewModels(handoff({ what: 3 }))).toEqual([]);
+		});
+	});
 });

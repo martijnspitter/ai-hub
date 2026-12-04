@@ -4380,7 +4380,7 @@ components:
         name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
         goes through the secret check, and control characters (terminal escape sequences) and bidi controls
         (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-        up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+        up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
         `card_type_reserved`.
       properties:
         type:
@@ -4418,6 +4418,7 @@ components:
             - $ref: "#/components/schemas/TableCardV1"
             - $ref: "#/components/schemas/ChartCardV1"
             - $ref: "#/components/schemas/ApprovalCardV1"
+            - $ref: "#/components/schemas/HandoffCardV1"
         text:
           type: string
           description: |
@@ -4777,6 +4778,91 @@ components:
         confirm:
           type: boolean
           description: The answer can't be undone; ask for a confirmation before sending it.
+    HandoffCardV1:
+      x-card: handoff@1
+      type: object
+      additionalProperties: false
+      required: [handoff_id, state, what, requester, agent]
+      description: |
+        The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
+        hub attaches it (when create_handoff succeeds) and updates it in place as the handoff is accepted, starts
+        working and is done or failed; clients can't send it (`card_type_reserved`). It has no buttons: the agent's
+        owner answers on the approval card in their direct conversation (answer_ask), and the requester follows it
+        here. `what` and `summary` are one-line gists (the handoff, get_handoff, has them in full). `pr_url` is
+        only set for an http(s) URL; show it as a link only then.
+      properties:
+        handoff_id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The handoff (`hnd_…`).
+        state:
+          type: string
+          enum: [requested, accepted, declined, working, done, failed]
+          x-enum-varnames: [HandoffCardV1StateRequested, HandoffCardV1StateAccepted, HandoffCardV1StateDeclined, HandoffCardV1StateWorking, HandoffCardV1StateDone, HandoffCardV1StateFailed]
+          description: As HandoffState.
+        mode:
+          type: string
+          enum: [talk, work]
+          x-enum-varnames: [HandoffCardV1ModeTalk, HandoffCardV1ModeWork]
+          description: "How the owner accepted it, once accepted: `work`, or `talk` (the agent plans first)."
+        what:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: What to do, on one line (cut to 300 characters).
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 200
+        requester:
+          $ref: "#/components/schemas/HandoffCardV1Actor"
+        agent:
+          $ref: "#/components/schemas/HandoffCardV1Actor"
+          description: The agent asked.
+        pr_url:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: The pull request, once done. An http(s) URL.
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: What was done, or why it failed, on one line.
+      examples:
+        - handoff_id: hnd_01jd7k6n9fexbr5q2w8y3zt4hr
+          state: done
+          mode: work
+          what: Add rate limiting to the export endpoint.
+          repo: github.com/acme/api
+          requester:
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4ht
+            handle: anna
+            display_name: Anna
+          agent:
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob/agent
+            display_name: Bob's agent
+          pr_url: https://github.com/acme/api/pull/9
+          summary: Added a limiter.
+    HandoffCardV1Actor:
+      type: object
+      additionalProperties: false
+      required: [id, handle, display_name]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 100
+        handle:
+          type: string
+          minLength: 1
+          maxLength: 100
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
     User:
       type: object
       additionalProperties: false

@@ -18,6 +18,7 @@ import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-sc
 import { agentEventTypes, registerAgentFeature } from "@/features/agent";
 import { channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import { chatEventTypes, registerChatFeature } from "@/features/chat";
+import { registerHandoffsFeature } from "@/features/handoffs";
 import { inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { registerNoticesFeature } from "@/features/notices";
 import { registerNotificationsFeature } from "@/features/notifications";
@@ -74,6 +75,7 @@ export function bootstrapApp() {
 	registerChatFeature(container, bus);
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
+	registerHandoffsFeature(container, bus);
 	registerTasksFeature(container, bus);
 	registerWorkFeature(container, bus);
 	const router = createAppRouter();

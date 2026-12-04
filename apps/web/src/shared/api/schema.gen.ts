@@ -2101,7 +2101,7 @@ export interface components {
          *     name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
          *     goes through the secret check, and control characters (terminal escape sequences) and bidi controls
          *     (such as U+202E, which make text display differently from how it reads) are refused. The data may take
-         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+         *     up to 10,000 bytes as JSON. Only the hub attaches `approval@1` (an ask's, #90) and `handoff@1` (a handoff's, #187) cards: sending one fails with
          *     `card_type_reserved`.
          */
         CardInput: {
@@ -2117,7 +2117,7 @@ export interface components {
             type: string;
             version: number;
             /** @description The card's content, matching the catalog schema of `type@version`. */
-            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"];
+            data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"];
             /**
              * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
              *     framing). Several lines, no trailing newline.
@@ -2387,6 +2387,62 @@ export interface components {
             answer: string;
             /** @description The answer can't be undone; ask for a confirmation before sending it. */
             confirm?: boolean;
+        };
+        /**
+         * @description The `handoff@1` card: a handoff (glossary, #173) in the thread it was made in, with where it stands. Only the
+         *     hub attaches it (when create_handoff succeeds) and updates it in place as the handoff is accepted, starts
+         *     working and is done or failed; clients can't send it (`card_type_reserved`). It has no buttons: the agent's
+         *     owner answers on the approval card in their direct conversation (answer_ask), and the requester follows it
+         *     here. `what` and `summary` are one-line gists (the handoff, get_handoff, has them in full). `pr_url` is
+         *     only set for an http(s) URL; show it as a link only then.
+         * @example {
+         *       "handoff_id": "hnd_01jd7k6n9fexbr5q2w8y3zt4hr",
+         *       "state": "done",
+         *       "mode": "work",
+         *       "what": "Add rate limiting to the export endpoint.",
+         *       "repo": "github.com/acme/api",
+         *       "requester": {
+         *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4ht",
+         *         "handle": "anna",
+         *         "display_name": "Anna"
+         *       },
+         *       "agent": {
+         *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hs",
+         *         "handle": "bob/agent",
+         *         "display_name": "Bob's agent"
+         *       },
+         *       "pr_url": "https://github.com/acme/api/pull/9",
+         *       "summary": "Added a limiter."
+         *     }
+         */
+        HandoffCardV1: {
+            /** @description The handoff (`hnd_…`). */
+            handoff_id: string;
+            /**
+             * @description As HandoffState.
+             * @enum {string}
+             */
+            state: "requested" | "accepted" | "declined" | "working" | "done" | "failed";
+            /**
+             * @description How the owner accepted it, once accepted: `work`, or `talk` (the agent plans first).
+             * @enum {string}
+             */
+            mode?: "talk" | "work";
+            /** @description What to do, on one line (cut to 300 characters). */
+            what: string;
+            repo?: string;
+            requester: components["schemas"]["HandoffCardV1Actor"];
+            /** @description The agent asked. */
+            agent: components["schemas"]["HandoffCardV1Actor"];
+            /** @description The pull request, once done. An http(s) URL. */
+            pr_url?: string;
+            /** @description What was done, or why it failed, on one line. */
+            summary?: string;
+        };
+        HandoffCardV1Actor: {
+            id: string;
+            handle: string;
+            display_name: string;
         };
         User: {
             /** @description `usr_…` */

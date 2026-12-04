@@ -23,6 +23,7 @@ import {
 	pendingMessagesReducer,
 	peopleReducer,
 } from "@/features/chat";
+import { type HandoffsRootState, handoffsReducer } from "@/features/handoffs";
 import {
 	type AskConfirmationsRootState,
 	askConfirmationsReducer,
@@ -64,6 +65,7 @@ export type RootState = SyncRootState &
 	NotificationsRootState &
 	AgentRootState &
 	ProfilesRootState &
+	HandoffsRootState &
 	TasksRootState &
 	WorkRootState;
 
@@ -89,6 +91,7 @@ export function createAppStore() {
 			notifications: notificationsReducer,
 			agent: agentReducer,
 			profiles: profilesReducer,
+			handoffs: handoffsReducer,
 			tasks: tasksReducer,
 			work: workReducer,
 		},
