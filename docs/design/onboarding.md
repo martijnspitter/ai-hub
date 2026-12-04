@@ -1,6 +1,7 @@
 # Onboarding: research and proposal (#211, D3)
 
-> **Status: proposal for the owner.** Nothing here is built. Section 4 lists the decisions the owner makes first.
+> **Status: decided (2026-12-04).** The owner took all ten recommendations in §3.7; the slices S1–S4 are issues in the
+> work queue (#227). Nothing here is built yet.
 > Terms follow [GLOSSARY.md](../../GLOSSARY.md) (**Org**, not workspace; **Personal agent**; **Runner**; **Wake ask**).
 > Constraints respected: [ADR-0002](../adr/0002-self-hosted-standalone-from-scratch.md) (standalone first),
 > [ADR-0009](../adr/0009-optional-integrations.md) (integrations optional), [ADR-0011](../adr/0011-authentication-google-and-dev-mode.md)
