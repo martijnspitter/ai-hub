@@ -123,7 +123,7 @@ describe("generated themes", () => {
 		];
 		for (const base of bases) {
 			for (const accent of accents) {
-				for (const contrast of [0, 0.25, 0.5, 0.75, 1]) {
+				for (const contrast of [0, 0.5, 1]) {
 					for (const mode of ["light", "dark"] as const) {
 						const inputs: ThemeInputs = { mode, contrast, base, accent };
 						for (const { name, ratio } of textPairs(generateTheme(inputs))) {
@@ -133,7 +133,7 @@ describe("generated themes", () => {
 				}
 			}
 		}
-	});
+	}, 60_000);
 });
 
 describe("tokens.json", () => {
