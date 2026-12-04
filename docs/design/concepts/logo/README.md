@@ -1,5 +1,8 @@
 # Logo proposals (#247, step 1)
 
+> **Decided (2026-12-04): the owner chose D · Seat.** Step 2 of #247 builds it (favicon set, `Logo` component, sidebar,
+> login, README). The other marks stay here as the record of the choice.
+
 Four hand-written SVG marks on the Quiet language ([04](../../04-design-language.md) §9: round = person, hexagon = agent,
 square = hub; one indigo accent, the rest ink/grey). Open `index.html` (no build): every mark at 16/32/180 px, in the
 light, dark and high-contrast themes (real token values), in grey ("no colour"), in a sidebar header, a browser tab and
