@@ -1,3 +1,5 @@
+import type { BadgeTone } from "@/shared/ui/badge";
+import type { AuthorViewModel } from "./author.types";
 import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
 
 /** Where `j`, `k`, `g g` and `G` go from the open thread: paths in the thread list, empty where there is no such thread. */
@@ -41,4 +43,28 @@ export interface OpenThreadViewModel {
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];
 	readonly pending: readonly PendingMessageViewModel[];
+	readonly panel: ThreadPanelViewModel;
+}
+
+/** The side panel of an open thread (Quiet's details panel): who is in it, what it links to and how the work went. */
+export interface ThreadPanelViewModel {
+	/** Everyone who wrote in the thread, in the order they first did. */
+	readonly participants: readonly { readonly key: string; readonly author: AuthorViewModel }[];
+	/** The pull requests and issues its link cards point at, once each. */
+	readonly linked: readonly {
+		readonly key: string;
+		readonly title: string;
+		readonly where: string;
+		readonly kind: string;
+		readonly url: string;
+		readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
+	}[];
+	/** The session log: every status card, oldest first. */
+	readonly log: readonly {
+		readonly key: string;
+		readonly title: string;
+		readonly state: string;
+		readonly tone: BadgeTone;
+		readonly time: string;
+	}[];
 }

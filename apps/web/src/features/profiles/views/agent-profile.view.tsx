@@ -1,11 +1,10 @@
 import { translate } from "@/core/i18n/translate";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
+import { fieldClass } from "@/shared/ui/field-styles";
+import { Input } from "@/shared/ui/input";
 import { Textarea } from "@/shared/ui/textarea";
 import { useAgentProfile } from "../use-cases/use-agent-profile.use-case";
-
-const inputClass =
-	"rounded-control border border-line bg-surface px-3 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus";
 
 /** An agent's profile (glossary): its name, who it acts for, its expertise and repos. Its owner can edit it. */
 export function AgentProfileView({ agentId }: { agentId: string }) {
@@ -87,8 +86,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 							<form className="flex flex-col gap-3" onSubmit={handlers.onSubmit}>
 								<label className="flex flex-col gap-1 text-sm">
 									<span className="font-medium">{translate("profiles.description")}</span>
-									<input
-										className={inputClass}
+									<Input
 										type="text"
 										name="description"
 										maxLength={280}
@@ -100,7 +98,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 									<span className="font-medium">{translate("profiles.expertiseText")}</span>
 									<Textarea
 										id="profile-expertise"
-										className={inputClass}
+										className={fieldClass}
 										name="expertise"
 										rows={4}
 										maxLength={2000}
@@ -110,8 +108,7 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 								</label>
 								<label className="flex flex-col gap-1 text-sm">
 									<span className="font-medium">{translate("profiles.tagsLabel")}</span>
-									<input
-										className={inputClass}
+									<Input
 										type="text"
 										name="tags"
 										value={form.tags}

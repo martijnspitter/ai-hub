@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { paths } from "@/shared/lib/paths";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type {
 	SubAgentState,
@@ -6,6 +7,7 @@ import type {
 	WorkItemViewModel,
 	WorkSection,
 	WorkSectionViewModel,
+	WorkSelectable,
 	WorkState,
 	WorkStatus,
 	WorkSubAgent,
@@ -176,4 +178,55 @@ export function workTasksViewModel(tasks: readonly WorkTask[], now: number): Wor
 			channel: task.channel,
 			threadId: task.threadId,
 		}));
+}
+
+/** Where a work item's thread opens. */
+export function threadLinkPath(link: WorkThreadLink): string {
+	return link.kind === "channel"
+		? paths.channelThread(link.channel, link.threadId)
+		: paths.conversationThread(link.conversationId, link.threadId);
+}
+
+/**
+ * The page's one list, in the order it is shown (swarms' sub-agents, the sections' items, your tasks): what `j`/`k`
+ * move through, where `enter` goes and the contexts of the item's own actions (stop a sub-agent, stop a session).
+ */
+export function toWorkSelectables(
+	swarms: readonly WorkSwarmViewModel[],
+	sections: readonly WorkSectionViewModel[],
+	tasks: readonly WorkTaskViewModel[],
+): WorkSelectable[] {
+	return [
+		...swarms.flatMap((swarm) =>
+			swarm.subAgents.map(
+				(sub): WorkSelectable =>
+					sub.stop
+						? {
+								id: sub.key,
+								openPath: paths.swarm(swarm.id),
+								itemContexts: ["sub-agent"],
+								itemData: { swarmId: sub.stop.swarmId, number: String(sub.stop.number) },
+							}
+						: { id: sub.key, openPath: paths.swarm(swarm.id), itemContexts: [], itemData: {} },
+			),
+		),
+		...sections.flatMap((section) =>
+			section.items.map(
+				(item): WorkSelectable => ({
+					id: item.id,
+					openPath: threadLinkPath(item.link),
+					itemContexts: item.stopSessionId ? ["work-session"] : [],
+					itemData: item.stopSessionId ? { sessionId: item.stopSessionId } : {},
+				}),
+			),
+		),
+		...tasks.map(
+			(task): WorkSelectable => ({
+				id: task.id,
+				openPath: paths.channelThread(task.channel, task.threadId),
+				itemContexts: [],
+				itemData: {},
+			}),
+		),
+	];
 }

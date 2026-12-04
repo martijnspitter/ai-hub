@@ -5,6 +5,7 @@ import {
 } from "@/core/store/action-context.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
+import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
 import { type AgentRootState, agentReducer } from "@/features/agent";
 import {
@@ -78,6 +79,7 @@ export type RootState = SyncRootState &
 	TasksRootState &
 	WorkRootState &
 	ActionContextRootState &
+	SelectionRootState &
 	CommandCentreRootState;
 
 export function createAppStore() {
@@ -108,6 +110,7 @@ export function createAppStore() {
 			tasks: tasksReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,
+			selection: selectionReducer,
 			commandCentre: commandCentreReducer,
 		},
 	});

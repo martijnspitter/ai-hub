@@ -6,7 +6,8 @@ export const grantActions = [
 	defineAction({
 		id: "grant.revoke",
 		label: "actions.grant.revoke",
-		where: "global",
+		where: "grant",
+		keybinding: "shift+x",
 		command: ({ data }) =>
 			data.grantId ? RevokeWakeGrantCommand({ grantId: data.grantId }) : null,
 	}),

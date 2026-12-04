@@ -4,6 +4,7 @@ import { Button } from "@/shared/ui/button";
 import { Card } from "@/shared/ui/card";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Markdown } from "@/shared/ui/markdown";
+import { Selectable } from "@/shared/ui/selectable";
 import type { InboxAskViewModel } from "../types/inbox-item.types";
 import { useInbox } from "../use-cases/use-inbox.use-case";
 
@@ -18,12 +19,13 @@ export function InboxView() {
 			{viewModel.items.length > 0 && (
 				<ul aria-label={translate("inbox.title")} className="flex flex-col gap-2">
 					{viewModel.items.map((item) => (
-						<li
+						<Selectable
 							key={item.id}
-							onFocus={() => handlers.onSelect(item.id)}
-							onBlur={() => handlers.onSelect(null)}
+							selected={item.id === viewModel.selectedId}
+							onSelect={() => handlers.onSelect(item.id)}
+							className="group rounded-panel"
 						>
-							<Card className="flex flex-col gap-2">
+							<Card className="flex flex-col gap-2 group-data-[selected=true]:bg-selected">
 								<header className="flex flex-wrap items-baseline gap-x-2 text-sm">
 									<span className="font-medium">{item.why}</span>
 									<span>{item.author}</span>
@@ -49,7 +51,7 @@ export function InboxView() {
 									</Button>
 								</footer>
 							</Card>
-						</li>
+						</Selectable>
 					))}
 				</ul>
 			)}

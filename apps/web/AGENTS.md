@@ -44,8 +44,8 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   Adapters throw `HubApiProblem` / `HubUnreachable`; the problem middleware turns them into a failed `CommandResult`
   plus a notice. Never catch them in handlers.
 - **Boundaries** (Biome `noRestrictedImports`, see `biome.json`): `core` and `shared` never import `features` or `app`;
-  `shared` imports nothing from `core` or the generated API types, and `shared/ui` holds primitives only (button, badge,
-  card, textarea, markdown, code block, visualization, key caps, key sequence listener, avatar): anything that knows a feature's data is a view of that feature. `app/`
+  `shared` imports nothing from `core` or the generated API types, and `shared/ui` holds primitives only (button, input, textarea,
+  select, combobox, checkbox, switch, dialog, popover, menu, tooltip, toast, tabs, avatar, badge, list, side panel, selectable, card, markdown, code block, visualization, key caps, key sequence listener): anything that knows a feature's data is a view of that feature. `app/`
   holds the composition root, router, store and styles: no folders, use cases or views. Features import each other only via `@/features/<name>` (their `index.ts`).
   Cross-folder imports use the `@/` alias; `../../` is rejected so the rules can see the real target.
 - **Views** use one use case and no other hooks, store, services or DI. Static copy is `translate("key")` in the view;
@@ -110,6 +110,26 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   - **New action:** add it to its feature's `actions/`, export the array from the feature's `index.ts`, register it in
     `app/bootstrap.ts`, add its label (`actions.*`) and, for a new context, `keyboard.where.*` + `keyboard-help.mapper.ts`,
     test it in `actions/__tests__/`, run `make gen-actions`.
+- **Lists have one selection model (#222).** A list view's use case calls `useListSelection(scope, rows)`
+  (`core/actions/use-list-selection.ts`) with its rows in the order shown (several sections are one list), spreads
+  its `handlers` (`onSelect`) into its own and gives the view `selectedId`; the view draws each row as a `Selectable`
+  (`shared/ui/selectable.tsx`, or `ListRow`), which makes the selected row visible (`data-selected`, `aria-current`),
+  moves DOM focus and scroll to it and tells the list when focus or a click arrives inside it. The selection is a
+  view-scoped slice (`core/store/selection.slice.ts`, `ChangeSelectionCommand`, `ISelectionService.changeSelection`:
+  a `change*` like a draft), the hook publishes the `list` context (`listScope`, `listIds`, `openPath`) plus the
+  selected row's own contexts (`inbox-item`, `ask`, `sub-agent`, `work-session`, `grant`) and values, and the `list.*`
+  actions (`j`/`k`/`g g`/`G`/`enter`, `features/shell/actions/list.action.ts`) move the selection or open the row. A row's
+  own actions are ordinary actions with their own context (`inbox.done` on `inbox-item`); give a new list its rows'
+  contexts through `ListRow.itemContexts`/`itemData`. `enter` on a link or button is theirs, not the list's
+  (`KeySequenceListener`). The open thread's list keeps `thread.*` (the selection is the open thread).
+- **Components and the workshop (#214):** every shared component is in `shared/ui` on Base UI (behaviour) with tokens
+  (`field-styles.ts` holds the shared field, popup and popup-item looks); none holds copy, the caller passes labels
+  (`translate`). A menu item's `onSelect` is an action run through `IActionService`, like any button. The dev-only
+  **workshop** (`/workshop`, `features/workshop`, only the dev server and a `VITE_WORKSHOP=1` build; the e2e build has it)
+  shows every component in every state; `e2e/workshop.spec.ts` checks and screenshots it in light, dark and high
+  contrast (`DESIGN_SCREENSHOTS=1` writes `docs/screenshots/214-workshop-*.png`, `UPDATE_WORKSHOP_BASELINES=1` records this
+  platform's baselines; baselines are per platform and compared only where they exist). Add a component → add its states
+  to the workshop. The thread's side panel (`ThreadSidePanelView`, from `xl`) is built from `SidePanel`.
 - **Design system:** the design language is `docs/design/04-design-language.md`. Tokens are three layers (DTCG) in
   `src/shared/design/tokens.json`; the colours of the light, dark and high-contrast themes are generated in OKLCH from
   base, accent and contrast by `src/shared/design/theme-generator.ts` (AA by construction, tested). `make gen-tokens`

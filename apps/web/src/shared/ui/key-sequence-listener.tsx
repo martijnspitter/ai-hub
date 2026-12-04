@@ -19,6 +19,17 @@ function isEditable(target: EventTarget | null): boolean {
 	);
 }
 
+/** Something that already does its own thing on `enter` (a link, a button): the key is theirs, not a binding. */
+function activatesOnEnter(target: EventTarget | null): boolean {
+	return (
+		target instanceof HTMLElement &&
+		(["A", "BUTTON", "SUMMARY"].includes(target.tagName) ||
+			["button", "link", "menuitem", "option", "tab", "checkbox", "switch"].includes(
+				target.getAttribute("role") ?? "",
+			))
+	);
+}
+
 /**
  * Page-wide keys while mounted: turns key presses into chords and keeps the sequence being typed (`g` then `i`),
  * leaving what they mean to `onSequence`. Keys something else already handled, composition and lone modifiers are
@@ -38,6 +49,9 @@ export function KeySequenceListener({ onSequence }: KeySequenceListenerProps) {
 		const onKeyDown = (event: KeyboardEvent) => {
 			const chord = chordOf(event);
 			if (chord === null || event.defaultPrevented || event.isComposing) {
+				return;
+			}
+			if (chord === "enter" && activatesOnEnter(event.target)) {
 				return;
 			}
 			const typing = isEditable(event.target);

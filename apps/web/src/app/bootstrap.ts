@@ -9,6 +9,10 @@ import {
 } from "@/core/adapters/event-stream.adapter";
 import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import {
+	ChangeSelectionCommand,
+	changeSelectionHandler,
+} from "@/core/commands/change-selection.command";
 import { CommandBus, CommandBusToken, type Middleware } from "@/core/commands/command-bus";
 import { CopyTextCommand, createCopyTextHandler } from "@/core/commands/copy-text.command";
 import { EndViewScopeCommand, endViewScopeHandler } from "@/core/commands/end-view-scope.command";
@@ -25,6 +29,7 @@ import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middl
 import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
 import { createSettleMiddleware } from "@/core/middleware/settle.middleware";
 import { ActionService, ActionServiceToken } from "@/core/services/action.service";
+import { SelectionService, SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
 import { channelActions, channelEventTypes, registerChannelsFeature } from "@/features/channels";
@@ -43,7 +48,7 @@ import { notificationsActions, registerNotificationsFeature } from "@/features/n
 import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
-import { clipboardActions, navigationActions } from "@/features/shell";
+import { clipboardActions, listActions, navigationActions } from "@/features/shell";
 import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
@@ -77,6 +82,7 @@ export function bootstrapApp() {
 		...inboxActions,
 		...commandCentreActions,
 		...threadActions,
+		...listActions,
 		...askActions,
 		...subAgentActions,
 	);
@@ -118,12 +124,14 @@ export function bootstrapApp() {
 			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter())
+		.register(SelectionServiceToken, (c) => new SelectionService(c.resolve(CommandBusToken)))
 		.register(ViewScopeServiceToken, (c) => new ViewScopeService(c.resolve(CommandBusToken)));
 	bus
 		.register(StartRequestCommand, startRequestHandler)
 		.register(SettleRequestCommand, settleRequestHandler)
 		.register(EndViewScopeCommand, endViewScopeHandler)
 		.register(PublishActionContextCommand, publishActionContextHandler)
+		.register(ChangeSelectionCommand, changeSelectionHandler)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
 		.register(
 			NavigateCommand,

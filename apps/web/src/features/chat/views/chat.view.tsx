@@ -3,6 +3,7 @@ import { AgentPresenceView } from "@/features/agent";
 import { paths } from "@/shared/lib/paths";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Selectable } from "@/shared/ui/selectable";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
 import { ComposerView } from "./composer.view";
@@ -12,6 +13,7 @@ import { SpaceLinkView } from "./space-link.view";
 import { ThreadView } from "./thread.view";
 import { ThreadActionsView } from "./thread-actions.view";
 import { ThreadListView } from "./thread-list.view";
+import { ThreadSidePanelView } from "./thread-side-panel.view";
 
 /**
  * A channel or direct conversation. Without a thread open: its timeline, top-level messages oldest first with the
@@ -48,6 +50,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}
 				/>
+				<ThreadSidePanelView threadId={viewModel.thread.id} panel={viewModel.thread.panel} />
 			</div>
 		);
 	}
@@ -99,7 +102,12 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 					)}
 					<ol aria-label={translate("chat.messages")} className="flex flex-col">
 						{viewModel.timeline.map((item) => (
-							<li key={item.id} className="border-line border-t py-3 first:border-t-0 first:pt-0">
+							<Selectable
+								key={item.id}
+								selected={item.id === viewModel.selectedId}
+								onSelect={() => handlers.onSelect(item.id)}
+								className="border-line border-t py-3 first:border-t-0 first:pt-0 data-[selected=true]:bg-selected"
+							>
 								<MessageView message={item.message} approval={handlers} />
 								<footer className="mt-2 flex items-baseline gap-2 text-xs">
 									<SpaceLinkView
@@ -111,7 +119,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 									</SpaceLinkView>
 									{item.lastReply && <span className="text-ink-muted">{item.lastReply}</span>}
 								</footer>
-							</li>
+							</Selectable>
 						))}
 						{viewModel.pending.map((message) => (
 							<li key={message.clientId} className="border-line border-t py-3">
