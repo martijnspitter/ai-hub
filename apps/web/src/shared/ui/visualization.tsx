@@ -9,8 +9,8 @@ import {
 
 /** Translated notes for blocks that aren't drawn; shared never translates itself. */
 export interface VisualizationLabels {
-	/** The Mermaid diagram is invalid. */
-	readonly diagramFailed: string;
+	/** The Mermaid diagram can't be drawn; `reason` is what Mermaid said (its first line), so a failure is never silent. */
+	readonly diagramFailed: (reason: string) => string;
 	/** The Vega-Lite spec is invalid. */
 	readonly chartFailed: string;
 	/** The Vega-Lite spec loads data or links from outside the message. */
@@ -18,6 +18,13 @@ export interface VisualizationLabels {
 }
 
 type DrawState = "drawing" | "drawn" | "failed" | "refused";
+
+/** The first line of what a library threw, short enough for a note above the code. */
+function reasonOf(error: unknown): string {
+	const text = error instanceof Error ? error.message : String(error);
+	const line = text.split("\n").find((candidate) => candidate.trim() !== "") ?? text;
+	return line.length > 200 ? `${line.slice(0, 200)}…` : line.trim();
+}
 
 const darkScheme = "(prefers-color-scheme: dark)";
 const moreContrast = "(prefers-contrast: more)";
@@ -90,6 +97,7 @@ export function Visualization({ kind, source, labels, children }: VisualizationP
 	const id = `mermaid-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 	const dark = useSyncExternalStore(subscribeToColorScheme, prefersDark, () => false);
 	const [state, setState] = useState<DrawState>("drawing");
+	const [reason, setReason] = useState("");
 
 	useEffect(() => {
 		const element = container.current;
@@ -128,9 +136,12 @@ export function Visualization({ kind, source, labels, children }: VisualizationP
 					setState(drawn);
 				}
 			},
-			() => {
+			(error: unknown) => {
+				// Logged in every build, not only dev: a block that falls back to code must be explainable from the console.
+				console.error(`The ${kind} block couldn't be drawn:`, error);
 				if (!cancelled) {
 					element.replaceChildren();
+					setReason(reasonOf(error));
 					setState("failed");
 				}
 			},
@@ -147,7 +158,7 @@ export function Visualization({ kind, source, labels, children }: VisualizationP
 			? labels.chartRefused
 			: state === "failed"
 				? kind === "mermaid"
-					? labels.diagramFailed
+					? labels.diagramFailed(reason)
 					: labels.chartFailed
 				: undefined;
 	return (

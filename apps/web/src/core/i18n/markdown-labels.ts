@@ -9,7 +9,7 @@ let labels: MarkdownLabels | undefined;
  */
 export function markdownLabels(): MarkdownLabels {
 	labels ??= {
-		diagramFailed: translate("markdown.diagramFailed"),
+		diagramFailed: (reason) => translate("markdown.diagramFailed", { reason }),
 		chartFailed: translate("markdown.chartFailed"),
 		chartRefused: translate("markdown.chartRefused"),
 		copyCode: translate("markdown.code.copy"),

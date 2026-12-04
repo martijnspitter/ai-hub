@@ -101,7 +101,7 @@ test("an invalid diagram and a chart with remote data show their code with a not
 	await showMessages(page, invalidDiagram, remoteChart, plainCode);
 
 	const messages = chat(page).getByRole("article");
-	await expect(messages.nth(0)).toContainText("This diagram couldn't be drawn");
+	await expect(messages.nth(0)).toContainText("This diagram has an error: ");
 	await expect(messages.nth(0).locator("pre")).toContainText("Anna->>>>");
 	await expect(messages.nth(0).locator("svg:not([data-avatar])")).toHaveCount(0);
 	await expect(messages.nth(1)).toContainText("Charts use inline data only.");
@@ -141,4 +141,94 @@ test("a diagram can't switch on HTML labels or loose security, or run scripts", 
 	await expect(diagram.locator("foreignObject, img, script")).toHaveCount(0);
 	await diagram.getByText("Anna").click();
 	expect(await page.evaluate("globalThis.pwned")).toBeUndefined();
+});
+
+// Real diagrams from #dev (#266): subgraphs, quoted labels, <br/>, labelled and dotted edges; participants, notes, alt.
+const loopbackFlowchart = [
+	"```mermaid",
+	"flowchart LR",
+	'  subgraph mac["Your Mac"]',
+	'    subgraph box["Isolated turn (woken by Bob\'s message)"]',
+	'      A["pi / claude + hub CLI"]',
+	"    end",
+	'    H["hub-server :8080"]',
+	'    P[("Postgres :55432<br/>user hub / pw hub")]',
+	'    O["other local services<br/>dev servers, Docker, local LLM, …"]',
+	"  end",
+	'  A -- "nono: --open-port 8080 only" --> H',
+	'  A -. "srt: allowLocalBinding opens ALL loopback ports" .-> P',
+	'  A -. "srt" .-> O',
+	'  A -- "srt" --> H',
+	"```",
+].join("\n");
+
+const scopeAskSequence = [
+	"```mermaid",
+	"sequenceDiagram",
+	"    autonumber",
+	"    participant A as Anna's agent",
+	"    participant H as Hub",
+	"    actor B as Bob",
+	"    A->>H: ask for scope (needs: write access to dev)",
+	"    H-->>B: approval card",
+	"    alt Bob approves",
+	"        B->>H: approve",
+	"        H-->>A: scope granted",
+	"    else Bob declines",
+	"        B->>H: decline",
+	"        H-->>A: refused, with a hint",
+	"    end",
+	"    Note over A,H: the grant expires after the turn",
+	"```",
+].join("\n");
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`real-world diagrams render as SVG, not the fallback (${theme})`, async ({ page }) => {
+		const errors: string[] = [];
+		page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await showMessages(page, loopbackFlowchart, scopeAskSequence, sequenceDiagram);
+
+		const diagrams = chat(page).locator('[data-visualization="mermaid"]');
+		await expect(diagrams).toHaveCount(3);
+		for (let i = 0; i < 3; i++) {
+			await expect(diagrams.nth(i)).toHaveAttribute("data-state", "drawn");
+			await expect(diagrams.nth(i).locator("svg")).toHaveCount(1);
+		}
+		await expect(diagrams.nth(0).locator("svg")).toContainText("Your Mac");
+		await expect(diagrams.nth(0).locator("svg")).toContainText("ALL loopback");
+		await expect(diagrams.nth(1).locator("svg")).toContainText("scope granted");
+		await expect(chat(page).locator("pre")).toHaveCount(0);
+		for (let i = 0; i < 3; i++) {
+			await diagrams.nth(i).scrollIntoViewIfNeeded();
+			await diagrams.nth(i).screenshot({ path: `test-results/266-diagram-${i}-${theme}.png` });
+		}
+		expect(errors).toEqual([]);
+	});
+}
+
+test("a diagram that can't be drawn says why, above its code, and is logged", async ({ page }) => {
+	const logged: string[] = [];
+	page.on("console", (m) => m.type() === "error" && logged.push(m.text()));
+	await showMessages(
+		page,
+		loopbackFlowchart.replace("flowchart LR", "flowchart LR\n  A --> ((( broken"),
+	);
+
+	const note = chat(page).getByRole("article").first();
+	await expect(note).toContainText("This diagram has an error: ");
+	await expect(note).toContainText(/Parse error|Syntax error|Lexical error/i);
+	await expect(note.locator("pre")).toContainText("subgraph mac");
+	await expect.poll(() => logged.join("\n")).toContain("block couldn't be drawn");
+});
+
+test("a diagram whose Mermaid chunk can't load says so instead of failing silently", async ({
+	page,
+}) => {
+	await page.route(/mermaid-renderer.*\.js/, (route) => route.abort());
+	await showMessages(page, sequenceDiagram);
+
+	const note = chat(page).getByRole("article").first();
+	await expect(note).toContainText("This diagram has an error: ");
+	await expect(note.locator("pre")).toContainText("sequenceDiagram");
 });
