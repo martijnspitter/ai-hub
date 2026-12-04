@@ -8,7 +8,11 @@ set -euo pipefail
 oasdiff=("$@")
 spec=packages/api/openapi.yaml
 base_file=$(mktemp)
-trap 'rm -f "$base_file"' EXIT
+severity_file=$(mktemp)
+trap 'rm -f "$base_file" "$severity_file"' EXIT
+
+# oasdiff's own severity-levels file (no comment syntax there): api-compat-severity.txt keeps the reasons, we strip them.
+grep -v '^[[:space:]]*\(#\|$\)' "$(dirname "$0")/api-compat-severity.txt" >"$severity_file"
 
 # oasdiff runs inside apps/hub (go -C), so hand it absolute paths.
 head_spec=$(realpath "${API_HEAD_SPEC:-$spec}")
@@ -40,7 +44,7 @@ head_v=$(version_of "$head_spec")
 summary() { if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat >>"$GITHUB_STEP_SUMMARY"; else cat >/dev/null; fi; }
 
 status=0
-breaking=$("${oasdiff[@]}" breaking "$base_spec" "$head_spec" --fail-on ERR --format text) || status=$?
+breaking=$("${oasdiff[@]}" breaking "$base_spec" "$head_spec" --severity-levels "$severity_file" --fail-on ERR --format text) || status=$?
 if [ "$status" -eq 0 ]; then
 	echo "API compatible with $base_ref (version $base_v -> $head_v)"
 	echo "### API compatibility: no breaking changes against \`$base_ref\`" | summary

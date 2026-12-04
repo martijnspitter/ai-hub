@@ -157,6 +157,21 @@ describe("toCardViewModels", () => {
 		).toEqual([]);
 		expect(toCardViewModels(undefined)).toEqual([]);
 	});
+	it("draws a link card whose state it doesn't know without the state (#241)", () => {
+		const [card] = toCardViewModels([
+			{
+				type: "link",
+				version: 1,
+				data: {
+					kind: "pull_request",
+					title: "Fix",
+					url: "https://acme.test/pr/1",
+					state: "on_hold",
+				},
+			},
+		]);
+		expect(card).toMatchObject({ kind: "link@1", state: null });
+	});
 	describe("approval@1 (#90)", () => {
 		const anna = { id: "usr_anna", handle: "anna", display_name: "Anna" };
 		const agent = { id: "agt_anna", handle: "anna/agent", display_name: "Anna's agent" };
