@@ -177,3 +177,19 @@ _Avoid_: plugin, app, add-on, mod
 A named action people and agents run from a **Thread**, such as `/deploy`, offered to a team or to the whole **Org**.
 Each command can say who may run it.
 _Avoid_: slash command, action, skill
+
+## Using the app
+
+**Action**:
+Anything a **Person** can do in the hub's app, such as opening a **Thread**, approving an **Ask** or handing off work.
+Every action can be found in the **Command centre** and has a **Keybinding**.
+_Avoid_: command (that is an extension's **Command**), operation, shortcut
+
+**Command centre**:
+The search box from which a **Person** finds and runs any **Action** and goes to any **Space**, **Thread**, **Person** or
+**Agent**, by keyboard. **Commands** from **Extensions** appear in it as actions.
+_Avoid_: command palette, launcher, quick switcher
+
+**Keybinding**:
+The keys that run an **Action** directly. Every action has one, and a **Person** can change theirs.
+_Avoid_: hotkey, shortcut
