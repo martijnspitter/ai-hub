@@ -10,7 +10,12 @@ A self-hosted collaboration hub where **people and their coding agents** work to
 - **Standalone first.** Works with no integrations. GitHub, Linear, Slack (notifications) and others are optional.
 - **Easy to host.** One Go binary with the web UI embedded, plus Postgres.
 
-> **Status:** early (milestone M1). We build the hub with the hub; see the [roadmap](docs/ROADMAP.md).
+> [!WARNING]
+> **Pre-release: not safe to use yet.** AI Hub is in early development (0.x, milestone M1). Data may be reset, the API
+> and the CLI still change in breaking ways, and there has been no security review. Don't put anything on it you can't
+> afford to lose or leak, and don't expose it outside a network you trust. The first release meant for real use is
+> API 1.0 (milestone M5); see the [roadmap](docs/ROADMAP.md) and [ADR-0032](docs/adr/0032-versions-releases-and-compatibility.md).
+> We build the hub with the hub.
 
 ## Join your team's hub
 Your team runs a hub (say `https://hub.acme.test`); you need the `hub` CLI, no Go and no checkout.

@@ -5,6 +5,7 @@ import (
 	"io"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -14,7 +15,7 @@ import (
 // Swarms (#175): your agent starts sub-agents on your machine to work a job in parallel and orchestrates them.
 // `hub swarm status` is for you and your agent alike; starting, adding and stopping are for the agent.
 
-func newSwarmCmd(opts *options, stdout io.Writer) *cobra.Command {
+func newSwarmCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "swarm",
 		Short: "Swarms: your agent runs sub-agents in a swarm channel (start, add, status, stop)",
@@ -25,6 +26,7 @@ which is in no channel list and archived when the swarm stops; you read it from 
 
   hub swarm start "Migrate the billing tests" --max-sub-agents 3      # your agent: opens the swarm and its channel
   hub swarm add swm_… "Port the invoice tests"                        # your agent: one more sub-agent, with its brief
+  hub swarm add swm_… - <<'EOF'                                       # the brief from stdin, as with post and reply
   hub swarm status                                                    # swarms at work, their sub-agents and cost
   hub swarm status swm_… --stopped
   hub swarm stop swm_… --sub-agent 2                                  # your agent: stop one sub-agent
@@ -34,7 +36,7 @@ Starting, adding and stopping need your agent's token (sub-agents are your agent
 adding also need the swarm key (HUB_SWARM_KEY) that hub daemon gives only your agent's own work-mode turns: talk mode,
 handoff work and sub-agents have none, so they can't start sub-agents that run with your rights.`,
 	}
-	cmd.AddCommand(newSwarmStartCmd(opts, stdout), newSwarmAddCmd(opts, stdout), newSwarmStatusCmd(opts, stdout), newSwarmStopCmd(opts, stdout))
+	cmd.AddCommand(newSwarmStartCmd(opts, stdout), newSwarmAddCmd(opts, stdin, stdout), newSwarmStatusCmd(opts, stdout), newSwarmStopCmd(opts, stdout))
 	return cmd
 }
 
@@ -70,7 +72,7 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if resp.JSON201 == nil {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
-			return outputSwarms(opts, stdout, []client.Swarm{*resp.JSON201}, resp.JSON201)
+			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON201}, resp.JSON201)
 		},
 	}
 	cmd.Flags().IntVar(&max, "max-sub-agents", 0, "at most this many sub-agents at work at once (capped by the hub's limit)")
@@ -78,26 +80,30 @@ func newSwarmStartCmd(opts *options, stdout io.Writer) *cobra.Command {
 	return cmd
 }
 
-func newSwarmAddCmd(opts *options, stdout io.Writer) *cobra.Command {
+func newSwarmAddCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	var key string
 	cmd := &cobra.Command{
-		Use:   "add <swarm-id> <brief>",
-		Short: "Add a sub-agent with its brief (your agent)",
-		Args:  cobra.ExactArgs(2),
+		Use:   "add <swarm-id> <brief|->",
+		Short: "Add a sub-agent with its brief (your agent); - reads the brief from stdin",
+		Args:  cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			brief, err := messageText(args[1:], stdin)
+			if err != nil {
+				return err
+			}
 			s, err := newSession(opts)
 			if err != nil {
 				return err
 			}
 			resp, err := s.api.AddSubAgentWithResponse(cmd.Context(), args[0], &client.AddSubAgentParams{IdempotencyKey: newKey(key), HubSwarmKey: swarmKey()},
-				client.AddSubAgentRequest{Brief: args[1]})
+				client.AddSubAgentRequest{Brief: brief})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
 			if resp.JSON201 == nil {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
-			return outputSwarms(opts, stdout, []client.Swarm{*resp.JSON201}, resp.JSON201)
+			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON201}, resp.JSON201)
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
@@ -127,7 +133,7 @@ func newSwarmStopCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if resp.JSON200 == nil {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
-			return outputSwarms(opts, stdout, []client.Swarm{*resp.JSON200}, resp.JSON200)
+			return outputSwarms(opts, stdout, false, []client.Swarm{*resp.JSON200}, resp.JSON200)
 		},
 	}
 	cmd.Flags().IntVar(&subAgent, "sub-agent", 0, "stop only this sub-agent (its number)")
@@ -136,7 +142,7 @@ func newSwarmStopCmd(opts *options, stdout io.Writer) *cobra.Command {
 }
 
 func newSwarmStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var stopped bool
+	var stopped, long bool
 	cmd := &cobra.Command{
 		Use:   "status [swarm-id] [--stopped]",
 		Short: "Swarms at work, their sub-agents and what they cost",
@@ -154,7 +160,7 @@ func newSwarmStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 				if resp.JSON200 == nil {
 					return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 				}
-				return outputSwarms(opts, stdout, []client.Swarm{*resp.JSON200}, resp.JSON200)
+				return outputSwarms(opts, stdout, long, []client.Swarm{*resp.JSON200}, resp.JSON200)
 			}
 			states := []client.SwarmState{client.SwarmStateWorking}
 			if stopped {
@@ -175,15 +181,16 @@ func newSwarmStatusCmd(opts *options, stdout io.Writer) *cobra.Command {
 					break
 				}
 			}
-			return outputSwarms(opts, stdout, all, all)
+			return outputSwarms(opts, stdout, long, all, all)
 		},
 	}
 	cmd.Flags().BoolVar(&stopped, "stopped", false, "list stopped swarms instead of those at work")
+	cmd.Flags().BoolVar(&long, "long", false, "show every sub-agent's whole brief, not its first line")
 	return cmd
 }
 
 // outputSwarms prints swarms as text, or as JSON: one value for a single swarm, a list otherwise.
-func outputSwarms(opts *options, stdout io.Writer, swarms []client.Swarm, asJSON any) error {
+func outputSwarms(opts *options, stdout io.Writer, long bool, swarms []client.Swarm, asJSON any) error {
 	if opts.json {
 		return encode(stdout, asJSON)
 	}
@@ -196,7 +203,7 @@ func outputSwarms(opts *options, stdout io.Writer, swarms []client.Swarm, asJSON
 			return err
 		}
 		for _, a := range sw.SubAgents {
-			line := fmt.Sprintf("  %s  %s  thread %s  %s", a.Label, a.State, a.ThreadId, a.Brief)
+			line := fmt.Sprintf("  %s  %s  thread %s  %s", a.Label, a.State, a.ThreadId, briefText(a.Brief, long))
 			if a.CostUsd != nil {
 				line += fmt.Sprintf("  $%.2f", *a.CostUsd)
 			}
@@ -216,4 +223,18 @@ func tokens(n *int) string {
 		return "?"
 	}
 	return strconv.Itoa(*n)
+}
+
+// briefText is a brief's first line, or all of it with --long; briefs run to pages.
+func briefText(brief string, long bool) string {
+	brief = strings.TrimSpace(brief)
+	if long {
+		return brief
+	}
+	first, rest, multi := strings.Cut(brief, "\n")
+	first = strings.TrimSpace(first)
+	if multi && strings.TrimSpace(rest) != "" {
+		first += " …"
+	}
+	return first
 }

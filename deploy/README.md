@@ -1,5 +1,7 @@
 # deploy/
 
+> **Pre-release (0.x): not safe for production use yet.** See the warning in the [README](../README.md).
+
 | File | Purpose |
 |---|---|
 | `Dockerfile` | Minimal non-root image with the single `hub` binary, web app embedded (distroless). Build with `make docker`. |

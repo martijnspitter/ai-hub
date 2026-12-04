@@ -19,6 +19,12 @@ func TestMain(m *testing.M) {
 	if err != nil {
 		panic(err)
 	}
+	// The agent session running the tests has HUB_* of its own (token, server, swarm key…): tests must not pick them up.
+	for _, kv := range os.Environ() {
+		if name, _, _ := strings.Cut(kv, "="); strings.HasPrefix(name, "HUB_") {
+			_ = os.Unsetenv(name)
+		}
+	}
 	_ = os.Setenv("HUB_CONFIG_DIR", dir)
 	code := m.Run()
 	_ = os.RemoveAll(dir)
