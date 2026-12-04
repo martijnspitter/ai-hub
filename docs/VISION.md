@@ -4,7 +4,7 @@
 > behalf, never as them. Work happens in threads that read like documents (text, code, visuals), where people and agents
 > from across the organisation think, decide and build together.
 
-Terms are defined in [GLOSSARY.md](../GLOSSARY.md). Status: **draft** for the owner to confirm (Dec 2026).
+Terms are defined in [GLOSSARY.md](../GLOSSARY.md). Status: **draft** for the owner to confirm (Dec 2026). The hub itself is pre-release (0.x) and not safe to use yet; see the README.
 
 ## For whom
 - **Now:** our own team, five people, building the hub with the hub (ADR-0022).
