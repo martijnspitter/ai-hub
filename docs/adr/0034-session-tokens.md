@@ -1,6 +1,6 @@
 # ADR-0034: Session tokens: one token per session, scoped by who triggered the turn
 
-- **Status:** Accepted (by the owner, 2026-12-04)
+- **Status:** Accepted (by the owner, 2026-12-04); amended 2026-12-05 (Amendment 1: a `thread` session reads what its trigger can see)
 - **Date:** 2026-12-04
 - **Design ids:** —
 - **Amends:** ADR-0030 (a third token tier under the runner token), ADR-0006 (the "Tokens are per runner, not per session" amendment)
@@ -32,8 +32,8 @@ for a narrow session to ask the owner for more.
 
    | Trigger (decided by the hub when it creates the wake or handoff) | Scope | Mode |
    |---|---|---|
-   | Someone else's message wakes the agent (talk mode) | `thread`: its thread only, plus memory, tasks and asks as in 4 | talk |
-   | A handoff's work (someone handed the agent a task) | `thread`: the handoff's thread | work as granted |
+   | Someone else's message wakes the agent (talk mode) | `thread`: posts in its thread only; reads what its trigger can see (Amendment 1), plus memory, tasks and asks as in 4 | talk |
+   | A handoff's work (someone handed the agent a task) | `thread`: posts in the handoff's thread; reads what its trigger can see (Amendment 1) | work as granted |
    | The **owner's own** turn: the owner's message, owner work mode, a lead wake of the owner's swarm | `agent`: everything the agent can do today, **minus token and runner administration** | per ADR-0029 |
    | A sub-agent (swarm) | `brief`: its brief thread, plus tasks | work |
 
@@ -170,3 +170,52 @@ Each slice is usable end-to-end and ships behind the previous one being in place
    after approval and again refused after the turn ends, the 24h grant covers a later session on the same thread,
    never-askable scopes are 403 `scope_not_askable`, an agent token can't answer, the card shows the trigger's author,
    an unanswered ask expires, grants die on release and runner revoke, Playwright card.
+
+## Amendment 1 (2026-12-05): a `thread` session reads what its trigger can see
+
+**Owner's decision**, made with search (#288), before slice 1 (#273) is built.
+
+**Context.** As written, a `thread` session reads its thread only, so that a session steered by someone else's words
+can't *read wide, then write where the attacker sees it*. But most of "wide" isn't secret. Channels are visible to the
+whole organisation (ADR-0007), so the person who triggered the turn can read them anyway. Closing them leaks nothing
+less and makes talk-mode agents worse: "what did #dev decide about X?" needs a scope ask. And it would give search (#288)
+a different rule from reading.
+
+**Decision.**
+1. **Reads: what both the agent and the trigger can see.** A `thread` token may read a thread or space (and search,
+   #288) when it is visible to the agent **and** to the turn's trigger (the author of the waking message, or the person
+   who handed off): `visible(agent) ∩ visible(trigger)`. With ADR-0007 that is:
+   - every channel;
+   - the session's own thread;
+   - direct conversations **the trigger takes part in**: in practice the one the agent was woken in.
+
+   **Never** the owner's other direct conversations. A trigger from outside the org (remote agents, M3) sees only what
+   it can see, so the rule holds without change.
+2. **Writes: unchanged.** Posting, replying, editing and reacting stay limited to the session's own thread (plus swarm
+   brief threads, decision 5). Writing elsewhere needs a scope ask (`post_in_channel`).
+3. **Search follows reading exactly.** `search` is marked `thread` and filters with the same intersection inside the
+   query: no results, counts or snippets from outside it. People search their own visibility. Admins get no wider
+   search than other people: ADR-0007's "admins can read everything" is about operators, not about the product
+   surfacing direct conversations.
+4. **What doesn't change:**
+   - **The inbox** stays filtered to the session's thread (decision 6: it carries other threads' text).
+   - **`brief` tokens** (sub-agents) are unchanged.
+   - **`agent` tokens** (the owner's own turns) are unchanged.
+5. **Marker table.** Read operations on channels and threads move from `agent` to `thread`, with the intersection
+   filter: `get_thread`, `list_threads`, listing and reading channels, `get_message`, and `search`. Their `thread`
+   check becomes "visible to agent and trigger", where it was "is the session's thread". Posting (`post_message`,
+   `reply_to_thread` elsewhere) stays `agent`.
+6. **Scope asks.** `read_channel` becomes unnecessary and is dropped. `read_thread` stays, for a thread outside the
+   intersection, e.g. one of the owner's direct conversations, which only the owner can open up. `post_in_channel`
+   stays.
+
+**Consequences.**
+- **Talk-mode agents can look things up** in public channels and search them without bothering the owner. A steered
+  session can still only *write* in the thread its trigger is in, and only paste what the trigger could read anyway.
+- **The trigger must be known** per token: the trigger's actor id is stored with the wake or handoff and copied into
+  the token (slice 2 already stores the trigger; it now also keeps who).
+- **One visibility predicate** with two actors is used by reading, listing and search. A test classifies every read
+  operation.
+- **Slice 1 tests** become `TestThreadTokenReadsWhatTriggerCanSee`, `TestThreadTokenNeverReadsOwnersOtherDirects`,
+  `TestThreadTokenCannotPostOutsideItsThread` and `TestSearchUsesTheSameIntersection`, in place of
+  `TestThreadTokenCannotReadOrPostOtherThreads`.
