@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"math/rand/v2"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -284,6 +285,34 @@ func TestOldIdempotencyKeysAreForgotten(t *testing.T) {
 	}
 	if out, err := write(ctx, s, cmd, note("again")); err != nil || out.Replayed {
 		t.Fatalf("a retry after the key was forgotten: %v %+v", err, out)
+	}
+}
+
+// The cleanup deletes by age, so it must not scan every key ever stored (#149: idempotency_keys_created_at).
+func TestForgettingIdempotencyKeysUsesTheAgeIndex(t *testing.T) {
+	ctx := context.Background()
+	pool := newPool(t)
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO idempotency_keys (actor_id, key, operation, request_hash, created_at)
+		SELECT 'usr_x', 'k' || i, 'op', 'h', now() - make_interval(secs => i) FROM generate_series(1, 20000) AS i;
+		ANALYZE idempotency_keys`); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := pool.Query(ctx, `EXPLAIN DELETE FROM idempotency_keys WHERE created_at < now() - interval '20000 seconds'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan string
+	for rows.Next() {
+		var line string
+		if err := rows.Scan(&line); err != nil {
+			t.Fatal(err)
+		}
+		plan += line + "\n"
+	}
+	if !strings.Contains(plan, "idempotency_keys_created_at") {
+		t.Fatalf("the cleanup should use the created_at index, plan:\n%s", plan)
 	}
 }
 

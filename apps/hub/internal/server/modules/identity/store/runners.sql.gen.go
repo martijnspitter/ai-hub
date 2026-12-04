@@ -173,6 +173,28 @@ func (q *Queries) HasIsolatedRunner(ctx context.Context, agentID string) (bool, 
 	return exists, err
 }
 
+const insertRepo = `-- name: InsertRepo :exec
+INSERT INTO repos (id, remote, discovered_at, discovered_by_agent_id) VALUES ($1, $2, $3, $4) ON CONFLICT (remote) DO NOTHING
+`
+
+type InsertRepoParams struct {
+	ID                  string
+	Remote              string
+	DiscoveredAt        time.Time
+	DiscoveredByAgentID string
+}
+
+// Idempotent: a repo is discovered once, so a replay or a race changes nothing.
+func (q *Queries) InsertRepo(ctx context.Context, arg InsertRepoParams) error {
+	_, err := q.db.Exec(ctx, insertRepo,
+		arg.ID,
+		arg.Remote,
+		arg.DiscoveredAt,
+		arg.DiscoveredByAgentID,
+	)
+	return err
+}
+
 const insertRunner = `-- name: InsertRunner :exec
 INSERT INTO runners (id, agent_id, user_id, name, public_key, presence, presence_changed_at, registered_at)
 VALUES ($1, $2, $3, $4, $5, 'offline', $6, $6)
@@ -244,6 +266,31 @@ func (q *Queries) InsertRunnerToken(ctx context.Context, arg InsertRunnerTokenPa
 		arg.ExpiresAt,
 	)
 	return err
+}
+
+const knownRepos = `-- name: KnownRepos :many
+SELECT remote FROM repos WHERE remote = ANY($1::text[]) ORDER BY remote
+`
+
+// Which of these remotes the hub already has a repo for.
+func (q *Queries) KnownRepos(ctx context.Context, remotes []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, knownRepos, remotes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var remote string
+		if err := rows.Scan(&remote); err != nil {
+			return nil, err
+		}
+		items = append(items, remote)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const presenceOfAgent = `-- name: PresenceOfAgent :many

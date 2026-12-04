@@ -49,5 +49,7 @@ session) and what they can run, without learning anything about the machine's fi
 - Presence is of runners, not of people: the hub still doesn't know whether the owner is present (ADR-0008, away
   cover).
 - Every session a runner starts uses the runner's token (ADR-0006, amended): `via` names the runner, not the session.
-  Per-session tokens scoped to the thread, preferring a runner whose inventory has a new thread's repo, and
-  `repo.discovered` from inventories are #149.
+  Per-session tokens scoped to the thread and preferring a runner whose inventory has a new thread's repo are #149.
+- A repo the inventory reports that the hub hasn't seen is recorded once as `repo.discovered` (org scope: the remote
+  and the agent whose runner reported it, never the runner) and projected into `repos` (ADR-0013, #149). The
+  identity module owns it, next to the runners that report it.
