@@ -1,8 +1,12 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
+	"net"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
@@ -82,8 +86,39 @@ func TestSrtSettingsDenyTheHomeAndAllowOnlyThePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !slices.Contains(got.Filesystem.DenyRead, "/home/anna") || !slices.Equal(got.Filesystem.AllowWrite, []string{"/cache/pi"}) ||
-		!slices.Contains(got.Filesystem.AllowRead, "/run/token") || !slices.Contains(got.Network.AllowedDomains, "localhost") {
+		!slices.Contains(got.Filesystem.AllowRead, "/run/token") || slices.Contains(got.Network.AllowedDomains, "localhost") || strings.Contains(string(raw), "allowLocalBinding") {
 		t.Errorf("srt settings: %s", raw)
+	}
+}
+
+func TestHubIsLoopback(t *testing.T) {
+	lookup := func(_ context.Context, host string) ([]net.IPAddr, error) {
+		switch host {
+		case "hub.local-only.test":
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+		case "hub.acme.test":
+			return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}, {IP: net.ParseIP("203.0.113.7")}}, nil
+		}
+		return nil, errors.New("no such host")
+	}
+	for server, want := range map[string]bool{
+		"http://127.0.0.1:8080":      true,
+		"http://127.1.2.3:8080":      true,
+		"http://[::1]:8080":          true,
+		"http://localhost:8080":      true,
+		"http://hub.local-only.test": true,
+		"http://192.168.1.20:8080":   false,
+		"https://hub.acme.test":      false,
+		"https://hub.unknown.test":   false,
+		"https://203.0.113.7":        false,
+	} {
+		got, err := hubIsLoopback(context.Background(), server, lookup)
+		if err != nil || got != want {
+			t.Errorf("%s: %v, %v (want %v)", server, got, err, want)
+		}
+	}
+	if _, err := hubIsLoopback(context.Background(), "not a url", lookup); err == nil {
+		t.Error("a bad URL was accepted")
 	}
 }
 
