@@ -25,7 +25,8 @@ Each time you are woken (a sub-agent ended, or someone wrote in your thread):
 ## Writing a brief
 Start from the issue (`gh issue view <n> -R martijnspitter/ai-hub --comments`). Every brief says: the issue and its
 acceptance; what to read first (GLOSSARY.md, the ADRs it touches, the area's AGENTS.md); "tests first (tdd skill)";
-the branch name; a free `E2E_PORT` and lane database if it needs a hub of its own (never :8080, never `make dev`);
+the branch name; a free `E2E_PORT` and lane database if it needs a hub of its own (never :8080, never `make dev`),
+removed again before it reports;
 `make check` with `HUB_*` env unset; the next free migration number on main right before it pushes; "open a PR with CI
 green, don't merge, reply in your brief thread with the link and review notes"; "ask in your thread before choosing on
 security, new domain terms, new dependencies or ADR changes".
@@ -49,6 +50,15 @@ Read the diff, not the description. Check, and fix or send back:
 - **Tests:** the risky paths have tests that would fail without the change (authorization refusals, the edge cases).
 - **Conflicts:** merge origin/main into the branch (never rebase or force-push), re-run checks.
 When it passes, `gh pr merge <n> --squash`. Note in your report what you checked.
+
+## Leave nothing behind
+Clean-up is part of the work, not a chore for later:
+- **Briefs say:** a sub-agent that creates a lane database removes it before it reports (or uses only the test
+  databases `make test` creates and removes itself), and stops any server it started.
+- **After a merge:** delete the local branches you made to review it (`review/…`, `pr…`); GitHub deletes the remote
+  branch on merge. Never delete a branch whose PR is still open or that a running sub-agent uses.
+- **When the swarm stops:** check `git worktree list` for worktrees of its finished sessions that the daemon didn't
+  remove, and remove them with `git worktree remove` (never `--force` on one with changes: report it instead).
 
 ## What is the owner's to decide
 Ask, don't decide, when a change would: add or change an ADR; change the security model (tokens, authorization,
