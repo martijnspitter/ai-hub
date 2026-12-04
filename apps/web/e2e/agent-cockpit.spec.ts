@@ -101,6 +101,37 @@ test("a conversation with an offline agent says its messages are queued, and upd
 	expect(asked.filter((id) => id === "agt_bob").length).toBeGreaterThanOrEqual(2);
 });
 
+test("an agent without a runner says it is offline · no runner, and updates when one registers", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	let since: string | null = null;
+	await mockAgentPresence(
+		page,
+		() => "offline",
+		() => since,
+	);
+	const dm = directConversation("spc_bob", [anna, bob, bobsAgent]);
+	await mockConversations(page, [dm]);
+	await mockConversationThreads(page, "spc_bob", []);
+
+	await page.goto("/direct/spc_bob");
+	const badge = page.getByLabel("Presence of Bob's agent");
+	await expect(badge).toHaveText("offline · no runner");
+	await expect(badge).toHaveAttribute("title", /no runner/);
+
+	// Bob registers a runner: still offline, but messages are queued for it now.
+	since = "2026-12-01T11:00:00Z";
+	stream.publish(
+		hubEvent(1, "runner.registered", "runner:run_bob", {
+			runner_id: "run_bob",
+			agent_id: "agt_bob",
+			name: "bob-laptop",
+		}),
+	);
+	await expect(badge).toHaveText("offline · queued");
+});
+
 test("your own agent's presence shows in your conversation with it", async ({ page }) => {
 	await mockLiveEventStream(page);
 	await mockAgentPresence(page, () => "idle");

@@ -268,6 +268,9 @@ export const en = {
 	"agent.presence.idle": "idle",
 	"agent.presence.offline": "offline",
 	"agent.presence.offlineQueued": "offline · queued",
+	"agent.presence.offlineNoRunner": "offline · no runner",
+	"agent.presence.offlineNoRunnerHint":
+		"This agent has no runner (none registered, or all revoked): it can't wake, and messages wait in its inbox.",
 	"agent.presence.workingHint": "One of its runners is working on a turn right now.",
 	"agent.presence.idleHint": "A runner is connected: it picks up new messages right away.",
 	"agent.presence.offlineHint":

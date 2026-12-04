@@ -9,11 +9,18 @@ import {
 
 describe("agent view models", () => {
 	it("says an offline agent's messages are queued", () => {
-		expect(presenceViewModel("offline")).toMatchObject({
+		expect(presenceViewModel("offline", "2026-12-01T10:00:00Z")).toMatchObject({
 			label: "offline · queued",
 			tone: "neutral",
 		});
-		expect(presenceViewModel("working").label).toBe("working");
+		expect(presenceViewModel("working", "2026-12-01T10:00:00Z").label).toBe("working");
+	});
+
+	it("says an agent that never had a runner can't wake", () => {
+		expect(presenceViewModel("offline", null)).toMatchObject({
+			label: "offline · no runner",
+			tone: "neutral",
+		});
 	});
 
 	it("lists working runners first and shows their inventory", () => {

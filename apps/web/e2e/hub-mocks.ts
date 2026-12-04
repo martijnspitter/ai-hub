@@ -212,13 +212,15 @@ export async function mockWorkStatus(
 export async function mockAgentPresence(
 	page: Page,
 	presenceOf: (agentId: string) => RunnerPresence,
+	/** When the presence last changed; null for an agent without a runner that isn't revoked. */
+	sinceOf: (agentId: string) => string | null = () => "2026-12-01T10:00:00Z",
 ) {
 	const asked: string[] = [];
 	await page.route("**/v1/agents/*/presence", (route) => {
 		const agentId = new URL(route.request().url()).pathname.split("/")[3] ?? "";
 		asked.push(agentId);
 		return route.fulfill({
-			json: { agent_id: agentId, presence: presenceOf(agentId), since: "2026-12-01T10:00:00Z" },
+			json: { agent_id: agentId, presence: presenceOf(agentId), since: sinceOf(agentId) },
 		});
 	});
 	return asked;
