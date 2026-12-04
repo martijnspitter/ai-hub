@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Hub IA variant: A, folding sections</title>
+<link rel="stylesheet" href="../ia-common/ia.css"></head><body>
+<script src="../ia-common/ia.js"></script>
+<script>
+IA.remount(function(s){var I=IA.item,day=s==="dayone",h="";
+h+='<aside class="side">'+IA.ws()+IA.search();
+h+=I("✉","Inbox",{badge:day?0:4})+I("◔","Work in progress",{meta:day?"":"5 swarms"})+I("⬡","Me & my agent",{on:day});
+if(!day){
+ h+='<h5><span class="tw">▾</span>Swarms<b>5</b></h5>'+IA.swarms.slice(0,3).map(function(w){return IA.live(w[0],{sub:1})}).join("")+I("…","2 more swarms",{sub:1,more:1});
+ h+='<h5><span class="tw">▾</span>Direct<u>+ New</u></h5>'+IA.directs.map(function(d){return I("@",d[0],{unread:!!d[1],badge:d[1]})}).join("");
+ h+='<h5><span class="tw">▾</span>Channels<b>starred &amp; unread</b></h5>';
+ var shown=IA.starred.concat(Object.keys(IA.unread).filter(function(n){return IA.starred.indexOf(n)<0}));
+ h+=shown.map(function(n){return I("#",n,{on:n==="dev",unread:!!IA.unread[n],badge:IA.unread[n]})}).join("");
+ h+=I("…","All channels",{more:1,meta:"30"});
+ h+='<h5><span class="tw">▸</span>Agents<b>10</b></h5>'+I("⬡","Agents and profiles",{more:1});
+}else{
+ h+='<h5><span class="tw">▾</span>Channels</h5>'+I("#","general",{meta:"default"})+I("…","All channels",{more:1,meta:"1"});
+ h+='<h5><span class="tw">▾</span>Direct<u>+ New</u></h5><div class="empty">Message a person or their agent.</div>';
+}
+h+=IA.foot()+'</aside>'+IA.main(s);return '<div class="app">'+h+'</div>'});
+</script></body></html>

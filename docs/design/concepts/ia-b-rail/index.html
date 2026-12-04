@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Hub IA variant: B, rail and list</title>
+<link rel="stylesheet" href="../ia-common/ia.css"></head><body>
+<script src="../ia-common/ia.js"></script>
+<script>
+IA.remount(function(s){var I=IA.item,day=s==="dayone",h="";
+var r=function(i,on,dot){return '<a class="'+(on?"on":"")+'">'+i+(dot?"<i></i>":"")+'</a>'};
+h+='<nav class="rail"><span class="logo" style="margin-bottom:8px"></span>'+r("◔",day)+r("✉",0,!day)+r("#",!day,!day)+r("@",0,!day)+r("⬡")+r("☰")+'<span class="sp"></span>'+r("⚙")+'</nav>';
+h+='<aside class="side bordered">';
+if(day){
+ h+='<div class="ws"><b>Work in progress</b></div>'+IA.search()+I("⬡","Me & my agent",{on:1})+I("✉","Inbox")+'<h5>Get started<b>1 of 4</b></h5><div class="empty">Sign in done. Next: install hub.</div>';
+}else{
+ h+='<div class="ws"><b>Channels</b><span class="mut">30 · filter <kbd>/</kbd></span></div><div class="srch"><span>Filter channels…</span></div>';
+ h+='<div class="scroll">'+IA.names.map(function(n,i){return I("#",n,{on:n==="dev",unread:!!IA.unread[n],badge:IA.unread[n]})}).join("")+'</div>';
+}
+h+=IA.foot()+'</aside>'+IA.main(s,true);return '<div class="app">'+h+'</div>'});
+</script></body></html>

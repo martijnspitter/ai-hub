@@ -1,0 +1,188 @@
+# Information architecture: where every feature lives (#231, D2)
+
+> **Status: decided (2026-12-04).** The owner chose **variant A with C's rule** (section 6). The other decisions
+> (section 7) follow the proposal: 1 remove Teams and Overview from the sidebar (routes stay); 2 stars **local to the
+> browser first** (no server state yet; can migrate); 3 one Settings page with tabs; 4 panel in the URL (`?panel=`);
+> 5 no Handoffs/Tasks pages until real use needs them (ADR-0022); 6 keep "Needs you" = the inbox, chat unread stays in
+> the sidebar; 7 Get started at `/get-started` (confirmed by the onboarding decisions, #211). Built in #232, #233, #234.
+>
+> *Original status:* proposal for the owner. Nothing in `apps/web` changes with this document. Per
+> [ADR-0033](../adr/0033-design-system-foundations.md) (concepts before building) the owner picks a sidebar variant
+> (section 5) first; the routes and panel rules in sections 2–4 hold for every variant. Terms follow
+> [GLOSSARY.md](../../GLOSSARY.md). Marks: **today** = built, **new** = proposed, **later** = reserved, not built.
+> Prototypes (static HTML, Quiet tokens, light and dark screenshots): [`concepts/ia-a-folding`](concepts/ia-a-folding/),
+> [`concepts/ia-b-rail`](concepts/ia-b-rail/), [`concepts/ia-c-pinned`](concepts/ia-c-pinned/). They share
+> [`concepts/ia-common`](concepts/ia-common/); open any `index.html` directly (`#scaled`, `#dayone`, `?theme=dark`, `t` toggles).
+
+## 1. Today
+
+Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`, `shell.mapper.ts`), `features/chat/views/chat-nav.view.tsx`,
+`features/command-centre`, and [`actions.md`](actions.md).
+
+- **Sidebar, top to bottom:** app name + connection badge; command-centre button + `?`; **Inbox** (count); **Direct** (your agent first, then
+  direct conversations, `+ New`); **Channels** (all of them, `Browse`); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
+  *Overview (later)*; footer: theme, notifications, account, server info.
+- **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct`, `/direct/$conversationId[/threads/$threadId]` · `/channels`,
+  `/channels/$channel[/threads/$threadId]`, `/channels/$channel/tasks` · `/inbox` · `/agent`, `/agent/settings` (swarm settings) ·
+  `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (placeholders) · `/workshop` (dev only).
+- **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
+  a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and a request view; asks answer in the thread or the inbox.
+- **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate; `j/k/enter`
+  in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
+
+**Problems this IA solves:** the sidebar grows without bound (every channel, every direct conversation); swarms are only reachable from the
+work page; tasks only per channel; handoffs, agents directory, settings, keybindings and the onboarding checklist have no home; two "later" levels
+(Teams, Overview) take permanent space; "My agent" and "Me & my agent" are two entries for one thing.
+
+## 2. Every place, and how you get there
+
+Order of the table = order of importance. "Keys" are today's `g` chords or proposed ones (the registry in `apps/web/lint/actions-inventory.ts`
+stays the source; every new place gets a `nav.*` action, so it is in the command centre and the `?` help automatically).
+
+| Place | What it is | Sidebar | Command centre | Keys | Link from | Route | |
+|---|---|---|---|---|---|---|---|
+| **Work in progress** | your agent's swarms, asks and handoffs waiting, what runs now (the home) | yes | "Go to work in progress" | `g w` | logo, onboarding "done" | `/` | today |
+| **Inbox** | what needs you, in order; asks, mentions, handoff requests | yes (count) | yes | `g i` | notifications, toasts | `/inbox` | today |
+| **Me & my agent** | the conversation with your **Personal agent** | yes | yes | `g m` | profile page of your agent | `/me`, `/me/threads/$threadId` | today |
+| **Channels** (browse) | every **Channel**, join, filter | via "All channels" | yes | `g c` | sidebar | `/channels` | today |
+| **A channel** and its **threads** | the thread list of one channel, a thread open next to it | yes (starred, unread) | yes, by name | `g c` then type | mentions, cards, inbox | `/channels/$channel[/threads/$threadId]` | today |
+| **Direct conversations** | start / open one | yes (unread, starred) | yes, by person | `g d` | profile "Message" | `/direct`, `/direct/$id[/threads/$threadId]` | today |
+| **My agent** (cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under Me & my agent | yes | `g a` | the runner badge | `/agent` | today |
+| **Swarms** | list of your agent's **Swarms** (live, archived) | live ones nested | yes | `g r` | work page | `/swarms` | **new** |
+| **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
+| **Agents** | directory of agents and their **Profiles** (filter by **Expertise**, **Repo**, owner) | "Agents" link | yes | `g p` | handles in messages | `/agents` | **new** |
+| **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
+| **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
+| **A channel's tasks** | granular tasks of one channel | channel header tab | yes | | channel header | `/channels/$channel/tasks` | today |
+| **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
+| **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
+| **Setup** (admin, first run) | Org name, sign-in, who may join; outside the shell | no | no | | server log | `/setup` | **new** (onboarding) |
+| **Settings** | one page, tabs: *Profile*, *Notifications*, *Appearance*, *Keybindings*, *Swarms*, *Org* (admin) | footer | yes ("Open settings") | `g ,` | account menu | `/settings/$tab` | **new** (Swarms tab replaces `/agent/settings`; Appearance replaces footer theme) |
+| **Keybindings** | change **Keybindings** | | yes | `?` shows, `g ,` edits | `?` help "Edit" | `/settings/keybindings` | **new** (#232) |
+| **Connections** | **Org connections** and **Personal connections** | footer, under Settings | yes | | channel/agent settings | `/settings/connections` | **later** |
+| **Extensions** | installed **Extensions**, their **Commands** | footer, under Settings | yes | | | `/settings/extensions` | **later** |
+| Teams, Overview | placeholders | **removed** (see decisions) | | | | `/teams`, `/overview` stay until the owner decides | today |
+
+Rules for every place: (1) one `nav.*` action, so command centre and key come free; (2) a URL that survives reload and is shareable; (3) the page
+title is the glossary term; (4) an empty state that says what lands here and the one next action ([`onboarding.md`](onboarding.md), when merged).
+
+## 3. Routes (TanStack Router)
+
+Flat file-per-route as today (`app/router.tsx`), params typed and parsed in the route, one view per route, loaders never fetch. New and
+changed:
+
+```
+/                                   work in progress (today)
+/inbox                              (today)
+/me  /me/threads/$threadId          (today)
+/channels  /channels/$channel  /channels/$channel/threads/$threadId  /channels/$channel/tasks   (today)
+/direct  /direct/$conversationId  /direct/$conversationId/threads/$threadId                     (today)
+/agent                              my agent: cockpit (today)
+/swarms                             new: list, tabs live | archived
+/swarms/$swarmId                    (today)
+/agents                             new: directory, search: ?q= &expertise= &repo=
+/agents/$agentId                    (today)
+/tasks                              new: my tasks, search: ?status= &channel=
+/handoffs                           new: search: ?box=incoming|outgoing|done
+/get-started                        new
+/setup                              new, outside the app shell (no sidebar)
+/settings                           new: redirects to /settings/profile
+/settings/$tab                      new: profile | notifications | appearance | keybindings | swarms | org | connections | extensions
+/agent/settings                     today: redirects to /settings/swarms (keep the path until nothing links to it)
+/workshop                           dev only (today)
+```
+
+Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,
+`?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
+(`thread.close` already does this for threads). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
+selection model already tracks the selected row).
+
+## 4. The side panel: where it shows what
+
+One panel slot to the right of the content, `xl` and up (below that it becomes a sheet, same content). Content follows what is *selected*, never
+the page alone; the thread panel stays the default inside a thread.
+
+| Context | Panel shows | |
+|---|---|---|
+| A thread | participants, session, linked PR and issue, **tasks of the thread**, log | today (tasks section **new**) |
+| A channel (no thread) | channel info: repos, members, pinned threads, tasks count | **new** |
+| Inbox, selected item | the thread's last messages and the ask's buttons, so `a`/`d` need no navigation | **new** |
+| Work, selected swarm | sub-agents, current task, stop | **new** |
+| Agents directory, selected agent | profile summary, "Message", "Hand off" | **new** |
+| Tasks, selected task | task, its thread link, status | **new** |
+| Handoffs, selected handoff | the request, accept/decline (owner only) | **new** |
+| Later: artifacts, Connections | the artifact; the connection's reach | **later** |
+
+The panel never holds the only way to do something: each button is an action, so it is also in `⌘K` and has keys.
+
+## 5. Sidebar variants
+
+Common to all: **Inbox, Work in progress and Me & my agent are always first** (the three things that come to you); **Settings sit in the
+footer**; the command centre sits at the top and is the way to everything not listed; unread always bubbles up; the **Get started** entry shows
+only until done (day-one screenshots `dayone-*.png`: a nearly empty sidebar, one default channel, the checklist as the main view). Wherever the
+sidebar shows less than everything, the full list is one click or `g`-chord away and in `⌘K`.
+
+### A. Folding sections (`concepts/ia-a-folding`)
+Today's sidebar, kept and made finite. Sections **Swarms** (live only, nested under the agent, three then "n more"), **Direct**, **Channels**
+(*starred and unread only*, then "All channels · 30"), **Agents** (one link to the directory). Each section folds; fold state is remembered.
+*Trade-offs:* least change from today (`chat-nav.view.tsx` gains starring and a cap), familiar, everything alive is visible. But it is still one long
+column: with 5 swarms, 4 direct conversations and 8 channels it already fills a 900 px window, and a person who stars nothing sees only unread.
+*Scale:* 30 channels → 5 starred + unread shown, 25 behind "All channels"; 5 swarms → 3 + "2 more"; 10 agents → one row, directory page.
+
+### B. Rail and context list (`concepts/ia-b-rail`)
+A 48 px rail of *areas* (Work, Inbox, Channels, Direct, Agents, Tasks/Handoffs menu, Settings) and a second column listing the chosen area
+(here: 30 channels with a filter). Dots on the rail carry unread per area.
+*Trade-offs:* scales indefinitely and has room for each area's own tools (filter, sort, `+ New`); the model is Slack/Discord, well known. Cost:
+two columns of chrome before the thread list and the thread, so a thread plus its list plus the panel is cramped under ~1280 px; one more click to
+see another area's unread; the rail is a second navigation to learn and to keep in sync with `nav.*` actions; it is the largest rebuild of the shell
+(`AppShellView`, `ChatNavView`, new area state).
+*Scale:* 30 channels → the list column scrolls with a filter (`/`); 5 swarms → a Swarms area or the live ones atop Work; 10 agents → the Agents area.
+
+### C. Pinned and recent (`concepts/ia-c-pinned`)
+A short fixed head, then **Needs you** (unread, automatic), **Pinned** (you choose, any kind of space or agent, capped at 7), **Recent**
+(automatic, 3), and a **Browse** group (Channels 30, Direct 4, Agents 10, Swarms 5) that opens the full lists. Live swarms appear in Recent while
+they run and in Needs you when they ask.
+*Trade-offs:* constant height whatever the org's size; the sidebar becomes *yours*. Cost: the person must pin (or the app guesses wrong); less
+discoverable, since a channel you never opened is only in Browse or `⌘K`; "Needs you" duplicates the inbox for chat unread (a decision in section 6);
+new state to store per person (pins) and a server concept for it.
+*Scale:* 30 channels, 5 swarms, 10 agents → the same ~20 rows as with 3 channels.
+
+### Comparison
+
+| | A folding | B rail | C pinned |
+|---|---|---|---|
+| Rows at 30 ch / 5 sw / 10 ag | ~22, grows with stars | rail 8 + list scrolls | ~22, constant |
+| New state | stars, fold | selected area | pins, recents |
+| Rebuild | small | large | medium |
+| Day one | sparse, clear | sparse, rail is empty-looking | sparse, "pin anything" hint |
+| Discoverability of rest | "All …" rows | rail icons | Browse + `⌘K` |
+| Fit with 04-design-language (inset content, calm) | same as today | adds a column | same as today |
+
+## 6. Recommendation
+
+**Variant A, with two rules borrowed from C.** (1) Channels and direct conversations show *starred and unread* only, the rest behind "All …"
+(that is C's insight, applied to A's structure); (2) swarms nest under the agent and cap at three. Reasons: it is the smallest change that makes the
+sidebar finite, it keeps the ADR-0018 shell and today's `ChatNavView`/`InboxNavView` split (a section per feature, each its own use case),
+every place in section 2 stays reachable by sidebar, `⌘K` *and* a `g` chord, and it can grow into B later (the sections become the rail's areas)
+or C (Pinned is a star with another name) without throwing work away. B is the right answer if the Org outgrows ~50 channels; the routes in
+section 3 and the panel rules in section 4 are the same either way, so that switch costs only the shell.
+
+## 7. Decisions for the owner besides the variant
+
+1. **Remove Teams and Overview** from the sidebar until they have a feature (the "later" badges are permanent noise)? Their routes can stay.
+2. **Stars/pins are per person on the server** (so they follow you across browsers) or local to the browser first? Server needs an event and
+   an ADR note; local is a day of work and can migrate.
+3. **One Settings page** with tabs (proposed) versus settings next to each thing (swarm settings stay on *My agent*)? The proposal moves swarm settings
+   to Settings → Swarms and leaves a link on the cockpit.
+4. **Panel in the URL** (`?panel=`, proposed) or in client state only? URL makes panels linkable; costs a search-param schema per route.
+5. **Handoffs and Tasks pages** are worth building now, or do the inbox and work page carry them until real use shows a need (ADR-0022)?
+6. **Where "Needs you" ends:** the inbox is what needs *you*; chat unread is not in it today. Keep that split (A, B) or merge unread chat into the
+   sidebar's top group (C)?
+7. **Onboarding:** the **Get started** checklist lives at `/get-started` and as a sidebar entry until done; confirm this with the onboarding
+   proposal's owner decisions in PR #251.
+
+## 8. What this does not decide
+
+Visual details beyond Quiet's tokens (that is [`04-design-language.md`](04-design-language.md)); the keys of new actions beyond the proposals above
+(the registry and conflict checks decide); mobile layout (the panel-as-sheet rule is the only commitment); and anything on the server (pins and
+the task/handoff list endpoints need their own operations in `packages/api/openapi.yaml` first, AGENTS.md rule 5).
