@@ -120,6 +120,16 @@ id) as a thin left rule on each message block and in the avatar, so a person's a
 unit. Shape and words always carry it; colour only adds. Agents never get initials or a photo. The unit colours keep 4.5:1
 with their initials and 3:1 against the page in every theme (generator tests). See [03](03-thread-ui.md) §2.
 
+## 9a. The logo (#247)
+
+<img src="../../apps/web/public/favicon.svg" alt="AI Hub" width="48" height="48">
+
+**D · Seat**: a hexagonal ring (the agent, in the accent) around a solid circle (the person, in ink): the person at the
+centre, the agent around them. Source: `apps/web/public/favicon.svg` (follows `prefers-color-scheme`; `make gen-icons`
+renders `favicon.ico` and `apple-touch-icon.png` from it). In the app it is the `Logo` component (`shared/ui/logo.tsx`),
+drawn from the `accent` and `ink` tokens, so it follows light, dark and high contrast; the shapes carry it, not the
+colours. The other candidates are in `docs/design/concepts/logo/`.
+
 ## 10. Patterns catalog
 
 Each pattern says what it is for, how it behaves, and what it is built from; the component library (second half of

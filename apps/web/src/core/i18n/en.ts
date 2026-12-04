@@ -582,6 +582,7 @@ export const en = {
 	"workshop.tabs": "Tabs",
 	"workshop.marks": "Marks",
 	"workshop.avatar": "Avatar",
+	"workshop.logo": "Logo",
 	"workshop.units": "Unit colours",
 	"workshop.badge": "Badge",
 	"workshop.keys": "Key caps",

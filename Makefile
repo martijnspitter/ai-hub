@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: gen-actions gen-tokens assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
+.PHONY: gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -137,6 +137,9 @@ gen-check: gen ## Fail if generated code is out of date (CI)
 
 gen-tokens: ## Regenerate apps/web/src/app/tokens.generated.css (design tokens and the three themes) from tokens.json and the theme generator
 	$(PNPM) gen:tokens
+
+gen-icons: ## Regenerate apps/web/public/favicon.ico and apple-touch-icon.png from favicon.svg (the source; uses Playwright's Chromium)
+	$(PNPM) gen:icons
 
 build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
 	$(MAKE) build-go GO_TAGS=webembed

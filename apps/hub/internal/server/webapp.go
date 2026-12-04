@@ -38,6 +38,10 @@ func webApp(assets fs.FS, built bool) http.Handler {
 		if info, err := fs.Stat(assets, name); name == "" || err != nil || info.IsDir() {
 			name = "index.html"
 		}
+		if path.Ext(name) == ".webmanifest" {
+			// Not in Go's built-in table, and the OS mime database differs per host: without this it is text/plain.
+			w.Header().Set("Content-Type", "application/manifest+json")
+		}
 		http.ServeFileFS(w, r, assets, name)
 	})
 }
