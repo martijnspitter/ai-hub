@@ -119,12 +119,13 @@ test-web:
 e2e: assets ## Playwright end-to-end tests
 	$(PNPM) e2e
 
-GEN_PATHS := $(HUB_DIR)/internal/server/api $(HUB_DIR)/internal/shared/client $(HUB_DIR)/internal/server/modules apps/web/src/shared/api
+GEN_PATHS := $(HUB_DIR)/internal/server/api $(HUB_DIR)/internal/shared/client $(HUB_DIR)/internal/server/previousapi $(HUB_DIR)/internal/server/modules apps/web/src/shared/api
 
 gen: assets ## Regenerate Go server, Go client, TS types (web) and sqlc stores (from the copied spec)
 	$(GO_TOOL) sqlc generate
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.server.yaml internal/shared/apispec/openapi.yaml
 	$(GO_TOOL) oapi-codegen -config oapi-codegen.client.yaml internal/shared/apispec/openapi.yaml
+	$(GO_TOOL) oapi-codegen -config oapi-codegen.previous.yaml internal/server/previousapi/openapi.yaml
 	pnpm exec openapi-typescript --redocly $(REDOCLY_CONFIG)
 
 gen-actions: ## Regenerate docs/design/actions.md (every web action, its keys and command) from the action registry

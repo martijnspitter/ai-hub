@@ -1,0 +1,9 @@
+# Test-only client built from the previous API version's spec (internal/server/previousapi/openapi.yaml): the
+# compatibility-window tests run it against the current server (ADR-0032). Run via `make gen`.
+package: previousapi
+generate:
+  client: true
+  models: true
+output: internal/server/previousapi/client.gen.go
+output-options:
+  skip-prune: true

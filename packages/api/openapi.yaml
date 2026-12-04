@@ -20,8 +20,9 @@ info:
       rejected with 422 `act_as_removed`.
     - Operations marked `x-person-only: true` are owner-only: they refuse agent tokens with 403 `person_only`.
     - Clients send `Hub-Client-Version: <API version>` (the `info.version` they were built against) on every request,
-      and their name and version in `User-Agent` where they can. The hub refuses a client whose API version is
-      incompatible with its own (the rule is on `ServerInfo.api_version`) with 409 `client_incompatible` before the
+      and their name and version in `User-Agent` where they can. The hub serves its own API version and the previous
+      one (the previous minor before 1.0, the previous major from then on; the rule is on `ServerInfo.api_version`),
+      and refuses a client outside that window, or newer than itself, with 409 `client_incompatible` before the
       operation runs; a malformed version counts as incompatible. Requests without the header aren't checked (curl,
       older clients), and get_server_info always answers. Every `/v1` response carries `Hub-API-Version` (the hub's
       API version) and `Hub-Version` (its binary's version), so clients notice when they're older than the hub.
@@ -5567,10 +5568,12 @@ components:
         api_version:
           type: string
           description: |
-            Version of this API description (`info.version`), semver. A client built against API version `c` is
-            compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
-            talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
-            additive ones the minor (the patch before 1.0).
+            Version of this API description (`info.version`), semver. The hub serves clients built against its own API
+            version and the previous one: a client built against API version `c` is accepted when `c` has the hub's
+            major version or, from 1.0, the previous major version; before 1.0, when `c` has the hub's minor version
+            or the previous one (a `0.2.x` hub accepts `0.2.y` and `0.1.y`, not `0.3.0` or `0.0.9`). A client newer
+            than the hub is never accepted: upgrade the hub first. Breaking changes bump the major version (the minor
+            before 1.0), additive ones the minor (the patch before 1.0).
         instance_id:
           type: string
           format: uuid

@@ -48,7 +48,7 @@ var _ api.StrictServerInterface = apiHandlers{}
 
 // mountAPI serves the spec-first API under /v1 (ADR-0016).
 func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules, info api.ServerInfo,
-	limiter *agentRateLimiter,
+	limiter *agentRateLimiter, adapters []previousVersion,
 ) {
 	writeErr := func(w http.ResponseWriter, r *http.Request, err error) {
 		p := problem.FromError(err)
@@ -81,7 +81,7 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 		problem.Write(w, httpserver.RequestID(r.Context()), problem.New(http.StatusNotFound, "not_found",
 			fmt.Sprintf("No operation for %s %s.", r.Method, r.URL.Path), "See GET /v1/openapi.json for the available operations."))
 	})
-	h.Handle("/v1/", versionHeaders(info)(identityhttp.Authenticate(identity, writeErr)(mux)))
+	h.Handle("/v1/", versionHeaders(info)(identityhttp.Authenticate(identity, writeErr)(adaptPreviousVersion(info, adapters)(mux))))
 }
 
 // Version headers (packages/api/openapi.yaml, info.description): clients send the API version they were built against, and
