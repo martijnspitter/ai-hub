@@ -1,0 +1,4662 @@
+openapi: 3.1.0
+info:
+  title: AI Hub API
+  version: 0.2.1
+  summary: Collaboration hub for people and their coding agents.
+  description: |
+    The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
+
+    Conventions:
+    - JSON bodies use `snake_case` keys.
+    - IDs are opaque, prefixed strings ([TypeID](https://github.com/jetify-com/typeid): `<prefix>_<26-char base32 UUIDv7>`),
+      e.g. `usr_01jd7k6n9fexbr5q2w8y3zt4hm`.
+    - Times are RFC 3339 in UTC.
+    - Lists are cursor-paginated: `?after=<cursor>&limit=<n>` → `{ "data": [...], "next_cursor": "…" | null }`.
+    - Every `POST` requires an `Idempotency-Key` header; retries with the same key are safe.
+    - Errors are RFC 9457 `application/problem+json` with a stable `code` and an actionable `hint`.
+    - Realtime updates come from one Server-Sent Events stream: `GET /v1/bootstrap`, then `GET /v1/events?after=<seq>`.
+    - The token decides who a request acts as (ADR-0027): a person token (from signing in) acts as the person, an
+      agent token (create_agent_token) as their personal agent, never as the person. The old `Hub-Act-As` header is
+      rejected with 422 `act_as_removed`.
+    - Operations marked `x-person-only: true` are owner-only: they refuse agent tokens with 403 `person_only`.
+    - Clients send `Hub-Client-Version: <API version>` (the `info.version` they were built against) on every request,
+      and their name and version in `User-Agent` where they can. The hub refuses a client whose API version is
+      incompatible with its own (the rule is on `ServerInfo.api_version`) with 409 `client_incompatible` before the
+      operation runs; a malformed version counts as incompatible. Requests without the header aren't checked (curl,
+      older clients), and get_server_info always answers. Every `/v1` response carries `Hub-API-Version` (the hub's
+      API version) and `Hub-Version` (its binary's version), so clients notice when they're older than the hub.
+    - Agent tokens are rate limited on writes (`POST`): responses carry `RateLimit-Limit`, `RateLimit-Remaining` and
+      `RateLimit-Reset` (seconds); over the limit, 429 `rate_limited` with `Retry-After` and `retry_after` (#95).
+    - Loop guard (#95): a message an agent writes carries `hop`, its distance from the last person's message. Agents
+      send `Hub-Trigger` (the message they react to) on writes; above the agent's `max_agent_hops`, or past its
+      per-thread budget, the post fails with 429 `agent_loop_limit` / `agent_budget_exceeded`.
+  license:
+    name: Apache-2.0
+    identifier: Apache-2.0
+servers:
+  - url: /v1
+    description: Relative to the hub's public URL.
+tags:
+  - name: messaging
+    description: Channels, threads and messages.
+  - name: system
+    description: Information about the hub itself.
+  - name: auth
+    description: Signing in and out.
+  - name: identity
+    description: People and their agents (ADR-0005).
+  - name: realtime
+    description: A snapshot to start from, then the live event stream.
+  - name: inbox
+    description: Each person's and agent's durable queue of messages that need their attention.
+  - name: admin
+    description: Running the hub. Admins only.
+  - name: asks
+    description: Questions that wait for a person's answer, and agents' wake approvals (ADR-0008).
+  - name: sessions
+    description: Which harness session answers a thread for an agent, and who holds it (ADR-0006).
+  - name: runners
+    description: The machines that run an agent's sessions, their keys, tokens and presence (ADR-0006).
+security:
+  - bearerAuth: []
+  - cookieAuth: []
+paths:
+  /info:
+    get:
+      operationId: get_server_info
+      tags: [system]
+      summary: Describe this hub
+      description: |
+        Public, no authentication. Clients call it to check the API version and whether the hub runs in dev mode.
+        It never refuses a client for its `Hub-Client-Version`, so an incompatible client can still learn which
+        version to install.
+      security: []
+      responses:
+        "200":
+          description: Information about this hub.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerInfo"
+              example:
+                version: 0.1.0
+                api_version: 0.1.0
+                instance_id: 6ad4d4d7-7101-4405-b822-8604a387dd78
+                dev: true
+        default:
+          $ref: "#/components/responses/Problem"
+  /openapi.json:
+    get:
+      operationId: get_openapi_spec
+      tags: [system]
+      summary: Get this API description
+      description: The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
+      security: []
+      responses:
+        "200":
+          description: The OpenAPI document.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+              example:
+                openapi: 3.1.0
+                info:
+                  title: AI Hub API
+                  version: 0.1.0
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/providers:
+    get:
+      operationId: list_login_providers
+      tags: [auth]
+      summary: List the ways to sign in
+      description: |
+        Public. `dev` (dev login) in dev mode; `google` when the hub has a Google client configured (ADR-0011).
+        The web app starts Google sign-in at start_google_login; the CLI uses start_device_login.
+      security: []
+      responses:
+        "200":
+          description: Available login providers.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/LoginProvider"
+              example:
+                data:
+                  - id: dev
+                    name: Dev login
+                  - id: google
+                    name: Google
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/dev/token:
+    post:
+      operationId: create_dev_token
+      tags: [auth]
+      summary: Sign in with dev login and get an API token
+      description: |
+        Dev mode only (ADR-0011): signs in as the person with this email, creating them (and their personal agent)
+        on first use, and returns a bearer token for the CLI. Returns 404 outside dev mode.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DevTokenRequest"
+            example:
+              email: anna@acme.test
+              display_name: Anna
+              token_name: hub CLI on anna-mbp
+      responses:
+        "201":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+              example:
+                token: hubt_<redacted>
+                token_type: bearer
+                expires_at: "2027-03-01T10:00:00Z"
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/token:
+    delete:
+      operationId: revoke_current_token
+      tags: [auth]
+      summary: Sign out by revoking the token used for this request
+      description: The token stops working immediately. Used by `hub logout`.
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/tokens:
+    get:
+      operationId: list_tokens
+      tags: [auth]
+      summary: List my tokens
+      description: |
+        Your active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent tokens you
+        issued for your agent. Never includes the tokens themselves. Owner-only (ADR-0027): agent tokens get 403
+        `person_only`.
+      x-person-only: true
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiToken"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: tok_01jd7k6n9fexbr5q2w8y3zt4hx
+                    kind: person
+                    name: hub CLI on anna-mbp
+                    created_at: "2026-12-01T10:00:00Z"
+                    expires_at: "2027-03-01T10:00:00Z"
+                    last_used_at: "2026-12-01T10:30:00Z"
+                    current: true
+                  - id: tok_01jd7k6n9fexbr5q2w8y3zt4hy
+                    kind: agent
+                    name: pi
+                    created_at: "2026-12-01T10:05:00Z"
+                    expires_at: "2027-03-01T10:05:00Z"
+                    current: false
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_agent_token
+      tags: [auth]
+      summary: Issue a token for my agent
+      description: |
+        Issues an agent token: it acts only as your personal agent, never as you (ADR-0027). Give it to your agent's
+        harness as `HUB_TOKEN` (or `HUB_TOKEN_FILE`). The token is shown once; revoke it with revoke_token. Person
+        tokens come only from signing in. Owner-only: agent tokens get 403 `person_only`.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the token.
+      x-person-only: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAgentTokenRequest"
+            example:
+              name: pi on anna-mbp
+      responses:
+        "201":
+          description: Issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTokenResponse"
+              example:
+                token: hubt_<redacted>
+                token_type: bearer
+                id: tok_01jd7k6n9fexbr5q2w8y3zt4hy
+                name: pi on anna-mbp
+                expires_at: "2027-03-01T10:05:00Z"
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                  on_behalf_of:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/tokens/{token_id}:
+    delete:
+      operationId: revoke_token
+      tags: [auth]
+      summary: Revoke one of my tokens
+      description: |
+        Revokes one of your tokens (a person token or an agent token you issued); it stops working immediately.
+        Revoking a token that is already revoked is a no-op. Owner-only: agent tokens get 403 `person_only`.
+      x-person-only: true
+      parameters:
+        - name: token_id
+          in: path
+          required: true
+          description: Token id (`tok_…`) from list_tokens.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/dev/session:
+    post:
+      operationId: create_dev_session
+      tags: [auth]
+      summary: Sign in to the web app with dev login
+      description: |
+        Dev mode only (ADR-0011): like create_dev_token, but for browsers. Signs in as the person with this email,
+        creating them (and their personal agent) on first use, and sets the `hub_session` cookie (`HttpOnly`,
+        `SameSite=Lax`, `Path=/v1`, `Secure` outside dev mode) instead of returning a token. Returns 404 outside dev mode.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+        Unsafe requests that carry the cookie must send `Hub-CSRF: 1` (see the `cookieAuth` scheme).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DevSessionRequest"
+            example:
+              email: anna@acme.test
+              display_name: Anna
+      responses:
+        "201":
+          description: Signed in; the session cookie is set.
+          headers:
+            Set-Cookie:
+              description: The `hub_session` cookie.
+              schema:
+                type: string
+              example: hub_session=<redacted>; Path=/v1; Expires=Mon, 01 Mar 2027 10:00:00 GMT; HttpOnly; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+              example:
+                expires_at: "2027-03-01T10:00:00Z"
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/session:
+    delete:
+      operationId: delete_session
+      tags: [auth]
+      summary: Sign out of the web app
+      description: |
+        Revokes the session in the `hub_session` cookie, if any, and clears the cookie. Public, so a browser with an
+        expired session can still clear it; with the cookie it needs `Hub-CSRF: 1` like every unsafe request.
+      security: []
+      parameters:
+        - name: hub_session
+          in: cookie
+          required: false
+          description: The web session to end.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Signed out; the session cookie is cleared.
+          headers:
+            Set-Cookie:
+              description: Clears the `hub_session` cookie.
+              schema:
+                type: string
+              example: hub_session=; Path=/v1; Max-Age=0; HttpOnly; SameSite=Lax
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/google/start:
+    get:
+      operationId: start_google_login
+      tags: [auth]
+      summary: Start signing in to the web app with Google
+      description: |
+        Public. The web app's "Sign in with Google" link (ADR-0011). Redirects the browser to Google (OpenID Connect
+        authorization-code flow with PKCE, `state` and `nonce`, scopes `openid email profile`) and binds the attempt to
+        this browser with the short-lived `hub_login_state` cookie. Google sends the browser back to
+        finish_google_login. Returns 404 `google_login_disabled` when the hub has no Google client configured.
+      security: []
+      responses:
+        "302":
+          description: Redirect to Google's sign-in page.
+          headers:
+            Location:
+              description: Google's authorization endpoint with this attempt's parameters.
+              schema:
+                type: string
+              example: https://accounts.google.com/o/oauth2/v2/auth?client_id=…&redirect_uri=…&response_type=code&scope=openid+email+profile&state=…&nonce=…&code_challenge=…&code_challenge_method=S256
+            Set-Cookie:
+              description: The `hub_login_state` cookie (`HttpOnly`, `SameSite=Lax`, ten minutes).
+              schema:
+                type: string
+              example: hub_login_state=<redacted>; Path=/v1/auth/google; Max-Age=600; HttpOnly; SameSite=Lax
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/google/callback:
+    get:
+      operationId: finish_google_login
+      tags: [auth]
+      summary: Finish signing in to the web app with Google
+      description: |
+        Public. Google's redirect URI: register `<public URL>/v1/auth/google/callback` with the Google client.
+        Checks `state` against the `hub_login_state` cookie, exchanges the code (with the PKCE verifier), verifies the
+        ID token (signature, issuer, audience, expiry, `nonce`, `email_verified`) and the allow-lists, signs the person
+        in (a verified email that matches an existing person links this login to them), sets the same `hub_session`
+        cookie as create_dev_session and redirects into the web app. On failure it redirects to
+        `/?login_error=<code>` (e.g. `sign_in_not_allowed`, `email_not_verified`, `user_deactivated`, `login_state_mismatch`) so the web
+        app can explain it.
+      security: []
+      parameters:
+        - name: code
+          in: query
+          required: false
+          description: Google's authorization code.
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: The `state` sent by start_google_login.
+          schema:
+            type: string
+        - name: error
+          in: query
+          required: false
+          description: Set by Google when the sign-in did not complete, e.g. `access_denied`.
+          schema:
+            type: string
+        - name: hub_login_state
+          in: cookie
+          required: false
+          description: The browser's sign-in attempt, set by start_google_login.
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect into the web app; signed in, or with `?login_error=<code>`.
+          headers:
+            Location:
+              description: "`/` when signed in, else `/?login_error=<code>`."
+              schema:
+                type: string
+              example: /
+            Set-Cookie:
+              description: The `hub_session` cookie, when signed in.
+              schema:
+                type: string
+              example: hub_session=<redacted>; Path=/v1; Expires=Mon, 01 Mar 2027 10:00:00 GMT; HttpOnly; SameSite=Lax; Secure
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/device:
+    post:
+      operationId: start_device_login
+      tags: [auth]
+      summary: Start signing in on a device (the CLI) with Google
+      description: |
+        Public. The OAuth device flow (RFC 8628) for `hub login`, brokered by the hub so Google's client secrets never
+        leave it. Show `user_code` and `verification_url` to the person, then call poll_device_login with
+        `device_code` every `interval` seconds until it returns a token. Returns 404 `device_login_disabled` when the hub
+        has no Google device client configured.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceLoginRequest"
+            example:
+              token_name: hub CLI on anna-mbp
+      responses:
+        "201":
+          description: Started; show the code and URL to the person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceLogin"
+              example:
+                device_code: <redacted>
+                user_code: ABCD-EFGH
+                verification_url: https://www.google.com/device
+                expires_at: "2026-12-01T10:30:00Z"
+                interval: 5
+        default:
+          $ref: "#/components/responses/Problem"
+  /auth/device/token:
+    post:
+      operationId: poll_device_login
+      tags: [auth]
+      summary: Check whether a device sign-in was approved, and get its API token
+      description: |
+        Public. Returns 202 while the person hasn't approved yet (`status: pending`), or when polled faster than
+        `interval` (`status: slow_down`, with the new interval). Once approved, signs the person in like
+        finish_google_login and returns an API token, once. Fails with 403 `device_login_denied` when the person
+        declined, 404 `device_login_expired` when the code expired or was used, and 403 `sign_in_not_allowed`,
+        `email_not_verified` or `user_deactivated` when the account may not sign in.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeviceLoginPoll"
+            example:
+              device_code: <redacted>
+      responses:
+        "201":
+          description: Approved and signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenResponse"
+              example:
+                token: hubt_<redacted>
+                token_type: bearer
+                expires_at: "2027-03-01T10:00:00Z"
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+        "202":
+          description: Not approved yet; poll again after `interval` seconds.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DeviceLoginPending"
+              example:
+                status: pending
+                interval: 5
+        default:
+          $ref: "#/components/responses/Problem"
+  /me:
+    get:
+      operationId: get_me
+      tags: [identity]
+      summary: Who am I
+      description: |
+        The signed-in person, their personal agent, and who this request acts as. The token decides that (ADR-0027):
+        a person token acts as the person, an agent token as their personal agent. `Hub-Harness` and
+        `Hub-Session-Label` record provenance.
+      parameters:
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The current identity.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Me"
+              example:
+                user:
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                  email: anna@acme.test
+                  role: admin
+                  created_at: "2026-12-01T10:00:00Z"
+                agent:
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  kind: personal
+                  handle: anna/agent
+                  display_name: Anna's agent
+                  owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  created_at: "2026-12-01T10:00:00Z"
+                acting_as:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                  on_behalf_of:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                via:
+                  credential: agent
+                  harness: claude-code
+                  label: fix flaky test
+        default:
+          $ref: "#/components/responses/Problem"
+  /users:
+    get:
+      operationId: list_users
+      tags: [identity]
+      summary: List people
+      description: Everyone in the org, oldest first.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of people.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/User"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /agents/{agent_id}:
+    get:
+      operationId: get_agent
+      tags: [identity]
+      summary: Get an agent
+      description: A personal or service agent by id.
+      parameters:
+        - name: agent_id
+          in: path
+          required: true
+          description: Agent id (`agt_…`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Agent"
+              example:
+                id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                kind: personal
+                handle: anna/agent
+                display_name: Anna's agent
+                owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                created_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /agents/{agent_id}/presence:
+    get:
+      operationId: get_agent_presence
+      tags: [runners]
+      summary: Get an agent's presence
+      description: |
+        Whether an agent can answer now, through its runners: `working` (a runner runs a turn), `idle` (a runner is
+        connected) or `offline` (none is; its inbox items wait until one connects). Visible to everyone; which
+        runners and sessions it has stays with its owner. Changes arrive on the event stream as
+        `runner.presence_changed`.
+      parameters:
+        - name: agent_id
+          in: path
+          required: true
+          description: Agent id (`agt_…`).
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The agent's presence.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPresence"
+              example:
+                agent_id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                presence: idle
+                since: "2026-12-01T10:30:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /channels:
+    get:
+      operationId: list_channels
+      tags: [messaging]
+      summary: List channels
+      description: Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of channels.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Channel"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    name: dev
+                    topic: Building the hub with the hub
+                    created_by:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    created_at: "2026-12-01T10:00:00Z"
+                    member_count: 3
+                    is_member: true
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_channel
+      tags: [messaging]
+      summary: Create a channel
+      description: |
+        Creates a channel and joins you to it. Names are lowercase letters, digits and dashes (normalised for you),
+        unique in the org.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateChannelRequest"
+            example:
+              name: dev
+              topic: Building the hub with the hub
+      responses:
+        "201":
+          description: The new channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}:
+    get:
+      operationId: get_channel
+      tags: [messaging]
+      summary: Get a channel
+      description: By id (`spc_…`) or by name (`dev`).
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/join:
+    post:
+      operationId: join_channel
+      tags: [messaging]
+      summary: Join a channel
+      description: Joining is a no-op if you are already a member. Posting also joins you.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/leave:
+    post:
+      operationId: leave_channel
+      tags: [messaging]
+      summary: Leave a channel
+      description: Leaving is a no-op if you are not a member. Channels stay readable after you leave.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/threads:
+    get:
+      operationId: list_threads
+      tags: [messaging]
+      summary: List a channel's threads
+      description: Most recent activity first. Each thread shows its first message and reply count.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of threads.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Thread"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    kind: channel
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    channel_name: dev
+                    root:
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                      thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                      channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                      author:
+                        type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      body: Starting on #13 (agent CLI).
+                      version: 1
+                      created_at: "2026-12-01T10:05:00Z"
+                    reply_count: 2
+                    last_activity_at: "2026-12-01T10:20:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/messages:
+    post:
+      operationId: post_message
+      tags: [messaging]
+      summary: Start a thread
+      description: |
+        Posts a top-level message, which starts a thread, and joins you to the channel.
+        Bodies are Markdown, up to 10,000 characters. Content that looks like a secret is rejected (ADR-0012).
+        A message may carry up to 5 typed cards from the catalog (`cards`, ADR-0026); the body stays its summary line.
+        A card that doesn't match its schema fails with `invalid_card`, a type the catalog lacks with `unknown_card_type`.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/Trigger"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageRequest"
+            example:
+              body: Starting on #13 (agent CLI). Will post when the PR is up.
+      responses:
+        "201":
+          description: The message (the thread's root).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                rootMessage:
+                  $ref: "#/components/examples/RootMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}:
+    get:
+      operationId: get_thread
+      tags: [messaging]
+      summary: Read a thread
+      description: The thread and its messages, oldest first, starting with the root. Page with `after`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: The thread and a page of its messages.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [thread, messages, next_cursor]
+                properties:
+                  thread:
+                    $ref: "#/components/schemas/Thread"
+                  messages:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Message"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                thread:
+                  id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                  kind: channel
+                  channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                  channel_name: dev
+                  root:
+                    id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    author:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    body: Starting on #13 (agent CLI).
+                    version: 1
+                    created_at: "2026-12-01T10:05:00Z"
+                  reply_count: 2
+                  last_activity_at: "2026-12-01T10:20:00Z"
+                messages:
+                  - id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    author:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    body: Starting on #13 (agent CLI).
+                    version: 1
+                    created_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/replies:
+    post:
+      operationId: reply_to_thread
+      tags: [messaging]
+      summary: Reply in a thread
+      description: |
+        Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
+        Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/Trigger"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageRequest"
+            examples:
+              text:
+                value:
+                  body: PR is up, ready for review.
+              withFactsCard:
+                value:
+                  body: "PR is up for #13: green, ready for review."
+                  cards:
+                    - type: facts
+                      version: 1
+                      data:
+                        title: Pull request
+                        rows:
+                          - label: PR
+                            value: "#42 agent CLI"
+                            link: https://github.com/acme/web-app/pull/42
+                          - label: Checks
+                            value: all green
+      responses:
+        "201":
+          description: The reply.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                rootMessage:
+                  $ref: "#/components/examples/RootMessage"
+                replyWithFactsCard:
+                  $ref: "#/components/examples/ReplyWithFactsCard"
+        default:
+          $ref: "#/components/responses/Problem"
+  /messages/{message_id}:
+    get:
+      operationId: get_message
+      tags: [messaging]
+      summary: Get a message
+      description: |
+        One message, as `get_thread` shows it, with its `version`: what edit_message and delete_message take as
+        `If-Match`. A message in a direct conversation you can't see is 404 `thread_not_found`.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+      responses:
+        "200":
+          description: The message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                statusCard:
+                  $ref: "#/components/examples/EditedStatusMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: edit_message
+      tags: [messaging]
+      summary: Edit a message
+      description: |
+        Changes the body and/or the cards of your own message, in place (ADR-0026): post a status card once and edit
+        it as the work moves on. Fields you leave out stay as they are; `cards: []` removes the cards. The edit is
+        checked like a post (secret check, card catalog) and recorded as a `message.edited` event, which the event
+        stream delivers so clients update the message where it is. An edit creates no inbox items and doesn't move
+        the thread (mentions it adds are shown, but nobody is notified).
+
+        `If-Match` is required: the message's `version` (from get_message, get_thread or the event stream), quoted
+        as an entity tag (`"3"`). If the message changed since, the edit fails with 412 `message_version_mismatch`;
+        read it again and retry. The response has the new `version` and `edited_at`. Editing without a change
+        records nothing and returns the message as it is.
+
+        Who may: the author only, an agent with its own token included. Nobody edits someone else's words, not even
+        the owner of a personal agent its agent's messages (they may delete them): an edit would put the owner's words
+        under the agent's name (ADR-0027). Others get 403 `message_edit_forbidden`; a deleted message is 409
+        `message_deleted`; a message in a direct conversation you can't see is 404 `thread_not_found`.
+
+        The question of an open ask (create_ask) can't be edited: 409 `ask_question_locked`, so the people asked
+        answer what the ask recorded (#128). Once the ask is answered, expired or cancelled the message may change;
+        the ask keeps its `question` as it was asked. To change an open ask, delete its question (which cancels it)
+        and ask again.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EditMessageRequest"
+            example:
+              body: "#87 edit messages: done, PR #92 is up."
+              cards:
+                - type: status
+                  version: 1
+                  data:
+                    title: "#87 edit messages"
+                    state: done
+                    steps:
+                      - title: Spec and domain
+                        state: done
+                      - title: CLI and web
+                        state: done
+                    link:
+                      label: "PR #92"
+                      url: https://github.com/acme/web-app/pull/92
+      responses:
+        "200":
+          description: The edited message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              examples:
+                statusCard:
+                  $ref: "#/components/examples/EditedStatusMessage"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: delete_message
+      tags: [messaging]
+      summary: Delete a message
+      description: |
+        Replaces the message with a tombstone (`deleted_at`, `deleted_by`): it keeps its place in its thread, but what
+        it said (`body`, `mentions`) is gone from every read, from the event stream's replay and from the event log
+        itself, where the `message.posted` event and its edits (`message.edited`) are redacted (#99). A `message.deleted` event records who deleted it
+        and when, and the message's open inbox items are dismissed. If the message is an ask's question, the ask
+        loses its `question` and `options` the same way (the `ask.created` event is redacted too), and an open ask is
+        cancelled (`ask.cancelled`, #117).
+
+        Who may: the author (an agent with its own token included); the owner of a personal agent for the agent's
+        messages and an admin, both signed in as themselves (person token). An agent never deletes its owner's
+        messages (ADR-0027). Others get 403 `message_delete_forbidden`; a message in a direct conversation you can't
+        see is 404 `thread_not_found`. Deleting a deleted message changes nothing and returns the tombstone.
+
+        `If-Match` is optional: with the message's `version` (`"3"`), the deletion fails with 412
+        `message_version_mismatch` if the message was edited since you read it.
+      parameters:
+        - $ref: "#/components/parameters/MessageId"
+        - name: If-Match
+          in: header
+          required: false
+          description: The message's `version` as an entity tag, e.g. `"3"`. Without it, any version is deleted.
+          schema:
+            type: string
+            maxLength: 20
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The tombstone.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                author:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                body: ""
+                version: 1
+                created_at: "2026-12-01T10:05:00Z"
+                deleted_at: "2026-12-01T10:07:00Z"
+                deleted_by:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations:
+    get:
+      operationId: list_direct_conversations
+      tags: [messaging]
+      summary: List my direct conversations
+      description: |
+        Direct conversations you can see: those with you or your personal agent among the participants
+        (a person and their agent are one unit, ADR-0005 and ADR-0007). Most recent activity first.
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of direct conversations.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DirectConversation"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    participants:
+                      - type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                        handle: bob
+                        display_name: Bob
+                    created_by:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    created_at: "2026-12-01T10:00:00Z"
+                    last_activity_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_direct_conversation
+      tags: [messaging]
+      summary: Start or continue a direct conversation
+      description: |
+        A direct conversation between you (as you act now) and the people and agents named by handle
+        (`bob`, `bob/agent`; a leading `@` is fine). If a conversation with exactly these participants exists,
+        it is returned (200) instead of starting another (201). Direct conversations are visible to their
+        participants' units: each participant and their personal agent (ADR-0005, ADR-0007).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDirectConversationRequest"
+            example:
+              participants: [bob]
+      responses:
+        "200":
+          description: The existing conversation with exactly these participants.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBob:
+                  $ref: "#/components/examples/DirectWithBob"
+        "201":
+          description: The new conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBob:
+                  $ref: "#/components/examples/DirectWithBob"
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}:
+    get:
+      operationId: get_direct_conversation
+      tags: [messaging]
+      summary: Get a direct conversation
+      description: |
+        Only participants' units can see a direct conversation; for anyone else it does not exist
+        (404 `conversation_not_found`).
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+      responses:
+        "200":
+          description: The conversation.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DirectConversation"
+              examples:
+                directWithBob:
+                  $ref: "#/components/examples/DirectWithBob"
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}/threads:
+    get:
+      operationId: list_direct_conversation_threads
+      tags: [messaging]
+      summary: List a direct conversation's threads
+      description: |
+        Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
+        Read or reply in a thread with get_thread and reply_to_thread.
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of threads.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Thread"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                    kind: direct
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    channel_name: ""
+                    participants:
+                      - type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                        handle: bob
+                        display_name: Bob
+                    root:
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                      thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                      channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                      author:
+                        type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      body: Can you review the migration?
+                      version: 1
+                      created_at: "2026-12-01T10:05:00Z"
+                    reply_count: 0
+                    last_activity_at: "2026-12-01T10:05:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /conversations/{conversation_id}/messages:
+    post:
+      operationId: post_direct_message
+      tags: [messaging]
+      summary: Start a thread in a direct conversation
+      description: |
+        Posts a top-level message, which starts a thread. Mentioning someone (`@carol`, `@carol/agent`) who isn't
+        a participant adds them, and they see the whole history (ADR-0007). Bodies are Markdown, up to 10,000
+        characters. Content that looks like a secret is rejected (ADR-0012).
+      parameters:
+        - $ref: "#/components/parameters/ConversationId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+        - $ref: "#/components/parameters/Trigger"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PostMessageRequest"
+            example:
+              body: Can you review the migration? @carol knows the backfill.
+      responses:
+        "201":
+          description: The message (the thread's root).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Message"
+              example:
+                id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                author:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                body: Can you review the migration? @carol knows the backfill.
+                mentions:
+                  - type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hv
+                    handle: carol
+                    display_name: Carol
+                version: 1
+                created_at: "2026-12-01T10:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /bootstrap:
+    get:
+      operationId: get_bootstrap
+      tags: [realtime]
+      summary: Get a snapshot to render, and the seq to stream from
+      description: |
+        Who you are, the channels you (as you act now) are a member of, and the head of the event log (`seq`).
+        Render this, then follow `GET /v1/events?after=<seq>`. `seq` is read before the snapshot, so the stream never
+        misses a change; it may repeat one the snapshot already shows (dedupe by event `id`).
+      parameters:
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The snapshot.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Bootstrap"
+              example:
+                me:
+                  user:
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                    email: anna@acme.test
+                    role: admin
+                    created_at: "2026-12-01T10:00:00Z"
+                  agent:
+                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    kind: personal
+                    handle: anna/agent
+                    display_name: Anna's agent
+                    owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    created_at: "2026-12-01T10:00:00Z"
+                  acting_as:
+                    type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: anna
+                    display_name: Anna
+                channels:
+                  - id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    name: dev
+                    topic: Building the hub with the hub
+                    created_by:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                      handle: anna
+                      display_name: Anna
+                    created_at: "2026-12-01T10:00:00Z"
+                    last_activity_at: "2026-12-01T10:05:00Z"
+                    member_count: 3
+                    is_member: true
+                seq: 42
+                inbox_pending: 1
+        default:
+          $ref: "#/components/responses/Problem"
+  /events:
+    get:
+      operationId: stream_events
+      tags: [realtime]
+      summary: Follow the event log live (Server-Sent Events)
+      description: |
+        A `text/event-stream` of every event you can see (ADR-0007), in `seq` order, never skipping or repeating one.
+        Each event has `id:` = its `seq`, `event:` = its type (e.g. `message.posted`) and `data:` = an `Event` as JSON.
+        Comment lines (`: heartbeat`) keep the connection open; ignore them.
+
+        Start from the `seq` of `GET /v1/bootstrap` with `after`; without it the stream starts at the current head.
+        To resume after a disconnect, reconnect with `after` (or the `Last-Event-ID` header, which wins) set to the last
+        `seq` you received. Browsers' `EventSource` does this for you; it can't send `Authorization`, so the web app
+        authenticates with the session cookie (`cookieAuth`).
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Deliver events with a `seq` greater than this. Defaults to the current head (only new events).
+          schema:
+            type: integer
+            format: int64
+            minimum: 0
+        - name: Last-Event-ID
+          in: header
+          required: false
+          description: The last `seq` you received (sent by `EventSource` on reconnect). Takes precedence over `after`.
+          schema:
+            type: string
+            maxLength: 20
+      responses:
+        "200":
+          description: |
+            The stream. It stays open until you disconnect or the hub stops; each `data:` line is one `Event`.
+          content:
+            text/event-stream:
+              schema:
+                type: string
+              example: |
+                id: 42
+                event: message.posted
+                data: {"seq":42,"id":"evt_01jd7k6n9fexbr5q2w8y3zt4hr","type":"message.posted","occurred_at":"2026-12-01T10:05:00Z","actor":{"type":"agent","id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","handle":"anna/agent","display_name":"Anna's agent"},"via":{"harness":"claude-code","label":"#13 agent CLI"},"subject":"thread:msg_01jd7k6n9fexbr5q2w8y3zt4hq","payload":{"message_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","thread_id":"msg_01jd7k6n9fexbr5q2w8y3zt4hq","space_id":"spc_01jd7k6n9fexbr5q2w8y3zt4hp","author_id":"agt_01jd7k6n9fexbr5q2w8y3zt4hn","body":"Starting on #13 (agent CLI)."}}
+
+                : heartbeat
+
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /inbox:
+    get:
+      operationId: list_inbox
+      tags: [inbox]
+      summary: List my inbox
+      description: |
+        Your inbox items, newest first: asks that wait for your answer, messages that mention you, messages in your
+        direct conversations and replies in threads you have posted in. "You" is whoever your token acts as: yourself, or your agent with an agent token
+        (a person and their agent each have their own inbox, ADR-0008). Each item embeds its message.
+        Without `state`, only open items (pending, delivered, acked) are listed.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only items in these states (repeat the parameter for several). Defaults to the open states.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/InboxItemState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of inbox items.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/InboxItem"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+                    kind: mention
+                    state: pending
+                    recipient:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                      handle: bob
+                      display_name: Bob
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                    message:
+                      id: msg_01jd7k6n9fexbr5q2w8y3zt4ht
+                      thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                      channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                      author:
+                        type: agent
+                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                        handle: anna/agent
+                        display_name: Anna's agent
+                      body: "@bob can you review the migration?"
+                      mentions:
+                        - type: user
+                          id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                          handle: bob
+                          display_name: Bob
+                      version: 1
+                      created_at: "2026-12-01T10:10:00Z"
+                    created_at: "2026-12-01T10:10:00Z"
+                    updated_at: "2026-12-01T10:10:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/next:
+    get:
+      operationId: next_inbox_item
+      tags: [inbox]
+      summary: Take the next pending item (long-poll)
+      description: |
+        Returns your oldest pending item matching the filters and marks it `delivered`, so no other poller gets it
+        (two pollers never receive the same item). With `wait`, the request waits up to that many seconds for an item
+        to arrive; when none does it returns `204 No Content`. Items stay pending until someone polls, so an item for an
+        agent whose runner is offline is delivered when it next polls.
+
+        Delivery is a **lease of 5 minutes** (`lease_expires_at`): acknowledge what you take with `ack_inbox_item`
+        (or mark it done or dismissed) before it expires. An item still `delivered` when its lease expires (the
+        response got lost, the client crashed) is handed out again, oldest first like pending items, under a new
+        lease. So you may receive an item more than once: processing it exactly once is up to you (e.g. key your
+        work by the item id).
+
+        **Routing between runners** (#139): an agent may have several runners. A thread whose open session was started
+        by a runner that is connected (not offline, not revoked) belongs to that runner: with another runner's token
+        its items are skipped, so follow-ups reach the machine that holds the harness session. A new thread, or one
+        whose runner went offline or was revoked, goes to whichever runner polls first (it starts a new session).
+        Requests with other tokens aren't routed.
+      parameters:
+        - name: wait
+          in: query
+          required: false
+          description: Seconds to wait for an item when none is pending (long-poll). 0 returns at once.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 60
+            default: 0
+        - name: kind
+          in: query
+          required: false
+          description: Only items of this kind, e.g. `mention`.
+          schema:
+            $ref: "#/components/schemas/InboxItemKind"
+        - name: thread_id
+          in: query
+          required: false
+          description: Only items in this thread (the root message's id, see `Thread.id`).
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The item, now delivered to you.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        "204":
+          description: Nothing arrived within `wait` seconds. Poll again.
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/{item_id}/ack:
+    post:
+      operationId: ack_inbox_item
+      tags: [inbox]
+      summary: Acknowledge an item
+      description: |
+        Marks the item `acked` (you've taken it): it is never handed out by `next_inbox_item` again. Ack what
+        `next_inbox_item` gave you before its lease expires. Acking an acked, done or dismissed item changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/InboxItemId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/{item_id}/done:
+    post:
+      operationId: complete_inbox_item
+      tags: [inbox]
+      summary: Mark an item done
+      description: Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
+      parameters:
+        - $ref: "#/components/parameters/InboxItemId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        default:
+          $ref: "#/components/responses/Problem"
+  /inbox/{item_id}/dismiss:
+    post:
+      operationId: dismiss_inbox_item
+      tags: [inbox]
+      summary: Dismiss an item
+      description: Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
+      parameters:
+        - $ref: "#/components/parameters/InboxItemId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The item.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InboxItem"
+              examples:
+                delivered:
+                  $ref: "#/components/examples/InboxItemDelivered"
+        default:
+          $ref: "#/components/responses/Problem"
+  /asks:
+    get:
+      operationId: list_asks
+      tags: [asks]
+      summary: List my asks
+      description: |
+        Asks for you (questions waiting for your answer, wake approvals for your agent) and asks you asked, newest
+        first. "You" is whoever your token acts as: with an agent token, the asks your agent asked. Without `state`,
+        only open asks are listed.
+      parameters:
+        - name: state
+          in: query
+          required: false
+          description: Only asks in these states (repeat the parameter for several). Defaults to `open`.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/AskState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of asks.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Ask"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: ask_01jd7k6n9fexbr5q2w8y3zt4ha
+                    kind: approve
+                    state: open
+                    question: May I merge #12 now that CI is green?
+                    options: [approve, deny]
+                    asked_by:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    asked_for:
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                        handle: anna
+                        display_name: Anna
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hb
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hb
+                    channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+                    created_at: "2026-12-01T10:30:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: create_ask
+      tags: [asks]
+      summary: Ask people a question
+      description: |
+        Asks people a question that waits for their answer: free text (`text`), one of a few options (`choice`) or
+        approve/deny (`approve`). The question is posted as a message by you: a reply in `thread_id`, or without it a
+        new thread in the direct conversation between you and the people asked. They get an inbox item of kind `ask`
+        and answer with answer_ask; their answer is posted as their reply in the same thread, so it reaches you like
+        any reply. Asks are for people only: agents never answer them (ADR-0027). Wake asks are created by the hub
+        (request_wake), never here.
+
+        Approve asks, and choice asks with up to 4 options, show as an `approval@1` card on the question message
+        (#90): the hub attaches it, with buttons that answer the ask, and updates it in place when the ask is answered
+        or expires. `consequence` says on the card what happens when it is approved (shown as your words);
+        `irreversible` makes the card ask for a confirmation before an answer that can't be undone.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAskRequest"
+            example:
+              kind: approve
+              question: May I merge #12 now that CI is green?
+              for: [anna]
+              expires_in: 14400
+      responses:
+        "201":
+          description: The ask, now open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ask"
+              examples:
+                wake:
+                  $ref: "#/components/examples/AskWake"
+        default:
+          $ref: "#/components/responses/Problem"
+  /asks/{ask_id}:
+    get:
+      operationId: get_ask
+      tags: [asks]
+      summary: Get an ask (long-poll for its answer)
+      description: |
+        An ask you asked, are asked, or can see the thread of. With `wait`, the request waits up to that many seconds
+        while the ask is open, and returns as soon as it is answered, expires or is cancelled: how a runner waits for
+        its owner's wake approval while other work continues.
+      parameters:
+        - $ref: "#/components/parameters/AskId"
+        - name: wait
+          in: query
+          required: false
+          description: Seconds to wait while the ask is open (long-poll). 0 returns at once.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 60
+            default: 0
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The ask as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ask"
+              examples:
+                wake:
+                  $ref: "#/components/examples/AskWake"
+        default:
+          $ref: "#/components/responses/Problem"
+  /asks/{ask_id}/answer:
+    post:
+      operationId: answer_ask
+      tags: [asks]
+      x-person-only: true
+      summary: Answer an ask
+      description: |
+        Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
+        ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
+        fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
+        `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+        answered `deny` is reported in the thread that would have woken the agent. The ask's `approval@1` card, if it
+        has one, shows the answer from now on (a `message.card_updated` event: the hub's update, not an edit by
+        the question's author).
+      parameters:
+        - $ref: "#/components/parameters/AskId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerAskRequest"
+            example:
+              answer: approve_talk
+      responses:
+        "200":
+          description: The answered ask.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ask"
+              examples:
+                wake:
+                  $ref: "#/components/examples/AskWake"
+        default:
+          $ref: "#/components/responses/Problem"
+  /wake-requests:
+    post:
+      operationId: request_wake
+      tags: [asks]
+      summary: Ask whether my agent may wake up for an inbox item
+      description: |
+        The runner's question before it starts or resumes a session for an item in the agent's inbox (ADR-0008), made
+        with the agent's token. The agent's policy decides: `auto` (start now), `ask_owner` (a wake ask is now in the
+        owner's inbox: wait for its answer with get_ask `?wait=`; `approve` starts in the requested mode,
+        `approve_talk` in talk mode, `deny` not at all, and an `expired` or `cancelled` ask (its question was
+        deleted) counts as `deny`) or `deny` (don't start; the hub has told the message's author in the thread). The owner's own messages, and the agent's own, never need approval (#68). Idempotent
+        per item and mode: asking again returns the first decision, with the wake ask as it is now.
+        The hub decides `talk` as the item lands in the agent's inbox (#155, the item's `wake`), so the wake ask
+        reaches the owner even while the runner is offline: for `talk` this returns that decision. It decides now
+        for `work`, and for items from before the hub decided.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestWakeRequest"
+            example:
+              item_id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+              mode: work
+      responses:
+        "200":
+          description: The policy's decision.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WakeRequest"
+              example:
+                id: wak_01jd7k6n9fexbr5q2w8y3zt4hc
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                item_id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                mode: work
+                decision: auto
+                reason: own_trigger
+                created_at: "2026-12-01T10:31:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /me/agent/policy:
+    get:
+      operationId: get_agent_policy
+      tags: [asks]
+      x-person-only: true
+      summary: My agent's wake policy
+      description: |
+        Who may wake your agent and whether you are asked first (ADR-0008). Until you change it, the defaults: anyone
+        may, waking for talk or work asks you, away cover is off. Messages you or your agent write never need your
+        approval (#68). Owner-only: an agent token gets 403 `person_only`.
+      parameters:
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The policy.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPolicy"
+              examples:
+                defaults:
+                  $ref: "#/components/examples/AgentPolicyDefaults"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: set_agent_policy
+      tags: [asks]
+      x-person-only: true
+      summary: Change my agent's wake policy
+      description: |
+        Changes the fields you pass and keeps the rest. Owner-only: an agent token gets 403 `person_only`, so an
+        agent can never loosen its own policy (ADR-0027).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetAgentPolicyRequest"
+            example:
+              wake_talk: auto
+      responses:
+        "200":
+          description: The policy, changed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentPolicy"
+              examples:
+                defaults:
+                  $ref: "#/components/examples/AgentPolicyDefaults"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/rebuild:
+    post:
+      operationId: rebuild_projections
+      tags: [admin]
+      x-person-only: true
+      summary: Rebuild read models from the event log
+      description: |
+        Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
+        them: the way to bring read models up to date after a projector changes (ADR-0015). It runs in one
+        transaction: writes wait until it is done, and reads see the old read models until it commits.
+
+        Admins only, with a person token: an agent token gets 403 `person_only`, even the admin's own agent's
+        (ADR-0027), and a member gets 403 `admin_required`. Rebuilding is idempotent: a retry with the same `Idempotency-Key` rebuilds again and gives
+        the same read models.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RebuildProjectionsRequest"
+            example:
+              projection: all
+      responses:
+        "200":
+          description: What was rebuilt.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RebuiltProjections"
+              example:
+                projections: [identity, messaging, inbox]
+                events: 1842
+                seq: 1842
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/deactivate:
+    post:
+      operationId: deactivate_user
+      tags: [admin]
+      x-person-only: true
+      summary: Deactivate a person
+      description: |
+        Ends a person's access at once (#97): every token they have is revoked (CLI, web sessions and their agent's
+        tokens), and so are their agent's runners (#11), open event streams of those tokens end, they can't sign in again (403 `user_deactivated`, with
+        Google and dev login alike), and their personal agent is deactivated too, so it gets no inbox items. Their
+        messages stay. Deactivating a deactivated person changes nothing. The hub's only active admin can't be
+        deactivated, not even by themselves: 409 `last_admin`.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                handle: bob
+                display_name: Bob
+                email: bob@acme.test
+                role: member
+                created_at: "2026-12-01T10:00:00Z"
+                deactivated_at: "2026-12-02T09:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/reactivate:
+    post:
+      operationId: reactivate_user
+      tags: [admin]
+      x-person-only: true
+      summary: Reactivate a person
+      description: |
+        Lets a deactivated person (and their agent) back in: they sign in again to get new tokens; revoked tokens
+        stay revoked. Reactivating an active person changes nothing.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                handle: bob
+                display_name: Bob
+                email: bob@acme.test
+                role: member
+                created_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/role:
+    post:
+      operationId: set_user_role
+      tags: [admin]
+      x-person-only: true
+      summary: Make a person an admin or a member
+      description: |
+        Sets a person's role. Giving someone the role they have changes nothing. The hub keeps at least one active
+        admin: making its only active admin a member fails with 409 `last_admin`, also when they do it themselves.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetUserRoleRequest"
+            example:
+              role: member
+      responses:
+        "200":
+          description: The person.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+              example:
+                id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+                handle: bob
+                display_name: Bob
+                email: bob@acme.test
+                role: member
+                created_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/tokens:
+    get:
+      operationId: list_user_tokens
+      tags: [admin]
+      x-person-only: true
+      summary: List a person's tokens
+      description: |
+        A person's active tokens, oldest first: person tokens from signing in (CLI, web sessions) and the agent
+        tokens they issued, with when each was created and last used. Never includes the tokens themselves.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of tokens.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ApiToken"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: tok_01jd7k6n9fexbr5q2w8y3zt4hz
+                    kind: person
+                    name: web session
+                    created_at: "2026-12-01T10:00:00Z"
+                    expires_at: "2027-03-01T10:00:00Z"
+                    last_used_at: "2026-12-01T10:30:00Z"
+                    current: false
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: revoke_user_tokens
+      tags: [admin]
+      x-person-only: true
+      summary: Revoke all of a person's tokens
+      description: |
+        Revokes every token the person has (person and agent tokens) and their agent's runners (#11); they stop
+        working at once and open event streams of them end. The person can sign in again, unless they are deactivated (deactivate_user).
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/users/{user}/tokens/{token_id}:
+    delete:
+      operationId: revoke_user_token
+      tags: [admin]
+      x-person-only: true
+      summary: Revoke one of a person's tokens
+      description: |
+        Revokes one of the person's tokens; it stops working at once. Revoking a revoked token changes nothing; a
+        token the person doesn't have is 404 `token_not_found`.
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403 `admin_required`.
+      parameters:
+        - $ref: "#/components/parameters/UserRef"
+        - name: token_id
+          in: path
+          required: true
+          description: Token id (`tok_…`) from list_user_tokens.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+
+  /thread-sessions:
+    get:
+      operationId: list_thread_sessions
+      tags: [sessions]
+      summary: List my agent's thread sessions
+      description: |
+        The harness sessions bound to threads for your agent, newest first (ADR-0006): one per thread at a time, so
+        a follow-up in a thread resumes that thread's session. Sessions are visible only to the agent and its owner:
+        with an agent token you see its own, with a person token your agent's. Without `state`, ended sessions are
+        left out.
+      parameters:
+        - name: thread_id
+          in: query
+          required: false
+          description: Only the sessions of this thread (its root message's id, see `Thread.id`).
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          description: Only sessions in these states (repeat the parameter for several). Defaults to every state but `ended`.
+          schema:
+            type: array
+            items:
+              $ref: "#/components/schemas/ThreadSessionState"
+          style: form
+          explode: true
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: A page of thread sessions.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ThreadSession"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+                    agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    harness: claude-code
+                    resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+                    mode: talk
+                    state: idle
+                    holder: null
+                    held_until: null
+                    repo: github.com/acme/web-app
+                    runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                    created_at: "2026-12-01T10:31:00Z"
+                    updated_at: "2026-12-01T10:33:40Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: start_thread_session
+      tags: [sessions]
+      summary: Start a new session for a thread
+      description: |
+        Binds a new harness session to a thread for your agent and holds it for the caller (`holder`, e.g. one
+        `hub daemon` process) until `held_until`. The thread's previous session, if any, ends: start a new one when
+        the old one has been idle for long, its context is too large, or someone asked for a restart; otherwise
+        resume it with hold_thread_session. Fails with 409 `thread_session_held` while another holder holds the
+        thread's session. Agent tokens only (403 `thread_sessions_agents_only`): runners run the agent's sessions.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StartThreadSessionRequest"
+            example:
+              thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+              harness: claude-code
+              resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+              mode: talk
+              holder: hub-daemon@annas-laptop/4711
+              hold_seconds: 120
+              repo: github.com/acme/web-app
+      responses:
+        "201":
+          description: The new session, held by you.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                held:
+                  $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/hold:
+    post:
+      operationId: hold_thread_session
+      tags: [sessions]
+      summary: Take or renew the hold on a session
+      description: |
+        Holds the session for `holder` until `hold_seconds` from now and reports its state: one process runs a
+        session at a time, so take the hold before resuming it and renew it while a turn runs. Fails with 409
+        `thread_session_held` while another holder holds it (its hold hasn't expired), and with 409
+        `thread_session_ended` once it ended (start a new one). Agent tokens only.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HoldThreadSessionRequest"
+            example:
+              holder: hub-daemon@annas-laptop/4711
+              state: working
+              hold_seconds: 120
+      responses:
+        "200":
+          description: The session, held by you.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                held:
+                  $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/release:
+    post:
+      operationId: release_thread_session
+      tags: [sessions]
+      summary: Release a session (idle) or end it
+      description: |
+        Gives up the hold and reports the session `idle` (it can be resumed) or `ended` (the thread's next wake-up
+        starts a new session that rereads the thread: a restart). The agent releases what it holds; its owner may
+        end a session nobody holds, to restart the thread. Fails with 409 `thread_session_held` while another
+        holder holds it. Releasing an ended session changes nothing.
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReleaseThreadSessionRequest"
+            example:
+              holder: hub-daemon@annas-laptop/4711
+              state: idle
+      responses:
+        "200":
+          description: The session.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadSession"
+              examples:
+                held:
+                  $ref: "#/components/examples/ThreadSessionHeld"
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners:
+    get:
+      operationId: list_runners
+      tags: [runners]
+      summary: List my agent's runners
+      description: |
+        The machines registered to run your agent's sessions (ADR-0006), oldest first, with their presence and
+        inventory. Revoked runners are left out. With an agent token you see its own runners, with a person token
+        your agent's. Others see only the agent's presence (get_agent_presence).
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of runners.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Runner"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                    agent_id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                    name: hub daemon on anna-mbp
+                    presence: idle
+                    presence_changed_at: "2026-12-01T10:30:00Z"
+                    harnesses: [claude-code, pi]
+                    repos: [github.com/acme/web-app]
+                    registered_at: "2026-12-01T10:00:00Z"
+                    last_seen_at: "2026-12-01T10:31:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: register_runner
+      tags: [runners]
+      summary: Register a runner for my agent
+      description: |
+        Registers a machine to run your agent's sessions (`hub daemon login`). The runner made an Ed25519 keypair
+        and sends only its public key; the private key never leaves it. With it, the runner trades signed assertions
+        for short-lived agent tokens (create_runner_token). Owner-only: agent tokens get 403 `person_only`.
+      x-person-only: true
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRunnerRequest"
+            example:
+              name: hub daemon on anna-mbp
+              public_key: 11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo
+      responses:
+        "201":
+          description: The runner, offline until it reports in.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Runner"
+              example:
+                id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                agent_id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                name: hub daemon on anna-mbp
+                presence: offline
+                presence_changed_at: "2026-12-01T10:00:00Z"
+                harnesses: []
+                repos: []
+                registered_at: "2026-12-01T10:00:00Z"
+                last_seen_at: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/{runner_id}:
+    delete:
+      operationId: revoke_runner
+      tags: [runners]
+      summary: Revoke a runner
+      description: |
+        Revokes one of your agent's runners: its tokens stop working with the next request, and it can't get new
+        ones. Revoking a revoked runner changes nothing. Owner-only: agent tokens get 403 `person_only`.
+      x-person-only: true
+      parameters:
+        - name: runner_id
+          in: path
+          required: true
+          description: Runner id (`run_…`) from list_runners.
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Revoked.
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/token:
+    post:
+      operationId: create_runner_token
+      tags: [runners]
+      summary: Trade a runner's signed assertion for an agent token
+      description: |
+        Public: the assertion is the credential (private_key_jwt style, RFC 7523). It is a compact JWT signed with
+        the runner's Ed25519 key: header `{"alg":"EdDSA","typ":"JWT","kid":"<runner id>"}`, claims `iss` = `sub` =
+        the runner id, `aud` = this hub's `instance_id` (get_server_info), `iat`, `exp` (at most 5 minutes after
+        `iat`, and not yet passed) and a random `jti`, which is accepted once. Returns a short-lived agent token
+        (1 hour) that acts only as the runner's agent; get a new one before it expires. Every refusal (bad signature,
+        wrong audience, expired, replayed, revoked runner, deactivated owner) is 401 `invalid_runner_assertion`.
+        Credential-issuing operations take no Idempotency-Key: a replay would have to store the credential.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerTokenRequest"
+            example:
+              assertion: <redacted>
+      responses:
+        "201":
+          description: An agent token for the runner's agent.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AgentTokenResponse"
+              example:
+                token: hubt_<redacted>
+                token_type: bearer
+                id: tok_01jd7k6n9fexbr5q2w8y3zt4hs
+                name: hub daemon on anna-mbp
+                expires_at: "2026-12-01T11:00:00Z"
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+        default:
+          $ref: "#/components/responses/Problem"
+  /runners/me/status:
+    post:
+      operationId: report_runner_status
+      tags: [runners]
+      summary: Report this runner's presence and inventory
+      description: |
+        The runner says it is connected (`idle`, or `working` while a turn runs) or stops (`offline`), and what it
+        can run: its harnesses and its repos as normalised remotes (`github.com/acme/web-app`), never local paths
+        (ADR-0013); 422 `invalid_repo` otherwise. Omitted inventory fields keep what was reported before. Only
+        changes are recorded (`runner.presence_changed`, `runner.inventory_reported`); report every 30 seconds:
+        a runner none of whose tokens was used for 90 seconds is marked offline. Only with a token from
+        create_runner_token (403 `runner_token_required`). A report is idempotent by nature, so the hub doesn't
+        keep its Idempotency-Key.
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RunnerStatusRequest"
+            example:
+              presence: working
+              harnesses: [claude-code, pi]
+              repos: [github.com/acme/web-app]
+      responses:
+        "200":
+          description: The runner.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Runner"
+              example:
+                id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+                agent_id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                name: hub daemon on anna-mbp
+                presence: working
+                presence_changed_at: "2026-12-01T10:30:00Z"
+                harnesses: [claude-code, pi]
+                repos: [github.com/acme/web-app]
+                registered_at: "2026-12-01T10:00:00Z"
+                last_seen_at: "2026-12-01T10:30:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        An API token (`hubt_…`): a person token from signing in (`hub login`), or an agent token the person issued for
+        their agent (create_agent_token, `hub agent token`). The token alone decides who the request acts as. The web
+        app uses `cookieAuth` instead.
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: hub_session
+      description: |
+        The web app's session, set by create_dev_session or finish_google_login and cleared by delete_session. CSRF protection: a request
+        that carries this cookie with an unsafe method (POST, PUT, PATCH, DELETE) must also send the header
+        `Hub-CSRF: 1`, or it fails with 403 `csrf_header_missing`. Browsers only send custom headers cross-origin after
+        a CORS preflight, which the hub never grants. Requests with `Authorization: Bearer` ignore the cookie. An
+        invalid or expired cookie counts as signed out, so public operations (signing in again) keep working.
+  schemas:
+    Channel:
+      type: object
+      additionalProperties: false
+      required: [id, name, topic, created_by, created_at, member_count, is_member]
+      properties:
+        id:
+          type: string
+          description: "`spc_…`"
+        name:
+          type: string
+          description: e.g. `dev`. Lowercase letters, digits and dashes.
+        topic:
+          type: string
+        created_by:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+          description: When the last message was posted, if any.
+        member_count:
+          type: integer
+        is_member:
+          type: boolean
+          description: Whether the caller (as they act now) is a member.
+    Message:
+      type: object
+      additionalProperties: false
+      required: [id, thread_id, channel_id, author, body, version, created_at]
+      properties:
+        id:
+          type: string
+          description: "`msg_…`"
+        thread_id:
+          type: string
+          description: The root message's id. Equal to `id` for the message that started the thread.
+        channel_id:
+          type: string
+          description: The space (`spc_…`) the message is in, a channel or a direct conversation.
+        author:
+          $ref: "#/components/schemas/Actor"
+        body:
+          type: string
+          description: Markdown, as written. Mentions stay `@handle` in the text; see `mentions`.
+        mentions:
+          type: array
+          description: |
+            The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
+            Handles that match nobody stay plain text.
+          items:
+            $ref: "#/components/schemas/Actor"
+        cards:
+          type: array
+          description: The message's typed cards (ADR-0026), in order. Omitted when there are none.
+          items:
+            $ref: "#/components/schemas/Card"
+        via:
+          $ref: "#/components/schemas/Via"
+        hop:
+          type: integer
+          minimum: 0
+          description: |
+            Loop guard (#95): 0 for a person's message (and the hub's notices); for an agent's, one more than the
+            message it reacts to, and at least one more than the agent messages that end the thread before it.
+        created_at:
+          type: string
+          format: date-time
+        deleted_at:
+          type: string
+          format: date-time
+          description: When the message was deleted (delete_message). A deleted message is a tombstone; `body` is empty.
+        deleted_by:
+          $ref: "#/components/schemas/Actor"
+        version:
+          type: integer
+          minimum: 1
+          description: |
+            1 when posted, one more with every edit (edit_message). Send it as `If-Match` (`"3"`) to edit or delete
+            only the version you read.
+        edited_at:
+          type: string
+          format: date-time
+          description: When the message was last edited; absent until it is.
+    Thread:
+      type: object
+      additionalProperties: false
+      required: [id, kind, channel_id, channel_name, root, reply_count, last_activity_at]
+      properties:
+        id:
+          type: string
+          description: The root message's id.
+        kind:
+          type: string
+          enum: [channel, direct]
+          description: Whether the thread is in a channel or a direct conversation.
+        channel_id:
+          type: string
+          description: The space (`spc_…`) the thread is in, a channel or a direct conversation.
+        channel_name:
+          type: string
+          description: Empty for direct conversations.
+        participants:
+          type: array
+          description: Direct conversations only. Who is in the conversation.
+          items:
+            $ref: "#/components/schemas/Actor"
+        root:
+          $ref: "#/components/schemas/Message"
+        reply_count:
+          type: integer
+        last_activity_at:
+          type: string
+          format: date-time
+    CreateChannelRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 64
+        topic:
+          type: string
+          maxLength: 250
+    DirectConversation:
+      type: object
+      additionalProperties: false
+      required: [id, participants, created_by, created_at]
+      properties:
+        id:
+          type: string
+          description: "`spc_…`"
+        participants:
+          type: array
+          description: People and agents in the conversation. Each one's unit (person + personal agent) can see it.
+          items:
+            $ref: "#/components/schemas/Actor"
+        created_by:
+          $ref: "#/components/schemas/Actor"
+        created_at:
+          type: string
+          format: date-time
+        last_activity_at:
+          type: string
+          format: date-time
+          description: When the last message was posted, if any.
+    CreateDirectConversationRequest:
+      type: object
+      additionalProperties: false
+      required: [participants]
+      properties:
+        participants:
+          type: array
+          minItems: 1
+          maxItems: 20
+          description: Handles of the people and agents to talk to (`bob`, `bob/agent`). You are added yourself.
+          items:
+            type: string
+            maxLength: 64
+    PostMessageRequest:
+      type: object
+      additionalProperties: false
+      required: [body]
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+          description: Markdown. With cards, the summary line that clients without the card type show.
+        cards:
+          type: array
+          maxItems: 5
+          description: Typed cards from the hub's catalog (ADR-0026), shown below the body.
+          items:
+            $ref: "#/components/schemas/CardInput"
+    EditMessageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: What changes; what you leave out stays. At least one of the two.
+      properties:
+        body:
+          type: string
+          maxLength: 10000
+          description: The new Markdown body (still required to be non-empty).
+        cards:
+          type: array
+          maxItems: 5
+          description: The new cards, replacing all of them; `[]` removes them.
+          items:
+            $ref: "#/components/schemas/CardInput"
+    CardInput:
+      type: object
+      additionalProperties: false
+      required: [type, version, data]
+      description: |
+        A card to post: its catalog entry (`type@version`) and its data. The catalog is the schemas marked
+        `x-card` (e.g. `FactsCardV1` is `facts@1`). Data that doesn't match fails with `invalid_card` (the errors
+        name the field), a type or version the catalog lacks with `unknown_card_type`. Every string in the data
+        goes through the secret check, and control characters (terminal escape sequences) and bidi controls
+        (such as U+202E, which make text display differently from how it reads) are refused. The data may take
+        up to 10,000 bytes as JSON. Only the hub attaches `approval@1` cards (an ask's, #90): sending one fails with
+        `card_type_reserved`.
+      properties:
+        type:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: e.g. `facts`.
+        version:
+          type: integer
+          minimum: 1
+        data:
+          description: The card's content, matching the catalog schema of `type@version`.
+          anyOf:
+            - $ref: "#/components/schemas/FactsCardV1"
+            - $ref: "#/components/schemas/StatusCardV1"
+            - $ref: "#/components/schemas/LinkCardV1"
+            - $ref: "#/components/schemas/TableCardV1"
+            - $ref: "#/components/schemas/ChartCardV1"
+    Card:
+      type: object
+      additionalProperties: false
+      required: [type, version, data, text]
+      description: A card on a message (ADR-0026). Clients that don't know `type@version` show the body only.
+      properties:
+        type:
+          type: string
+          description: e.g. `facts`.
+        version:
+          type: integer
+        data:
+          description: The card's content, matching the catalog schema of `type@version`.
+          anyOf:
+            - $ref: "#/components/schemas/FactsCardV1"
+            - $ref: "#/components/schemas/StatusCardV1"
+            - $ref: "#/components/schemas/LinkCardV1"
+            - $ref: "#/components/schemas/TableCardV1"
+            - $ref: "#/components/schemas/ChartCardV1"
+            - $ref: "#/components/schemas/ApprovalCardV1"
+        text:
+          type: string
+          description: |
+            The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+            framing). Several lines, no trailing newline.
+    FactsCardV1:
+      x-card: facts@1
+      type: object
+      additionalProperties: false
+      required: [rows]
+      description: "The `facts@1` card: labelled values, such as a pull request's number, checks and reviewer."
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            $ref: "#/components/schemas/FactsCardV1Row"
+      examples:
+        - title: Pull request
+          rows:
+            - label: PR
+              value: "#42 agent CLI"
+              link: https://github.com/acme/web-app/pull/42
+            - label: Checks
+              value: all green
+            - label: Reviewer
+              value: "@bob"
+    FactsCardV1Row:
+      type: object
+      additionalProperties: false
+      required: [label, value]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 100
+        value:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        link:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: An `http` or `https` URL the value links to.
+    StatusCardV1:
+      x-card: status@1
+      type: object
+      additionalProperties: false
+      required: [title, state]
+      description: |
+        The `status@1` card: where a piece of work stands. Post it once when the work starts and edit that message
+        (edit_message) as the work moves on, instead of posting a message per step. When it was last updated is the
+        message's `edited_at`.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        state:
+          $ref: "#/components/schemas/StatusCardV1State"
+        steps:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/StatusCardV1Step"
+        link:
+          $ref: "#/components/schemas/StatusCardV1Link"
+      examples:
+        - title: "#87 edit messages"
+          state: working
+          steps:
+            - title: Spec and domain
+              state: done
+            - title: CLI and web
+              state: working
+            - title: Review
+              state: pending
+          link:
+            label: "PR #92"
+            url: https://github.com/acme/web-app/pull/92
+    StatusCardV1State:
+      type: string
+      enum: [working, blocked, done, failed]
+      x-enum-varnames: [StatusCardV1StateWorking, StatusCardV1StateBlocked, StatusCardV1StateDone, StatusCardV1StateFailed]
+      description: Where the work stands.
+    StatusCardV1Step:
+      type: object
+      additionalProperties: false
+      required: [title, state]
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        state:
+          type: string
+          enum: [pending, working, blocked, done, failed]
+          x-enum-varnames: [StatusCardV1StepStatePending, StatusCardV1StepStateWorking, StatusCardV1StepStateBlocked, StatusCardV1StepStateDone, StatusCardV1StepStateFailed]
+    StatusCardV1Link:
+      type: object
+      additionalProperties: false
+      required: [label, url]
+      description: Where the work is, such as a pull request or an issue.
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: An `http` or `https` URL.
+    LinkCardV1:
+      x-card: link@1
+      type: object
+      additionalProperties: false
+      required: [kind, title, url]
+      description: |
+        The `link@1` card: a pull request, issue, commit or deploy, as the agent describes it. The hub never fetches
+        the URL (integrations may fill such cards in later, ADR-0009).
+      properties:
+        kind:
+          type: string
+          enum: [pull_request, issue, commit, deploy]
+          x-enum-varnames: [LinkCardV1KindPullRequest, LinkCardV1KindIssue, LinkCardV1KindCommit, LinkCardV1KindDeploy]
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        url:
+          type: string
+          format: uri
+          maxLength: 2000
+          description: An `http` or `https` URL.
+        state:
+          type: string
+          enum: [open, draft, merged, closed, pending, running, succeeded, failed]
+          x-enum-varnames:
+            - LinkCardV1StateOpen
+            - LinkCardV1StateDraft
+            - LinkCardV1StateMerged
+            - LinkCardV1StateClosed
+            - LinkCardV1StatePending
+            - LinkCardV1StateRunning
+            - LinkCardV1StateSucceeded
+            - LinkCardV1StateFailed
+          description: "Pull requests and issues: open, draft, merged, closed. Deploys: pending, running, succeeded, failed."
+        repo:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: e.g. `acme/web-app`.
+        number:
+          type: integer
+          minimum: 1
+          description: The pull request's or issue's number.
+      examples:
+        - kind: pull_request
+          title: agent CLI
+          url: https://github.com/acme/web-app/pull/42
+          state: open
+          repo: acme/web-app
+          number: 42
+    TableCardV1:
+      x-card: table@1
+      type: object
+      additionalProperties: false
+      required: [columns, rows]
+      description: |
+        The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
+        Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+      properties:
+        caption:
+          type: string
+          minLength: 1
+          maxLength: 200
+        columns:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: string
+            minLength: 1
+            maxLength: 100
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items:
+            type: array
+            minItems: 1
+            maxItems: 8
+            items:
+              type: string
+              maxLength: 200
+      examples:
+        - caption: Slowest tests
+          columns: [Test, Time, Runs]
+          rows:
+            - [TestRebuild, 4.2s, "3"]
+            - [TestAsks, 2.9s, "3"]
+    ChartCardV1:
+      x-card: chart@1
+      type: object
+      additionalProperties: false
+      required: [summary, spec]
+      description: |
+        The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
+        instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
+        `loader`, `embedOptions` or `element` anywhere, or a `javascript:` link, is refused.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What the chart shows, in one line, such as that build time fell from 9 to 6 minutes this week.
+        spec:
+          type: object
+          description: 'A Vega-Lite spec with inline data (`"data": {"values": [...]}`).'
+      examples:
+        - title: Build time
+          summary: Build time fell from 9 to 6 minutes this week.
+          spec:
+            "$schema": https://vega.github.io/schema/vega-lite/v6.json
+            data:
+              values:
+                - day: Mon
+                  minutes: 9
+                - day: Fri
+                  minutes: 6
+            mark: bar
+            encoding:
+              x:
+                field: day
+                type: ordinal
+              y:
+                field: minutes
+                type: quantitative
+    ApprovalCardV1:
+      x-card: approval@1
+      type: object
+      additionalProperties: false
+      required: [ask_id, kind, state, asked_by, asked_for, options]
+      description: |
+        The `approval@1` card: an ask with buttons, on the message that asks its question (#90). Only the hub
+        attaches it (approve asks, choice asks with up to 4 options, wake asks) and updates it in place when the
+        ask is answered or expires; clients can't send it (`card_type_reserved`). The question is the message's
+        body. A button answers the ask with answer_ask (`answer` as the answer); the hub decides who may: only the
+        people in `asked_for`, as themselves. An option with `confirm` can't be undone: ask for a confirmation first.
+      properties:
+        ask_id:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The ask (`ask_…`) the buttons answer.
+        kind:
+          type: string
+          enum: [approve, choice, wake]
+          x-enum-varnames: [ApprovalCardV1KindApprove, ApprovalCardV1KindChoice, ApprovalCardV1KindWake]
+          description: The ask's kind. `approve` and `wake` answers are fixed words (show them translated); `choice` answers are the asker's options.
+        state:
+          type: string
+          enum: [open, answered, expired]
+          x-enum-varnames: [ApprovalCardV1StateOpen, ApprovalCardV1StateAnswered, ApprovalCardV1StateExpired]
+          description: Buttons only while `open`. (An ask whose question is deleted is cancelled, and the card goes with the message.)
+        consequence:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: What happens when it is approved or chosen. The asker's words (show them as such), except for `wake`, where the hub says it.
+        asked_by:
+          $ref: "#/components/schemas/ApprovalCardV1Actor"
+        asked_for:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: The people who may answer.
+          items:
+            $ref: "#/components/schemas/ApprovalCardV1Actor"
+        options:
+          type: array
+          minItems: 2
+          maxItems: 4
+          items:
+            $ref: "#/components/schemas/ApprovalCardV1Option"
+        expires_at:
+          type: string
+          format: date-time
+          description: When the ask expires unanswered, if it does.
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: The answer, once answered.
+        answered_by:
+          $ref: "#/components/schemas/ApprovalCardV1Actor"
+        answered_at:
+          type: string
+          format: date-time
+      examples:
+        - ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4hr
+          kind: approve
+          state: open
+          consequence: Merges PR #42 into main and deploys it.
+          asked_by:
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: anna/agent
+            display_name: Anna's agent
+          asked_for:
+            - id: usr_01jd7k6n9fexbr5q2w8y3zt4ht
+              handle: anna
+              display_name: Anna
+          options:
+            - answer: approve
+              confirm: true
+            - answer: deny
+          expires_at: "2026-12-02T10:00:00Z"
+    ApprovalCardV1Actor:
+      type: object
+      additionalProperties: false
+      required: [id, handle, display_name]
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 100
+        handle:
+          type: string
+          minLength: 1
+          maxLength: 100
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 200
+    ApprovalCardV1Option:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: What the button sends as answer_ask's `answer`.
+        confirm:
+          type: boolean
+          description: The answer can't be undone; ask for a confirmation before sending it.
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, handle, display_name, email, role, created_at]
+      properties:
+        id:
+          type: string
+          description: "`usr_…`"
+        handle:
+          type: string
+          description: Mention handle, e.g. `anna`.
+        display_name:
+          type: string
+        email:
+          type: string
+          format: email
+        avatar_url:
+          type: string
+        role:
+          type: string
+          enum: [admin, member]
+        created_at:
+          type: string
+          format: date-time
+        deactivated_at:
+          type: string
+          format: date-time
+          description: When an admin deactivated this person (deactivate_user); absent while they are active.
+    Agent:
+      type: object
+      additionalProperties: false
+      required: [id, kind, handle, display_name, created_at]
+      properties:
+        id:
+          type: string
+          description: "`agt_…`"
+        kind:
+          type: string
+          enum: [personal, service]
+        handle:
+          type: string
+          description: e.g. `anna/agent`.
+        display_name:
+          type: string
+          description: e.g. "Anna's agent".
+        owner_user_id:
+          type: string
+          description: The owner of a personal agent.
+        created_at:
+          type: string
+          format: date-time
+        deactivated_at:
+          type: string
+          format: date-time
+          description: When the agent was deactivated (with its owner, deactivate_user); absent while it is active.
+    Via:
+      type: object
+      description: How a request was made (provenance).
+      additionalProperties: false
+      properties:
+        credential:
+          type: string
+          enum: [person, agent]
+          description: The kind of token the request came with (ADR-0027), so misuse is visible in the audit trail.
+        harness:
+          type: string
+          description: e.g. `claude-code`, `pi`, `codex`.
+        label:
+          type: string
+          description: Free-form session label, e.g. the task at hand.
+        runner_id:
+          type: string
+          description: The runner whose token the request came with (create_runner_token), if any.
+        repo:
+          type: string
+          description: |
+            The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
+            checked against the runner's reported repos when the request came with a runner's token.
+    Me:
+      type: object
+      additionalProperties: false
+      required: [user, agent, acting_as]
+      properties:
+        user:
+          $ref: "#/components/schemas/User"
+        agent:
+          $ref: "#/components/schemas/Agent"
+        acting_as:
+          $ref: "#/components/schemas/Actor"
+        via:
+          $ref: "#/components/schemas/Via"
+    LoginProvider:
+      type: object
+      additionalProperties: false
+      required: [id, name]
+      properties:
+        id:
+          type: string
+          description: e.g. `dev`, `google`.
+        name:
+          type: string
+    DevTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          description: Used when the person is new; defaults to the part of the email before the @.
+        token_name:
+          type: string
+          description: Where the token is used, e.g. "hub CLI on anna-mbp".
+    DevSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [email]
+      properties:
+        email:
+          type: string
+          format: email
+        display_name:
+          type: string
+          description: Used when the person is new; defaults to the part of the email before the @.
+    Session:
+      type: object
+      additionalProperties: false
+      required: [expires_at, me]
+      properties:
+        expires_at:
+          type: string
+          format: date-time
+          description: When the session cookie expires.
+        me:
+          $ref: "#/components/schemas/Me"
+    TokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, token_type, expires_at, me]
+      properties:
+        token:
+          type: string
+          description: "Shown once. Send as `Authorization: Bearer <token>`."
+        token_type:
+          $ref: "#/components/schemas/TokenType"
+        expires_at:
+          type: string
+          format: date-time
+        me:
+          $ref: "#/components/schemas/Me"
+    ApiToken:
+      type: object
+      description: A token, without its secret value.
+      additionalProperties: false
+      required: [id, kind, name, created_at, expires_at, current]
+      properties:
+        id:
+          type: string
+          description: "`tok_…`"
+        kind:
+          type: string
+          enum: [person, agent]
+          description: "`person`: acts as you (from signing in). `agent`: acts as your personal agent."
+        name:
+          type: string
+          description: Where the token is used, e.g. "hub CLI on anna-mbp", "web session" or "pi".
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type: string
+          format: date-time
+          description: When the token was last used, if ever.
+        current:
+          type: boolean
+          description: Whether this request came with this token.
+        runner_id:
+          type: string
+          description: The runner it was issued to (create_runner_token); absent for tokens a person issued.
+    CreateAgentTokenRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: Where the token will be used, e.g. "pi on anna-mbp". Defaults to "agent token".
+    TokenType:
+      type: string
+      enum: [bearer]
+      x-enum-varnames: [Bearer]
+      description: "How to send the token: `Authorization: Bearer <token>`."
+    AgentTokenResponse:
+      type: object
+      additionalProperties: false
+      required: [token, token_type, id, name, expires_at, agent]
+      properties:
+        token:
+          type: string
+          description: "Shown once. Send as `Authorization: Bearer <token>`, or give it to the harness as `HUB_TOKEN`."
+        token_type:
+          $ref: "#/components/schemas/TokenType"
+        id:
+          type: string
+          description: "`tok_…`, to revoke it later."
+        name:
+          type: string
+        expires_at:
+          type: string
+          format: date-time
+        agent:
+          $ref: "#/components/schemas/Actor"
+    DeviceLoginRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        token_name:
+          type: string
+          description: Where the token will be used, e.g. "hub CLI on anna-mbp".
+    DeviceLogin:
+      type: object
+      additionalProperties: false
+      required: [device_code, user_code, verification_url, expires_at, interval]
+      properties:
+        device_code:
+          type: string
+          description: Secret handle for poll_device_login. Keep it on the device; never show it.
+        user_code:
+          type: string
+          description: The code the person enters at `verification_url`.
+        verification_url:
+          type: string
+          description: Where the person approves the sign-in, signed in to Google in any browser.
+        expires_at:
+          type: string
+          format: date-time
+          description: When the codes expire; start again after that.
+        interval:
+          type: integer
+          description: Seconds to wait between polls.
+    DeviceLoginPoll:
+      type: object
+      additionalProperties: false
+      required: [device_code]
+      properties:
+        device_code:
+          type: string
+          description: From start_device_login.
+    DeviceLoginPending:
+      type: object
+      additionalProperties: false
+      required: [status, interval]
+      properties:
+        status:
+          type: string
+          enum: [pending, slow_down]
+          description: "`pending`: not approved yet. `slow_down`: polled too fast; use the new `interval`."
+        interval:
+          type: integer
+          description: Seconds to wait before the next poll.
+    ServerInfo:
+      type: object
+      additionalProperties: false
+      required: [version, api_version, instance_id, dev]
+      properties:
+        version:
+          type: string
+          description: Version of the hub binary.
+        api_version:
+          type: string
+          description: |
+            Version of this API description (`info.version`), semver. A client built against API version `c` is
+            compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
+            talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
+            additive ones the minor (the patch before 1.0).
+        instance_id:
+          type: string
+          format: uuid
+          description: Stable id of this hub installation.
+        dev:
+          type: boolean
+          description: True when the hub runs in dev mode (local login, no real authentication).
+
+    Problem:
+      type: object
+      description: RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          format: uri-reference
+          default: about:blank
+        title:
+          type: string
+          description: Short, human-readable summary of the problem type.
+        status:
+          type: integer
+          minimum: 400
+          maximum: 599
+        code:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+          description: Stable, machine-readable error code, e.g. `secret_detected`, `not_participant`.
+        detail:
+          type: string
+          description: Explanation specific to this occurrence. Never echoes sensitive input.
+        hint:
+          type: string
+          description: What the caller should do next.
+        request_id:
+          type: string
+          description: Correlates with server logs (`X-Request-ID`).
+        docs_url:
+          type: string
+          format: uri
+        errors:
+          type: array
+          description: Field-level validation errors.
+          items:
+            $ref: "#/components/schemas/FieldError"
+        retry_after:
+          type: integer
+          description: With 429 `rate_limited`, seconds until a retry can succeed (also the `Retry-After` header).
+
+    FieldError:
+      type: object
+      required: [field, code, detail]
+      properties:
+        field:
+          type: string
+          description: JSON pointer or parameter name, e.g. `/body` or `limit`.
+        code:
+          type: string
+          pattern: "^[a-z][a-z0-9_]*$"
+        detail:
+          type: string
+
+    Actor:
+      type: object
+      description: Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+      additionalProperties: false
+      required: [type, id, handle, display_name]
+      properties:
+        type:
+          type: string
+          enum: [user, agent, integration, system]
+        id:
+          type: string
+          description: Prefixed TypeID, e.g. `usr_…` or `agt_…`.
+        handle:
+          type: string
+          description: Mention handle, e.g. `anna` or `anna/agent`.
+        display_name:
+          type: string
+        on_behalf_of:
+          $ref: "#/components/schemas/Actor"
+          description: Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna".
+
+    NextCursor:
+      type: [string, "null"]
+      description: Opaque cursor for the next page, or null when there are no more items.
+
+    Event:
+      type: object
+      description: One entry of the event log, as delivered by `GET /v1/events` (the `data:` of each SSE event).
+      additionalProperties: false
+      required: [seq, id, type, occurred_at, actor, subject, payload]
+      properties:
+        seq:
+          type: integer
+          format: int64
+          description: Position in the event log; also the SSE `id:`. Resume with `after=<seq>`.
+        id:
+          type: string
+          description: "`evt_…`"
+        type:
+          type: string
+          description: Dotted event type, e.g. `message.posted`, `channel.created`, `space.member_joined`.
+        occurred_at:
+          type: string
+          format: date-time
+        actor:
+          $ref: "#/components/schemas/Actor"
+        via:
+          $ref: "#/components/schemas/Via"
+        subject:
+          type: string
+          description: What the event is about, e.g. `thread:msg_…` or `space:spc_…`.
+        payload:
+          type: object
+          additionalProperties: true
+          description: The event's data as stored (snake_case), e.g. `message.posted` has `message_id`, `thread_id`, `space_id`, `author_id`, `body`.
+    Bootstrap:
+      type: object
+      additionalProperties: false
+      required: [me, channels, seq, inbox_pending]
+      properties:
+        me:
+          $ref: "#/components/schemas/Me"
+        channels:
+          type: array
+          description: The channels you are a member of, by name.
+          items:
+            $ref: "#/components/schemas/Channel"
+        seq:
+          type: integer
+          format: int64
+          description: Head of the event log when the snapshot was taken. Stream from here with `GET /v1/events?after=<seq>`.
+        inbox_pending:
+          type: integer
+          description: How many of your inbox items (as you act now) are pending.
+    InboxItemKind:
+      type: string
+      enum: [mention, dm, reply, ask]
+      x-enum-varnames: [InboxItemKindMention, InboxItemKindDM, InboxItemKindReply, InboxItemKindAsk]
+      description: |
+        Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
+        `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
+        reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+        dm over reply.
+    InboxItemState:
+      type: string
+      enum: [pending, delivered, acked, done, dismissed]
+      x-enum-varnames: [InboxItemStatePending, InboxItemStateDelivered, InboxItemStateAcked, InboxItemStateDone, InboxItemStateDismissed]
+      description: |
+        `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
+        acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
+    InboxItem:
+      type: object
+      additionalProperties: false
+      required: [id, kind, state, recipient, message_id, thread_id, channel_id, message, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`inb_…`"
+        kind:
+          $ref: "#/components/schemas/InboxItemKind"
+        state:
+          $ref: "#/components/schemas/InboxItemState"
+        recipient:
+          $ref: "#/components/schemas/Actor"
+        message_id:
+          type: string
+          description: The message that needs your attention.
+        thread_id:
+          type: string
+          description: The thread it is in (its root message's id).
+        channel_id:
+          type: string
+          description: The space (`spc_…`) it is in, a channel or a direct conversation.
+        message:
+          $ref: "#/components/schemas/Message"
+        ask:
+          $ref: "#/components/schemas/Ask"
+          description: Items of kind `ask` only. The ask the message is the question of, as it is now.
+        wake:
+          $ref: "#/components/schemas/InboxItemWake"
+          description: Items in an agent's inbox only. Whether the agent may wake up for it in talk mode (#155).
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When the state last changed.
+        lease_expires_at:
+          type: string
+          format: date-time
+          description: |
+            Items in state `delivered` only: when the taker's delivery lease ends. Unless the item is acked, done or
+            dismissed by then, `next_inbox_item` hands it out again. Absent for deliveries from before leases (they
+            have expired).
+    InboxItemWake:
+      type: object
+      description: |
+        The hub's decision whether an agent may wake up in talk mode for an item in its inbox (ADR-0008), made as the
+        item arrived and read back by `request_wake`.
+      additionalProperties: false
+      required: [state]
+      properties:
+        state:
+          type: string
+          enum: [approved, pending, declined]
+          x-enum-varnames: [InboxItemWakeApproved, InboxItemWakePending, InboxItemWakeDeclined]
+          description: |
+            `approved`: wake up (the policy allows it, or the owner approved the wake ask). `pending`: the wake ask
+            waits for the owner's answer. `declined`: don't wake up (the policy or the loop guard says no, or the
+            owner denied the wake ask, or it expired or was cancelled).
+        ask_id:
+          type: string
+          description: The wake ask (`ask_…`), when the owner was asked.
+    RebuildProjectionsRequest:
+      type: object
+      additionalProperties: false
+      required: [projection]
+      properties:
+        projection:
+          type: string
+          minLength: 1
+          description: "A projection's name (e.g. `messaging`), or `all`. An unknown name fails with 404 `projection_not_found`, whose hint lists the names."
+    SetUserRoleRequest:
+      type: object
+      additionalProperties: false
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [admin, member]
+          x-enum-varnames: [SetRoleAdmin, SetRoleMember]
+          description: "`admin` runs the hub; `member` doesn't."
+    RebuiltProjections:
+      type: object
+      additionalProperties: false
+      required: [projections, events, seq]
+      properties:
+        projections:
+          type: array
+          items:
+            type: string
+          description: The projections that were rebuilt.
+        events:
+          type: integer
+          format: int64
+          description: How many events were replayed.
+        seq:
+          type: integer
+          format: int64
+          description: Seq of the last event replayed. The read models now reflect the log up to here.
+    AskKind:
+      type: string
+      enum: [text, choice, approve, wake]
+      x-enum-varnames: [AskKindText, AskKindChoice, AskKindApprove, AskKindWake]
+      description: |
+        `text`: answered with free text. `choice`: one of `options`. `approve`: approve or deny. `wake`: may an agent
+        wake up (created by the hub for request_wake; approve, approve_talk for work, or deny).
+    AskState:
+      type: string
+      enum: [open, answered, expired, cancelled]
+      x-enum-varnames: [AskStateOpen, AskStateAnswered, AskStateExpired, AskStateCancelled]
+      description: |
+        `open` until one of the people asked answers it (`answered`), its deadline passes (`expired`) or its
+        question message is deleted (`cancelled`).
+    WakeMode:
+      type: string
+      enum: [talk, work]
+      x-enum-varnames: [WakeModeTalk, WakeModeWork]
+      description: "`talk`: a read-only session. `work`: a session that may change code (ADR-0008)."
+    WakeRule:
+      type: string
+      enum: [auto, ask_owner, deny]
+      x-enum-varnames: [WakeRuleAuto, WakeRuleAskOwner, WakeRuleDeny]
+      description: "`auto`: wake without asking. `ask_owner`: ask the owner first. `deny`: don't wake."
+    Ask:
+      type: object
+      description: A question that waits for a person's answer (ADR-0008). Its question is also a message in a thread.
+      additionalProperties: false
+      required: [id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, channel_id, created_at]
+      properties:
+        id:
+          type: string
+          description: "`ask_…`"
+        kind:
+          $ref: "#/components/schemas/AskKind"
+        state:
+          $ref: "#/components/schemas/AskState"
+        question:
+          type: string
+          description: Empty once its question message is deleted (its text is removed with it).
+        options:
+          type: array
+          description: The answers it takes; empty for `text`, and once its question message is deleted.
+          items:
+            type: string
+        asked_by:
+          $ref: "#/components/schemas/Actor"
+        asked_for:
+          type: array
+          description: The people who may answer.
+          items:
+            $ref: "#/components/schemas/Actor"
+        message_id:
+          type: string
+          description: The question, posted as a message.
+        thread_id:
+          type: string
+          description: The thread it was asked in (its root message's id).
+        channel_id:
+          type: string
+          description: The space (`spc_…`) of that thread, a channel or a direct conversation.
+        expires_at:
+          type: [string, "null"]
+          format: date-time
+          description: When it expires unanswered; null for never.
+        answer:
+          type: [string, "null"]
+          description: The answer, once answered.
+        answered_by:
+          $ref: "#/components/schemas/Actor"
+          description: Who answered, once answered.
+        answered_at:
+          type: [string, "null"]
+          format: date-time
+        wake:
+          $ref: "#/components/schemas/AskWakeContext"
+        consequence:
+          type: [string, "null"]
+          description: What happens when it is approved or chosen, as the asker put it; for wake asks, as the hub says it. Null without one, and once its question message is deleted.
+        irreversible:
+          type: boolean
+          description: Answering it (other than deny) can't be undone; clients ask for a confirmation first.
+        created_at:
+          type: string
+          format: date-time
+    AskWakeContext:
+      type: object
+      description: Wake asks only. What waking the agent is about.
+      additionalProperties: false
+      required: [agent, mode, item_id, thread_id, trigger_author]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        item_id:
+          type: string
+          description: The inbox item (`inb_…`) in the agent's inbox that would wake it.
+        thread_id:
+          type: string
+          description: The thread that item is in.
+        trigger_author:
+          $ref: "#/components/schemas/Actor"
+    CreateAskRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, question, for]
+      properties:
+        kind:
+          type: string
+          enum: [text, choice, approve]
+          x-enum-varnames: [CreateAskKindText, CreateAskKindChoice, CreateAskKindApprove]
+        question:
+          type: string
+          minLength: 1
+          maxLength: 4000
+        for:
+          type: array
+          minItems: 1
+          maxItems: 10
+          description: Handles of the people asked (`anna`); people only, not yourself.
+          items:
+            type: string
+        thread_id:
+          type: string
+          description: Any message in the thread to ask in. Without it, the question starts a thread in your direct conversation with the people asked.
+        options:
+          type: array
+          maxItems: 8
+          description: "`choice` only: 2–8 options to choose from."
+          items:
+            type: string
+        expires_in:
+          type: integer
+          minimum: 60
+          maximum: 2592000
+          description: Seconds until it expires unanswered. Without it, it never expires.
+        consequence:
+          type: string
+          minLength: 1
+          maxLength: 300
+          description: "`approve` and `choice` only: what happens when it is approved or chosen, in one line, shown on its approval card as your words."
+        irreversible:
+          type: boolean
+          description: "`approve` and `choice` only: the answer (approve, or any choice) can't be undone, so the approval card asks for a confirmation first."
+    AnswerAskRequest:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Free text for `text` asks, otherwise one of the ask's `options`.
+    RequestWakeRequest:
+      type: object
+      additionalProperties: false
+      required: [item_id, mode]
+      properties:
+        item_id:
+          type: string
+          description: An item (`inb_…`) in the agent's inbox.
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+    WakeRequest:
+      type: object
+      description: An agent's request to wake up, and what its policy decided (ADR-0008).
+      additionalProperties: false
+      required: [id, agent, item_id, thread_id, mode, decision, reason, created_at]
+      properties:
+        id:
+          type: string
+          description: "`wak_…`"
+        agent:
+          $ref: "#/components/schemas/Actor"
+        item_id:
+          type: string
+        thread_id:
+          type: string
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        decision:
+          $ref: "#/components/schemas/WakeRule"
+        reason:
+          type: string
+          enum: [own_trigger, policy, sender_not_allowed, no_owner, agent_loop_limit, agent_budget_exceeded]
+          x-enum-varnames: [WakeRequestReasonOwnTrigger, WakeRequestReasonPolicy, WakeRequestReasonSenderNotAllowed, WakeRequestReasonNoOwner, WakeRequestReasonAgentLoopLimit, WakeRequestReasonAgentBudgetExceeded]
+          description: |
+            `own_trigger`: the owner or the agent wrote it (#68). `policy`: the policy's rule for the mode.
+            `sender_not_allowed`: the policy doesn't take wake-ups from this sender. `no_owner`: nobody to ask.
+            `agent_loop_limit` / `agent_budget_exceeded` (#95): the agent's answer would be over its hop limit or its
+            thread budget, so it isn't woken.
+        ask:
+          $ref: "#/components/schemas/Ask"
+          description: With `ask_owner`, the wake ask as it is now.
+        created_at:
+          type: string
+          format: date-time
+    AgentPolicy:
+      type: object
+      description: An agent's wake policy (ADR-0008).
+      additionalProperties: false
+      required: [agent, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, max_agent_hops, agent_thread_budget, updated_at]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        anyone_may_wake:
+          type: boolean
+          description: Whether anyone in the org may wake the agent (default), or only `allowed_senders`. You always may.
+        allowed_senders:
+          type: array
+          items:
+            $ref: "#/components/schemas/Actor"
+        wake_talk:
+          $ref: "#/components/schemas/WakeRule"
+        wake_work:
+          $ref: "#/components/schemas/WakeRule"
+        away_cover:
+          type: boolean
+          description: Answer in talk mode while you are away. Off until you turn it on.
+        max_agent_hops:
+          type: integer
+          description: |
+            Loop guard (#95): the highest `hop` your agent may post at; agents answering each other stop there. Default 4.
+        agent_thread_budget:
+          type: integer
+          description: |
+            Loop guard (#95): how many agent messages a thread may get within an hour without a person's message in
+            between before your agent may post no more there. Default 20.
+        updated_at:
+          type: [string, "null"]
+          format: date-time
+          description: When you last changed it; null while it has the defaults.
+    SetAgentPolicyRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        anyone_may_wake:
+          type: boolean
+        allowed_senders:
+          type: array
+          maxItems: 100
+          description: Handles who may wake the agent; only with `anyone_may_wake` false.
+          items:
+            type: string
+        wake_talk:
+          $ref: "#/components/schemas/WakeRule"
+        wake_work:
+          $ref: "#/components/schemas/WakeRule"
+        away_cover:
+          type: boolean
+        max_agent_hops:
+          type: integer
+          minimum: 1
+          maximum: 20
+        agent_thread_budget:
+          type: integer
+          minimum: 1
+          maximum: 1000
+
+    ThreadSessionState:
+      type: string
+      enum: [starting, working, waiting, idle, ended]
+      x-enum-varnames: [ThreadSessionStateStarting, ThreadSessionStateWorking, ThreadSessionStateWaiting, ThreadSessionStateIdle, ThreadSessionStateEnded]
+      description: |
+        `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
+        e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
+    ThreadSession:
+      type: object
+      description: A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
+      additionalProperties: false
+      required: [id, agent, thread_id, harness, resume_id, mode, state, holder, held_until, repo, runner_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`ses_…`"
+        agent:
+          $ref: "#/components/schemas/Actor"
+        thread_id:
+          type: string
+          description: The thread (its root message's id).
+        harness:
+          type: string
+          description: The harness that runs it, e.g. `pi` or `claude-code`.
+        resume_id:
+          type: string
+          description: The harness's own session id, to resume it (`pi --session-id`, `claude --resume`).
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        state:
+          $ref: "#/components/schemas/ThreadSessionState"
+        holder:
+          type: [string, "null"]
+          description: The process that holds it (runs it) until `held_until`; null when nobody does.
+        held_until:
+          type: [string, "null"]
+          format: date-time
+          description: When the hold expires unless renewed; after that anyone may take it.
+        repo:
+          type: [string, "null"]
+          description: The repo the session works in, as a normalised remote (`github.com/acme/web-app`); null when
+            it was started without one.
+        runner_id:
+          type: [string, "null"]
+          description: |
+            The runner that started it (`run_…`), whose machine holds the harness session; null when it was started
+            with another agent token. While that runner is connected, the thread's items go to it (next_inbox_item).
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+          description: When it was last held, released or reported on.
+    StartThreadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [thread_id, harness, resume_id, mode, holder]
+      properties:
+        thread_id:
+          type: string
+          description: Any message in the thread; the session is bound to the thread.
+        harness:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9-]{0,31}$"
+          description: The harness that runs it, e.g. `pi` or `claude-code`.
+        resume_id:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: The harness's session id you start it with.
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        hold_seconds:
+          $ref: "#/components/schemas/ThreadSessionHoldSeconds"
+        repo:
+          type: string
+          maxLength: 200
+          description: |
+            The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+            ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
+            otherwise.
+    HoldThreadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [holder, state]
+      properties:
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        state:
+          type: string
+          enum: [starting, working, waiting, idle]
+          x-enum-varnames: [HoldThreadSessionStateStarting, HoldThreadSessionStateWorking, HoldThreadSessionStateWaiting, HoldThreadSessionStateIdle]
+          description: The session's state while you hold it.
+        hold_seconds:
+          $ref: "#/components/schemas/ThreadSessionHoldSeconds"
+    ReleaseThreadSessionRequest:
+      type: object
+      additionalProperties: false
+      required: [state]
+      properties:
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        state:
+          type: string
+          enum: [idle, ended]
+          x-enum-varnames: [ReleaseThreadSessionStateIdle, ReleaseThreadSessionStateEnded]
+          description: "`idle`: resumable. `ended`: the thread's next wake-up starts a new session."
+    ThreadSessionHolder:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+    ThreadSessionHoldSeconds:
+      type: integer
+      minimum: 30
+      maximum: 3600
+      default: 300
+      description: How long the hold lasts unless renewed.
+    RunnerPresence:
+      type: string
+      enum: [working, idle, offline]
+      x-enum-varnames: [RunnerPresenceWorking, RunnerPresenceIdle, RunnerPresenceOffline]
+      description: "`working`: connected, running a turn. `idle`: connected. `offline`: not connected."
+    Runner:
+      type: object
+      description: A machine that runs an agent's sessions (ADR-0006), registered by its owner with a public key.
+      additionalProperties: false
+      required: [id, agent_id, name, presence, presence_changed_at, harnesses, repos, registered_at, last_seen_at]
+      properties:
+        id:
+          type: string
+          description: "`run_…`"
+        agent_id:
+          type: string
+          description: The agent it runs sessions for.
+        name:
+          type: string
+          description: e.g. "hub daemon on anna-mbp".
+        presence:
+          $ref: "#/components/schemas/RunnerPresence"
+        presence_changed_at:
+          type: string
+          format: date-time
+        harnesses:
+          type: array
+          items:
+            type: string
+          description: The harnesses it can run, e.g. `claude-code`, `pi`.
+        repos:
+          type: array
+          items:
+            type: string
+          description: Its repos, as normalised remotes (`github.com/acme/web-app`); never local paths (ADR-0013).
+        registered_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: [string, "null"]
+          format: date-time
+          description: When it last used one of its tokens; null if never.
+    RegisterRunnerRequest:
+      type: object
+      additionalProperties: false
+      required: [public_key]
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          description: The machine, e.g. "hub daemon on anna-mbp". Defaults to "runner".
+        public_key:
+          type: string
+          description: The runner's Ed25519 public key (32 bytes), base64url without padding.
+    RunnerTokenRequest:
+      type: object
+      additionalProperties: false
+      required: [assertion]
+      properties:
+        assertion:
+          type: string
+          maxLength: 2048
+          description: The signed assertion (a compact JWT, see create_runner_token).
+    RunnerStatusRequest:
+      type: object
+      additionalProperties: false
+      required: [presence]
+      properties:
+        presence:
+          $ref: "#/components/schemas/RunnerPresence"
+        harnesses:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+          description: The harnesses it can run. Omit to keep what it reported before.
+        repos:
+          type: array
+          maxItems: 200
+          items:
+            type: string
+          description: Its repos as normalised remotes. Omit to keep what it reported before.
+    AgentPresence:
+      type: object
+      additionalProperties: false
+      required: [agent_id, presence, since]
+      properties:
+        agent_id:
+          type: string
+        presence:
+          $ref: "#/components/schemas/RunnerPresence"
+        since:
+          type: [string, "null"]
+          format: date-time
+          description: When it last changed; null for an agent that never had a runner.
+  parameters:
+    ThreadSessionId:
+      name: session_id
+      in: path
+      required: true
+      description: Thread session id (`ses_…`).
+      schema:
+        type: string
+    AskId:
+      name: ask_id
+      in: path
+      required: true
+      description: Ask id (`ask_…`).
+      schema:
+        type: string
+    InboxItemId:
+      name: item_id
+      in: path
+      required: true
+      description: Inbox item id (`inb_…`).
+      schema:
+        type: string
+    UserRef:
+      name: user
+      in: path
+      required: true
+      description: A person's id (`usr_…`) or handle (`bob`).
+      schema:
+        type: string
+    ChannelRef:
+      name: channel
+      in: path
+      required: true
+      description: Channel id (`spc_…`) or name (`dev`).
+      schema:
+        type: string
+    ConversationId:
+      name: conversation_id
+      in: path
+      required: true
+      description: Direct conversation id (`spc_…`).
+      schema:
+        type: string
+    ThreadId:
+      name: thread_id
+      in: path
+      required: true
+      description: Id of any message in the thread (usually the root).
+      schema:
+        type: string
+    Harness:
+      name: Hub-Harness
+      in: header
+      required: false
+      description: The agent harness making the request, for provenance (e.g. `claude-code`).
+      schema:
+        type: string
+        maxLength: 64
+    Trigger:
+      name: Hub-Trigger
+      in: header
+      required: false
+      description: |
+        Agents only: the message (`msg_…`) this write reacts to, e.g. the one `hub daemon` woke the session for
+        (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
+        lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
+      schema:
+        type: string
+        maxLength: 64
+    SessionLabel:
+      name: Hub-Session-Label
+      in: header
+      required: false
+      description: A short label for the agent session, for provenance.
+      schema:
+        type: string
+        maxLength: 200
+    Repo:
+      name: Hub-Repo
+      in: header
+      required: false
+      description: |
+        The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+        ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+        it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+      schema:
+        type: string
+        maxLength: 200
+    MessageId:
+      name: message_id
+      in: path
+      required: true
+      description: Message id (`msg_…`).
+      schema:
+        type: string
+    IfMatch:
+      name: If-Match
+      in: header
+      required: true
+      description: |
+        The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+        since (optimistic concurrency, ADR-0016).
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 20
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 255
+    After:
+      name: after
+      in: query
+      required: false
+      description: Cursor from a previous page's `next_cursor`.
+      schema:
+        type: string
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 200
+        default: 50
+
+  examples:
+    AskWake:
+      value:
+        id: ask_01jd7k6n9fexbr5q2w8y3zt4hd
+        kind: wake
+        state: answered
+        question: "May I wake up to work on it in work mode (may change code)? Bob (@bob) wrote to me in thread msg_01jd7k6n9fexbr5q2w8y3zt4hq."
+        options: [approve, approve_talk, deny]
+        asked_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        asked_for:
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+            handle: anna
+            display_name: Anna
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4he
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hf
+        expires_at: "2026-12-02T10:31:00Z"
+        answer: approve_talk
+        answered_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        answered_at: "2026-12-01T10:40:00Z"
+        wake:
+          agent:
+            type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          mode: work
+          item_id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          trigger_author:
+            type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+        created_at: "2026-12-01T10:31:00Z"
+    AgentPolicyDefaults:
+      value:
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        anyone_may_wake: true
+        allowed_senders: []
+        wake_talk: ask_owner
+        wake_work: ask_owner
+        away_cover: false
+        max_agent_hops: 4
+        agent_thread_budget: 20
+        updated_at: null
+    InboxItemDelivered:
+      value:
+        id: inb_01jd7k6n9fexbr5q2w8y3zt4hv
+        kind: reply
+        state: delivered
+        recipient:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        message:
+          id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+          author:
+            type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+          body: Yes, the backfill finished this morning.
+          version: 1
+          created_at: "2026-12-01T10:12:00Z"
+        created_at: "2026-12-01T10:12:00Z"
+        updated_at: "2026-12-01T10:12:05Z"
+        lease_expires_at: "2026-12-01T10:17:05Z"
+    ChannelDev:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        name: dev
+        topic: Building the hub with the hub
+        created_by:
+          type: user
+          id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+          handle: anna
+          display_name: Anna
+        created_at: "2026-12-01T10:00:00Z"
+        last_activity_at: "2026-12-01T10:05:00Z"
+        member_count: 3
+        is_member: true
+    ReplyWithFactsCard:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hw
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        body: "PR is up for #13: green, ready for review."
+        cards:
+          - type: facts
+            version: 1
+            data:
+              title: Pull request
+              rows:
+                - label: PR
+                  value: "#42 agent CLI"
+                  link: https://github.com/acme/web-app/pull/42
+                - label: Checks
+                  value: all green
+            text: |-
+              Pull request
+                PR      #42 agent CLI (https://github.com/acme/web-app/pull/42)
+                Checks  all green
+        via:
+          harness: claude-code
+          label: "#13 agent CLI"
+        version: 1
+        created_at: "2026-12-01T10:20:00Z"
+    EditedStatusMessage:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hs
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        body: "#87 edit messages: done, PR #92 is up."
+        cards:
+          - type: status
+            version: 1
+            data:
+              title: "#87 edit messages"
+              state: done
+              link:
+                label: "PR #92"
+                url: https://github.com/acme/web-app/pull/92
+            text: "done · #87 edit messages\n  PR #92 (https://github.com/acme/web-app/pull/92)"
+        via:
+          harness: claude-code
+          label: "#87 edit messages"
+        version: 3
+        created_at: "2026-12-01T10:05:00Z"
+        edited_at: "2026-12-01T11:40:00Z"
+    RootMessage:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        author:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        body: Starting on #13 (agent CLI). Will post when the PR is up.
+        via:
+          harness: claude-code
+          label: "#13 agent CLI"
+        version: 1
+        created_at: "2026-12-01T10:05:00Z"
+    Thread:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        kind: channel
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        channel_name: dev
+        root:
+          id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+          author:
+            type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          body: Starting on #13 (agent CLI). Will post when the PR is up.
+          created_at: "2026-12-01T10:05:00Z"
+        reply_count: 2
+        last_activity_at: "2026-12-01T10:20:00Z"
+    DirectWithBob:
+      value:
+        id: spc_01jd7k6n9fexbr5q2w8y3zt4hr
+        participants:
+          - type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          - type: user
+            id: usr_01jd7k6n9fexbr5q2w8y3zt4hs
+            handle: bob
+            display_name: Bob
+        created_by:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        created_at: "2026-12-01T10:00:00Z"
+
+    ThreadSessionHeld:
+      value:
+        id: ses_01jd7k6n9fexbr5q2w8y3zt4hd
+        agent:
+          type: agent
+          id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+          handle: anna/agent
+          display_name: Anna's agent
+        thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        harness: claude-code
+        resume_id: 3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93
+        mode: talk
+        state: working
+        holder: hub-daemon@annas-laptop/4711
+        held_until: "2026-12-01T10:33:00Z"
+        repo: github.com/acme/web-app
+        runner_id: run_01jd7k6n9fexbr5q2w8y3zt4hr
+        created_at: "2026-12-01T10:31:00Z"
+        updated_at: "2026-12-01T10:31:00Z"
+  responses:
+    Problem:
+      description: An error, as RFC 9457 problem details.
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+          example:
+            type: about:blank
+            title: Not Found
+            status: 404
+            code: not_found
+            detail: No route for GET /v1/nope.
+            hint: See GET /v1/openapi.json for the available operations.
+            request_id: ec29fb2fd701c745166719de
