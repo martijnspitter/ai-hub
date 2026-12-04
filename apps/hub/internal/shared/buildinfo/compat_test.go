@@ -8,14 +8,19 @@ func TestAPICompatible(t *testing.T) {
 		want        bool
 	}{
 		{"0.1.0", "0.1.0", true},
-		{"0.1.0", "0.1.3", true}, // older patch before 1.0: additive changes only
+		{"0.1.0", "0.1.3", true}, // older patch: additive changes only
 		{"0.1.3", "0.1.0", true},
-		{"0.1.0", "0.2.0", false}, // before 1.0 the minor version breaks
-		{"0.2.0", "0.1.0", false},
+		{"0.1.0", "0.2.0", true},  // the previous minor before 1.0 is inside the window
+		{"0.2.0", "0.1.0", false}, // a client newer than the hub: upgrade the hub first
+		{"0.1.0", "0.3.0", false}, // two minors back is outside it
+		{"0.0.9", "0.1.0", true},
 		{"1.0.0", "1.4.2", true},
-		{"1.4.2", "1.0.0", true},
-		{"1.0.0", "2.0.0", false},
-		{"0.1.0", "1.0.0", false},
+		{"1.4.2", "1.0.0", true}, // additive: minors never matter from 1.0
+		{"1.4.2", "2.0.0", true}, // the previous major is inside the window
+		{"1.0.0", "3.0.0", false},
+		{"2.0.0", "1.0.0", false},
+		{"1.0.0", "0.9.0", false},
+		{"0.9.0", "1.0.0", false}, // a 1.0 hub doesn't serve any 0.x
 		{"", "0.1.0", false},
 		{"0.1", "0.1.0", false},
 		{"0.1.0-rc1", "0.1.0", false},
@@ -53,6 +58,24 @@ func TestIsRelease(t *testing.T) {
 	for v, want := range map[string]bool{"v0.1.0": true, "1.2.3": true, "dev": false, "v0.1.0-3-gabc123": false, "v0.1.0-dirty": false, "": false} {
 		if got := IsRelease(v); got != want {
 			t.Errorf("IsRelease(%q) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+func TestAPIBehind(t *testing.T) {
+	for _, tc := range []struct {
+		client, hub string
+		want        bool
+	}{
+		{"0.2.0", "0.2.5", false},
+		{"0.1.9", "0.2.0", true},
+		{"0.3.0", "0.2.0", false}, // not served at all
+		{"1.0.0", "1.3.0", false}, // same generation
+		{"1.9.0", "2.0.0", true},
+		{"junk", "0.2.0", false},
+	} {
+		if got := APIBehind(tc.client, tc.hub); got != tc.want {
+			t.Errorf("APIBehind(%q, %q) = %v, want %v", tc.client, tc.hub, got, tc.want)
 		}
 	}
 }

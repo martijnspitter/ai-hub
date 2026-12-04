@@ -25,3 +25,7 @@ as `<version>` and `<major>.<minor>` (and `latest`). Every pull request runs the
 
 Versions: both binaries' version is the tag. The API version is `info.version` in `packages/api/openapi.yaml`, bumped by the
 changes themselves (`packages/api/AGENTS.md`); clients send it as `Hub-Client-Version`, and a hub refuses incompatible ones.
+
+**Upgrading a hub: the server first, then the clients.** `hub-server` (or the image) serves its own API version and the
+previous one, so clients one version behind keep working while people upgrade (`hub` warns that it is older); a client
+newer than the hub, or two versions behind, is refused (`client_incompatible`, exit code 12). See `RELEASING.md`.

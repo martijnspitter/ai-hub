@@ -41,6 +41,15 @@ Its permissions are `contents: read`, except the `publish` job (`contents: write
 
 A broken release is not fixed by moving the tag: cut the next patch.
 
+## Upgrade order
+Whoever runs a hub upgrades the **server first, then the clients** (`hub`, the web app comes with the server). The hub
+serves its own API version and the previous one (minor before 1.0, major from 1.0; ADR-0032 point 3), so clients one
+version behind keep working while people upgrade; a client *newer* than the hub is refused, which is why the order
+matters. A client two versions behind is refused too (409 `client_incompatible`, exit code 12 for the CLI; the hint names
+the version to install). `hub version` and `hub info` show both sides, and the CLI warns when it is older than the hub.
+To step over several breaking versions, upgrade the server one release at a time, or accept that old clients must be
+reinstalled (`deploy/install.sh --version`).
+
 ## Trying it without releasing
 - `make dist` (`VERSION=v0.0.0-dryrun`) builds the release files into `dist/` without publishing.
 - `make release-notes VERSION=v0.0.0-dryrun TO=origin/main` prints the notes.

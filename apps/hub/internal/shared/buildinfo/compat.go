@@ -5,9 +5,14 @@ import (
 	"strings"
 )
 
-// APICompatible reports whether a client built against API version client can talk to a hub serving API version
-// hub (get_server_info, `ServerInfo.api_version`): the same major version, and before 1.0 also the same minor
-// version. A version that isn't X.Y.Z is incompatible.
+// APICompatible reports whether a hub serving API version hub accepts a client built against API version client
+// (get_server_info, `ServerInfo.api_version`; ADR-0032 point 3): the hub's own version and the previous one. Before
+// 1.0 "previous" is the previous minor (0.2.x accepts 0.2.y and 0.1.y), from 1.0 the previous major (2.x accepts 1.y
+// and 2.y). A client newer than the hub is never accepted (upgrade the hub first), and neither is a version that
+// isn't X.Y.Z. Patch and, from 1.0, minor versions are additive, so they never matter.
+//
+// The hub-server and the hub CLI both use this one rule. A major 0 client is outside a 1.x hub's window: the last
+// 0.y a 1.0 hub should still serve isn't knowable here.
 func APICompatible(client, hub string) bool {
 	c, ok := parseRelease(client)
 	if !ok {
@@ -17,10 +22,25 @@ func APICompatible(client, hub string) bool {
 	if !ok {
 		return false
 	}
-	if c[0] != h[0] {
-		return false
+	if h[0] == 0 {
+		return c[0] == 0 && (c[1] == h[1] || c[1]+1 == h[1])
 	}
-	return c[0] > 0 || c[1] == h[1]
+	return c[0] == h[0] || (c[0] > 0 && c[0]+1 == h[0])
+}
+
+// APIBehind reports whether client speaks an earlier API generation than hub, one the hub still serves: the case
+// where the hub shapes requests and answers for the previous version (packages/api/AGENTS.md, "Making a breaking
+// change"). A generation is the minor version before 1.0 and the major version from then on.
+func APIBehind(client, hub string) bool {
+	return APICompatible(client, hub) && generation(client) != generation(hub)
+}
+
+func generation(v string) [2]int {
+	r, _ := parseRelease(v)
+	if r[0] == 0 {
+		return [2]int{0, r[1]}
+	}
+	return [2]int{r[0], 0}
 }
 
 // Older reports whether version a is older than version b. Both must be releases (X.Y.Z, optionally with a leading

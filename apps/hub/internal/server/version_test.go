@@ -3,6 +3,7 @@ package server_test
 import (
 	"context"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -65,6 +66,14 @@ func TestIncompatibleClientsAreRefusedBeforeAnyWrite(t *testing.T) {
 	current := versioned(t, base, token, hubAPI, &seen)
 	post(t, current, "dev", "written by a compatible client")
 	post(t, anna, "dev", "written without Hub-Client-Version")
+	// The previous minor (before 1.0) or major (from then on) is inside the window too, a newer client is not.
+	if hub, ok := strings.CutPrefix(hubAPI, "0."); ok {
+		minor, _, _ := strings.Cut(hub, ".")
+		if n, err := strconv.Atoi(minor); err == nil && n > 0 {
+			previous := versioned(t, base, token, "0."+strconv.Itoa(n-1)+".0", new([]client.HubVersions))
+			post(t, previous, "dev", "written by a client of the previous minor")
+		}
+	}
 	if len(seen) != 1 || seen[0].APIVersion != hubAPI {
 		t.Fatalf("hub versions on a compatible request = %+v", seen)
 	}

@@ -2881,10 +2881,12 @@ export interface components {
             /** @description Version of the hub binary. */
             version: string;
             /**
-             * @description Version of this API description (`info.version`), semver. A client built against API version `c` is
-             *     compatible when `c` has the same major version, and before 1.0 also the same minor version (`0.1.x`
-             *     talks to `0.1.y`, not to `0.2.0`). Breaking changes bump the major version (the minor before 1.0),
-             *     additive ones the minor (the patch before 1.0).
+             * @description Version of this API description (`info.version`), semver. The hub serves clients built against its own API
+             *     version and the previous one: a client built against API version `c` is accepted when `c` has the hub's
+             *     major version or, from 1.0, the previous major version; before 1.0, when `c` has the hub's minor version
+             *     or the previous one (a `0.2.x` hub accepts `0.2.y` and `0.1.y`, not `0.3.0` or `0.0.9`). A client newer
+             *     than the hub is never accepted: upgrade the hub first. Breaking changes bump the major version (the minor
+             *     before 1.0), additive ones the minor (the patch before 1.0).
              */
             api_version: string;
             /**

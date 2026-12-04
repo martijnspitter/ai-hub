@@ -22,19 +22,42 @@ Change it first; never hand-write routes or clients.
 ## API version (`info.version`)
 `info.version` is the API version (semver). Clients send the one they were built against as `Hub-Client-Version`,
 and the hub refuses an incompatible one with 409 `client_incompatible` before the operation runs
-(`apps/hub/internal/server/api.go` → `requireCompatibleClient`; the CLI exits with code 12). Compatible means the same major
-version, and before 1.0 also the same minor (`apps/hub/internal/shared/buildinfo.APICompatible`). So, in the PR that makes the change:
+(`apps/hub/internal/server/api.go` → `requireCompatibleClient`; the CLI exits with code 12). The hub serves its own API
+version **and the previous one** (ADR-0032 §3): the same major version, or the previous major from 1.0; before 1.0 the
+same minor or the previous minor. A client newer than the hub is refused (upgrade the hub first). One rule, used by the
+hub and the CLI alike: `apps/hub/internal/shared/buildinfo.APICompatible`. So, in the PR that makes the change:
 - **Breaking** (removing or renaming an operation, field or enum value, a new required input, changed meaning): bump
   the minor while we're at 0.x (`0.1.3` → `0.2.0`), the major from 1.0.
 - **Additive** (a new operation, optional field or enum value clients may ignore): bump the patch at 0.x, the minor from 1.0.
-- A breaking change also **keeps the previous version working** for clients that send it, for at least one release
-  (ADR-0032 §3; the mechanism is #201, not built yet).
+- A breaking change also **keeps the previous version working** for clients that send it: see "Making a breaking change".
 - CI enforces this: `make lint-api-compat` (job `api`) runs oasdiff, pinned in `apps/hub/tools/go.mod`, against the newest
   `v*` tag (while there is none, where the branch left `origin/main`: `git fetch origin main --tags` first) and fails on a breaking change
   unless `info.version` is bumped as above. It lists the changes in the job summary and is part of `make lint`.
 - Update the copy the web app builds with: `apps/web/src/shared/api/api-version.ts` (its test fails until it
   matches). The Go CLI reads the spec.
 - `get_server_info` always answers, whatever the client's version: it's how a refused client learns what to install.
+
+## Making a breaking change
+The previous API version keeps working through **an adapter at the HTTP edge**, so the domain, app services and handlers
+only ever know the current shape (`apps/hub/internal/server/compat.go`, `previousVersion`). In the PR that breaks:
+1. Change `openapi.yaml` and bump `info.version` as above (the oasdiff check, `make lint-api-compat`, demands it).
+2. Write the adapter in `previousVersionAdapters()`: `Matches(method, path)` picks the requests to reshape, `Request`
+   turns the old JSON body into the current one, `Response` turns the current answer (problems included) into the old
+   one. It runs only for clients whose `Hub-Client-Version` is in an earlier generation than the hub's
+   (`buildinfo.APIBehind`: the previous minor before 1.0, the previous major from then on); other clients and other
+   requests pass through unbuffered. Query-string and header changes, or a removed operation, are the adapter's job
+   too: extend `previousVersion` (small, no framework) when a change needs it. `compat_internal_test.go` shows the
+   shape with a fake rename.
+3. **Move the test fixture** (`apps/hub/internal/server/previousapi/openapi.yaml`): replace it with the spec as it was
+   just before your change (`git show <last-commit-of-the-old-version>:packages/api/openapi.yaml`; after a release, the
+   newest `v*` tag's), then `make gen` regenerates the test-only client next to it. `previous_client_test.go` runs that
+   client (post, read, inbox with an agent token) against the current server; it must still pass, so it proves the adapter.
+   `TestPreviousAPIFixtureIsInsideTheWindow` fails when the fixture falls out of the window.
+4. Remove an adapter when the window moves past it: the next breaking change (the version it served is then two
+   generations back and is refused, which the release summary says: `RELEASING.md`).
+Old clients can do what the previous spec says, shaped by the adapter; they can't use anything added since. A change that
+no adapter can express (a changed meaning the old shape can't carry) makes the old version unsupported: say so in the
+release summary instead of faking it.
 
 ## Browser sessions and CSRF (`cookieAuth`)
 The web app authenticates with the `hub_session` cookie (`HttpOnly`, `SameSite=Lax`, `Path=/v1`, `Secure` outside dev

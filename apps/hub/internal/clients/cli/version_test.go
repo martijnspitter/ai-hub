@@ -66,7 +66,7 @@ func TestAnOlderCLIWarnsOncePerCommand(t *testing.T) {
 		{"same", cliVersions{version: "v0.3.0", apiVersion: "0.1.2"}, ""},
 		{"newer", cliVersions{version: "v0.4.0", apiVersion: "0.1.3"}, ""},
 		{"dev build", cliVersions{version: "v0.2.0-3-gabc123", apiVersion: "0.1.2"}, ""},
-		{"incompatible: the hub refuses it instead", cliVersions{version: "v0.1.0", apiVersion: "0.0.9"}, ""},
+		{"incompatible (newer API): the hub refuses it instead", cliVersions{version: "v0.1.0", apiVersion: "0.2.0"}, ""},
 	} {
 		var stderr bytes.Buffer
 		observe := warnWhenOlder(tc.cli, &stderr)
