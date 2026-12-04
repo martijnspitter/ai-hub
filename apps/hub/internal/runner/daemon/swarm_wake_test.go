@@ -189,7 +189,7 @@ func TestStoppingASwarmCleansRenamedBranchWorktrees(t *testing.T) {
 			var dir string
 			eventually(t, "the sub-agent runs in its worktree", func() bool {
 				for _, line := range strings.Split(gitIn(t, cfg.Home, "worktree", "list", "--porcelain"), "\n") {
-					if p, ok := strings.CutPrefix(line, "worktree "); ok && strings.HasPrefix(p, cfg.WorktreeRoot) && swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning {
+					if p, ok := strings.CutPrefix(line, "worktree "); ok && strings.HasPrefix(p, cfg.WorktreeRoot) && strings.HasSuffix(p, swarmOf(t, r.anna, swarm.Id).SubAgents[0].ThreadId[len(swarmOf(t, r.anna, swarm.Id).SubAgents[0].ThreadId)-8:]) {
 						dir = p
 					}
 				}
