@@ -27,7 +27,7 @@ export function HandoffRequestView({ threadId }: { threadId: string }) {
 				<form
 					aria-label={translate("handoffs.form")}
 					onSubmit={handlers.onSubmit}
-					className="absolute top-full right-0 z-10 mt-1 flex w-96 max-w-[90vw] flex-col gap-3 rounded-panel border border-line bg-surface p-4 shadow-lg"
+					className="absolute top-full right-0 z-10 mt-1 flex w-96 max-w-[90vw] flex-col gap-3 rounded-panel border border-line bg-surface p-4 shadow-overlay"
 				>
 					<p className="text-ink-muted text-sm">{translate("handoffs.intro")}</p>
 					{viewModel.agentsStatus === "loading" && (

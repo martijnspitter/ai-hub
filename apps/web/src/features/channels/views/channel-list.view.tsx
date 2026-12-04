@@ -16,7 +16,7 @@ export function ChannelListView() {
 					{viewModel.items.map((item) => (
 						<li key={item.id}>
 							<CommandLink href={paths.channel(item.name)} className="block">
-								<Card className="flex flex-col gap-1 hover:bg-surface-sunken">
+								<Card className="flex flex-col gap-1 hover:bg-hover">
 									<span className="font-medium">{item.label}</span>
 									{item.topic && <span className="text-ink-muted text-sm">{item.topic}</span>}
 								</Card>

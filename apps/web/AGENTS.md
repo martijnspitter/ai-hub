@@ -110,9 +110,16 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   - **New action:** add it to its feature's `actions/`, export the array from the feature's `index.ts`, register it in
     `app/bootstrap.ts`, add its label (`actions.*`) and, for a new context, `keyboard.where.*` + `keyboard-help.mapper.ts`,
     test it in `actions/__tests__/`, run `make gen-actions`.
-- **Design system:** tokens live in `src/app/styles.css` (`@theme`), components use semantic classes (`bg-surface`,
-  `text-ink`, `bg-accent`), never raw palette colours. Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes
-  from any company's design system, theme or branding.
+- **Design system:** the design language is `docs/design/04-design-language.md`. Tokens are three layers (DTCG) in
+  `src/shared/design/tokens.json`; the colours of the light, dark and high-contrast themes are generated in OKLCH from
+  base, accent and contrast by `src/shared/design/theme-generator.ts` (AA by construction, tested). `make gen-tokens`
+  writes `src/app/tokens.generated.css` (a test fails while it is stale); `src/app/styles.css` only imports it and holds
+  the base layer. Components use semantic classes (`bg-surface`, `text-ink`, `bg-accent`, `border-line`), never raw
+  palette colours or `oklch()` literals. The theme is an action (`theme.set`, `theme.cycle`; `features/theme`), kept per
+  browser and applied as `data-theme` on `<html>` (an inline script in `index.html` applies it before paint). Fonts are
+  self-hosted (`app/fonts.css`), icons come from `shared/ui/icon.tsx` (Lucide, the only importer of `lucide-react`).
+  Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes from any company's
+  design system, theme or branding.
 
 ## Adding a feature
 

@@ -9,9 +9,9 @@ export function KeyboardHelpView() {
 	return (
 		<Dialog.Root open={viewModel.open} onOpenChange={handlers.onOpenChange}>
 			<Dialog.Portal>
-				<Dialog.Backdrop className="fixed inset-0 bg-ink/30" />
+				<Dialog.Backdrop className="fixed inset-0 bg-scrim" />
 				<Dialog.Viewport className="fixed inset-0 flex items-start justify-center overflow-y-auto p-4 pt-16">
-					<Dialog.Popup className="flex w-full max-w-lg flex-col gap-4 rounded-panel border border-line bg-surface p-5 text-ink shadow-panel">
+					<Dialog.Popup className="flex w-full max-w-lg flex-col gap-4 rounded-overlay border border-line bg-surface p-5 text-ink shadow-overlay">
 						<header className="flex flex-col gap-1">
 							<Dialog.Title className="font-semibold text-lg">
 								{translate("keyboard.help.title")}
@@ -46,7 +46,7 @@ export function KeyboardHelpView() {
 								</ul>
 							</section>
 						))}
-						<Dialog.Close className="self-end rounded-control border border-line px-3 py-1.5 text-sm hover:bg-surface-sunken">
+						<Dialog.Close className="self-end rounded-control border border-line px-3 py-1.5 text-sm hover:bg-hover">
 							{translate("keyboard.help.close")}
 						</Dialog.Close>
 					</Dialog.Popup>

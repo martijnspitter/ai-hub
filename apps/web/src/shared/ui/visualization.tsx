@@ -21,17 +21,25 @@ type DrawState = "drawing" | "drawn" | "failed" | "refused";
 
 const darkScheme = "(prefers-color-scheme: dark)";
 
+/** The page's colour scheme changes with the OS (system) or with the theme picker (`data-theme` on <html>). */
 function subscribeToColorScheme(onChange: () => void): () => void {
 	const query = window.matchMedia(darkScheme);
 	query.addEventListener("change", onChange);
-	return () => query.removeEventListener("change", onChange);
+	const observer = new MutationObserver(onChange);
+	observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+	return () => {
+		query.removeEventListener("change", onChange);
+		observer.disconnect();
+	};
 }
 
+/** Dark polarity: the dark and high-contrast themes (both dark), or the OS's choice when no theme is picked. */
 function prefersDark(): boolean {
-	return window.matchMedia(darkScheme).matches;
+	const theme = document.documentElement.dataset.theme;
+	return theme === undefined ? window.matchMedia(darkScheme).matches : theme !== "light";
 }
 
-/** Our tokens (`--color-*`, see app/styles.css) as sRGB hex: Mermaid and Vega can't parse oklch(). */
+/** Our tokens (`--color-*`, see app/tokens.generated.css) as sRGB hex: Mermaid and Vega can't parse oklch(). */
 function readTheme(element: HTMLElement, dark: boolean): VisualizationTheme {
 	const style = getComputedStyle(element);
 	const canvas = document.createElement("canvas");
