@@ -115,6 +115,11 @@ const agentSlice = createSlice({
 						}
 					} else if (isEventOfType<RunnerRegisteredPayload>(event, RUNNER_REGISTERED)) {
 						const { runner_id, agent_id, name } = event.payload;
+						// A first runner ends "no runner": its agent's presence is read again.
+						const known = state.presence[agent_id];
+						if (known) {
+							state.presence[agent_id] = { ...known, stale: true };
+						}
 						if (state.runners && agent_id === state.myAgentId) {
 							state.runners[runner_id] = {
 								id: runner_id,
@@ -142,6 +147,10 @@ const agentSlice = createSlice({
 					} else if (isEventOfType<RunnerRevokedPayload>(event, RUNNER_REVOKED)) {
 						if (state.runners) {
 							delete state.runners[event.payload.runner_id];
+						}
+						// The event doesn't name the agent, and its last runner may be gone ("no runner"): read them again.
+						for (const [agentId, known] of Object.entries(state.presence)) {
+							state.presence[agentId] = { ...known, stale: true };
 						}
 					} else if (isEventOfType<ThreadSessionStartedPayload>(event, THREAD_SESSION_STARTED)) {
 						const p = event.payload;

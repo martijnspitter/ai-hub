@@ -27,7 +27,7 @@ export function useAgentPresence(agentId: string, name: string) {
 
 	const ariaLabel = translate("agent.presence.ariaLabel", { name });
 	const viewModel: AgentPresenceViewModel = entry
-		? { status: "ready", ariaLabel, ...presenceViewModel(entry.presence) }
+		? { status: "ready", ariaLabel, ...presenceViewModel(entry.presence, entry.since) }
 		: { status: "loading", ariaLabel };
 	return { viewModel, handlers: {} };
 }

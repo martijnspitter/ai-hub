@@ -19,8 +19,11 @@ const presenceTones: Record<Presence, BadgeTone> = {
 	offline: "neutral",
 };
 
-/** How an agent's presence reads: offline means messages are queued until one of its runners connects. */
-export function presenceViewModel(presence: Presence): PresenceViewModel {
+/**
+ * How an agent's presence reads: offline means messages are queued until one of its runners connects. An offline agent
+ * that never had a runner that isn't revoked (`since` is null) can't wake at all: "offline · no runner" (#167).
+ */
+export function presenceViewModel(presence: Presence, since: string | null): PresenceViewModel {
 	switch (presence) {
 		case "working":
 			return {
@@ -35,6 +38,13 @@ export function presenceViewModel(presence: Presence): PresenceViewModel {
 				hint: translate("agent.presence.idleHint"),
 			};
 		default:
+			if (since === null) {
+				return {
+					label: translate("agent.presence.offlineNoRunner"),
+					tone: presenceTones.offline,
+					hint: translate("agent.presence.offlineNoRunnerHint"),
+				};
+			}
 			return {
 				label: translate("agent.presence.offlineQueued"),
 				tone: presenceTones.offline,
