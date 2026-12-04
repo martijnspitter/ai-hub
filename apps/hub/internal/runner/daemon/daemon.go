@@ -337,6 +337,11 @@ func (d *Daemon) requestWake(ctx context.Context, it client.InboxItem, mode clie
 	case client.WakeRuleDeny:
 		return w, false, nil
 	}
+	if w.Ask == nil && w.Reason == client.WakeRequestReasonNoRunner {
+		// The message is older than the hub still asks the owner about (#167): don't wake for it.
+		d.log.InfoContext(ctx, "not waking: the hub no longer asks the owner about this item", "item", it.Id)
+		return w, false, nil
+	}
 	if w.Ask == nil {
 		return w, false, fmt.Errorf("request_wake: ask_owner without an ask")
 	}

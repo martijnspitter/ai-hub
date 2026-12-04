@@ -109,6 +109,8 @@ An **Owner**'s rules for when their **Agent** may **Wake** without asking, must 
 
 **Wake ask**:
 The **Ask** in which an **Owner** decides whether their **Agent** may **Wake** for someone else's **Message**.
+It exists only for an **Agent** with a **Runner** that isn't revoked: without one the decision waits (reason `no_runner`)
+and becomes a wake ask when a runner asks within 24 hours of the message.
 _Avoid_: wake request, approval request
 
 **Handoff**:

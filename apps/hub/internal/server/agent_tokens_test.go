@@ -188,6 +188,7 @@ func TestAgentTokensActOnlyAsTheAgent(t *testing.T) {
 	annaMe := signedIn.JSON201.Me
 	anna := api(t, base, client.Credentials{Token: signedIn.JSON201.Token})
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	registerRunner(t, anna, "anna's laptop") // the hub asks owners about wake-ups only when the agent has a runner (#167)
 
 	issued, _ := anna.CreateAgentTokenWithResponse(ctx, client.CreateAgentTokenRequest{Name: ptr("pi on anna-mbp")})
 	if r := issued.JSON201; r == nil || !strings.HasPrefix(r.Token, "hubt_") || r.Name != "pi on anna-mbp" || r.TokenType != client.Bearer ||

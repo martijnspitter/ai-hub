@@ -20,6 +20,7 @@ func TestTheHubDecidesWakeUpsAsItemsArrive(t *testing.T) {
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	registerRunner(t, anna, "anna's laptop") // the hub asks only for an agent with a runner (#167)
 	wakeAsks := func() []client.InboxItem {
 		return slices.DeleteFunc(inbox(t, anna), func(it client.InboxItem) bool { return it.Ask == nil || it.Ask.Kind != client.AskKindWake })
 	}

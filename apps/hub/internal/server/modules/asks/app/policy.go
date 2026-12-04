@@ -70,7 +70,7 @@ func (p Policy) decideWake(ctx context.Context, tx pgx.Tx, e eventstore.Recorded
 	if !kernel.HasPrefix(it.RecipientID, "agt") {
 		return nil, nil
 	}
-	events, _, err := p.waker.decide(ctx, tx, it.RecipientID, it.ItemID, domain.ModeTalk, e.OccurredAt)
+	events, _, err := p.waker.decide(ctx, tx, it.RecipientID, it.ItemID, domain.ModeTalk, e.OccurredAt, true)
 	return events, err
 }
 

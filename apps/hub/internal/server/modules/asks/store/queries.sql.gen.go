@@ -643,6 +643,20 @@ func (q *Queries) SetGrantRevoked(ctx context.Context, arg SetGrantRevokedParams
 	return err
 }
 
+const setWakeAsked = `-- name: SetWakeAsked :exec
+UPDATE wake_requests SET ask_id = $2 WHERE id = $1
+`
+
+type SetWakeAskedParams struct {
+	ID    string
+	AskID *string
+}
+
+func (q *Queries) SetWakeAsked(ctx context.Context, arg SetWakeAskedParams) error {
+	_, err := q.db.Exec(ctx, setWakeAsked, arg.ID, arg.AskID)
+	return err
+}
+
 const upsertPolicy = `-- name: UpsertPolicy :exec
 INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at,
                             max_agent_hops, agent_thread_budget)
@@ -733,7 +747,7 @@ func (q *Queries) WakeRequestFor(ctx context.Context, arg WakeRequestForParams) 
 }
 
 const wakesOfItems = `-- name: WakesOfItems :many
-SELECT w.item_id, w.decision, w.ask_id, a.state AS ask_state, a.answer AS ask_answer
+SELECT w.item_id, w.decision, w.reason, w.ask_id, a.state AS ask_state, a.answer AS ask_answer
 FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
 WHERE w.item_id = ANY($1::text[]) AND w.mode = $2
 `
@@ -746,6 +760,7 @@ type WakesOfItemsParams struct {
 type WakesOfItemsRow struct {
 	ItemID    string
 	Decision  string
+	Reason    string
 	AskID     *string
 	AskState  *string
 	AskAnswer *string
@@ -764,6 +779,7 @@ func (q *Queries) WakesOfItems(ctx context.Context, arg WakesOfItemsParams) ([]W
 		if err := rows.Scan(
 			&i.ItemID,
 			&i.Decision,
+			&i.Reason,
 			&i.AskID,
 			&i.AskState,
 			&i.AskAnswer,

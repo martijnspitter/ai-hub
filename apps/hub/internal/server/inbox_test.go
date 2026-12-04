@@ -72,6 +72,8 @@ func TestInboxCollectsMentionsDirectMessagesAndReplies(t *testing.T) {
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
 	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 	carol, _ := signIn(t, base, "carol@acme.test", "Carol", false)
+	registerRunner(t, anna, "anna's laptop") // the hub asks owners about wake-ups only when the agent has a runner (#167)
+	registerRunner(t, bob, "bob's laptop")
 	from := bootstrapSeq(t, anna)
 	annaStream, carolStream := follow(t, anna, from), follow(t, carol, from)
 

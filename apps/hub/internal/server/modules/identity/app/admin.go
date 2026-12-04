@@ -180,6 +180,11 @@ func (TxActors) Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, 
 	return unit(ctx, store.New(tx), actorID)
 }
 
+// HasRunner reports whether the agent has a runner that isn't revoked, read through tx (#167).
+func (TxActors) HasRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error) {
+	return store.New(tx).AgentHasRunner(ctx, agentID)
+}
+
 // Deactivated returns which of these people and agents are deactivated (a deactivated person's personal agent is
 // too), read through tx.
 func (TxActors) Deactivated(ctx context.Context, tx pgx.Tx, ids []string) (map[string]bool, error) {
