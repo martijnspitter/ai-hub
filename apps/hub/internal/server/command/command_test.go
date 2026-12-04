@@ -103,3 +103,16 @@ func TestHealthcheckSucceedsOnlyForAReadyHub(t *testing.T) {
 		t.Fatalf("no hub: %d %q", code, errOut)
 	}
 }
+
+func TestServeWithInvalidConfigExitsWithConfigCode(t *testing.T) {
+	t.Setenv("HUB_DATABASE_URL", "")
+	code, _, errOut := run(t, "serve", "--dev", "--addr", "0.0.0.0:8080")
+	if code != exitcode.Config {
+		t.Fatalf("exit code = %d, want %d (stderr %q)", code, exitcode.Config, errOut)
+	}
+	for _, want := range []string{"database.url is required", "dev mode refuses", "hint:"} {
+		if !strings.Contains(errOut, want) {
+			t.Errorf("stderr missing %q: %q", want, errOut)
+		}
+	}
+}

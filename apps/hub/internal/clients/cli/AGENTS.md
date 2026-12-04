@@ -12,13 +12,10 @@
   which hold only card data, so it renders them with `internal/shared/cards` (the one text renderer).
 - **Text from the hub is sanitized** (`internal/shared/termsafe`, #116): `runWith` wraps stdout and stderr, so control
   characters and bidi controls in what a command prints show visibly (`<U+001B>`, `<U+202E>`). `--json` stdout is
-  data and passes unchanged; `hub-server serve` logs to the raw stderr.
+  data and passes unchanged.
+- **No server code** (ADR-0031): `hub` must not link `internal/server` (depguard + `make lint-boundaries`). `serve`,
+  `healthcheck` and `init` live in `internal/server/command` (`hub-server`); exit codes are in `internal/shared/exitcode`.
 - Tests run commands through `Run(args, stdin, stdout, stderr)` against a real server (`startHub(t)`).
-- **`hub-server init`** (`init.go`) writes a hosted hub's configuration, which holds secrets: questions on stderr, answers
-  on stdin, refused when stdin isn't a terminal; secrets read without echo (`system.readSecret`) and never shown back;
-  the env file is 0600 and never inside a git working tree; the Kubernetes Secret is never printed to a terminal.
-  It validates the answers with the server's own rules (`config.Load`). Tests use fake values that don't look like
-  credentials and must not print them, even in failure messages.
 - **Versions** (`version.go`): `newSession` sends the API version this CLI was built from as `Hub-Client-Version`; an
   incompatible hub refuses with `client_incompatible` (exit code 12), and a CLI older than the hub warns once on
   stderr. `hub info` and `hub login` check `get_server_info` themselves; `hub logout` sends no version, so signing out

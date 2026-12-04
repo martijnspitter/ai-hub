@@ -50,15 +50,11 @@ func TestUnknownCommandIsUsageError(t *testing.T) {
 	}
 }
 
-func TestServeWithInvalidConfigExitsWithConfigCode(t *testing.T) {
-	t.Setenv("HUB_DATABASE_URL", "")
-	code, _, errOut := run(t, "serve", "--dev", "--addr", "0.0.0.0:8080")
-	if code != ExitConfig {
-		t.Fatalf("exit code = %d, want %d (stderr %q)", code, ExitConfig, errOut)
-	}
-	for _, want := range []string{"database.url is required", "dev mode refuses", "hint:"} {
-		if !strings.Contains(errOut, want) {
-			t.Errorf("stderr missing %q: %q", want, errOut)
+// ADR-0031: the server's commands live in hub-server; hub doesn't know them.
+func TestServerCommandsAreNotInHub(t *testing.T) {
+	for _, name := range []string{"serve", "healthcheck", "init"} {
+		if code, _, errOut := run(t, name); code != ExitUsage || !strings.Contains(errOut, "unknown command") {
+			t.Errorf("hub %s: exit code %d, stderr %q; want a usage error", name, code, errOut)
 		}
 	}
 }

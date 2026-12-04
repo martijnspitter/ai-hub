@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/runnerauth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/runnerauth"
 )
 
 // registerRunner registers a runner with a new keypair for the owner behind c (a person token).

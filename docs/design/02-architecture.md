@@ -21,7 +21,8 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 ├── AGENTS.md                 # rules for agents (CLAUDE.md symlinks to it)
 ├── apps/
 │   ├── hub/                  # the Go module (github.com/martijnspitter/ai-hub/apps/hub)
-│   │   ├── cmd/hub/          # single Go binary: serve | daemon | tui | cli commands (D32)
+│   │   ├── cmd/hub/          # client binary: daemon | tui | cli commands (D32, ADR-0031)
+│   │   ├── cmd/hub-server/   # server binary: serve | healthcheck | init (ADR-0031)
 │   │   ├── internal/
 │   │   │   ├── platform/     # cross-cutting infra: config, log, db, eventstore, http, auth, sse, secretguard
 │   │   │   ├── modules/      # one folder per bounded context (§3)
@@ -40,7 +41,11 @@ ai-hub/                       # apps and packages, no monorepo tool: make + the 
 └── docs/                     # exploration, domain model, ADRs
 ```
 
-## 2. Binaries (D32)
+## 2. Binaries (D32, superseded by ADR-0031)
+
+> Since [ADR-0031](../adr/0031-the-server-never-ships-in-the-client.md) there are two binaries: `hub` (CLI, `hub daemon`, `hub tui`) and
+> `hub-server` (`serve`, `healthcheck`, `init`). The proposal below is kept as history; `internal/` is grouped into
+> `server/`, `runner/`, `clients/` and `shared/`, and the paths in the tree above predate that.
 
 **Proposal: one binary `hub`** with subcommands: `hub-server serve` (server + embedded web), `hub daemon` (hubd),
 `hub tui`, and `hub post|read|ask|inbox|tasks …` (CLI).

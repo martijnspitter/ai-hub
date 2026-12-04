@@ -59,7 +59,6 @@ linters:
         server-is-not-a-client:
           files:
             - "**/internal/server/**"
-            - "$all"
             - "!$test"
           deny:
             - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/clients
@@ -70,7 +69,6 @@ linters:
           files:
             - "**/internal/clients/**"
             - "**/internal/runner/**"
-            - "$all"
             - "!$test"
           deny:
             - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server
@@ -80,7 +78,6 @@ linters:
         shared-is-neutral:
           files:
             - "**/internal/shared/**"
-            - "$all"
             - "!$test"
           deny:
             - pkg: github.com/martijnspitter/ai-hub/apps/hub/internal/server

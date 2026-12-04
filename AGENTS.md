@@ -19,7 +19,7 @@ Apps and packages, with no monorepo tool: `make` is the single entry point and t
 
 | Path | What |
 |---|---|
-| `apps/hub/` | the Go module `github.com/martijnspitter/ai-hub/apps/hub`: `cmd/hub`, `internal/`, `migrations/`, `sqlc.yaml`, `tools/` (the Go tools module) |
+| `apps/hub/` | the Go module `github.com/martijnspitter/ai-hub/apps/hub`: `cmd/hub`, `cmd/hub-server`, `internal/`, `migrations/`, `sqlc.yaml`, `tools/` (the Go tools module) |
 | `apps/web/` | the React web app |
 | `packages/api/` | the contract: `openapi.yaml`, `redocly.yaml` |
 | `skills/` | agent skills (`hub skill`); `skills/hub/SKILL.md` is the source |
@@ -67,7 +67,12 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
 9. **No hardcoded user-facing strings** ([ADR-0019](docs/adr/0019-i18n-from-day-one.md)): always `translate(key)`.
 
 ## Backend (Go): [ADR-0014](docs/adr/0014-go-backend-typescript-web-single-binary.md), [ADR-0015](docs/adr/0015-postgres-event-sourced-modular-monolith.md)
-- One binary `hub` (`serve`, `daemon`, `tui`, `init`, CLI commands). Postgres is the only datastore.
+- Two binaries from one module ([ADR-0031](docs/adr/0031-the-server-never-ships-in-the-client.md)): `hub` (CLI, `daemon`, `tui`;
+  what people and agents install) and `hub-server` (`serve`, `healthcheck`, `init`; web app embedded). Postgres is the only datastore.
+- `apps/hub/internal` is grouped by role: `server/` (modules, platform, api, webembed, command), `runner/` (daemon),
+  `clients/` (cli, tui, desktopnotify), `shared/` (pure packages both sides use: cards, runnerauth, termsafe, buildinfo, kernel, apispec,
+  skills, exitcode, the generated client). The `hub` binary must not link server packages: `make lint-boundaries` and depguard
+  enforce it (tests excepted).
 - Event-sourced modular monolith: `apps/hub/internal/server/modules/<module>/{domain,app,store,httpapi}` (see `apps/hub/internal/server/modules/AGENTS.md`).
   - `domain` is pure: no IO, no SQL, no other modules.
   - Modules interact only via events or exported `app` interfaces.
@@ -117,16 +122,16 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make assets` | copy the files the hub embeds (spec, hub skill) into `apps/hub` (gitignored; cheap, copies only) |
 | `make web-add PKG="…"` | add web dependencies (`DEV=1` for devDependencies). Justify every new dependency in the PR description. |
   | `make check` | lint + test, i.e. what CI runs (except e2e). Run before every push. |
-  | `make lint` / `make lint-api` / `make lint-go` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
+  | `make lint` / `make lint-api` / `make lint-go` / `make lint-boundaries` / `make lint-web` / `make lint-migrations` / `make lint-release` | all / Redocly (API rules in `packages/api/redocly.yaml`) / golangci-lint (incl. depguard architecture rules) / Biome + TypeScript (web) / no migration on `main` edited, renamed or deleted / actionlint (workflows) + shellcheck (`deploy/install.sh`) |
   | `make fmt` | format Go (gofumpt, goimports) and web (Biome) |
   | `make test` / `make test-go` / `make test-web` | Go tests (`-race`, integration tests start Postgres via Docker) / Vitest (web) |
   | `make e2e` | Playwright end-to-end tests (builds and previews the web app) |
   | `make gen` | regenerate the Go server (`apps/hub/internal/server/api`), Go client (`apps/hub/internal/shared/client`) and TS types (`apps/web/src/shared/api`) from `packages/api/openapi.yaml`, and the sqlc stores (after `make assets`). Never edit `*.gen.*` files or the embedded copies. |
   | `make gen-check` | fail if generated code differs from what's committed (CI) |
-  | `make build` | web build (copied into `apps/hub/internal/server/webembed`) + `bin/hub` with the web app embedded (`hub-server serve` serves it at `/`) |
-  | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` for macOS/Linux × arm64/amd64, `install.sh`, `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |
+  | `make build` | web build (copied into `apps/hub/internal/server/webembed`) + `bin/hub` (client) and `bin/hub-server` (web app embedded; `hub-server serve` serves it at `/`) |
+  | `make dist` | release files in `dist/` (`VERSION=vX.Y.Z`): `hub` and `hub-server` for macOS/Linux × arm64/amd64, `install.sh` (installs `hub` only), `checksums.txt`. A `v*` tag publishes them (`.github/workflows/release.yml`) |
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
-  | `make dev` | Everything for local use: deps, Postgres, web app, installs `hub` (same build as the server), runs the hub on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`), and the agent's daemon when `HUB_DAEMON_HARNESS` is set |
+  | `make dev` | Everything for local use: deps, Postgres, web app, installs `hub`, builds and runs `hub-server` on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`), and the agent's daemon when `HUB_DAEMON_HARNESS` is set |
   | `make dev-web` | web dev server |
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
   | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |

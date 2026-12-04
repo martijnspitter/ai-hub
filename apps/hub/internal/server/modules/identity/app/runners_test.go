@@ -8,7 +8,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/runnerauth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
@@ -16,6 +15,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/runnerauth"
 )
 
 const hubInstance = "6ad4d4d7-7101-4405-b822-8604a387dd78"
