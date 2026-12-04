@@ -121,3 +121,95 @@ func stopSwarm(t *testing.T, r rig, id string) {
 		t.Fatalf("stop_swarm: %v %s", err, stopped.Body)
 	}
 }
+
+// The wake names the sub-agent that ended, how, and its brief thread (#219), so the lead needn't ask for the status.
+func TestTheLeadWakeNamesTheSubAgentThatEnded(t *testing.T) {
+	r := newRig(t)
+	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start")
+	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
+	swarm, first := leadASwarm(t, r, cfg)
+	eventually(t, "the lead was woken", func() bool { return len(r.turnsIn(t, first.Thread)) >= 2 })
+	sub := swarmOf(t, r.anna, swarm.Id).SubAgents[0]
+	want := "sub-agent 1 done (brief thread " + sub.ThreadId + ")"
+	if p := r.turnsIn(t, first.Thread)[1].Prompt; !strings.Contains(p, want) || !strings.Contains(p, swarm.Id) {
+		t.Fatalf("the wake prompt doesn't say %q:\n%s", want, p)
+	}
+}
+
+func TestTheLeadWakePromptSaysHowEachEnded(t *testing.T) {
+	p := daemon.ClaudeCode.LeadWakePrompt("msg_lead", "spc_1", "", "swm_1", []daemon.EndedSubAgent{
+		{Number: 2, How: "failed", Thread: "msg_b"}, {Number: 3, How: "asked", Thread: "msg_c"},
+	})
+	for _, want := range []string{"sub-agent 2 failed (brief thread msg_b)", "sub-agent 3 asked (brief thread msg_c)"} {
+		if !strings.Contains(p, want) {
+			t.Fatalf("missing %q in %q", want, p)
+		}
+	}
+}
+
+// A lead wake whose turn crashes is tried again, with a pause, up to MaxAttempts times, and the lead is still told
+// which sub-agent ended (#195).
+func TestAFailedLeadWakeIsRetried(t *testing.T) {
+	r := newRig(t)
+	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_WAKE_FAILS=2")
+	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll, cfg.LeadWakeBackoff = gitRepo(t), realTempDir(t), 50*time.Millisecond, 20*time.Millisecond
+	_, first := leadASwarm(t, r, cfg)
+	eventually(t, "the wake was tried until it ran", func() bool { return len(r.turnsIn(t, first.Thread)) >= 4 })
+	turns := r.turnsIn(t, first.Thread)
+	for i := 1; i <= 3; i++ {
+		if !strings.Contains(turns[i].Prompt, "sub-agent 1 done") {
+			t.Fatalf("attempt %d doesn't name the sub-agent: %s", i, turns[i].Prompt)
+		}
+	}
+}
+
+// Retries are bounded: a harness that always crashes on the wake gets MaxAttempts tries, not a storm.
+func TestLeadWakeRetriesAreBounded(t *testing.T) {
+	r := newRig(t)
+	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_WAKE_FAILS=100")
+	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll, cfg.LeadWakeBackoff = gitRepo(t), realTempDir(t), 50*time.Millisecond, 10*time.Millisecond
+	cfg.MaxAttempts = 3
+	_, first := leadASwarm(t, r, cfg)
+	eventually(t, "the first wake and its retries ran", func() bool { return len(r.turnsIn(t, first.Thread)) >= 4 })
+	time.Sleep(700 * time.Millisecond)
+	if n := len(r.turnsIn(t, first.Thread)); n != 4 {
+		t.Fatalf("turns of the lead: %d, want its first plus 3 wakes", n)
+	}
+}
+
+// A sub-agent that switched its worktree to a branch of its own (feat/…) leaves no worktree behind when its swarm
+// stops, if there's nothing to lose; one with uncommitted work is kept (#195).
+func TestStoppingASwarmCleansRenamedBranchWorktrees(t *testing.T) {
+	for _, dirty := range []bool{false, true} {
+		t.Run(map[bool]string{false: "clean", true: "uncommitted work"}[dirty], func(t *testing.T) {
+			r := newRig(t)
+			cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
+			cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
+			swarm, _ := leadASwarm(t, r, cfg)
+			var dir string
+			eventually(t, "the sub-agent runs in its worktree", func() bool {
+				for _, line := range strings.Split(gitIn(t, cfg.Home, "worktree", "list", "--porcelain"), "\n") {
+					if p, ok := strings.CutPrefix(line, "worktree "); ok && strings.HasPrefix(p, cfg.WorktreeRoot) && swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning {
+						dir = p
+					}
+				}
+				return dir != ""
+			})
+			gitIn(t, dir, "branch", "-m", "feat/187-handoffs-web")
+			if dirty {
+				if err := os.WriteFile(filepath.Join(dir, "wip.txt"), []byte("work"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			stopSwarm(t, r, swarm.Id)
+			if dirty {
+				time.Sleep(time.Second)
+				if _, err := os.Stat(dir); err != nil {
+					t.Fatalf("a worktree with uncommitted work was removed: %v", err)
+				}
+				return
+			}
+			eventually(t, "the worktree was removed", func() bool { _, err := os.Stat(dir); return os.IsNotExist(err) })
+		})
+	}
+}

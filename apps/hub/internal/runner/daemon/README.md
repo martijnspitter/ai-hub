@@ -86,7 +86,9 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    When `--home` is a git repo, a work session runs in its own worktree (`<user cache dir>/ai-hub/worktrees`, branch
    `agent/<last 8 characters of the thread id>`); talk sessions use `--home`. At start and after work turns, worktrees of
    threads without a live session or running turn are removed when clean and their branch is merged into HEAD or its
-   upstream is gone.
+   upstream is gone, **whatever the branch is called** (a session may switch to its own), and again when a swarm stops.
+   A worktree with uncommitted changes, or whose branch is unmerged with its upstream still there (unpushed work), is kept
+   and the daemon logs why.
 4. **Settle:** the items are marked done; the session is released `idle`.
 
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
@@ -117,7 +119,9 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
   swarm uses are dropped. Any other requested sub-agent fails with the reason and its swarm stops. Claude Code's talk mode
   also denies `Bash(hub swarm *)`. **Residual risk (ADR-0029, accepted):** an *unisolated* pi talk session has bash and could
   read a running work turn's environment (`HUB_SWARM_KEY`) while that turn runs; `--isolation` closes it.
-- **Waking the lead (#195):** when a sub-agent this daemon ran ends `done` or `failed`, the daemon starts a **work-mode turn of the
+- **Waking the lead (#195, #219):** the wake prompt names which sub-agents ended (number, `done`/`failed`/`asked`, brief thread; `asked`
+  = it ended on a message that ends with `?`). A wake whose turn fails or finds the session held is retried up to `MaxAttempts`
+  times in a row with a doubling pause (`LeadWakeBackoff`, 5s); then the next sub-agent ending wakes the lead again. when a sub-agent this daemon ran ends `done` or `failed`, the daemon starts a **work-mode turn of the
   lead's thread** (queued behind that thread's other turns) with the swarm's own `HUB_SWARM_KEY` again, in a new window (a key holds
   one window per lead turn), so the lead can read its sub-agents' threads and `hub swarm add` more. A sub-agent that needs an answer
   posts its question and ends its turn. The raw key of a swarm is kept only while it works (memory and the 0600 state file) and

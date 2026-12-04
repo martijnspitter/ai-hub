@@ -94,7 +94,19 @@ func run() error {
 		}
 	}
 	subAgent := strings.HasPrefix(turn.SessionLabel, "sub-agent")
-	if os.Getenv("FAKE_HARNESS_SWARM") != "" {
+	crash := false
+	if n, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_WAKE_FAILS")); n > 0 && strings.Contains(turn.Prompt, "A sub-agent of your swarm ended") {
+		// The first n lead wakes crash, as a harness may: a counter file next to the log tells which wake this is.
+		counter := os.Getenv("FAKE_HARNESS_LOG") + ".wakes"
+		seen, _ := os.ReadFile(counter)
+		if err := os.WriteFile(counter, append(seen, 'x'), 0o600); err != nil {
+			return err
+		}
+		if len(seen) < n {
+			crash = true
+		}
+	}
+	if os.Getenv("FAKE_HARNESS_SWARM") != "" && !crash {
 		if err := trySwarm(&turn, subAgent); err != nil {
 			return err
 		}
@@ -111,6 +123,9 @@ func run() error {
 		time.Sleep(d)
 	}
 	code, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_EXIT"))
+	if crash {
+		code = 1
+	}
 	if code == 0 {
 		if err := reply(turn); err != nil {
 			return err

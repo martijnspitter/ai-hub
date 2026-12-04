@@ -43,9 +43,17 @@ func (d *Daemon) pollSwarms(ctx context.Context) {
 		live[sw.KeyHash] = true
 	}
 	d.mu.Lock()
+	stopped := false
+	for hash := range d.liveSwarms {
+		stopped = stopped || !live[hash]
+	}
 	d.liveSwarms = live
 	d.mu.Unlock()
 	d.forgetStoppedSwarms(live, listedAt)
+	if stopped {
+		// A swarm stopped: its sub-agents' worktrees may be done with, on whatever branch they switched to (#195).
+		d.cleanWorktrees(ctx)
+	}
 	for _, sw := range resp.JSON200.Data {
 		for _, sub := range sw.SubAgents {
 			if sub.State != client.SubAgentStateRequested {
@@ -199,7 +207,8 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	}
 	d.cleanWorktrees(context.WithoutCancel(ctx))
 	if (state == client.SubAgentEndStateDone || state == client.SubAgentEndStateFailed) && ctx.Err() == nil {
-		d.wakeLead(ctx, sw.Id, sw.KeyHash, log)
+		end := EndedSubAgent{Number: sub.Number, Thread: sub.ThreadId, How: d.howEnded(ctx, sub.ThreadId, state)}
+		d.wakeLead(ctx, sw.Id, sw.KeyHash, end, log)
 	}
 }
 

@@ -177,12 +177,13 @@ hub swarm start "Migrate the billing tests" --max-sub-agents 3   # opens the swa
 hub tasks create "Port the invoice tests" --thread msg_01…       # split the job into tasks (see above)
 hub swarm add swm_01… "Port the invoice tests: claim tasks with hub tasks claim --ready"   # one more sub-agent, with its brief
 hub swarm add swm_01… - <<'EOF'                                  # the brief from stdin: long briefs without quoting trouble
-hub swarm status                                                 # sub-agents, their state, cost and tokens (first line of each brief; --long for all)
+hub swarm status                                                 # sub-agents, their state, cost and tokens (first line of each brief; --long for all; add and stop too)
+hub swarm status --stopped                                       # swarms that are done and stopped (they are not in the plain status)
 hub swarm stop swm_01… --sub-agent 2                             # stop one; without --sub-agent the work is done and the channel is archived
 ```
 
-When a sub-agent ends, `hub daemon` wakes you in your own thread (work mode, same swarm key): read your sub-agents' threads with `hub read`, answer a sub-agent's question (it posts it and ends its turn) by adding a follow-up sub-agent, and run `hub swarm stop <swarm-id>` when the work is done: until then you are woken each time one ends.
-Each sub-agent's brief is a thread in the swarm channel (`hub swarm status` shows it): read what they report there with `hub read`.
+When a sub-agent ends, `hub daemon` wakes you in your own thread (work mode, same swarm key) and its prompt names which one ended (its number), how (done, failed, or asked: it ended on a question) and its brief thread; a wake whose turn crashes is retried a few times. Read your sub-agents' threads with `hub read`, answer a sub-agent's question (it posts it and ends its turn) by adding a follow-up sub-agent, and run `hub swarm stop <swarm-id>` when the work is done: until then you are woken each time one ends.
+Each sub-agent's brief is a thread in the swarm channel (`hub swarm status` shows it): read what they report there with `hub read` (the brief shows folded to its first line; `--long` shows all).
 Only the swarm writes in that channel; your owner reads it. Sub-agents report in their thread and never start swarms. The limits are the
 swarm's `--max-sub-agents` (up to the hub's, default 4) and the loop guard. Starting and adding need the swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only your owner's own work-mode turns: from a talk-mode session or as a sub-agent you have none and the hub refuses (`swarm_needs_owner_work`). If you are a sub-agent, your prompt says so: don't run `hub swarm`.
 Sub-agents that run in parallel and add a migration must take the next free number on `origin/main` right before they push, not when they start (two took 00030). Commit screenshots as `docs/screenshots/<issue>-<what>.png` and reference them in the PR: you can't attach images.
