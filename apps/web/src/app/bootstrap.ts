@@ -25,6 +25,7 @@ import { registerNotificationsFeature } from "@/features/notifications";
 import { profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { registerSessionFeature } from "@/features/session";
+import { registerSwarmsFeature, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerWorkFeature, workEventTypes } from "@/features/work";
 import { createAppRouter } from "./router";
@@ -54,6 +55,7 @@ export function bootstrapApp() {
 					...inboxEventTypes,
 					...agentEventTypes,
 					...profilesEventTypes,
+					...swarmsEventTypes,
 					...tasksEventTypes,
 					...workEventTypes,
 				],
@@ -75,6 +77,7 @@ export function bootstrapApp() {
 	registerChatFeature(container, bus);
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
+	registerSwarmsFeature(container, bus);
 	registerHandoffsFeature(container, bus);
 	registerTasksFeature(container, bus);
 	registerWorkFeature(container, bus);

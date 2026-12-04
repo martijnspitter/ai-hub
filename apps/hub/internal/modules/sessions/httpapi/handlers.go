@@ -103,6 +103,19 @@ func (h *Sessions) ReleaseThreadSession(ctx context.Context, req api.ReleaseThre
 	return api.ReleaseThreadSession200JSONResponse(toSession(v)), nil
 }
 
+// StopThreadSession implements stop_thread_session (x-person-only).
+func (h *Sessions) StopThreadSession(ctx context.Context, req api.StopThreadSessionRequestObject) (api.StopThreadSessionResponseObject, error) {
+	a, err := auth.RequirePerson(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.Stop(ctx, a, req.Params.IdempotencyKey, req.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	return api.StopThreadSession200JSONResponse(toSession(v)), nil
+}
+
 func seconds(n *int) time.Duration {
 	if n == nil {
 		return 0
@@ -121,6 +134,8 @@ func toSession(v app.SessionView) api.ThreadSession {
 		out.Holder, out.HeldUntil = &holder, s.HeldUntil
 	}
 	out.Repo, out.RunnerId = s.Repo, s.RunnerID
+	// A stop request matters while someone holds the session; a hold that expired took it with it.
+	out.StopRequested = s.StopRequestedAt != nil && v.HeldBy() != ""
 	return out
 }
 

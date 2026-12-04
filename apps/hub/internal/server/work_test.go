@@ -61,7 +61,7 @@ func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 		}
 		running := workItem(t, s, session.Id)
 		if running.Section != client.WorkSectionAgent || running.State != client.WorkStateWorking || running.Title != "@anna/agent fix the flaky sync test" ||
-			running.ThreadId != thread.Id || running.ChannelName != "dev" || running.Stoppable || running.Mode == nil || *running.Mode != client.WakeModeTalk ||
+			running.ThreadId != thread.Id || running.ChannelName != "dev" || !running.Stoppable || running.Mode == nil || *running.Mode != client.WakeModeTalk ||
 			running.Status == nil || running.Status.Type != "status" {
 			t.Fatalf("%s's session item: %+v", who, running)
 		}

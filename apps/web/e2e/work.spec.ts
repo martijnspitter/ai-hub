@@ -37,7 +37,8 @@ const base: WorkItem = {
 	who: [],
 	ask_id: null,
 	session_id: "ses_1",
-	stoppable: false,
+	stoppable: true,
+	stop_requested: false,
 	status: {
 		type: "status",
 		version: 1,
@@ -57,6 +58,7 @@ const idle: WorkItem = {
 	repo: null,
 	session_id: "ses_2",
 	stoppable: true,
+	stop_requested: false,
 	status: null,
 };
 const waitingOn: WorkItem = {
@@ -72,6 +74,7 @@ const waitingOn: WorkItem = {
 	who: [bob],
 	ask_id: "ask_1",
 	session_id: null,
+	stoppable: false,
 	status: null,
 };
 const waitingForMe: WorkItem = {
@@ -118,7 +121,7 @@ test("the home page shows your work in progress by section", async ({ page }) =>
 	await expect(agent.getByRole("listitem").first()).toContainText(
 		"Status: Fix the flaky sync test: working",
 	);
-	await expect(agent.getByRole("button", { name: "Stop session" })).toHaveCount(1);
+	await expect(agent.getByRole("button", { name: "Stop session" })).toHaveCount(2); // a running turn is asked to stop too (#191)
 
 	const waiting = page.getByRole("region", { name: "Waiting on", exact: true });
 	await expect(waiting).toContainText("Which database should the cache use?");
@@ -175,16 +178,16 @@ test("stopping a session asks the hub, and answering opens the thread", async ({
 	const stream = await mockLiveEventStream(page);
 	let items: WorkItem[] = [idle, waitingForMe];
 	await mockWorkStatus(page, () => items);
-	const released: unknown[] = [];
-	await page.route("**/v1/thread-sessions/ses_2/release", (route) => {
-		released.push(route.request().postDataJSON());
+	const stopped: string[] = [];
+	await page.route("**/v1/thread-sessions/ses_2/stop", (route) => {
+		stopped.push(route.request().method());
 		items = [waitingForMe];
 		return route.fulfill({ json: {} });
 	});
 
 	await page.goto("/");
 	await page.getByRole("button", { name: "Stop session" }).click();
-	await expect.poll(() => released).toEqual([{ state: "ended" }]);
+	await expect.poll(() => stopped).toEqual(["POST"]);
 	stream.publish(
 		hubEvent(12, "thread_session.released", "thread_session:ses_2", { session_id: "ses_2" }),
 	);
@@ -206,4 +209,121 @@ test("stopping a session asks the hub, and answering opens the thread", async ({
 		.getByRole("link", { name: "Answer" })
 		.click();
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_one$/);
+});
+
+const swarm: components["schemas"]["Swarm"] = {
+	id: "swm_1",
+	agent: annasAgent,
+	title: "Migrate the billing tests",
+	channel_id: "spc_swarm",
+	state: "working",
+	max_sub_agents: 2,
+	key_hash: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+	sub_agents: [
+		{
+			number: 1,
+			label: "Anna's agent › sub-agent 1",
+			thread_id: "msg_sub1",
+			brief: "Port the invoice tests",
+			state: "running",
+			reason: null,
+			runner_id: "run_1",
+			cost_usd: null,
+			input_tokens: null,
+			output_tokens: null,
+			created_at: "2026-12-01T10:31:00Z",
+			updated_at: "2026-12-01T10:31:05Z",
+		},
+		{
+			number: 2,
+			label: "Anna's agent › sub-agent 2",
+			thread_id: "msg_sub2",
+			brief: "Port the receipt tests",
+			state: "done",
+			reason: null,
+			runner_id: "run_1",
+			cost_usd: null,
+			input_tokens: null,
+			output_tokens: null,
+			created_at: "2026-12-01T10:31:00Z",
+			updated_at: "2026-12-01T10:40:05Z",
+		},
+	],
+	created_at: new Date(Date.now() - 20 * 60_000).toISOString(),
+	updated_at: "2026-12-01T10:40:05Z",
+};
+const claimedAt = new Date(Date.now() - 5 * 60_000).toISOString();
+const leaseEndsAt = new Date(Date.now() + 5 * 60_000).toISOString();
+const bobsClaim = { agent: bob, claimed_at: claimedAt, lease_expires_at: leaseEndsAt };
+const claimed: components["schemas"]["Task"] = {
+	id: "tsk_1",
+	thread_id: "msg_task",
+	channel: "dev",
+	title: "Add the retry column",
+	state: "claimed",
+	ready: false,
+	labels: {},
+	depends_on: [],
+	refs: [],
+	created_by: anna,
+	claim: { ...bobsClaim, agent: annasAgent },
+	evidence: [],
+	created_at: "2026-12-01T10:00:00Z",
+	updated_at: "2026-12-01T10:00:00Z",
+};
+
+test("the home page shows the swarms at work and the tasks your agent holds, and stops a sub-agent", async ({
+	page,
+}) => {
+	await mockLiveEventStream(page);
+	let subAgentState: components["schemas"]["SubAgentState"] = "running";
+	await mockWorkStatus(page, () => [base], {
+		swarms: () => [
+			{
+				...swarm,
+				sub_agents: swarm.sub_agents.map((sub) =>
+					sub.number === 1 ? { ...sub, state: subAgentState } : sub,
+				),
+			},
+		],
+		// Someone else's claim is theirs to show.
+		tasks: () => [claimed, { ...claimed, id: "tsk_2", title: "Bob's task", claim: bobsClaim }],
+	});
+	const stopped: unknown[] = [];
+	await page.route("**/v1/swarms/swm_1/stop", (route) => {
+		stopped.push(route.request().postDataJSON());
+		subAgentState = "stopping";
+		return route.fulfill({ json: swarm });
+	});
+
+	await page.goto("/");
+
+	const swarms = page.getByRole("region", { name: "Swarms" });
+	await expect(swarms).toContainText("Migrate the billing tests");
+	await expect(swarms).toContainText("1 of 2 sub-agents at work");
+	await expect(swarms).toContainText("Anna's agent › sub-agent 1");
+	await expect(swarms).toContainText("Port the invoice tests");
+	await expect(swarms.getByRole("button", { name: "Stop sub-agent" })).toHaveCount(1);
+	await expect(swarms.getByRole("link", { name: "Watch the swarm channel" })).toHaveAttribute(
+		"href",
+		"/swarms/swm_1",
+	);
+	const tasks = page.getByRole("region", { name: "Tasks your agent holds" });
+	await expect(tasks).toContainText("Add the retry column");
+	await expect(tasks).not.toContainText("Bob's task");
+	await page.screenshot({ path: "test-results/work-swarms.png", fullPage: true });
+
+	await swarms.getByRole("button", { name: "Stop sub-agent" }).click();
+	await expect.poll(() => stopped).toEqual([{ sub_agent: 1 }]);
+});
+
+test("a session being stopped says so and can't be stopped twice", async ({ page }) => {
+	await mockLiveEventStream(page);
+	await mockWorkStatus(page, () => [{ ...base, stop_requested: true }]);
+
+	await page.goto("/");
+
+	const agent = page.getByRole("region", { name: "Anna's agent's sessions" });
+	await expect(agent).toContainText("stopping");
+	await expect(agent.getByRole("button", { name: "Stop session" })).toHaveCount(0);
 });

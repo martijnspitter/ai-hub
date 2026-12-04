@@ -6,6 +6,7 @@ import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
 import { AgentProfileView } from "@/features/profiles";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
+import { SwarmChannelView, SwarmSettingsView } from "@/features/swarms";
 import { TaskListView } from "@/features/tasks";
 import { WorkView } from "@/features/work";
 
@@ -114,6 +115,23 @@ const agentRoute = createRoute({
 	component: AgentCockpitView,
 });
 
+// How your agent's swarms run: its models and how many sub-agents may work at once (#191).
+const swarmSettingsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/agent/settings",
+	component: SwarmSettingsView,
+});
+
+// A swarm channel of your agent, read-only (#191).
+const swarmRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/swarms/$swarmId",
+	component: function SwarmRoute() {
+		const { swarmId } = swarmRoute.useParams();
+		return <SwarmChannelView swarmId={swarmId} />;
+	},
+});
+
 // An agent's profile: everyone reads it; its owner can change it (#172).
 const agentProfileRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -148,6 +166,8 @@ const routeTree = rootRoute.addChildren([
 	overviewRoute,
 	inboxRoute,
 	agentRoute,
+	swarmSettingsRoute,
+	swarmRoute,
 	agentProfileRoute,
 	channelTasksRoute,
 ]);

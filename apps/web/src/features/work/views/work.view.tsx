@@ -43,6 +43,51 @@ export function WorkView() {
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
+			<section aria-label={translate("work.swarms.title")} className="flex flex-col gap-2">
+				<h2 className="font-semibold text-lg">{translate("work.swarms.title")}</h2>
+				{viewModel.status === "ready" && viewModel.swarms.length === 0 && (
+					<p className="text-ink-muted text-sm">{translate("work.swarms.empty")}</p>
+				)}
+				<ul className="flex flex-col gap-2">
+					{viewModel.swarms.map((swarm) => (
+						<li
+							key={swarm.id}
+							className="flex flex-col gap-2 rounded-panel border border-line bg-surface p-3"
+						>
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="font-medium">{swarm.title}</span>
+								<span className="text-ink-muted text-sm">{swarm.summary}</span>
+								<span className="text-ink-muted text-sm">{swarm.elapsed}</span>
+							</div>
+							<ul className="flex flex-col gap-1">
+								{swarm.subAgents.map((sub) => (
+									<li key={sub.key} className="flex flex-wrap items-center gap-2 text-sm">
+										<span className="font-medium">{sub.label}</span>
+										<Badge tone={sub.tone}>{sub.stateLabel}</Badge>
+										<span className="text-ink-muted">{sub.brief}</span>
+										{sub.stop && (
+											<Button
+												onClick={() =>
+													sub.stop && handlers.onStopSubAgent(sub.stop.swarmId, sub.stop.number)
+												}
+											>
+												{translate("work.subAgent.stop")}
+											</Button>
+										)}
+									</li>
+								))}
+							</ul>
+							<Link
+								to="/swarms/$swarmId"
+								params={{ swarmId: swarm.id }}
+								className="font-medium text-accent-strong text-sm hover:underline"
+							>
+								{translate("work.swarm.watch")}
+							</Link>
+						</li>
+					))}
+				</ul>
+			</section>
 			{viewModel.sections.map((section) => (
 				<section key={section.section} aria-label={section.title} className="flex flex-col gap-2">
 					<h2 className="font-semibold text-lg">{section.title}</h2>
@@ -83,6 +128,30 @@ export function WorkView() {
 					</ul>
 				</section>
 			))}
+			<section aria-label={translate("work.tasks.title")} className="flex flex-col gap-2">
+				<h2 className="font-semibold text-lg">{translate("work.tasks.title")}</h2>
+				{viewModel.status === "ready" && viewModel.tasks.length === 0 && (
+					<p className="text-ink-muted text-sm">{translate("work.tasks.empty")}</p>
+				)}
+				<ul className="flex flex-col gap-2">
+					{viewModel.tasks.map((task) => (
+						<li
+							key={task.id}
+							className="flex flex-wrap items-center gap-2 rounded-panel border border-line bg-surface p-3"
+						>
+							<span className="font-medium">{task.title}</span>
+							<span className="text-ink-muted text-sm">{task.elapsed}</span>
+							<Link
+								to="/channels/$channel/threads/$threadId"
+								params={{ channel: task.channel, threadId: task.threadId }}
+								className="font-medium text-accent-strong text-sm hover:underline"
+							>
+								{translate("work.open")}
+							</Link>
+						</li>
+					))}
+				</ul>
+			</section>
 		</div>
 	);
 }

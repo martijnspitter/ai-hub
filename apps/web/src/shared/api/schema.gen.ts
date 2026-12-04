@@ -1466,6 +1466,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/me/agent/swarm-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My agent's swarm settings
+         * @description How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+         *     a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+         *     `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+         *     token (hub daemon reads them before it runs a turn) its own.
+         */
+        get: operations["get_swarm_settings"];
+        put?: never;
+        /**
+         * Change my agent's swarm settings
+         * @description Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+         *     starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+         *     Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+         *     on (ADR-0027). Passing what is already there records nothing.
+         */
+        post: operations["set_swarm_settings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/me/agent/policy": {
         parameters: {
             query?: never;
@@ -1715,6 +1745,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/thread-sessions/{session_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stop a session's running turn
+         * @description The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+         *     stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+         *     session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+         *     an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+         *     stop (or keep running) a turn its owner stopped.
+         */
+        post: operations["stop_thread_session"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runners": {
         parameters: {
             query?: never;
@@ -1829,8 +1883,8 @@ export interface paths {
          *     (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
          *     your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
          *     person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
-         *     mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
-         *     stopped (`stoppable`, release_thread_session with `ended`).
+         *     mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+         *     (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
          */
         get: operations["get_work_status"];
         put?: never;
@@ -1925,7 +1979,8 @@ export interface paths {
          * Stop a sub-agent, or the whole swarm
          * @description With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
          *     runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-         *     channel: the work is done. Stopping again changes nothing. Agent tokens only.
+         *     channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+         *     (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
          */
         post: operations["stop_swarm"];
         delete?: never;
@@ -3184,6 +3239,11 @@ export interface components {
              *     with another agent token. While that runner is connected, the thread's items go to it (next_inbox_item).
              */
             runner_id: string | null;
+            /**
+             * @description The owner asked the holder to stop the running turn (stop_thread_session). The holder sees it when it
+             *     renews or reads the session, stops the harness and releases the session `ended`. False once released.
+             */
+            stop_requested: boolean;
             /** Format: date-time */
             created_at: string;
             /**
@@ -3339,8 +3399,10 @@ export interface components {
             /** @description The ask to answer (answer_ask), for asks. */
             ask_id: string | null;
             session_id: string | null;
-            /** @description A session of your agent that no process holds: you may stop it (release_thread_session with `ended`). */
+            /** @description An open session of your agent: you may stop it (stop_thread_session). */
             stoppable: boolean;
+            /** @description You asked the process that runs the session's turn to stop it, and it hasn't yet. */
+            stop_requested: boolean;
             /** @description The latest status card of the thread. */
             status: components["schemas"]["Card"] | null;
         };
@@ -3412,6 +3474,25 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description How an agent's swarms run. Empty and 0 are "not set". */
+        SwarmSettings: {
+            /** @description The model the agent's own turns run on; empty for the daemon's default (`--model`). */
+            model: string;
+            /** @description The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`). */
+            sub_agent_model: string;
+            /** @description How many sub-agents a new swarm may have at work at once; 0 for the hub's limit. */
+            max_sub_agents: number;
+            /** @description The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be. */
+            hub_max_sub_agents: number;
+        };
+        SetSwarmSettingsRequest: {
+            /** @description Empty clears it. */
+            model?: string;
+            /** @description Empty clears it. */
+            sub_agent_model?: string;
+            /** @description 0 clears it; at most the hub's limit. */
+            max_sub_agents?: number;
         };
         StartSwarmRequest: {
             /** @description The job, in a few words. */
@@ -7262,6 +7343,82 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    get_swarm_settings: {
+        parameters: {
+            query?: never;
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_swarm_settings: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "sub_agent_model": "claude-sonnet-4-5",
+                 *       "max_sub_agents": 3
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetSwarmSettingsRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings, changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SwarmSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     get_agent_policy: {
         parameters: {
             query?: never;
@@ -7691,6 +7848,7 @@ export interface operations {
                      *           "held_until": null,
                      *           "repo": "github.com/acme/web-app",
                      *           "runner_id": "run_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "stop_requested": false,
                      *           "created_at": "2026-12-01T10:31:00Z",
                      *           "updated_at": "2026-12-01T10:33:40Z"
                      *         }
@@ -7840,6 +7998,43 @@ export interface operations {
         };
         responses: {
             /** @description The session. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ThreadSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    stop_thread_session: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The session, with the stop requested when a process holds it. */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -8136,7 +8331,8 @@ export interface operations {
                      *           "who": [],
                      *           "ask_id": null,
                      *           "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
-                     *           "stoppable": false,
+                     *           "stoppable": true,
+                     *           "stop_requested": false,
                      *           "status": {
                      *             "type": "status",
                      *             "version": 1,

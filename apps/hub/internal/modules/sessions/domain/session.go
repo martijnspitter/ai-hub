@@ -17,6 +17,8 @@ const (
 	TypeSessionStarted  = "thread_session.started"
 	TypeSessionHeld     = "thread_session.held"
 	TypeSessionReleased = "thread_session.released"
+	// TypeSessionStopRequested: the owner asked the process that holds a running session to stop its turn (#191).
+	TypeSessionStopRequested = "thread_session.stop_requested"
 )
 
 // States of a session. ended is final.
@@ -87,6 +89,16 @@ type SessionReleased struct {
 
 // EventType implements kernel.Event.
 func (SessionReleased) EventType() string { return TypeSessionReleased }
+
+// SessionStopRequested records that the owner asked the holder to stop the session's running turn. The holder sees it
+// on the session (stop_requested) and releases it ended; a request nobody holds is an ordinary release.
+type SessionStopRequested struct {
+	SessionID string `json:"session_id"`
+	AgentID   string `json:"agent_id"`
+}
+
+// EventType implements kernel.Event.
+func (SessionStopRequested) EventType() string { return TypeSessionStopRequested }
 
 // Session is what decisions need to know about a thread session.
 type Session struct {
@@ -247,4 +259,19 @@ func Release(s Session, holder, state string, now time.Time) ([]kernel.Event, er
 		return nil, ErrHeld
 	}
 	return []kernel.Event{SessionReleased{SessionID: s.ID, AgentID: s.AgentID, State: state}}, nil
+}
+
+// RequestStop is the owner's request to stop a session. A session someone holds is running a turn: the holder is
+// asked to stop it (SessionStopRequested), and it ends when the holder releases it. A session nobody holds ends at once.
+// An ended session stays as it is.
+func RequestStop(s Session, now time.Time) ([]kernel.Event, error) {
+	switch {
+	case !s.Exists:
+		return nil, ErrNotFound
+	case s.State == StateEnded:
+		return nil, nil
+	case s.HeldBy(now) == "":
+		return []kernel.Event{SessionReleased{SessionID: s.ID, AgentID: s.AgentID, State: StateEnded}}, nil
+	}
+	return []kernel.Event{SessionStopRequested{SessionID: s.ID, AgentID: s.AgentID}}, nil
 }

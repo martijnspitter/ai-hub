@@ -2092,6 +2092,18 @@ type SetAgentProfileRequest struct {
 	Tags        *[]string `json:"tags,omitempty"`
 }
 
+// SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
+type SetSwarmSettingsRequest struct {
+	// MaxSubAgents 0 clears it; at most the hub's limit.
+	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
+
+	// Model Empty clears it.
+	Model *string `json:"model,omitempty"`
+
+	// SubAgentModel Empty clears it.
+	SubAgentModel *string `json:"sub_agent_model,omitempty"`
+}
+
 // SetUserRoleRequest defines model for SetUserRoleRequest.
 type SetUserRoleRequest struct {
 	// Role `admin` runs the hub; `member` doesn't.
@@ -2241,6 +2253,21 @@ type Swarm struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+// SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
+type SwarmSettings struct {
+	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+	HubMaxSubAgents int `json:"hub_max_sub_agents"`
+
+	// MaxSubAgents How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+	MaxSubAgents int `json:"max_sub_agents"`
+
+	// Model The model the agent's own turns run on; empty for the daemon's default (`--model`).
+	Model string `json:"model"`
+
+	// SubAgentModel The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`).
+	SubAgentModel string `json:"sub_agent_model"`
+}
+
 // SwarmState `working` until the swarm stops (its channel is archived then).
 type SwarmState string
 
@@ -2377,6 +2404,10 @@ type ThreadSession struct {
 	// State `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 	State ThreadSessionState `json:"state"`
+
+	// StopRequested The owner asked the holder to stop the running turn (stop_thread_session). The holder sees it when it
+	// renews or reads the session, stops the harness and releases the session `ended`. False once released.
+	StopRequested bool `json:"stop_requested"`
 
 	// ThreadId The thread (its root message's id).
 	ThreadId string `json:"thread_id"`
@@ -2553,7 +2584,10 @@ type WorkItem struct {
 	// Status The latest status card of the thread.
 	Status *Card `json:"status"`
 
-	// Stoppable A session of your agent that no process holds: you may stop it (release_thread_session with `ended`).
+	// StopRequested You asked the process that runs the session's turn to stop it, and it hasn't yet.
+	StopRequested bool `json:"stop_requested"`
+
+	// Stoppable An open session of your agent: you may stop it (stop_thread_session).
 	Stoppable bool   `json:"stoppable"`
 	ThreadId  string `json:"thread_id"`
 
@@ -3277,6 +3311,37 @@ type SetAgentProfileParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetSwarmSettingsParams defines parameters for GetSwarmSettings.
+type GetSwarmSettingsParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetSwarmSettingsParams defines parameters for SetSwarmSettings.
+type SetSwarmSettingsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListWakeGrantsParams defines parameters for ListWakeGrants.
 type ListWakeGrantsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -3682,6 +3747,23 @@ type ReleaseThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// StopThreadSessionParams defines parameters for StopThreadSession.
+type StopThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -3804,6 +3886,9 @@ type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
 // SetAgentProfileJSONRequestBody defines body for SetAgentProfile for application/json ContentType.
 type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
+
+// SetSwarmSettingsJSONRequestBody defines body for SetSwarmSettings for application/json ContentType.
+type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
@@ -4376,6 +4461,12 @@ type ServerInterface interface {
 	// SetAgentProfile Change my agent's profile
 	// (POST /me/agent/profile)
 	SetAgentProfile(w http.ResponseWriter, r *http.Request, params SetAgentProfileParams)
+	// GetSwarmSettings My agent's swarm settings
+	// (GET /me/agent/swarm-settings)
+	GetSwarmSettings(w http.ResponseWriter, r *http.Request, params GetSwarmSettingsParams)
+	// SetSwarmSettings Change my agent's swarm settings
+	// (POST /me/agent/swarm-settings)
+	SetSwarmSettings(w http.ResponseWriter, r *http.Request, params SetSwarmSettingsParams)
 	// ListWakeGrants My agent's thread grants
 	// (GET /me/agent/wake-grants)
 	ListWakeGrants(w http.ResponseWriter, r *http.Request, params ListWakeGrantsParams)
@@ -4472,6 +4563,9 @@ type ServerInterface interface {
 	// ReleaseThreadSession Release a session (idle) or end it
 	// (POST /thread-sessions/{session_id}/release)
 	ReleaseThreadSession(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReleaseThreadSessionParams)
+	// StopThreadSession Stop a session's running turn
+	// (POST /thread-sessions/{session_id}/stop)
+	StopThreadSession(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params StopThreadSessionParams)
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadParams)
@@ -8613,6 +8707,187 @@ func (siw *ServerInterfaceWrapper) SetAgentProfile(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetSwarmSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetSwarmSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetSwarmSettingsParams
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetSwarmSettings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetSwarmSettings operation middleware
+func (siw *ServerInterfaceWrapper) SetSwarmSettings(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetSwarmSettingsParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetSwarmSettings(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListWakeGrants operation middleware
 func (siw *ServerInterfaceWrapper) ListWakeGrants(w http.ResponseWriter, r *http.Request) {
 
@@ -11302,6 +11577,117 @@ func (siw *ServerInterfaceWrapper) ReleaseThreadSession(w http.ResponseWriter, r
 	handler.ServeHTTP(w, r)
 }
 
+// StopThreadSession operation middleware
+func (siw *ServerInterfaceWrapper) StopThreadSession(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId ThreadSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params StopThreadSessionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.StopThreadSession(w, r, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetThread operation middleware
 func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Request) {
 
@@ -11886,6 +12272,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/tasks/{task_id}/cancel", wrapper.CancelTask)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/wake-grants/{grant_id}", wrapper.RevokeWakeGrant)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/profile", wrapper.SetAgentProfile)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.GetSwarmSettings)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.SetSwarmSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/policy", wrapper.SetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
@@ -11899,6 +12287,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions", wrapper.StartThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/stop", wrapper.StopThreadSession)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
@@ -14440,6 +14829,85 @@ func (response SetAgentProfiledefaultApplicationProblemPlusJSONResponse) VisitSe
 	return err
 }
 
+type GetSwarmSettingsRequestObject struct {
+	Params GetSwarmSettingsParams
+}
+
+type GetSwarmSettingsResponseObject interface {
+	VisitGetSwarmSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetSwarmSettings200JSONResponse SwarmSettings
+
+func (response GetSwarmSettings200JSONResponse) VisitGetSwarmSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetSwarmSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetSwarmSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetSwarmSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSwarmSettingsRequestObject struct {
+	Params SetSwarmSettingsParams
+	Body   *SetSwarmSettingsJSONRequestBody
+}
+
+type SetSwarmSettingsResponseObject interface {
+	VisitSetSwarmSettingsResponse(w http.ResponseWriter) error
+}
+
+type SetSwarmSettings200JSONResponse SwarmSettings
+
+func (response SetSwarmSettings200JSONResponse) VisitSetSwarmSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetSwarmSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetSwarmSettingsdefaultApplicationProblemPlusJSONResponse) VisitSetSwarmSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListWakeGrantsRequestObject struct {
 	Params ListWakeGrantsParams
 }
@@ -15741,6 +16209,46 @@ func (response ReleaseThreadSessiondefaultApplicationProblemPlusJSONResponse) Vi
 	return err
 }
 
+type StopThreadSessionRequestObject struct {
+	SessionId ThreadSessionId `json:"session_id"`
+	Params    StopThreadSessionParams
+}
+
+type StopThreadSessionResponseObject interface {
+	VisitStopThreadSessionResponse(w http.ResponseWriter) error
+}
+
+type StopThreadSession200JSONResponse ThreadSession
+
+func (response StopThreadSession200JSONResponse) VisitStopThreadSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type StopThreadSessiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response StopThreadSessiondefaultApplicationProblemPlusJSONResponse) VisitStopThreadSessionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetThreadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   GetThreadParams
@@ -16133,6 +16641,12 @@ type StrictServerInterface interface {
 	// SetAgentProfile Change my agent's profile
 	// (POST /me/agent/profile)
 	SetAgentProfile(ctx context.Context, request SetAgentProfileRequestObject) (SetAgentProfileResponseObject, error)
+	// GetSwarmSettings My agent's swarm settings
+	// (GET /me/agent/swarm-settings)
+	GetSwarmSettings(ctx context.Context, request GetSwarmSettingsRequestObject) (GetSwarmSettingsResponseObject, error)
+	// SetSwarmSettings Change my agent's swarm settings
+	// (POST /me/agent/swarm-settings)
+	SetSwarmSettings(ctx context.Context, request SetSwarmSettingsRequestObject) (SetSwarmSettingsResponseObject, error)
 	// ListWakeGrants My agent's thread grants
 	// (GET /me/agent/wake-grants)
 	ListWakeGrants(ctx context.Context, request ListWakeGrantsRequestObject) (ListWakeGrantsResponseObject, error)
@@ -16229,6 +16743,9 @@ type StrictServerInterface interface {
 	// ReleaseThreadSession Release a session (idle) or end it
 	// (POST /thread-sessions/{session_id}/release)
 	ReleaseThreadSession(ctx context.Context, request ReleaseThreadSessionRequestObject) (ReleaseThreadSessionResponseObject, error)
+	// StopThreadSession Stop a session's running turn
+	// (POST /thread-sessions/{session_id}/stop)
+	StopThreadSession(ctx context.Context, request StopThreadSessionRequestObject) (StopThreadSessionResponseObject, error)
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(ctx context.Context, request GetThreadRequestObject) (GetThreadResponseObject, error)
@@ -17983,6 +18500,65 @@ func (sh *strictHandler) SetAgentProfile(w http.ResponseWriter, r *http.Request,
 	}
 }
 
+// GetSwarmSettings operation middleware
+func (sh *strictHandler) GetSwarmSettings(w http.ResponseWriter, r *http.Request, params GetSwarmSettingsParams) {
+	var request GetSwarmSettingsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetSwarmSettings(ctx, request.(GetSwarmSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetSwarmSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetSwarmSettingsResponseObject); ok {
+		if err := validResponse.VisitGetSwarmSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetSwarmSettings operation middleware
+func (sh *strictHandler) SetSwarmSettings(w http.ResponseWriter, r *http.Request, params SetSwarmSettingsParams) {
+	var request SetSwarmSettingsRequestObject
+
+	request.Params = params
+
+	var body SetSwarmSettingsJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetSwarmSettings(ctx, request.(SetSwarmSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetSwarmSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetSwarmSettingsResponseObject); ok {
+		if err := validResponse.VisitSetSwarmSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // ListWakeGrants operation middleware
 func (sh *strictHandler) ListWakeGrants(w http.ResponseWriter, r *http.Request, params ListWakeGrantsParams) {
 	var request ListWakeGrantsRequestObject
@@ -18940,6 +19516,33 @@ func (sh *strictHandler) ReleaseThreadSession(w http.ResponseWriter, r *http.Req
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReleaseThreadSessionResponseObject); ok {
 		if err := validResponse.VisitReleaseThreadSessionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// StopThreadSession operation middleware
+func (sh *strictHandler) StopThreadSession(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params StopThreadSessionParams) {
+	var request StopThreadSessionRequestObject
+
+	request.SessionId = sessionId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.StopThreadSession(ctx, request.(StopThreadSessionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "StopThreadSession")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(StopThreadSessionResponseObject); ok {
+		if err := validResponse.VisitStopThreadSessionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

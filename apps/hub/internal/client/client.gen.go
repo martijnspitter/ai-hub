@@ -2090,6 +2090,18 @@ type SetAgentProfileRequest struct {
 	Tags        *[]string `json:"tags,omitempty"`
 }
 
+// SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
+type SetSwarmSettingsRequest struct {
+	// MaxSubAgents 0 clears it; at most the hub's limit.
+	MaxSubAgents *int `json:"max_sub_agents,omitempty"`
+
+	// Model Empty clears it.
+	Model *string `json:"model,omitempty"`
+
+	// SubAgentModel Empty clears it.
+	SubAgentModel *string `json:"sub_agent_model,omitempty"`
+}
+
 // SetUserRoleRequest defines model for SetUserRoleRequest.
 type SetUserRoleRequest struct {
 	// Role `admin` runs the hub; `member` doesn't.
@@ -2239,6 +2251,21 @@ type Swarm struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
+// SwarmSettings How an agent's swarms run. Empty and 0 are "not set".
+type SwarmSettings struct {
+	// HubMaxSubAgents The hub's limit (`HUB_MAX_SUB_AGENTS`), the most `max_sub_agents` may be.
+	HubMaxSubAgents int `json:"hub_max_sub_agents"`
+
+	// MaxSubAgents How many sub-agents a new swarm may have at work at once; 0 for the hub's limit.
+	MaxSubAgents int `json:"max_sub_agents"`
+
+	// Model The model the agent's own turns run on; empty for the daemon's default (`--model`).
+	Model string `json:"model"`
+
+	// SubAgentModel The model its sub-agents run on; empty for the daemon's default (`--sub-agent-model`).
+	SubAgentModel string `json:"sub_agent_model"`
+}
+
 // SwarmState `working` until the swarm stops (its channel is archived then).
 type SwarmState string
 
@@ -2375,6 +2402,10 @@ type ThreadSession struct {
 	// State `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 	// e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 	State ThreadSessionState `json:"state"`
+
+	// StopRequested The owner asked the holder to stop the running turn (stop_thread_session). The holder sees it when it
+	// renews or reads the session, stops the harness and releases the session `ended`. False once released.
+	StopRequested bool `json:"stop_requested"`
 
 	// ThreadId The thread (its root message's id).
 	ThreadId string `json:"thread_id"`
@@ -2551,7 +2582,10 @@ type WorkItem struct {
 	// Status The latest status card of the thread.
 	Status *Card `json:"status"`
 
-	// Stoppable A session of your agent that no process holds: you may stop it (release_thread_session with `ended`).
+	// StopRequested You asked the process that runs the session's turn to stop it, and it hasn't yet.
+	StopRequested bool `json:"stop_requested"`
+
+	// Stoppable An open session of your agent: you may stop it (stop_thread_session).
 	Stoppable bool   `json:"stoppable"`
 	ThreadId  string `json:"thread_id"`
 
@@ -3275,6 +3309,37 @@ type SetAgentProfileParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetSwarmSettingsParams defines parameters for GetSwarmSettings.
+type GetSwarmSettingsParams struct {
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// SetSwarmSettingsParams defines parameters for SetSwarmSettings.
+type SetSwarmSettingsParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListWakeGrantsParams defines parameters for ListWakeGrants.
 type ListWakeGrantsParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -3680,6 +3745,23 @@ type ReleaseThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// StopThreadSessionParams defines parameters for StopThreadSession.
+type StopThreadSessionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -3802,6 +3884,9 @@ type SetAgentPolicyJSONRequestBody = SetAgentPolicyRequest
 
 // SetAgentProfileJSONRequestBody defines body for SetAgentProfile for application/json ContentType.
 type SetAgentProfileJSONRequestBody = SetAgentProfileRequest
+
+// SetSwarmSettingsJSONRequestBody defines body for SetSwarmSettings for application/json ContentType.
+type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
@@ -5135,6 +5220,40 @@ type ClientInterface interface {
 	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
 	SetAgentProfile(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetSwarmSettings My agent's swarm settings
+	//
+	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+	// token (hub daemon reads them before it runs a turn) its own.
+	//
+	// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+	GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSwarmSettingsWithBody Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettingsWithBody(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetSwarmSettings Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettings(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// ListWakeGrants My agent's thread grants
 	//
 	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
@@ -5386,7 +5505,8 @@ type ClientInterface interface {
 	//
 	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5397,7 +5517,8 @@ type ClientInterface interface {
 	//
 	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -5708,6 +5829,17 @@ type ClientInterface interface {
 	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
 	ReleaseThreadSession(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// StopThreadSession Stop a session's running turn
+	//
+	// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+	// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+	// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+	// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+	// stop (or keep running) a turn its owner stopped.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+	StopThreadSession(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetThread Read a thread
 	//
 	// The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -5782,8 +5914,8 @@ type ClientInterface interface {
 	// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
 	// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
 	// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
-	// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
-	// stopped (`stoppable`, release_thread_session with `ended`).
+	// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+	// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
 	//
 	// Corresponds with GET /work (the `GetWorkStatus` operationId).
 	GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7448,6 +7580,70 @@ func (c *Client) SetAgentProfile(ctx context.Context, params *SetAgentProfilePar
 	return c.Client.Do(req)
 }
 
+// GetSwarmSettings My agent's swarm settings
+//
+// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+// token (hub daemon reads them before it runs a turn) its own.
+//
+// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+func (c *Client) GetSwarmSettings(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetSwarmSettingsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSwarmSettingsWithBody Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *Client) SetSwarmSettingsWithBody(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSwarmSettingsRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetSwarmSettings Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *Client) SetSwarmSettings(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetSwarmSettingsRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // ListWakeGrants My agent's thread grants
 //
 // The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
@@ -7889,7 +8085,8 @@ func (c *Client) GetSwarm(ctx context.Context, swarmId SwarmId, params *GetSwarm
 //
 // With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 // runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 //
 // Takes any type of body and a specified content type.
 //
@@ -7910,7 +8107,8 @@ func (c *Client) StopSwarmWithBody(ctx context.Context, swarmId SwarmId, params 
 //
 // With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 // runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 //
 // Takes a body of the `application/json` content type.
 //
@@ -8511,6 +8709,27 @@ func (c *Client) ReleaseThreadSession(ctx context.Context, sessionId ThreadSessi
 	return c.Client.Do(req)
 }
 
+// StopThreadSession Stop a session's running turn
+//
+// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+// stop (or keep running) a turn its owner stopped.
+//
+// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+func (c *Client) StopThreadSession(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewStopThreadSessionRequest(c.Server, sessionId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetThread Read a thread
 //
 // The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -8645,8 +8864,8 @@ func (c *Client) RequestWake(ctx context.Context, params *RequestWakeParams, bod
 // (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
 // your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
 // person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
-// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
-// stopped (`stoppable`, release_thread_session with `ended`).
+// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
 //
 // Corresponds with GET /work (the `GetWorkStatus` operationId).
 func (c *Client) GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -12687,6 +12906,156 @@ func NewSetAgentProfileRequestWithBody(server string, params *SetAgentProfilePar
 	return req, nil
 }
 
+// NewGetSwarmSettingsRequest constructs an http.Request for the GetSwarmSettings method
+func NewGetSwarmSettingsRequest(server string, params *GetSwarmSettingsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/swarm-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam2)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetSwarmSettingsRequest calls the generic SetSwarmSettings builder with application/json body
+func NewSetSwarmSettingsRequest(server string, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetSwarmSettingsRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetSwarmSettingsRequestWithBody constructs an http.Request for the SetSwarmSettings method, with any body, and a specified content type
+func NewSetSwarmSettingsRequestWithBody(server string, params *SetSwarmSettingsParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/me/agent/swarm-settings"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewListWakeGrantsRequest constructs an http.Request for the ListWakeGrants method
 func NewListWakeGrantsRequest(server string, params *ListWakeGrantsParams) (*http.Request, error) {
 	var err error
@@ -15140,6 +15509,86 @@ func NewReleaseThreadSessionRequestWithBody(server string, sessionId ThreadSessi
 	return req, nil
 }
 
+// NewStopThreadSessionRequest constructs an http.Request for the StopThreadSession method
+func NewStopThreadSessionRequest(server string, sessionId ThreadSessionId, params *StopThreadSessionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/stop"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetThreadRequest constructs an http.Request for the GetThread method
 func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadParams) (*http.Request, error) {
 	var err error
@@ -16517,6 +16966,42 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /me/agent/profile (the `SetAgentProfile` operationId).
 	SetAgentProfileWithResponse(ctx context.Context, params *SetAgentProfileParams, body SetAgentProfileJSONRequestBody, reqEditors ...RequestEditorFn) (*SetAgentProfileResponse, error)
 
+	// GetSwarmSettingsWithResponse My agent's swarm settings
+	//
+	// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+	// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+	// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+	// token (hub daemon reads them before it runs a turn) its own.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+	GetSwarmSettingsWithResponse(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*GetSwarmSettingsResponse, error)
+
+	// SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettingsWithBodyWithResponse(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error)
+
+	// SetSwarmSettingsWithResponse Change my agent's swarm settings
+	//
+	// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+	// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+	// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+	// on (ADR-0027). Passing what is already there records nothing.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+	SetSwarmSettingsWithResponse(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error)
+
 	// ListWakeGrantsWithResponse My agent's thread grants
 	//
 	// The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
@@ -16786,7 +17271,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -16797,7 +17283,8 @@ type ClientWithResponsesInterface interface {
 	//
 	// With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 	// runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-	// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+	// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+	// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -17120,6 +17607,19 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /thread-sessions/{session_id}/release (the `ReleaseThreadSession` operationId).
 	ReleaseThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReleaseThreadSessionParams, body ReleaseThreadSessionJSONRequestBody, reqEditors ...RequestEditorFn) (*ReleaseThreadSessionResponse, error)
 
+	// StopThreadSessionWithResponse Stop a session's running turn
+	//
+	// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+	// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+	// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+	// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+	// stop (or keep running) a turn its owner stopped.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+	StopThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*StopThreadSessionResponse, error)
+
 	// GetThreadWithResponse Read a thread
 	//
 	// The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -17198,8 +17698,8 @@ type ClientWithResponsesInterface interface {
 	// (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
 	// your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
 	// person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
-	// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
-	// stopped (`stoppable`, release_thread_session with `ended`).
+	// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+	// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20182,6 +20682,102 @@ func (r SetAgentProfileResponse) ContentType() string {
 	return ""
 }
 
+type GetSwarmSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SwarmSettings
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetSwarmSettingsResponse) GetJSON200() *SwarmSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetSwarmSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetSwarmSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetSwarmSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetSwarmSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetSwarmSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetSwarmSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *SwarmSettings
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetSwarmSettingsResponse) GetJSON200() *SwarmSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetSwarmSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetSwarmSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetSwarmSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetSwarmSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetSwarmSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListWakeGrantsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -21748,6 +22344,54 @@ func (r ReleaseThreadSessionResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReleaseThreadSessionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type StopThreadSessionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadSession
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r StopThreadSessionResponse) GetJSON200() *ThreadSession {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r StopThreadSessionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r StopThreadSessionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r StopThreadSessionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r StopThreadSessionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r StopThreadSessionResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -23441,6 +24085,60 @@ func (c *ClientWithResponses) SetAgentProfileWithResponse(ctx context.Context, p
 	return ParseSetAgentProfileResponse(rsp)
 }
 
+// GetSwarmSettingsWithResponse My agent's swarm settings
+//
+// How your agent's swarms run (#191): the model its own turns and its sub-agents run on, and how many sub-agents
+// a new swarm may have at work at once. Empty and 0 mean "not set": the daemon's `--model` and
+// `--sub-agent-model` and the hub's limit apply. With a person token the settings of your agent, with an agent
+// token (hub daemon reads them before it runs a turn) its own.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /me/agent/swarm-settings (the `GetSwarmSettings` operationId).
+func (c *ClientWithResponses) GetSwarmSettingsWithResponse(ctx context.Context, params *GetSwarmSettingsParams, reqEditors ...RequestEditorFn) (*GetSwarmSettingsResponse, error) {
+	rsp, err := c.GetSwarmSettings(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetSwarmSettingsResponse(rsp)
+}
+
+// SetSwarmSettingsWithBodyWithResponse Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *ClientWithResponses) SetSwarmSettingsWithBodyWithResponse(ctx context.Context, params *SetSwarmSettingsParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error) {
+	rsp, err := c.SetSwarmSettingsWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSwarmSettingsResponse(rsp)
+}
+
+// SetSwarmSettingsWithResponse Change my agent's swarm settings
+//
+// Changes the fields you pass and keeps the rest; an empty model or 0 sub-agents clears one. A model name never
+// starts with a dash (422 `invalid_model`) and the limit is at most the hub's (422 `invalid_max_sub_agents`).
+// Owner-only: an agent token gets 403 `person_only`, so an agent can't choose the model it or its sub-agents run
+// on (ADR-0027). Passing what is already there records nothing.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /me/agent/swarm-settings (the `SetSwarmSettings` operationId).
+func (c *ClientWithResponses) SetSwarmSettingsWithResponse(ctx context.Context, params *SetSwarmSettingsParams, body SetSwarmSettingsJSONRequestBody, reqEditors ...RequestEditorFn) (*SetSwarmSettingsResponse, error) {
+	rsp, err := c.SetSwarmSettings(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetSwarmSettingsResponse(rsp)
+}
+
 // ListWakeGrantsWithResponse My agent's thread grants
 //
 // The thread grants you made by answering a talk wake ask with `approve_thread` (#156, ADR-0008): each lets one
@@ -23824,7 +24522,8 @@ func (c *ClientWithResponses) GetSwarmWithResponse(ctx context.Context, swarmId 
 //
 // With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 // runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -23841,7 +24540,8 @@ func (c *ClientWithResponses) StopSwarmWithBodyWithResponse(ctx context.Context,
 //
 // With `sub_agent`, stops that sub-agent: one that hasn't started ends at once, a running one stops when its
 // runner sees the request (`stopping`). Without it, stops every sub-agent and the swarm, and archives the swarm
-// channel: the work is done. Stopping again changes nothing. Agent tokens only.
+// channel: the work is done. Stopping again changes nothing. The agent stops a swarm or a sub-agent; its owner
+// (a person token) may stop a single sub-agent (`sub_agent` required, else 403 `swarms_agents_only`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -24338,6 +25038,25 @@ func (c *ClientWithResponses) ReleaseThreadSessionWithResponse(ctx context.Conte
 	return ParseReleaseThreadSessionResponse(rsp)
 }
 
+// StopThreadSessionWithResponse Stop a session's running turn
+//
+// The owner stops a session of their agent (#191). A session some process holds is running a turn: it is asked to
+// stop (`stop_requested`), and the holder (hub daemon) stops the harness at its next look and releases the
+// session `ended`, so the thread's next wake-up starts a new one. A session nobody holds ends at once. Stopping
+// an ended session, or twice, changes nothing. Owner-only: an agent token gets 403 `person_only`, so an agent can't
+// stop (or keep running) a turn its owner stopped.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
+func (c *ClientWithResponses) StopThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*StopThreadSessionResponse, error) {
+	rsp, err := c.StopThreadSession(ctx, sessionId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseStopThreadSessionResponse(rsp)
+}
+
 // GetThreadWithResponse Read a thread
 //
 // The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -24452,8 +25171,8 @@ func (c *ClientWithResponses) RequestWakeWithResponse(ctx context.Context, param
 // (asks you or your agent asked, handoffs you made), who waits on you (asks for you, wake asks, handoffs for
 // your agent), and what finished in the last day. `hub status` prints the same. With a person token it is the
 // person's, with an agent token its owner's: the same unit sees the same. Items carry the thread, the repo, the
-// mode, since when, and the thread's latest status card. Sessions of your agent that no process holds can be
-// stopped (`stoppable`, release_thread_session with `ended`).
+// mode, since when, and the thread's latest status card. Open sessions of your agent can be stopped
+// (`stoppable`, stop_thread_session): one that runs a turn is asked to stop (`stop_requested`).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26547,6 +27266,72 @@ func ParseSetAgentProfileResponse(rsp *http.Response) (*SetAgentProfileResponse,
 	return response, nil
 }
 
+// ParseGetSwarmSettingsResponse parses an HTTP response from a GetSwarmSettingsWithResponse call
+func ParseGetSwarmSettingsResponse(rsp *http.Response) (*GetSwarmSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetSwarmSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SwarmSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetSwarmSettingsResponse parses an HTTP response from a SetSwarmSettingsWithResponse call
+func ParseSetSwarmSettingsResponse(rsp *http.Response) (*SetSwarmSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetSwarmSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest SwarmSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseListWakeGrantsResponse parses an HTTP response from a ListWakeGrantsWithResponse call
 func ParseListWakeGrantsResponse(rsp *http.Response) (*ListWakeGrantsResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -27599,6 +28384,39 @@ func ParseReleaseThreadSessionResponse(rsp *http.Response) (*ReleaseThreadSessio
 	}
 
 	response := &ReleaseThreadSessionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadSession
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseStopThreadSessionResponse parses an HTTP response from a StopThreadSessionWithResponse call
+func ParseStopThreadSessionResponse(rsp *http.Response) (*StopThreadSessionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &StopThreadSessionResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

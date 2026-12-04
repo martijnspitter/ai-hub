@@ -1,12 +1,19 @@
 import { translate } from "@/core/i18n/translate";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type {
+	SubAgentState,
 	WorkItem,
 	WorkItemViewModel,
 	WorkSection,
 	WorkSectionViewModel,
 	WorkState,
 	WorkStatus,
+	WorkSubAgent,
+	WorkSubAgentViewModel,
+	WorkSwarm,
+	WorkSwarmViewModel,
+	WorkTask,
+	WorkTaskViewModel,
 	WorkThreadLink,
 } from "../types/work.types";
 
@@ -79,9 +86,13 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 		id: item.id,
 		title: item.title || translate("work.untitled"),
 		stateLabel: translate(
-			item.section === "waiting_for_me" ? "work.state.waitingOnYou" : stateLabels[item.state],
+			item.stopRequested
+				? "work.state.stopping"
+				: item.section === "waiting_for_me"
+					? "work.state.waitingOnYou"
+					: stateLabels[item.state],
 		),
-		tone: tones[item.state],
+		tone: item.stopRequested ? "warning" : tones[item.state],
 		elapsed: elapsedLabel(item.since, now),
 		who: whoLabel(item),
 		details: [
@@ -92,7 +103,7 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 		statusText: item.statusText,
 		link: link(item),
 		openLabel: translate(item.section === "waiting_for_me" ? "work.answer" : "work.open"),
-		stopSessionId: item.stoppable ? item.sessionId : null,
+		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,
 	};
 }
 
@@ -106,4 +117,63 @@ export function workSectionsViewModel(status: WorkStatus, now: number): WorkSect
 			.filter((item) => item.section === section)
 			.map((item) => workItemViewModel(item, now)),
 	}));
+}
+
+const subAgentTones: Record<SubAgentState, BadgeTone> = {
+	requested: "neutral",
+	running: "accent",
+	stopping: "warning",
+	done: "success",
+	failed: "danger",
+	stopped: "neutral",
+};
+
+const subAgentLabels = {
+	requested: "work.subAgent.requested",
+	running: "work.subAgent.running",
+	stopping: "work.subAgent.stopping",
+	done: "work.subAgent.done",
+	failed: "work.subAgent.failed",
+	stopped: "work.subAgent.stopped",
+} as const satisfies Record<SubAgentState, Parameters<typeof translate>[0]>;
+
+/** A sub-agent at work or waiting for a runner; the others ended or are already stopping. */
+const atWork = (state: SubAgentState) => state === "requested" || state === "running";
+
+function subAgentViewModel(swarm: WorkSwarm, sub: WorkSubAgent): WorkSubAgentViewModel {
+	return {
+		key: `${swarm.id}/${sub.number}`,
+		label: sub.label,
+		brief: sub.brief,
+		stateLabel: translate(subAgentLabels[sub.state]),
+		tone: subAgentTones[sub.state],
+		stop: atWork(sub.state) ? { swarmId: swarm.id, number: sub.number } : null,
+	};
+}
+
+/** The swarms your agent leads that are at work, newest first as the hub sends them. */
+export function workSwarmsViewModel(status: WorkStatus, now: number): WorkSwarmViewModel[] {
+	return status.swarms.map((swarm) => ({
+		id: swarm.id,
+		title: swarm.title,
+		elapsed: elapsedLabel(swarm.createdAt, now),
+		summary: translate("work.swarm.summary", {
+			working: swarm.subAgents.filter((sub) => atWork(sub.state)).length,
+			total: swarm.subAgents.length,
+		}),
+		subAgents: swarm.subAgents.map((sub) => subAgentViewModel(swarm, sub)),
+	}));
+}
+
+/** The tasks your agent holds, oldest claim first. */
+export function workTasksViewModel(tasks: readonly WorkTask[], now: number): WorkTaskViewModel[] {
+	return [...tasks]
+		.sort((a, b) => Date.parse(a.claimedAt) - Date.parse(b.claimedAt))
+		.map((task) => ({
+			id: task.id,
+			title: task.title,
+			elapsed: elapsedLabel(task.claimedAt, now),
+			channel: task.channel,
+			threadId: task.threadId,
+		}));
 }

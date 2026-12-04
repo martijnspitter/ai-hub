@@ -1,0 +1,75 @@
+import type { components } from "@/shared/api/schema.gen";
+import type { BadgeTone } from "@/shared/ui/badge";
+
+export type SubAgentState = components["schemas"]["SubAgentState"];
+
+/** One message of a swarm channel: read-only here, only the swarm writes there. */
+export interface SwarmMessage {
+	readonly id: string;
+	readonly authorName: string;
+	readonly body: string;
+	readonly createdAt: string;
+	readonly deleted: boolean;
+}
+
+export interface SwarmSubAgent {
+	readonly number: number;
+	readonly label: string;
+	readonly threadId: string;
+	readonly brief: string;
+	readonly state: SubAgentState;
+	readonly reason: string | null;
+}
+
+export interface Swarm {
+	readonly id: string;
+	readonly title: string;
+	readonly working: boolean;
+	readonly subAgents: SwarmSubAgent[];
+}
+
+/** A swarm and the threads of its channel, one per sub-agent, as last read. */
+export interface SwarmChannel {
+	readonly swarm: Swarm;
+	readonly threads: Record<string, SwarmMessage[]>;
+}
+
+/** How your agent's swarms run (`get_swarm_settings`); empty and 0 mean "not set". */
+export interface SwarmSettings {
+	readonly model: string;
+	readonly subAgentModel: string;
+	readonly maxSubAgents: number;
+	readonly hubMaxSubAgents: number;
+}
+
+/** What is typed into the settings form; fields not touched are absent. */
+export interface SwarmSettingsDraft {
+	readonly model?: string;
+	readonly subAgentModel?: string;
+	/** As typed: a number, or empty for the hub's limit. */
+	readonly maxSubAgents?: string;
+}
+
+/** What the owner saves: the fields that changed. */
+export interface SwarmSettingsChange {
+	readonly model?: string;
+	readonly subAgentModel?: string;
+	readonly maxSubAgents?: number;
+}
+
+export interface SwarmMessageViewModel {
+	readonly id: string;
+	readonly author: string;
+	readonly when: string;
+	readonly body: string;
+}
+
+export interface SwarmSubAgentViewModel {
+	readonly key: string;
+	readonly label: string;
+	readonly brief: string;
+	readonly stateLabel: string;
+	readonly tone: BadgeTone;
+	readonly reason: string | null;
+	readonly messages: readonly SwarmMessageViewModel[];
+}

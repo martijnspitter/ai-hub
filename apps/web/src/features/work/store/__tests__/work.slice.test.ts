@@ -7,6 +7,8 @@ import { workReducer, workStatusLoaded } from "../work.slice";
 const status: WorkStatus = {
 	agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 	items: [],
+	swarms: [],
+	tasks: [],
 };
 
 const event = (type: string) => ({

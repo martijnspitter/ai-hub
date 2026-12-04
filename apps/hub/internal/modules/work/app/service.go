@@ -43,6 +43,7 @@ const RecentlyDone = 24 * time.Hour
 type Session struct {
 	ID, ThreadID, State, Mode, Harness, Repo string
 	Held                                     bool
+	StopRequested                            bool // the owner asked the holder to stop the turn (#191)
 	CreatedAt, UpdatedAt                     time.Time
 }
 
@@ -64,7 +65,7 @@ type Handoff struct {
 // Thread is what the messaging module says about a thread.
 type Thread struct {
 	Title, ChannelID, ChannelName string
-	Swarm                         bool // a thread in a swarm channel: a sub-agent's, which the web can't open yet (#175)
+	Swarm                         bool // a thread in a swarm channel: a sub-agent's: the swarms section of the overview shows those (#191)
 	Status                        *cards.Card
 }
 
@@ -92,6 +93,7 @@ type Item struct {
 	Who                              []auth.Profile
 	AskID, SessionID                 string
 	Stoppable                        bool
+	StopRequested                    bool
 	Status                           *cards.Card
 }
 
@@ -164,7 +166,7 @@ func Derive(person, agent auth.Profile, sessions []Session, asks []Ask, handoffs
 	for _, ss := range sessions {
 		it := Item{
 			ID: ss.ID, Kind: KindSession, Section: SectionAgent, ThreadID: ss.ThreadID, Repo: ss.Repo, Mode: ss.Mode, Harness: ss.Harness,
-			Since: ss.UpdatedAt, SessionID: ss.ID, Stoppable: !ss.Held,
+			Since: ss.UpdatedAt, SessionID: ss.ID, Stoppable: true, StopRequested: ss.StopRequested,
 		}
 		switch ss.State {
 		case "starting", "working":
@@ -177,7 +179,7 @@ func Derive(person, agent auth.Profile, sessions []Session, asks []Ask, handoffs
 			if ss.UpdatedAt.Before(cutoff) {
 				continue
 			}
-			it.Section, it.State, it.Stoppable = SectionDone, StateDone, false
+			it.Section, it.State, it.Stoppable, it.StopRequested = SectionDone, StateDone, false, false
 		}
 		items = append(items, it)
 	}

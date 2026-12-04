@@ -164,6 +164,14 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, key, title s
 	if a.Kind != auth.KindAgent {
 		return SwarmView{}, domain.ErrAgentsOnly
 	}
+	requested := max
+	if max <= 0 { // the owner's setting is the default, the hub's limit the ceiling (#191)
+		cur, err := s.Settings(ctx, a.ID)
+		if err != nil {
+			return SwarmView{}, err
+		}
+		max = cur.MaxSubAgents
+	}
 	if _, err := domain.StartSwarm("", a.ID, title, "", key, max, s.maxSubAgents); err != nil {
 		return SwarmView{}, err // checked before the channel is opened
 	}
@@ -172,7 +180,7 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, key, title s
 		return SwarmView{}, err
 	}
 	id := kernel.NewID("swm")
-	out, err := eventstore.Execute(ctx, s.events, a.Command("start_swarm", idemKey, eventstore.HashRequest(title, max)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("start_swarm", idemKey, eventstore.HashRequest(title, requested)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			events, err := domain.StartSwarm(id, a.ID, title, channelID, key, max, s.maxSubAgents)
 			return decision(a.ID, id, events, err)
@@ -212,6 +220,11 @@ func (s *Service) Add(ctx context.Context, a auth.Actor, idemKey, key, swarmID, 
 // Stop stops sub-agent number of the swarm, or the whole swarm when number is 0, and archives its channel then.
 // Agent tokens only.
 func (s *Service) Stop(ctx context.Context, a auth.Actor, idemKey, swarmID string, number int) (SwarmView, error) {
+	if a.Credential == auth.CredentialPerson && number > 0 {
+		// The owner stops a single sub-agent from the web (#191): the swarm itself, and its channel, are the agent's.
+		return s.changeAs(ctx, a, s.ownerAgent, "stop_swarm", idemKey, eventstore.HashRequest(swarmID, number), swarmID,
+			func(sw domain.Swarm) ([]kernel.Event, error) { return domain.StopSubAgent(sw, number) })
+	}
 	if a.Kind != auth.KindAgent {
 		return SwarmView{}, domain.ErrAgentsOnly
 	}
@@ -250,11 +263,25 @@ func (s *Service) Finish(ctx context.Context, a auth.Actor, idemKey, swarmID str
 
 // change locks the agent's swarm, decides and appends, and returns the swarm as it is then.
 func (s *Service) change(ctx context.Context, a auth.Actor, op, idemKey, hash, swarmID string, decide func(domain.Swarm) ([]kernel.Event, error)) (SwarmView, error) {
-	_, err := eventstore.Execute(ctx, s.events, a.Command(op, idemKey, hash),
+	return s.changeAs(ctx, a, func(context.Context, auth.Actor) (string, error) { return a.ID, nil }, op, idemKey, hash, swarmID, decide)
+}
+
+// ownerAgent is a person's own agent.
+func (s *Service) ownerAgent(ctx context.Context, a auth.Actor) (string, error) {
+	return s.agentOf(ctx, a)
+}
+
+// changeAs is change for the swarm of the agent agentOf names: a's own, or the agent of the owner a is.
+func (s *Service) changeAs(ctx context.Context, a auth.Actor, agentOf func(context.Context, auth.Actor) (string, error), op, idemKey, hash, swarmID string, decide func(domain.Swarm) ([]kernel.Event, error)) (SwarmView, error) {
+	agentID, err := agentOf(ctx, a)
+	if err != nil {
+		return SwarmView{}, err
+	}
+	_, err = eventstore.Execute(ctx, s.events, a.Command(op, idemKey, hash),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
 			row, err := q.LockSwarm(ctx, swarmID)
-			if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.AgentID != a.ID) {
+			if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.AgentID != agentID) {
 				return eventstore.Decision[string]{}, domain.ErrNotFound
 			}
 			if err != nil {
@@ -265,7 +292,7 @@ func (s *Service) change(ctx context.Context, a auth.Actor, op, idemKey, hash, s
 				return eventstore.Decision[string]{}, err
 			}
 			events, err := decide(toSwarm(row, subs))
-			return decision(a.ID, swarmID, events, err)
+			return decision(agentID, swarmID, events, err)
 		})
 	if err != nil {
 		return SwarmView{}, err
@@ -290,4 +317,68 @@ func decision(agentID, swarmID string, events []kernel.Event, err error) (events
 		out[i] = eventstore.NewEvent{Subject: "swarm:" + swarmID, Scope: ActorScope(agentID), Data: e}
 	}
 	return eventstore.Decision[string]{Events: out, Result: swarmID}, nil
+}
+
+// SettingsView are an agent's swarm settings with the hub's limit.
+type SettingsView struct {
+	domain.Settings
+	HubMaxSubAgents int
+}
+
+// Settings returns agentID's swarm settings: none set when the owner never changed them.
+func (s *Service) Settings(ctx context.Context, agentID string) (domain.Settings, error) {
+	row, err := s.q.SettingsOfAgent(ctx, agentID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Settings{}, nil
+	}
+	if err != nil {
+		return domain.Settings{}, err
+	}
+	return domain.Settings{Model: row.Model, SubAgentModel: row.SubAgentModel, MaxSubAgents: int(row.MaxSubAgents)}, nil
+}
+
+// SettingsOf returns the swarm settings of a's agent: its own with an agent token, a person's own agent's otherwise.
+func (s *Service) SettingsOf(ctx context.Context, a auth.Actor) (SettingsView, error) {
+	agentID, err := s.agentOf(ctx, a)
+	if err != nil {
+		return SettingsView{}, err
+	}
+	cur, err := s.Settings(ctx, agentID)
+	return SettingsView{Settings: cur, HubMaxSubAgents: s.maxSubAgents}, err
+}
+
+// ChangeSettings changes the swarm settings of the owner a's agent. Person tokens only: an agent never chooses the
+// model it or its sub-agents run on (ADR-0027).
+func (s *Service) ChangeSettings(ctx context.Context, a auth.Actor, idemKey string, change domain.SettingsChange) (SettingsView, error) {
+	if a.Credential != auth.CredentialPerson {
+		return SettingsView{}, auth.ErrPersonOnly
+	}
+	agentID, err := s.agentOf(ctx, a)
+	if err != nil {
+		return SettingsView{}, err
+	}
+	_, err = eventstore.Execute(ctx, s.events, a.Command("set_swarm_settings", idemKey, eventstore.HashRequest(change)),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			cur := domain.Settings{}
+			row, err := store.New(tx).LockSettingsOfAgent(ctx, agentID)
+			if err == nil {
+				cur = domain.Settings{Model: row.Model, SubAgentModel: row.SubAgentModel, MaxSubAgents: int(row.MaxSubAgents)}
+			} else if !errors.Is(err, pgx.ErrNoRows) {
+				return eventstore.Decision[string]{}, err
+			}
+			events, err := domain.UpdateSettings(agentID, cur, change, s.maxSubAgents)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			out := make([]eventstore.NewEvent, len(events))
+			for i, e := range events {
+				// Only the unit sees them, like its sessions and swarms.
+				out[i] = eventstore.NewEvent{Subject: "agent:" + agentID, Scope: ActorScope(agentID), Data: e}
+			}
+			return eventstore.Decision[string]{Events: out, Result: agentID}, nil
+		})
+	if err != nil {
+		return SettingsView{}, err
+	}
+	return s.SettingsOf(ctx, a)
 }

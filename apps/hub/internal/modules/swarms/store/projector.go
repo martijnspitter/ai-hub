@@ -69,6 +69,14 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetSwarmStopped(ctx, SetSwarmStoppedParams{ID: ev.SwarmID, UpdatedAt: e.OccurredAt})
+	case domain.TypeSettingsUpdated:
+		var ev domain.SettingsUpdated
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetSettings(ctx, SetSettingsParams{
+			AgentID: ev.AgentID, Model: ev.Model, SubAgentModel: ev.SubAgentModel, MaxSubAgents: int32(ev.MaxSubAgents), UpdatedAt: e.OccurredAt,
+		})
 	}
 	return nil
 }
@@ -85,7 +93,10 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM swarm_sub_agents`); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `DELETE FROM swarms`)
+	if _, err := tx.Exec(ctx, `DELETE FROM swarms`); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `DELETE FROM swarm_settings`)
 	return err
 }
 

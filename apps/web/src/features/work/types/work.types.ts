@@ -30,16 +30,48 @@ export interface WorkItem {
 	readonly who: WorkActor[];
 	readonly askId: string | null;
 	readonly sessionId: string | null;
-	/** A session of your agent that no process holds: you may stop it. */
+	/** An open session of your agent: you may stop it (a running turn is asked to stop, #191). */
 	readonly stoppable: boolean;
+	/** You asked the process that runs its turn to stop, and it hasn't yet. */
+	readonly stopRequested: boolean;
 	/** The latest status card of the thread, as text. */
 	readonly statusText: string | null;
 }
 
-/** Your unit's work in progress, grouped by section in the order the hub sends it. */
+export type SubAgentState = components["schemas"]["SubAgentState"];
+
+/** A sub-agent of a swarm: a session of your agent that works part of a job in its own worktree (#175). */
+export interface WorkSubAgent {
+	readonly number: number;
+	readonly label: string;
+	readonly brief: string;
+	readonly state: SubAgentState;
+}
+
+/** A swarm your agent leads: its sub-agents and the swarm channel where they work. */
+export interface WorkSwarm {
+	readonly id: string;
+	readonly title: string;
+	readonly createdAt: string;
+	readonly subAgents: WorkSubAgent[];
+}
+
+/** A task your agent holds a claim on (`list_tasks`, claimed). */
+export interface WorkTask {
+	readonly id: string;
+	readonly title: string;
+	readonly channel: string;
+	readonly threadId: string;
+	readonly claimedBy: string;
+	readonly claimedAt: string;
+}
+
+/** Your unit's work in progress, grouped by section in the order the hub sends it, with its swarms and tasks. */
 export interface WorkStatus {
 	readonly agent: WorkActor;
 	readonly items: WorkItem[];
+	readonly swarms: WorkSwarm[];
+	readonly tasks: WorkTask[];
 }
 
 /** Where an item's thread is: the route to open it. */
@@ -65,6 +97,33 @@ export interface WorkItemViewModel {
 	readonly openLabel: string;
 	/** The session you may stop, when you may. */
 	readonly stopSessionId: string | null;
+}
+
+export interface WorkSubAgentViewModel {
+	readonly key: string;
+	readonly label: string;
+	readonly brief: string;
+	readonly stateLabel: string;
+	readonly tone: BadgeTone;
+	/** The sub-agent you may stop: `swarmId` and `number`; null once it ended or is stopping. */
+	readonly stop: { readonly swarmId: string; readonly number: number } | null;
+}
+
+export interface WorkSwarmViewModel {
+	readonly id: string;
+	readonly title: string;
+	readonly elapsed: string;
+	/** "2 of 3 sub-agents at work". */
+	readonly summary: string;
+	readonly subAgents: readonly WorkSubAgentViewModel[];
+}
+
+export interface WorkTaskViewModel {
+	readonly id: string;
+	readonly title: string;
+	readonly elapsed: string;
+	readonly channel: string;
+	readonly threadId: string;
 }
 
 export interface WorkSectionViewModel {

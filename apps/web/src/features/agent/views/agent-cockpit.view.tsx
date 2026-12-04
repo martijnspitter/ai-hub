@@ -19,11 +19,16 @@ export function AgentCockpitView() {
 				</div>
 				<p className="text-ink-muted text-sm">{translate("agent.cockpit.description")}</p>
 				{viewModel.agentId && (
-					<Button asChild className="self-start">
-						<Link to="/agents/$agentId" params={{ agentId: viewModel.agentId }}>
-							{translate("agent.cockpit.profileLink")}
-						</Link>
-					</Button>
+					<div className="flex gap-2">
+						<Button asChild className="self-start">
+							<Link to="/agents/$agentId" params={{ agentId: viewModel.agentId }}>
+								{translate("agent.cockpit.profileLink")}
+							</Link>
+						</Button>
+						<Button asChild className="self-start">
+							<Link to="/agent/settings">{translate("agent.cockpit.settingsLink")}</Link>
+						</Button>
+					</div>
 				)}
 			</header>
 
