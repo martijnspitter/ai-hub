@@ -65,3 +65,23 @@ function toAskViewModel(ask: InboxAsk, confirming: string | null): InboxAskViewM
 				: translate("card.approval.confirm", { answer: label(confirming) }),
 	};
 }
+
+/**
+ * What the ask actions need while an inbox item with an open ask has focus (see `actions/ask.action.ts`): which item
+ * and ask, the view scope a confirmation waits in, and whether approving or denying is an option and needs confirming.
+ */
+export function toAskSelection(item: InboxItemViewModel, scope: string): Record<string, string> {
+	const ask = item.ask;
+	if (!ask) {
+		return {};
+	}
+	const approve = ask.answers.find((answer) => answer.answer === "approve");
+	const deny = ask.answers.find((answer) => answer.answer === "deny");
+	return {
+		itemId: item.id,
+		askId: ask.id,
+		scope,
+		...(approve ? { approve: approve.confirm ? "confirm" : "answer" } : {}),
+		...(deny ? { deny: "answer" } : {}),
+	};
+}

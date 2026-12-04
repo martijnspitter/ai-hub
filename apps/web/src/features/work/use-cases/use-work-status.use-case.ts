@@ -1,6 +1,7 @@
 import { useEffect, useId } from "react";
 import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	useWorkChangesRepository,
@@ -20,6 +21,7 @@ import { WorkServiceToken } from "../services/work.service";
  */
 export function useWorkStatus() {
 	const service = useInjected(WorkServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const status = useWorkStatusRepository();
@@ -41,6 +43,13 @@ export function useWorkStatus() {
 			tasks: status ? workTasksViewModel(status.tasks, Date.now()) : [],
 		},
 		handlers: {
+			// The sub-agent whose row has focus is the selected one: "stop sub-agent" applies to it.
+			onSelectSubAgent: (selected: { swarmId: string; number: number } | null) =>
+				void actions.publish(
+					scope,
+					selected ? ["sub-agent"] : [],
+					selected ? { swarmId: selected.swarmId, number: String(selected.number) } : {},
+				),
 			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
 			onStop: (sessionId: string) => void service.stopSession(sessionId),
 			onStopSubAgent: (swarmId: string, number: number) =>

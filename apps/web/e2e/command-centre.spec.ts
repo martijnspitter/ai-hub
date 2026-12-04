@@ -1,0 +1,204 @@
+// The keyboard system (#213): the command centre on Ctrl/⌘+K, keybindings with chords and contexts, the keyboard help.
+import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../src/shared/api/schema.gen";
+import {
+	anna,
+	annasAgent,
+	bob,
+	channel,
+	message,
+	mockAnswerAsk,
+	mockChannels,
+	mockChannelThreads,
+	mockEventStream,
+	mockInbox,
+	mockLiveEventStream,
+	mockServerInfo,
+	mockSession,
+	mockThread,
+	thread,
+} from "./hub-mocks";
+
+type Ask = components["schemas"]["Ask"];
+type InboxItem = components["schemas"]["InboxItem"];
+
+const dev = channel("dev", "Building the hub with the hub");
+const ops = channel("ops", "Keeping it running");
+const root = message(
+	"msg_root",
+	"msg_root",
+	annasAgent,
+	"Starting on the deploy plan.",
+	"2026-12-01T10:05:00Z",
+);
+
+test.beforeEach(async ({ page }) => {
+	await mockServerInfo(page);
+	await mockSession(page);
+	await mockEventStream(page);
+	await mockChannels(page, [dev, ops]);
+	await mockChannelThreads(page, dev, [thread(root, 0, root.created_at)]);
+	await mockThread(page, thread(root, 0, root.created_at), [root]);
+});
+
+/** Opens a path and waits until the app (and so its key listener and the channels) is on screen. */
+async function open(page: Page, path: string) {
+	await page.goto(path);
+	await expect(page.getByRole("link", { name: "#ops" })).toBeVisible();
+}
+
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
+
+/** Opens the command centre and waits until its search box has the focus, so typing reaches it. */
+async function openPalette(page: Page) {
+	await page.keyboard.press("Control+k");
+	await expect(
+		palette(page).getByRole("combobox", { name: "Search actions and places" }),
+	).toBeFocused();
+}
+
+test("Ctrl+K opens the command centre; an action is found, run with enter, and remembered", async ({
+	page,
+}) => {
+	await open(page, "/channels/dev");
+	await expect(palette(page)).toBeHidden();
+
+	await openPalette(page);
+	await expect(palette(page).getByRole("option", { name: /Go to the inbox/ })).toBeVisible();
+	await expect(palette(page).getByText("Recent")).toBeHidden();
+	await page.screenshot({ path: "../../docs/screenshots/213-command-centre.png" });
+
+	await page.keyboard.type("inbox");
+	await expect(palette(page).getByRole("option")).toHaveCount(1);
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/\/inbox$/);
+	await expect(palette(page)).toBeHidden();
+
+	await page.keyboard.press("Control+k");
+	await expect(palette(page).getByText("Recent")).toBeVisible();
+	await expect(palette(page).getByRole("option").first()).toContainText("Go to the inbox");
+});
+
+test("the command centre finds places: a channel, a thread, an agent", async ({ page }) => {
+	await open(page, "/");
+	await openPalette(page);
+	await page.keyboard.type("ops");
+	await expect(palette(page).getByRole("option", { name: /#ops/ })).toBeVisible();
+	await page.screenshot({ path: "../../docs/screenshots/213-command-centre-search.png" });
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/\/channels\/ops$/);
+});
+
+test("a chord runs an action: g then i goes to the inbox", async ({ page }) => {
+	await mockInbox(page, []);
+	await open(page, "/");
+	await page.keyboard.press("g");
+	await page.keyboard.press("i");
+	await expect(page).toHaveURL(/\/inbox$/);
+});
+
+test("keys typed into a field run nothing, but Ctrl+K still opens the command centre", async ({
+	page,
+}) => {
+	await open(page, "/channels/dev");
+	const composer = page.getByRole("combobox").first();
+	await composer.focus();
+	await page.keyboard.type("gi?");
+	await expect(page).toHaveURL(/\/channels\/dev$/);
+	await expect(page.getByRole("dialog")).toBeHidden();
+
+	await page.keyboard.press("Control+k");
+	await expect(palette(page)).toBeVisible();
+});
+
+test("? shows the keyboard help with every action and its keys", async ({ page }) => {
+	await open(page, "/");
+	await page.keyboard.press("?");
+	const help = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+	await expect(help).toBeVisible();
+	const inbox = help.getByRole("listitem").filter({ hasText: "Go to the inbox" });
+	await expect(inbox.locator("kbd")).toHaveText(["G", "I"]);
+	await expect(help.getByRole("region", { name: "In a thread" })).toBeVisible();
+	await page.screenshot({ path: "../../docs/screenshots/213-keyboard-help.png" });
+
+	await page.keyboard.press("Escape");
+	await expect(help).toBeHidden();
+});
+
+test("in a thread Esc closes it and [ hides the thread list", async ({ page }) => {
+	await open(page, "/channels/dev/threads/msg_root");
+	const list = page.getByRole("navigation", { name: "Threads" });
+	await expect(list).toBeVisible();
+
+	await page.keyboard.press("[");
+	await expect(list).toBeHidden();
+	await page.keyboard.press("[");
+	await expect(list).toBeVisible();
+
+	await page.keyboard.press("Escape");
+	await expect(page).toHaveURL(/\/channels\/dev$/);
+});
+
+test("the sidebar's search button runs the same action as the keys", async ({ page }) => {
+	await open(page, "/");
+	await page.getByRole("button", { name: /Search…/ }).click();
+	await expect(palette(page)).toBeVisible();
+});
+
+test("an ask in the inbox is approved with a key while it has focus", async ({ page }) => {
+	await mockLiveEventStream(page);
+	const question = {
+		...message("msg_ask", "msg_ask", bob, "Merge the migration?", "2026-12-01T10:31:00Z"),
+		channel_id: "spc_unit",
+	};
+	const ask: Ask = {
+		id: "ask_merge",
+		kind: "approve",
+		state: "open",
+		question: question.body,
+		options: ["approve", "deny"],
+		asked_by: bob,
+		asked_for: [anna],
+		message_id: question.id,
+		thread_id: question.thread_id,
+		channel_id: question.channel_id,
+		expires_at: "2026-12-02T10:31:00Z",
+		answer: null,
+		answered_at: null,
+		created_at: question.created_at,
+	};
+	const item: InboxItem = {
+		id: "inb_ask",
+		kind: "ask",
+		state: "pending",
+		recipient: anna,
+		message_id: question.id,
+		thread_id: question.thread_id,
+		channel_id: question.channel_id,
+		message: question,
+		ask,
+		created_at: question.created_at,
+		updated_at: question.created_at,
+	};
+	await mockInbox(page, [item]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await entry.getByRole("button", { name: "Deny" }).focus();
+	await page.keyboard.press("a");
+
+	await expect.poll(() => answers.length).toBe(1);
+	expect(new URL(answers[0]?.url() ?? "").pathname).toBe("/v1/asks/ask_merge/answer");
+	expect(answers[0]?.postDataJSON()).toMatchObject({ answer: "approve" });
+});
+
+test("ask keys do nothing without a focused ask", async ({ page }) => {
+	await mockInbox(page, []);
+	const answers = await mockAnswerAsk(page);
+	await page.goto("/inbox");
+	await page.keyboard.press("a");
+	await page.keyboard.press("d");
+	await expect(page).toHaveURL(/\/inbox$/);
+	expect(answers).toHaveLength(0);
+});

@@ -1,9 +1,10 @@
 import { useEffect, useId } from "react";
 import { useInjected } from "@/core/di/use-injected";
+import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
 import { useInboxRepository } from "../repositories/use-inbox.repository";
-import { toInboxItemViewModel } from "../services/inbox.mapper";
+import { toAskSelection, toInboxItemViewModel } from "../services/inbox.mapper";
 import { InboxServiceToken } from "../services/inbox.service";
 
 /**
@@ -12,6 +13,7 @@ import { InboxServiceToken } from "../services/inbox.service";
  */
 export function useInbox() {
 	const service = useInjected(InboxServiceToken);
+	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const { items, loaded } = useInboxRepository();
@@ -22,13 +24,24 @@ export function useInbox() {
 		return () => void scopes.end(scope);
 	}, [service, scopes, scope]);
 
+	const itemViewModels = items.map((record) => toInboxItemViewModel(record, confirming));
+
 	return {
 		viewModel: {
-			items: items.map((record) => toInboxItemViewModel(record, confirming)),
+			items: itemViewModels,
 			loaded,
 			isEmpty: loaded && items.length === 0,
 		},
 		handlers: {
+			// The item with focus is the selected one: its ask's actions (approve, deny) apply while it is.
+			onSelect: (itemId: string | null) => {
+				const item = itemViewModels.find((candidate) => candidate.id === itemId);
+				void actions.publish(
+					scope,
+					item?.ask ? ["ask"] : [],
+					item ? toAskSelection(item, scope) : {},
+				);
+			},
 			onDone: (itemId: string) => service.complete([itemId]),
 			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => {
 				if (confirm) {

@@ -18,7 +18,11 @@ export function InboxView() {
 			{viewModel.items.length > 0 && (
 				<ul aria-label={translate("inbox.title")} className="flex flex-col gap-2">
 					{viewModel.items.map((item) => (
-						<li key={item.id}>
+						<li
+							key={item.id}
+							onFocus={() => handlers.onSelect(item.id)}
+							onBlur={() => handlers.onSelect(null)}
+						>
 							<Card className="flex flex-col gap-2">
 								<header className="flex flex-wrap items-baseline gap-x-2 text-sm">
 									<span className="font-medium">{item.why}</span>

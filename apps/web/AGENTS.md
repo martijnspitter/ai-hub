@@ -45,7 +45,7 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   plus a notice. Never catch them in handlers.
 - **Boundaries** (Biome `noRestrictedImports`, see `biome.json`): `core` and `shared` never import `features` or `app`;
   `shared` imports nothing from `core` or the generated API types, and `shared/ui` holds primitives only (button, badge,
-  card, textarea, markdown, code block, visualization, keyboard shortcuts, avatar): anything that knows a feature's data is a view of that feature. `app/`
+  card, textarea, markdown, code block, visualization, key caps, key sequence listener, avatar): anything that knows a feature's data is a view of that feature. `app/`
   holds the composition root, router, store and styles: no folders, use cases or views. Features import each other only via `@/features/<name>` (their `index.ts`).
   Cross-folder imports use the `@/` alias; `../../` is rejected so the rules can see the real target.
 - **Views** use one use case and no other hooks, store, services or DI. Static copy is `translate("key")` in the view;
@@ -67,9 +67,25 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
 - **No hardcoded user-facing text.** Biome `noJsxLiterals` catches JSX text; `lint/no-hardcoded-ui-text.grit` catches
   literals in JSX children and in `aria-label`/`title`/`placeholder`/`alt`/`label`. It can't see strings a use case
   builds without `translate()`: reviewers check those. Translate API problems with `problem.<code>` keys.
+- **Actions (ADR-0033): every action creates exactly one command and runs it on the command bus.** An action
+  (`features/<name>/actions/<name>.action.ts`, `defineAction` from `core/actions`) is an id, a label key, where it applies
+  (`global` or a context a view published: `thread`, `ask`, `sub-agent`), a default keybinding and `command(context)`, which
+  returns one command from `commands/` (or null when the context lacks what it needs). It holds no logic: no `await`,
+  dispatch, hooks or I/O; `lint/architecture.test.ts` checks its imports and body, that its command has a handler, and that
+  the registry accepts all actions (duplicate ids and keybinding conflicts throw, also at startup in `app/bootstrap.ts`).
+  Running one is always `IActionService.run/runById` (a button, a keybinding and the command centre alike); nothing calls a
+  handler or dispatches directly. A view tells the action system what is on screen with `IActionService.publish(scope,
+  contexts, data)` from its use case (by view scope, so it ends with the view): `ThreadActionsView`, the inbox's focused
+  item, the overview's focused sub-agent. Keybindings are chords (`g i`, `mod+k`, `escape`; `shared/lib/chord.ts`),
+  resolved by `ActionRegistry.resolve` (nothing fires while typing in a field unless the action says `whileTyping`; only
+  those fire while an overlay is open); `KeySequenceListener` (`shared/ui`) keeps the sequence. The command centre and the
+  keyboard help live in `features/command-centre` (Base UI `Dialog` and `Autocomplete`; the shell renders
+  `KeyboardSystemView`). `ActionRegistry.rebind` is how people will change keys later. New action: add it to its feature's
+  `actions/`, export the array from the feature's `index.ts`, register it in `app/bootstrap.ts`, and add its context a label
+  (`keyboard.where.*`, `keyboard-help.mapper.ts`).
 - **Design system:** tokens live in `src/app/styles.css` (`@theme`), components use semantic classes (`bg-surface`,
-  `text-ink`, `bg-accent`), never raw palette colours. Radix provides behaviour; nothing comes from any company's
-  design system, theme or branding.
+  `text-ink`, `bg-accent`), never raw palette colours. Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes
+  from any company's design system, theme or branding.
 
 ## Adding a feature
 

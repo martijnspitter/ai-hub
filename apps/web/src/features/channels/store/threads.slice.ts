@@ -175,3 +175,6 @@ export const selectThreadsInChannel = createSelector(
 	[selectors.selectAll, (_state: ThreadsRootState, channelId: string | null) => channelId],
 	(all, channelId) => all.filter((thread) => thread.channelId === channelId),
 );
+
+/** Every thread in the store, latest activity first. */
+export const selectThreads = selectors.selectAll;
