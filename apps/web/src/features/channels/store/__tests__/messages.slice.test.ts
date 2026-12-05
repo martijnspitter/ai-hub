@@ -43,6 +43,8 @@ const loaded = (...messages: Message[]) =>
 			root,
 			replyCount: messages.length - 1,
 			lastActivityAt: "2026-12-01T10:05:00Z",
+			state: "open",
+			nothingOpen: false,
 		},
 		messages,
 	});

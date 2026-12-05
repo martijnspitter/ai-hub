@@ -54,6 +54,9 @@ export interface MessageDeletion {
 	readonly by: Actor;
 }
 
+/** Where a thread is in its life (#287): `open`, `closed` (done, or quiet for long) or `archived` (closed for a while, put away). */
+export type ThreadState = "open" | "closed" | "archived";
+
 export interface ThreadSummary {
 	/** The root message's id. */
 	readonly id: string;
@@ -63,6 +66,13 @@ export interface ThreadSummary {
 	readonly lastActivityAt: string;
 	/** The repo the thread works in, set by its first message and never changed; omitted when it has none. */
 	readonly repo?: string;
+	readonly state: ThreadState;
+	/** Why it is closed (`manual` or `inactive`); omitted while it is open. */
+	readonly closeReason?: "manual" | "inactive";
+	readonly closedAt?: string;
+	readonly archivedAt?: string;
+	/** The hub's suggestion to close it: nothing is open in it (derived by the server, read with the thread). */
+	readonly nothingOpen: boolean;
 }
 
 /** A thread and all its messages, oldest first. */
@@ -152,4 +162,18 @@ export interface MessageDeletedPayload {
 export interface MemberChangedPayload {
 	readonly space_id: string;
 	readonly actor_id: string;
+}
+
+/** Payload of the `thread.closed` event (messaging/domain.ThreadClosed): `closed_by` is absent when the hub closed it. */
+export interface ThreadClosedPayload {
+	readonly thread_id: string;
+	readonly space_id: string;
+	readonly reason: "manual" | "inactive";
+	readonly closed_by?: string;
+}
+
+/** Payload of `thread.reopened`, `thread.archived` and `thread.unarchived` (messaging/domain). */
+export interface ThreadStateChangedPayload {
+	readonly thread_id: string;
+	readonly space_id: string;
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Message, ThreadSummary } from "@/features/channels";
-import { threadTitle, toThreadListItemViewModels } from "../thread-list.mapper";
+import { threadTitle, toStateHint, toThreadListItemViewModels } from "../thread-list.mapper";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
 
@@ -20,7 +20,15 @@ function summary(
 		createdAt: "2026-12-01T09:00:00Z",
 		version: 1,
 	};
-	return { id, channelId: "spc_dev", root, replyCount, lastActivityAt };
+	return {
+		id,
+		channelId: "spc_dev",
+		root,
+		replyCount,
+		lastActivityAt,
+		state: "open",
+		nothingOpen: false,
+	};
 }
 
 describe("toThreadListItemViewModels", () => {
@@ -81,5 +89,36 @@ describe("threadTitle", () => {
 		expect(threadTitle("```go\nfunc main() {}\n```\nThe fix")).toBe("The fix");
 		expect(threadTitle("```go\n\nfunc main() {}\n```")).toBe("func main() {}");
 		expect(threadTitle("   ")).toBe("(no text)");
+	});
+});
+
+describe("a thread's state (#287)", () => {
+	it("marks closed and archived threads in the list, not open ones", () => {
+		const items = toThreadListItemViewModels(
+			[
+				{ ...summary("msg_a", "Open", 0, "2026-12-01T10:00:00Z") },
+				{ ...summary("msg_b", "Done", 0, "2026-12-01T11:00:00Z"), state: "closed" },
+				{ ...summary("msg_c", "Away", 0, "2026-12-01T09:00:00Z"), state: "archived" },
+			],
+			null,
+			{},
+			null,
+		);
+
+		expect(items.map((item) => [item.title, item.stateLabel])).toEqual([
+			["Done", "Closed"],
+			["Open", null],
+			["Away", "Archived"],
+		]);
+	});
+
+	it("says when and why a thread was closed", () => {
+		expect(toStateHint({ state: "open" })).toBe("");
+		expect(
+			toStateHint({ state: "closed", closeReason: "inactive", closedAt: "2026-12-01T10:00:00Z" }),
+		).toContain("after a long quiet");
+		expect(toStateHint({ state: "archived", archivedAt: "2026-12-03T10:00:00Z" })).toMatch(
+			/^Archived /,
+		);
 	});
 });

@@ -1,3 +1,4 @@
+import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
 import type { Message, ThreadSummary } from "@/features/channels";
 import { compareTimestamps } from "@/shared/lib/timestamps";
@@ -35,8 +36,36 @@ export function toThreadListItemViewModels(
 				unread: unreadCount > 0 ? translate("chat.unread", { count: unreadCount }) : null,
 				unreadCount,
 				isOpen: summary.id === openId,
+				stateLabel: toStateLabel(summary),
 			};
 		});
+}
+
+/** "Closed" or "Archived" for a thread that is, null for one that is open (#287). */
+export function toStateLabel(summary: Pick<ThreadSummary, "state">): string | null {
+	return summary.state === "closed"
+		? translate("thread.state.closed")
+		: summary.state === "archived"
+			? translate("thread.state.archived")
+			: null;
+}
+
+/** When and why a thread was closed, for the tooltip of its mark; empty while it is open. */
+export function toStateHint(
+	summary: Pick<ThreadSummary, "state" | "closeReason" | "closedAt" | "archivedAt">,
+): string {
+	const at = summary.state === "archived" ? summary.archivedAt : summary.closedAt;
+	if (summary.state === "open" || !at) {
+		return "";
+	}
+	const when = formatDateTime(at);
+	const key =
+		summary.state === "archived"
+			? "thread.state.archivedHint"
+			: summary.closeReason === "inactive"
+				? "thread.state.closedInactiveHint"
+				: "thread.state.closedHint";
+	return translate(key, { time: when });
 }
 
 /** The title of the thread this message starts; empty while the message isn't loaded yet. */

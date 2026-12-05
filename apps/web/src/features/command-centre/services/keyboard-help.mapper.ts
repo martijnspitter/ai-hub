@@ -7,6 +7,7 @@ import type { KeyboardHelpSectionViewModel } from "../types/command-centre.types
 const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	global: "keyboard.where.global",
 	thread: "keyboard.where.thread",
+	channel: "keyboard.where.channel",
 	list: "keyboard.where.list",
 	swarms: "keyboard.where.swarms",
 	"agent-panel": "keyboard.where.agentPanel",

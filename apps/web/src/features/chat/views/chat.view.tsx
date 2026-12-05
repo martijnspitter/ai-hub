@@ -2,11 +2,13 @@ import { translate } from "@/core/i18n/translate";
 import { AgentPresenceView } from "@/features/agent";
 import { SelfChatEmptyView } from "@/features/onboarding";
 import { paths } from "@/shared/lib/paths";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Selectable } from "@/shared/ui/selectable";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
+import { ChannelActionsView } from "./channel-actions.view";
 import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
 import { PendingMessageView } from "./pending-message.view";
@@ -27,6 +29,7 @@ export function ChatView({
 	threadId,
 	messageId,
 	panel,
+	archived = false,
 }: {
 	space: ChatSpace;
 	threadId: string | null;
@@ -34,8 +37,10 @@ export function ChatView({
 	messageId?: string;
 	/** The side panel the URL shows (`?panel=`). */
 	panel?: string;
+	/** A channel's "Archived" filter (`?archived=true`, #287): its archived threads instead of the live ones. */
+	archived?: boolean;
 }) {
-	const { viewModel, handlers } = useChat(space, threadId, messageId, panel);
+	const { viewModel, handlers } = useChat(space, threadId, messageId, panel, archived);
 	if (viewModel.thread) {
 		return (
 			<div className="flex h-full min-h-0">
@@ -45,6 +50,7 @@ export function ChatView({
 					panelPath={viewModel.thread.panelPath}
 					listScope={viewModel.thread.listScope}
 					moves={viewModel.thread.moves}
+					state={viewModel.thread.state}
 				/>
 				{!viewModel.thread.listHidden && (
 					<ThreadListView
@@ -66,6 +72,8 @@ export function ChatView({
 					onRetrySend={handlers.onRetrySend}
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}
+					onClose={handlers.onCloseThread}
+					onReopen={handlers.onReopenThread}
 				/>
 				<ThreadSidePanelView
 					threadId={viewModel.thread.id}
@@ -90,12 +98,31 @@ export function ChatView({
 				</div>
 				{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
 				{space.kind === "channel" && (
-					<CommandLink
-						href={paths.channelTasks(space.channel)}
-						className="self-start text-accent-strong text-sm hover:underline"
-					>
-						{translate("tasks.link")}
-					</CommandLink>
+					<div className="flex items-center gap-4">
+						<ChannelActionsView channel={space.channel} archived={viewModel.archived} />
+						<CommandLink
+							href={paths.channelTasks(space.channel)}
+							className="text-accent-strong text-sm hover:underline"
+						>
+							{translate("tasks.link")}
+						</CommandLink>
+						<CommandLink
+							href={
+								viewModel.archived
+									? paths.channel(space.channel)
+									: paths.channelArchived(space.channel)
+							}
+							title={translate("chat.archived.hint")}
+							className="text-accent-strong text-sm hover:underline"
+						>
+							{viewModel.archived
+								? translate("chat.archived.hide")
+								: translate("chat.archived.show")}
+						</CommandLink>
+					</div>
+				)}
+				{viewModel.archived && (
+					<p className="font-medium text-ink-muted text-sm">{translate("chat.archived.title")}</p>
 				)}
 			</header>
 			{viewModel.status === "failed" && (
@@ -113,7 +140,9 @@ export function ChatView({
 					{viewModel.status === "ready" &&
 						viewModel.isEmpty &&
 						viewModel.pending.length === 0 &&
-						(space.kind === "self" ? (
+						(viewModel.archived ? (
+							<p className="text-ink-muted">{translate("chat.archived.empty")}</p>
+						) : space.kind === "self" ? (
 							<SelfChatEmptyView />
 						) : (
 							<p className="text-ink-muted">{translate("chat.empty")}</p>
@@ -148,6 +177,7 @@ export function ChatView({
 										{item.replies}
 									</SpaceLinkView>
 									{item.lastReply && <span className="text-ink-muted">{item.lastReply}</span>}
+									{item.stateLabel && <Badge>{item.stateLabel}</Badge>}
 								</footer>
 							</Selectable>
 						))}

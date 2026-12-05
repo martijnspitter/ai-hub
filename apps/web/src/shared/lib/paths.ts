@@ -28,6 +28,8 @@ export const paths = {
 	swarmsArchived: "/swarms?tab=archived",
 	meThread: (threadId: string) => `/me/threads/${enc(threadId)}`,
 	channel: (channel: string) => `/channels/${enc(channel)}`,
+	/** A channel's archived threads (the "Archived" filter, #287). */
+	channelArchived: (channel: string) => `/channels/${enc(channel)}?archived=true`,
 	channelThread: (channel: string, threadId: string) =>
 		`/channels/${enc(channel)}/threads/${enc(threadId)}`,
 	channelTasks: (channel: string) => `/channels/${enc(channel)}/tasks`,

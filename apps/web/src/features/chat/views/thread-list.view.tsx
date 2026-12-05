@@ -55,6 +55,7 @@ export function ThreadListView({
 								>
 									{item.title}
 								</span>
+								{item.stateLabel && <Badge>{item.stateLabel}</Badge>}
 								{item.unread && (
 									<Badge tone="accent" aria-label={item.unread}>
 										{item.unreadCount}
