@@ -55,3 +55,10 @@ WHERE recipient_id = sqlc.arg(recipient_id)::text AND thread_id = sqlc.arg(threa
   AND state IN ('pending', 'delivered', 'acked')
 ORDER BY seq
 FOR UPDATE;
+
+-- name: SeenSeqInThread :one
+-- The seq of the last message in a thread the recipient took in: an item of theirs for a message there that they
+-- acknowledged or completed. 0 when none (#285). An item's seq is the seq of the message that created it.
+SELECT coalesce(max(seq), 0)::bigint FROM inbox_items
+WHERE recipient_id = sqlc.arg(recipient_id)::text AND thread_id = sqlc.arg(thread_id)::text
+  AND state IN ('acked', 'done') AND kind IN ('mention', 'dm', 'reply');

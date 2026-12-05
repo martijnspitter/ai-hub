@@ -53,7 +53,7 @@ func TestRecipesReachTheHubThroughTheCLIOnly(t *testing.T) {
 func TestThePromptPointsAtTheThread(t *testing.T) {
 	const thread, space = "msg_01jd7k6n9fexbr5q2w8y3zt4hq", "spc_01jd7k6n9fexbr5q2w8y3zt4hp"
 	for _, recipe := range []Recipe{ClaudeCode, Pi} {
-		p := recipe.Prompt(thread, space)
+		p := recipe.Prompt(thread, space, FirstWake)
 		for _, want := range []string{"`hub memory`", "`hub read " + thread + "`", "`hub reply " + thread + " - <<'EOF'`", "reaches nobody", "talk mode"} {
 			if !strings.Contains(p, want) {
 				t.Errorf("%s: the prompt lacks %q: %s", recipe.Harness, want, p)
@@ -86,7 +86,7 @@ func TestWorkModeRecipes(t *testing.T) {
 			t.Errorf("a talk mode argument takes a permission mode: %q", a)
 		}
 	}
-	p := ClaudeCode.WorkPrompt("msg_1", "spc_1", "agent/abcd1234")
+	p := ClaudeCode.WorkPrompt("msg_1", "spc_1", "agent/abcd1234", FirstWake)
 	for _, want := range []string{"work mode", "agent/abcd1234", "pull request", "link card"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("the work prompt lacks %q: %s", want, p)
@@ -121,5 +121,36 @@ func TestDeniedNoteListsTheCommandsOnOneLineEach(t *testing.T) {
 	}
 	if got := deniedNote(many); !strings.Contains(got, "… and 15 more") || strings.Count(got, "\n") > 11 {
 		t.Errorf("a long list isn't cut: %q", got)
+	}
+}
+
+func TestThePromptSaysHowToReadByHowTheSessionStarts(t *testing.T) {
+	const thread, space = "msg_01jd7k6n9fexbr5q2w8y3zt4hq", "spc_01jd7k6n9fexbr5q2w8y3zt4hp"
+	read := "`hub read " + thread
+	cases := []struct {
+		kind   PromptKind
+		has    []string
+		hasNot []string
+	}{
+		{FirstWake, []string{"`hub memory`", read + "`"}, []string{"--new", "--tail"}},
+		{Resumed, []string{read + " --new`"}, []string{"--tail", "`hub memory`"}},
+		{NewOnOngoing, []string{"new session for an ongoing thread", "`hub memory`", read + " --tail 40`", "--after", "open asks and tasks"}, []string{"--new"}},
+	}
+	for _, tc := range cases {
+		for _, p := range []string{Pi.Prompt(thread, space, tc.kind), ClaudeCode.WorkPrompt(thread, space, "agent/x", tc.kind)} {
+			for _, w := range tc.has {
+				if !strings.Contains(p, w) {
+					t.Errorf("kind %d: the prompt lacks %q: %s", tc.kind, w, p)
+				}
+			}
+			for _, w := range tc.hasNot {
+				if strings.Contains(p, w) {
+					t.Errorf("kind %d: the prompt has %q: %s", tc.kind, w, p)
+				}
+			}
+			if !strings.Contains(p, "`hub reply "+thread+" - <<'EOF'`") {
+				t.Errorf("kind %d: no reply instruction: %s", tc.kind, p)
+			}
+		}
 	}
 }

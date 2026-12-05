@@ -74,7 +74,7 @@ func TestTheOwnersMessageRunsInWorkModeInAWorktreeAndOthersStayInTalkMode(t *tes
 	if !slices.Contains(work.Args, "bypassPermissions") || slices.Contains(work.Args, "--tools") || slices.Contains(work.Args, "dontAsk") {
 		t.Fatalf("work mode's arguments: %q", work.Args)
 	}
-	if want := cfg.Recipe.WorkPrompt(own.ThreadId, own.ChannelId, branch); work.Prompt != want {
+	if want := cfg.Recipe.WorkPrompt(own.ThreadId, own.ChannelId, branch, daemon.FirstWake); work.Prompt != want {
 		t.Fatalf("work mode's prompt: %q", work.Prompt)
 	}
 	if s := sessions(t, r.anna, own.ThreadId); len(s) != 1 || s[0].Mode != client.WakeModeWork {

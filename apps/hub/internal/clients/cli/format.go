@@ -89,13 +89,19 @@ func handles(as []client.Actor) string {
 
 // renderThread prints a thread. A sub-agent's brief thread starts with its whole brief, signed by the lead: a title
 // line and a hint show it folded, long shows all of it (#219).
-func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *string, long bool) error {
+func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *string, long bool, gap threadGap) error {
 	where := "#" + t.ChannelName
 	if t.Kind == client.ThreadKindDirect && t.Participants != nil {
 		where = "Direct conversation with " + actors(*t.Participants)
 	}
 	_, _ = fmt.Fprintf(w, "%s · thread %s · %s\n", where, t.Id, replies(t.ReplyCount))
-	for _, m := range msgs {
+	if gap.onlyNew && len(msgs) == 0 {
+		_, _ = fmt.Fprintln(w, "\nNothing new since you last replied here or acknowledged a message in it.")
+	}
+	for i, m := range msgs {
+		if gap.skipped != nil && gap.after != nil && *gap.skipped > 0 && i == gap.at(msgs, t) {
+			_, _ = fmt.Fprintf(w, "\n… %s skipped: hub read %s --after %s\n", skippedReplies(*gap.skipped), t.Id, *gap.after)
+		}
 		_, _ = fmt.Fprintf(w, "\n%s · %s\n", byline(m), postedAt(m))
 		if brief := t.Kind == client.ThreadKindSwarm && m.Id == t.Id && m.DeletedAt == nil && !long; brief {
 			_, _ = fmt.Fprintln(w, "  "+briefText(m.Body, false))
@@ -110,6 +116,28 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 		writeCards(w, m.Cards)
 	}
 	return footer(w, next, "hub read "+t.Id+" --after %s", "hub reply "+t.Id+" \"…\" to reply")
+}
+
+// threadGap says what a tail or since read left out: how many replies, and the cursor that reads them.
+type threadGap struct {
+	skipped *int
+	after   *string
+	onlyNew bool
+}
+
+// at is where the gap is told: after the root when the read shows it, otherwise before the first reply.
+func (g threadGap) at(msgs []client.Message, t client.Thread) int {
+	if len(msgs) > 0 && msgs[0].Id == t.Id {
+		return 1
+	}
+	return 0
+}
+
+func skippedReplies(n int) string {
+	if n == 1 {
+		return "1 earlier reply"
+	}
+	return fmt.Sprintf("%d earlier replies", n)
 }
 
 func footer(w io.Writer, next *string, more, tip string) error {

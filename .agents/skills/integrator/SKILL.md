@@ -12,7 +12,9 @@ owner's behalf, never as them (ADR-0027); the work-mode rights you have came fro
 ## The loop
 Each time you are woken (a sub-agent ended, or someone wrote in your thread):
 1. **Catch up.** `hub swarm status`, read the threads of sub-agents that ended (`hub read <thread>`), read your own
-   thread for the owner's messages. Answer the owner first.
+   thread for the owner's messages (`hub read <your thread> --new`; in a new session `--tail 40`). Answer the owner
+   first. What must outlive your session goes in your thread (a status card for progress, a reply for decisions) or
+   in `hub memory`, never only in your own context.
 2. **Review and merge** every pull request a sub-agent finished (below). Merge only what passes; send everything else
    back to a new sub-agent with precise review findings.
 3. **Fill the slots.** While fewer than the allowed sub-agents run (`--max-sub-agents`, normally 2), take the next open
