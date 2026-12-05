@@ -47,7 +47,9 @@ test.beforeEach(async ({ page }) => {
 /** Opens a path and waits until the app (and so its key listener and the channels) is on screen. */
 async function open(page: Page, path: string) {
 	await page.goto(path);
-	await expect(page.getByRole("link", { name: "#ops" })).toBeVisible();
+	await expect(
+		page.getByRole("navigation", { name: "Conversations" }).getByRole("link", { name: "#ops" }),
+	).toBeVisible();
 }
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });

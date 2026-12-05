@@ -50,6 +50,7 @@ import { SidebarService, SidebarServiceToken } from "@/core/services/sidebar.ser
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { activityEventTypes, registerActivityFeature } from "@/features/activity";
 import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
+import { registerAuditFeature } from "@/features/audit";
 import { channelActions, channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import {
 	chatEventTypes,
@@ -213,6 +214,7 @@ export function bootstrapApp() {
 	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
 	registerUsageFeature(container, bus);
+	registerAuditFeature(container, bus);
 	registerWorkFeature(container, bus);
 	registerOnboardingFeature(container, bus);
 	registerThemeFeature(container, bus);

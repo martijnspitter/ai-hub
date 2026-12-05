@@ -20,6 +20,7 @@ describe("settings actions", () => {
 			["settings.notifications", "notifications"],
 			["settings.agent", "agent"],
 			["settings.about", "about"],
+			["settings.audit", "audit"],
 		] as const) {
 			expect(byId(id)?.command(emptyActionContext)).toEqual(OpenSettingsCommand({ section }));
 			expect(byId(id)?.keybinding).toMatch(/^g [a-z]$/);

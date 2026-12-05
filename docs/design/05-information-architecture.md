@@ -59,7 +59,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Search** | threads that match what you remember, each with its best matching message; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips; a result opens its thread scrolled to that message (`?message=`); `⌘K` shows the first few under its own matches | via the command centre | "Search messages" | `/` | the command centre (Enter on "Search messages for …") | `/search?q=` | **new** (#314) |
 | **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
 | **Setup** (admin, first run) | Org name, sign-in, who may join; outside the shell | no | no | | server log | `/setup` | **new** (onboarding) |
-| **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings; Access and Swarms defaults later), *Hub* (admins: About; Members, Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g o` about; `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
+| **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings; Access and Swarms defaults later), *Hub* (admins: About, Audit log; Members, Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g o` about, `g u` audit log (admins); `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
 | **Keybindings** | change **Keybindings** | | yes | `?` shows, `g ,` edits | `?` help "Edit" | `/settings/keybindings` | **new** (#232) |
 | **Connections** | **Org connections** and **Personal connections** | footer, under Settings | yes | | channel/agent settings | `/settings/connections` | **later** |
 | **Extensions** | installed **Extensions**, their **Commands** | footer, under Settings | yes | | | `/settings/extensions` | **later** |
@@ -89,7 +89,7 @@ changed:
 /get-started                        new
 /setup                              new, outside the app shell (no sidebar)
 /settings                           new: redirects to /settings/profile
-/settings/$tab                      new, own sidebar: profile | appearance | notifications | agent | about (later: keybindings | access | swarms | members | channels | runners | connections | extensions)
+/settings/$tab                      new, own sidebar: profile | appearance | notifications | agent | about | audit (admins only; later: keybindings | access | swarms | members | channels | runners | connections | extensions)
 /agent                              redirects to /sessions (#281)
 /agent/settings                     redirects to /settings/agent (keep the path until nothing links to it)
 /workshop                           dev only (today)

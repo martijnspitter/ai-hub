@@ -57,6 +57,7 @@ export function useGetStarted() {
 		},
 		handlers: {
 			onRetry: () => void scopes.track(scope, "onboarding", () => service.loadOnboarding()),
+			onRunAction: (id: string) => void actions.runById(id, contextOf({})),
 			onDismiss: () =>
 				void scopes.track(scope, "dismiss", () =>
 					actions.request("onboarding.dismiss", contextOf({})),

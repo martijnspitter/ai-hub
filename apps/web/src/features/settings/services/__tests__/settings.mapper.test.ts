@@ -14,11 +14,14 @@ describe("settings mapper", () => {
 			"/settings/notifications",
 			"/settings/agent",
 			"/settings/about",
+			"/settings/audit",
 		]);
 	});
 	it("keeps admin-only sections from members", () => {
 		expect(sectionAllowed("about", false)).toBe(false);
 		expect(sectionAllowed("about", true)).toBe(true);
+		expect(sectionAllowed("audit", false)).toBe(false);
+		expect(sectionAllowed("audit", true)).toBe(true);
 		expect(sectionAllowed("profile", false)).toBe(true);
 	});
 	it("knows its sections", () => {
