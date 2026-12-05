@@ -140,7 +140,7 @@ How guidance is organised (root vs area files vs skills): [ADR-0023](docs/adr/00
   | `make install` | install `hub` into `$(go env GOBIN)` so agents can call it |
   | `make dev` | Everything for local use: deps, Postgres, web app, installs `hub`, builds and runs `hub-server` on http://127.0.0.1:8080 (loads `~/.config/ai-hub/hub.env`), and the agent's daemon when `HUB_DAEMON_HARNESS` is set |
   | `make seed` | fill a dev-mode hub (`make dev`) through its API with a demo org: people, channels, threads, asks, tasks, a swarm, an idle and a working agent. Safe to run twice (`SEED_SERVER` sets the hub, default :8080). |
-  | `make preview PR=<n>` | run pull request `<n>` locally to look at it: temporary worktree, its own throwaway database, free ports (never :8080), seeded; Ctrl-C removes it all. Local only. |
+  | `make preview PR=<n>` | run pull request `<n>` locally to look at it: temporary worktree, its own throwaway database, free ports (never :8080), seeded; Ctrl-C removes it all. Local only. Runs the PR's code here, so it refuses a PR from a fork unless `PREVIEW_UNTRUSTED=1`. |
   | `make dev-web` | web dev server |
   | `make db` | start only Postgres (Docker, `127.0.0.1:55432`) |
   | `make db-reset` | **delete all local hub data** and start a fresh Postgres (spike data is disposable, ADR-0022) |

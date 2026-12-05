@@ -128,6 +128,9 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
   posts its question and ends its turn. The raw key of a swarm is kept only while it works (memory and the 0600 state file) and
   forgotten once the swarm stops, so `hub swarm stop` ends the wake-ups. Daemon-only: no hub event or inbox item. Only swarms
   started by this daemon's owner work-mode turns are tracked; a talk turn, a handoff's work or a sub-agent never causes a wake.
+- **Directing an idle swarm (#264):** your own work-mode turn in the lead thread of a swarm at work (you answered the lead there) gets
+  that swarm's own `HUB_SWARM_KEY` again, in a new window, so `hub swarm add` works. Talk turns, a handoff's work and sub-agents still
+  get none, also in a lead thread. Several swarms in one lead thread: the one whose lead turn ended last (ties: smaller key hash).
 - **Models (#191):** you choose them in the web (**My agent → Swarm settings**, owner-only: an agent can't pick its own model): one
   for your agent's own turns, one for its sub-agents. The daemon reads them (`get_swarm_settings`) before every turn and sub-agent.
   Anything left empty falls back to `--model` / `HUB_DAEMON_MODEL` and `--sub-agent-model` / `HUB_DAEMON_SUB_AGENT_MODEL` (the

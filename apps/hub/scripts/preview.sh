@@ -5,6 +5,8 @@
 # org (hub-seed, built from this checkout), keeping the demo agents' runners connected. Ctrl-C stops everything, removes
 # the container, the worktree and the temporary files.
 #
+# Refuses a pull request from a fork unless PREVIEW_UNTRUSTED=1 (it runs the PR's code here).
+#
 # Usage: preview.sh <pull request number> <repository root>
 set -eu
 pr=${1:-} root=${2:-}
@@ -12,6 +14,22 @@ case $pr in
 '' | *[!0-9]*) echo "usage: make preview PR=<number>" >&2; exit 2 ;;
 esac
 [ -n "$root" ] || { echo "preview: the repository root is missing" >&2; exit 2; }
+
+# The preview runs the pull request's code here (pnpm install scripts, its Makefile, its hub-server), so only
+# pull requests from this repository are trusted. A fork needs PREVIEW_UNTRUSTED=1.
+if [ "${PREVIEW_UNTRUSTED:-}" != 1 ]; then
+	if ! command -v gh >/dev/null 2>&1; then
+		echo "preview: can't check where pull request #$pr comes from (gh is not installed). It would run its code on this machine: set PREVIEW_UNTRUSTED=1 if you trust it" >&2
+		exit 1
+	fi
+	head_repo=$(cd "$root" && gh pr view "$pr" --json headRepository,headRepositoryOwner \
+		--jq '.headRepositoryOwner.login + "/" + .headRepository.name' 2>/dev/null) || head_repo=""
+	base_repo=$(cd "$root" && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null) || base_repo=""
+	if [ -z "$head_repo" ] || [ -z "$base_repo" ] || [ "$head_repo" != "$base_repo" ]; then
+		echo "preview: pull request #$pr comes from '${head_repo:-an unknown repository}', not from '${base_repo:-this repository}'. Previewing runs its code on this machine (pnpm install scripts, its Makefile, its hub-server): set PREVIEW_UNTRUSTED=1 if you trust it" >&2
+		exit 1
+	fi
+fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/ai-hub-preview-$pr.XXXXXX")
 wt="$tmp/worktree" container="ai-hub-preview-$pr-$$"
@@ -59,11 +77,6 @@ until docker exec "$container" psql -U hub -d hub -tAc 'select 1' >/dev/null 2>&
 	[ "$tries" -le 120 ] || { echo "preview: the database wasn't ready after a minute" >&2; exit 1; }
 	sleep 0.5
 done
-
-# Nothing of this machine's hub setup (Google sign-in, tokens, the dev database) may leak into the preview.
-hub_vars=$(env | cut -d= -f1 | grep ^HUB_ || true)
-# shellcheck disable=SC2086 # names only, no spaces
-[ -z "$hub_vars" ] || unset $hub_vars
 
 # Nothing of this machine's hub setup (Google sign-in, tokens, the dev database) may leak into the preview.
 hub_vars=$(env | cut -d= -f1 | grep ^HUB_ || true)

@@ -53,7 +53,7 @@ Read the diff, not the description. Check, and fix or send back:
   intent an action that runs one command (ADR-0033, `apps/web/AGENTS.md`); i18n for every string (ADR-0019).
 - **Vocabulary:** names, UI strings and docs use GLOSSARY.md terms.
 - **UI changes:** look at it: `make preview PR=<n>` runs the PR on a seeded hub (own worktree, database and port; Ctrl-C
-  removes them), and the PR's CI run has the Playwright screenshots as the `screenshots` artifact. No PNGs committed:
+  removes them; it runs the PR's code here, so it refuses a fork's PR unless `PREVIEW_UNTRUSTED=1`), and the PR's CI run has the Playwright screenshots as the `screenshots` artifact. No PNGs committed:
   `docs/screenshots/` holds only images a doc references.
 - **Tests:** the risky paths have tests that would fail without the change (authorization refusals, the edge cases).
 - **Conflicts:** merge origin/main into the branch (never rebase or force-push), re-run checks.

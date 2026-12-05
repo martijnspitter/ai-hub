@@ -52,6 +52,11 @@ func (d *Daemon) swarmKeyFor(mode client.WakeMode, forOthers bool, threadID, spa
 	if mode != client.WakeModeWork || forOthers {
 		return ""
 	}
+	// The owner answering in the lead thread of a swarm at work directs that swarm (#264): the turn gets the swarm's
+	// own key, in a new window, as a lead wake does, so `hub swarm add` works. Still only an owner's own work turn.
+	if key := d.reopenLeadThreadKey(threadID); key != "" {
+		return key
+	}
 	raw := make([]byte, 32)
 	if _, err := rand.Read(raw); err != nil {
 		d.log.Error("couldn't make a swarm key; the turn gets none", "error", err)
@@ -79,6 +84,32 @@ func (d *Daemon) reopenSwarmKey(hash string) string {
 	d.mu.Unlock()
 	d.saveSwarmKeys()
 	return e.Key
+}
+
+// reopenLeadThreadKey reopens, for an owner work turn in threadID, the key of a swarm at work (its raw key is still
+// kept) whose lead thread this is, and returns it; "" when there is none (or its lead is running a turn). Several
+// swarms of one lead thread: the one whose lead's turn ended last, then the smaller hash, so the choice is stable.
+func (d *Daemon) reopenLeadThreadKey(threadID string) string {
+	d.mu.Lock()
+	best := ""
+	for hash, e := range d.swarmKeys {
+		if e.Key == "" || e.LeadThread != threadID || e.openWindow() {
+			continue
+		}
+		if best == "" {
+			best = hash
+			continue
+		}
+		b := d.swarmKeys[best]
+		if e.lastEnd().After(b.lastEnd()) || (e.lastEnd().Equal(b.lastEnd()) && hash < best) {
+			best = hash
+		}
+	}
+	d.mu.Unlock()
+	if best == "" {
+		return ""
+	}
+	return d.reopenSwarmKey(best)
 }
 
 func (e swarmKeyEntry) openWindow() bool {
