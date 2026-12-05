@@ -229,6 +229,10 @@ func trySwarm(turn *Turn, subAgent bool) error {
 			return err
 		}
 		swarmID = list.JSON200.Data[0].Id
+	} else if mine := swarmOfKey(ctx, api, key, subAgent); mine != "" {
+		// An owner's turn in the lead thread of its swarm (#264, $FAKE_HARNESS_SWARM_ADD_MINE): adds to the swarm its key
+		// is the key of, instead of starting another.
+		swarmID = mine
 	} else if subAgent {
 		list, err := api.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{})
 		if err != nil || list.JSON200 == nil || len(list.JSON200.Data) == 0 {
@@ -260,4 +264,22 @@ func trySwarm(turn *Turn, subAgent bool) error {
 	}
 	turn.SwarmAdd = added.StatusCode()
 	return nil
+}
+
+// swarmOfKey is the id of the swarm at work whose key is key, when $FAKE_HARNESS_SWARM_ADD_MINE asks the lead to add to it.
+func swarmOfKey(ctx context.Context, api *client.ClientWithResponses, key *string, subAgent bool) string {
+	if os.Getenv("FAKE_HARNESS_SWARM_ADD_MINE") == "" || subAgent || key == nil {
+		return ""
+	}
+	list, err := api.ListSwarmsWithResponse(ctx, &client.ListSwarmsParams{})
+	if err != nil || list.JSON200 == nil {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(*key))
+	for _, sw := range list.JSON200.Data {
+		if sw.KeyHash == hex.EncodeToString(sum[:]) && sw.State == client.SwarmStateWorking {
+			return sw.Id
+		}
+	}
+	return ""
 }
