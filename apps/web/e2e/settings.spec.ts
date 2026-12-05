@@ -62,7 +62,7 @@ test("the profile menu opens Settings, swaps the sidebar, and Back returns to th
 
 test("⌘, opens Settings, g chords open sections and Esc goes back", async ({ page }) => {
 	await mockSession(page);
-	await page.goto("/channels");
+	await page.goto("/inbox");
 	await expect(page.getByRole("navigation", { name: "Levels" })).toBeVisible();
 
 	await page.keyboard.press("ControlOrMeta+,");
@@ -79,7 +79,7 @@ test("⌘, opens Settings, g chords open sections and Esc goes back", async ({ p
 	await expect(page).toHaveURL(/\/settings\/notifications$/);
 
 	await page.keyboard.press("Escape");
-	await expect(page).toHaveURL(/\/channels$/);
+	await expect(page).toHaveURL(/\/inbox$/);
 });
 
 test("Esc does nothing while a field is focused", async ({ page }) => {

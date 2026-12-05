@@ -39,20 +39,6 @@ export const navigationActions = [
 		command: () => NavigateCommand({ path: "/me" }),
 	}),
 	defineAction({
-		id: "nav.channels",
-		label: "actions.nav.channels",
-		where: "global",
-		keybinding: "g c",
-		command: () => NavigateCommand({ path: "/channels" }),
-	}),
-	defineAction({
-		id: "nav.newDirect",
-		label: "actions.nav.newDirect",
-		where: "global",
-		keybinding: "g d",
-		command: () => NavigateCommand({ path: "/direct" }),
-	}),
-	defineAction({
 		id: "nav.swarms",
 		label: "actions.nav.swarms",
 		where: "global",

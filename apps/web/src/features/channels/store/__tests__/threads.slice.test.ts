@@ -74,7 +74,7 @@ function summary(id: string, replyCount: number, lastActivityAt: string): Thread
 
 const loaded = (...threads: ThreadSummary[]) =>
 	channelThreadsLoaded({
-		channel: { id: "spc_dev", name: "dev", topic: "" },
+		channel: { id: "spc_dev", name: "dev", topic: "", isMember: true, memberCount: 1 },
 		threads,
 		nextCursor: null,
 	});
@@ -88,7 +88,7 @@ describe("threads slice", () => {
 			selectOlderThreadsCursor({ threads: state }, spaceId);
 		const first = (nextCursor: string | null) =>
 			channelThreadsLoaded({
-				channel: { id: "spc_dev", name: "dev", topic: "" },
+				channel: { id: "spc_dev", name: "dev", topic: "", isMember: true, memberCount: 1 },
 				threads: [summary("msg_b", 0, "2026-12-01T10:20:00Z")],
 				nextCursor,
 			});

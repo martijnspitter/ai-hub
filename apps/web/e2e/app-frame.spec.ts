@@ -1,5 +1,5 @@
 // The app frame (#232, docs/design/05-information-architecture.md): variant A's folding sections with C's rule
-// (starred and unread only), swarms nested under the agent, and every place reachable by mouse, key and command centre.
+// (the sidebar holds your conversations, #282), swarms nested under the agent, and every place reachable by mouse, key and command centre.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
@@ -80,7 +80,7 @@ test.beforeEach(async ({ page }) => {
 	await mockSwarms(page, [1, 2, 3, 4, 5].map((n) => swarm(n)).concat(swarm(6, "stopped")));
 });
 
-test("channels and direct conversations show starred and unread only, the rest behind All …", async ({
+test("the sidebar lists every channel you are in, alphabetical, with the starred ones pinned first", async ({
 	page,
 }) => {
 	await starSpaces(page, "spc_ops");
@@ -95,23 +95,19 @@ test("channels and direct conversations show starred and unread only, the rest b
 	await page.goto("/");
 
 	const nav = conversations(page);
-	await expect(nav.getByRole("link", { name: "#ops" })).toBeVisible();
-	await expect(nav.getByRole("link", { name: "#dev" })).toHaveCount(0);
-	await expect(nav.getByRole("link", { name: "All channels · 5" })).toHaveAttribute(
-		"href",
-		"/channels",
-	);
-	await expect(nav.getByRole("link", { name: "All direct · 1" })).toHaveAttribute(
-		"href",
-		"/direct",
-	);
-
-	// The open space stays, so it never vanishes under you.
-	await page.goto("/channels/dev");
-	await expect(nav.getByRole("link", { name: "#dev" })).toHaveAttribute("aria-current", "page");
+	await expect(nav.getByRole("link", { name: /^#/ })).toHaveText([
+		"#ops",
+		"#design",
+		"#dev",
+		"#release",
+		"#web-app",
+	]);
+	await expect(nav.getByRole("link", { name: "Bob" })).toBeVisible();
+	// There are no "All …" pages: the sidebar holds them.
+	await expect(nav.getByRole("link", { name: /All (channels|direct)/ })).toHaveCount(0);
 });
 
-test("a star is local to the browser: starring from the header puts the channel in the sidebar and survives a reload", async ({
+test("a star is local to the browser: starring from the header pins the channel first and survives a reload", async ({
 	page,
 }) => {
 	await page.goto("/channels/web-app");
@@ -120,10 +116,11 @@ test("a star is local to the browser: starring from the header puts the channel 
 	await expect(header.getByRole("button", { name: "Unstar #web-app" })).toBeVisible();
 
 	await page.goto("/");
-	await expect(conversations(page).getByRole("link", { name: "#web-app" })).toBeVisible();
+	const links = conversations(page).getByRole("link", { name: /^#/ });
+	await expect(links.first()).toHaveText("#web-app");
 
 	await conversations(page).getByRole("button", { name: "Unstar #web-app" }).click();
-	await expect(conversations(page).getByRole("link", { name: "#web-app" })).toHaveCount(0);
+	await expect(links.last()).toHaveText("#web-app");
 });
 
 test("sections fold, and stay folded after a reload", async ({ page }) => {
@@ -201,20 +198,6 @@ const places = [
 		action: "Go to my agent's sessions",
 	},
 	{
-		name: "channels",
-		url: /\/channels$/,
-		heading: "Channels",
-		chord: "g c",
-		action: "Go to the channels",
-	},
-	{
-		name: "direct",
-		url: /\/direct$/,
-		heading: "Direct conversations",
-		chord: "g d",
-		action: "Start a direct conversation",
-	},
-	{
 		name: "swarms",
 		url: /\/swarms$/,
 		heading: "Swarms",
@@ -249,6 +232,52 @@ for (const place of places) {
 	});
 }
 
+const pickers = [
+	{ name: "channels", title: "Channels", chord: "g c", action: "Browse, join or create channels" },
+	{
+		name: "direct",
+		title: "New conversation",
+		chord: "g d",
+		action: "Start a direct conversation",
+	},
+] as const;
+
+for (const picker of pickers) {
+	test(`the ${picker.name} picker opens by key and by the command centre, and Esc closes it`, async ({
+		page,
+	}) => {
+		await page.goto("/me");
+		await expect(page.getByRole("heading", { level: 1, name: "My agent" })).toBeVisible();
+		const dialog = page.getByRole("dialog", { name: picker.title });
+
+		await page.keyboard.press(picker.chord.split(" ")[0] ?? "g");
+		await page.keyboard.press(picker.chord.split(" ")[1] ?? "");
+		await expect(dialog).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(dialog).toHaveCount(0);
+
+		await page.keyboard.press("Control+k");
+		await page
+			.getByRole("dialog", { name: "Command centre" })
+			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.fill(picker.action);
+		await page
+			.getByRole("dialog", { name: "Command centre" })
+			.getByRole("option", { name: new RegExp(picker.action) })
+			.first()
+			.click();
+		await expect(dialog).toBeVisible();
+		await expect(page).toHaveURL(/\/me$/);
+	});
+}
+
+test("the old list pages lead home", async ({ page }) => {
+	await page.goto("/channels");
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto("/direct");
+	await expect(page).toHaveURL(/\/$/);
+});
+
 test("the sidebar's links reach their places by mouse", async ({ page }) => {
 	await page.goto("/me");
 	await levels(page).getByRole("link", { name: "Inbox" }).click();
@@ -259,12 +288,8 @@ test("the sidebar's links reach their places by mouse", async ({ page }) => {
 	await expect(page).toHaveURL(/\/me$/);
 	await levels(page).getByRole("link", { name: "Sessions" }).click();
 	await expect(page).toHaveURL(/\/sessions$/);
-	await conversations(page)
-		.getByRole("link", { name: /All channels/ })
-		.click();
-	await expect(page).toHaveURL(/\/channels$/);
-	await conversations(page).getByRole("link", { name: "New conversation" }).click();
-	await expect(page).toHaveURL(/\/direct$/);
+	await conversations(page).getByRole("link", { name: "#dev" }).click();
+	await expect(page).toHaveURL(/\/channels\/dev$/);
 	await page
 		.getByRole("navigation", { name: "Places" })
 		.getByRole("link", { name: "Agents" })
@@ -293,7 +318,7 @@ test("the agents directory passes ?expertise= and ?repo= to the hub", async ({ p
 	await expect(page).toHaveURL(/\/agents$/);
 });
 
-test("unread bubbles a channel up without a star", async ({ page }) => {
+test("unread channels are bold with a count, every channel is listed", async ({ page }) => {
 	const mention = message("msg_ask", "msg_ask", bob, "@anna a question", "2026-12-01T10:05:00Z");
 	await mockInbox(page, [
 		{
@@ -313,7 +338,8 @@ test("unread bubbles a channel up without a star", async ({ page }) => {
 
 	const release = conversations(page).getByRole("link", { name: "#release" });
 	await expect(release.getByLabel("1 unread")).toBeVisible();
-	await expect(conversations(page).getByRole("link", { name: "#dev" })).toHaveCount(0);
+	await expect(conversations(page).getByRole("link", { name: "#dev" })).toBeVisible();
+	await expect(release.getByText("#release")).toHaveClass(/font-semibold/);
 	await page.screenshot({ path: screenshotPath("232-sidebar-light.png") });
 	await page.evaluate(() => {
 		document.documentElement.dataset.theme = "dark";

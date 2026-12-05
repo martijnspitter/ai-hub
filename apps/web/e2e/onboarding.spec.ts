@@ -78,8 +78,6 @@ test("the empty states say what is missing and point to the checklist", async ({
 	);
 	await expect(page.getByRole("button", { name: "Copy" }).first()).toBeVisible();
 
-	await page.goto("/channels");
-	await expect(page.getByText("Create the first one for your team")).toBeVisible();
 	await page.screenshot({ path: screenshotPath("260-empty-states.png"), fullPage: true });
 });
 

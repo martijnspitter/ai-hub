@@ -71,8 +71,8 @@ describe("channels slice", () => {
 		);
 
 		expect(selectChannels({ channels: state })).toEqual([
-			{ id: "spc_1", name: "dev", topic: "" },
-			{ id: "spc_2", name: "web-app", topic: "The web app" },
+			{ id: "spc_1", name: "dev", topic: "", isMember: false, memberCount: 0 },
+			{ id: "spc_2", name: "web-app", topic: "The web app", isMember: false, memberCount: 0 },
 		]);
 	});
 
@@ -88,14 +88,26 @@ describe("channels slice", () => {
 		state = channelsReducer(
 			state,
 			channelsLoaded([
-				{ id: "spc_dev", name: "dev", topic: "Building the hub with the hub" },
-				{ id: "spc_web", name: "web-app", topic: "" },
+				{
+					id: "spc_dev",
+					name: "dev",
+					topic: "Building the hub with the hub",
+					isMember: true,
+					memberCount: 3,
+				},
+				{ id: "spc_web", name: "web-app", topic: "", isMember: false, memberCount: 2 },
 			]),
 		);
 		state = channelsReducer(
 			state,
 			channelThreadsLoaded({
-				channel: { id: "spc_random", name: "random", topic: "Anything" },
+				channel: {
+					id: "spc_random",
+					name: "random",
+					topic: "Anything",
+					isMember: false,
+					memberCount: 1,
+				},
 				threads: [],
 				nextCursor: null,
 			}),
@@ -110,8 +122,52 @@ describe("channels slice", () => {
 			id: "spc_random",
 			name: "random",
 			topic: "Anything",
+			isMember: false,
+			memberCount: 1,
 		});
 		expect(selectChannelByName({ channels: state }, "nope")).toBeNull();
+	});
+
+	it("tracks your membership and the member count from space.member_* events", () => {
+		const joined = (actor: string, space = "spc_dev") =>
+			event("space.member_joined", { space_id: space, actor_id: actor });
+		let state = channelsReducer(undefined, bootstrapReceived(bootstrap));
+		state = channelsReducer(state, eventsReceived([created("spc_ops", "ops")]));
+		expect(selectChannelByName({ channels: state }, "ops")).toMatchObject({
+			isMember: false,
+			memberCount: 0,
+		});
+
+		state = channelsReducer(state, eventsReceived([joined("usr_bob", "spc_ops")]));
+		expect(selectChannelByName({ channels: state }, "ops")).toMatchObject({
+			isMember: false,
+			memberCount: 1,
+		});
+
+		state = channelsReducer(state, eventsReceived([joined("usr_anna", "spc_ops")]));
+		expect(selectChannelByName({ channels: state }, "ops")).toMatchObject({
+			isMember: true,
+			memberCount: 2,
+		});
+
+		state = channelsReducer(
+			state,
+			eventsReceived([event("space.member_left", { space_id: "spc_ops", actor_id: "usr_anna" })]),
+		);
+		expect(selectChannelByName({ channels: state }, "ops")).toMatchObject({
+			isMember: false,
+			memberCount: 1,
+		});
+	});
+
+	it("keeps what it knows when channel.created arrives again", () => {
+		let state = channelsReducer(undefined, bootstrapReceived(bootstrap));
+		state = channelsReducer(state, eventsReceived([created("spc_dev", "dev")]));
+
+		expect(selectChannelByName({ channels: state }, "dev")).toMatchObject({
+			isMember: true,
+			memberCount: 3,
+		});
 	});
 
 	it("forgets everything on sign-out", () => {

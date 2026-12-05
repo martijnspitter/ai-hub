@@ -72,7 +72,9 @@ test("Reload is in the command centre", async ({ page }) => {
 	await mockServerInfo(page, serverInfoExample);
 	await page.goto("/channels/dev/threads/msg_root");
 
-	await expect(page.getByRole("link", { name: "#dev" })).toBeVisible();
+	await expect(
+		page.getByRole("navigation", { name: "Threads" }).getByRole("link", { name: "#dev" }),
+	).toBeVisible();
 	await page.keyboard.press("Control+k");
 	const palette = page.getByRole("dialog", { name: "Command centre" });
 	const search = palette.getByRole("combobox", { name: "Search actions, places and messages" });

@@ -7,8 +7,6 @@ export const paths = {
 	work: "/",
 	me: "/me",
 	inbox: "/inbox",
-	channels: "/channels",
-	direct: "/direct",
 	sessions: "/sessions",
 	agentSettings: "/settings/agent",
 	settings: (section: string) => `/settings/${enc(section)}`,

@@ -17,6 +17,10 @@ export interface IChannelsAdapter {
 	listThreads(channel: string): Promise<ChannelWithThreads>;
 	/** The page of a channel's (by id) threads after a cursor (`list_threads`). */
 	listOlderThreads(channelId: string, after: string): Promise<ThreadsPage>;
+	/** Joins a channel by name (`join_channel`); a no-op for members. Resolves to the channel's name. */
+	joinChannel(channel: string, key: string): Promise<string>;
+	/** Creates a channel and joins you to it (`create_channel`). Resolves to its name as the hub normalised it. */
+	createChannel(name: string, topic: string, key: string): Promise<string>;
 	/** A thread and all its messages, oldest first (`get_thread`, all pages). */
 	getThread(threadId: string): Promise<ThreadWithMessages>;
 }
@@ -71,6 +75,23 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 				threads: page.data.map(toThread),
 				nextCursor: page.next_cursor ?? null,
 			};
+		},
+		async joinChannel(channel, key) {
+			const joined = await unwrap(
+				client.POST("/channels/{channel}/join", {
+					params: { path: { channel }, header: { "Idempotency-Key": key } },
+				}),
+			);
+			return joined.name;
+		},
+		async createChannel(name, topic, key) {
+			const created = await unwrap(
+				client.POST("/channels", {
+					params: { header: { "Idempotency-Key": key } },
+					body: { name, ...(topic === "" ? {} : { topic }) },
+				}),
+			);
+			return created.name;
 		},
 		async getThread(threadId) {
 			const messages: Message[] = [];

@@ -3,7 +3,12 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { ChannelsAdapterToken, createChannelsAdapter } from "./adapters/channels.adapter";
+import {
+	CreateChannelCommand,
+	createCreateChannelHandler,
+} from "./commands/create-channel.command";
 import { createGetThreadHandler, GetThreadCommand } from "./commands/get-thread.command";
+import { createJoinChannelHandler, JoinChannelCommand } from "./commands/join-channel.command";
 import { createListChannelsHandler, ListChannelsCommand } from "./commands/list-channels.command";
 import { createListThreadsHandler, ListThreadsCommand } from "./commands/list-threads.command";
 import { ChannelsService, ChannelsServiceToken } from "./services/channels.service";
@@ -17,5 +22,7 @@ export function registerChannelsFeature(container: Container, bus: CommandBus): 
 	bus
 		.register(ListChannelsCommand, createListChannelsHandler(adapter))
 		.register(ListThreadsCommand, createListThreadsHandler(adapter))
-		.register(GetThreadCommand, createGetThreadHandler(adapter));
+		.register(GetThreadCommand, createGetThreadHandler(adapter))
+		.register(JoinChannelCommand, createJoinChannelHandler(adapter))
+		.register(CreateChannelCommand, createCreateChannelHandler(adapter));
 }

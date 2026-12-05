@@ -145,7 +145,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 ### D2 · One coherent app (in progress)
 - **Information architecture** decided (#231, `docs/design/05-information-architecture.md`), as amended by the owner:
   - "My agent" is your conversation with your agent, with **Sessions** nested under it (#281, done: `/sessions`, `/agent` redirects);
-  - the sidebar holds direct conversations and channels, with no "All" pages (#282);
+  - the sidebar holds direct conversations and channels, with no "All" pages (#282, done: the last 10 direct conversations and every channel you are in, "New" and "+" pickers, `/direct` and `/channels` redirect home);
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
 - **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
