@@ -1989,7 +1989,7 @@ export interface paths {
          *     content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
          *     number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
          *     (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-         *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+         *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
          */
         post: operations["report_thread_session_usage"];
         delete?: never;
@@ -3084,6 +3084,11 @@ export interface components {
             /** @description The runner whose token the request came with (create_runner_token), if any. */
             runner_id?: string;
             /**
+             * @description The thread session (`ses_…`) a session token is bound to (ADR-0034, #276). The hub takes it from the token,
+             *     never from a header; absent for every other credential.
+             */
+            session_id?: string;
+            /**
              * @description The repo the session worked in (`github.com/acme/web-app`), as the client reported it with `Hub-Repo`;
              *     checked against the runner's reported repos when the request came with a runner's token.
              */
@@ -3100,6 +3105,24 @@ export interface components {
             agent: components["schemas"]["Agent"];
             acting_as: components["schemas"]["Actor"];
             via?: components["schemas"]["Via"];
+            session?: components["schemas"]["MeSession"];
+        };
+        /**
+         * @description What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
+         *     never the token.
+         */
+        MeSession: {
+            /**
+             * @description What the token may reach (ADR-0034 decision 1): its own thread, everything of the agent's, or a sub-agent's brief thread and tasks.
+             * @enum {string}
+             */
+            scope: "thread" | "agent" | "brief";
+            session_id: string;
+            /** @description The thread the session runs in. */
+            thread_id?: string;
+            mode?: components["schemas"]["WakeMode"];
+            /** @description Who triggered the turn (the authors of the waking messages); a `thread` token reads what they can see. */
+            trigger_actor_ids?: string[];
         };
         LoginProvider: {
             /** @description e.g. `dev`, `google`. */
@@ -3734,6 +3757,11 @@ export interface components {
             item_ids?: string[];
             /** @description A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record. */
             swarm_id?: string;
+            /**
+             * @description How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
+             *     writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
+             */
+            label?: string;
         };
         SessionTokenResponse: {
             /** @description Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs. */

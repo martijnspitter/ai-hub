@@ -10,3 +10,12 @@ func ShortRepo(repo string) string {
 	}
 	return repo
 }
+
+// ShortID is how a session id shows in a byline: "session " and the last six characters, which differ between ids
+// (the front of a UUIDv7 is its timestamp).
+func ShortID(id string) string {
+	if len(id) > 6 {
+		id = id[len(id)-6:]
+	}
+	return "session " + id
+}

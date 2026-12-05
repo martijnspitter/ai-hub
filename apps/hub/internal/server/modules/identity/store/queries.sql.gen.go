@@ -11,7 +11,7 @@ import (
 )
 
 const activeTokenByHash = `-- name: ActiveTokenByHash :one
-SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id, api_tokens.runner_id, api_tokens.scope, api_tokens.thread_id, api_tokens.trigger_actor_id, api_tokens.session_id, api_tokens.mode, api_tokens.trigger_actor_ids, api_tokens.swarm_id FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id, api_tokens.runner_id, api_tokens.scope, api_tokens.thread_id, api_tokens.trigger_actor_id, api_tokens.session_id, api_tokens.mode, api_tokens.trigger_actor_ids, api_tokens.swarm_id, api_tokens.harness, api_tokens.repo, api_tokens.label FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
 LEFT JOIN runners r ON r.id = api_tokens.runner_id
 WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
   AND r.revoked_at IS NULL
@@ -41,12 +41,15 @@ func (q *Queries) ActiveTokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }
 
 const activeTokensOfUser = `-- name: ActiveTokensOfUser :many
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label FROM api_tokens
 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() AND id > $2::text
 ORDER BY id LIMIT $3
 `
@@ -86,6 +89,9 @@ func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUser
 			&i.Mode,
 			&i.TriggerActorIds,
 			&i.SwarmID,
+			&i.Harness,
+			&i.Repo,
+			&i.Label,
 		); err != nil {
 			return nil, err
 		}
@@ -328,9 +334,9 @@ func (q *Queries) InsertLoginIdentity(ctx context.Context, arg InsertLoginIdenti
 
 const insertSessionToken = `-- name: InsertSessionToken :exec
 INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name, expires_at, scope, thread_id, trigger_actor_id,
-                        session_id, mode, trigger_actor_ids, swarm_id, created_at)
+                        session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label, created_at)
 VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, $12, $10, $11, $13::text[],
-        $14, $15::timestamptz)
+        $14, $15, $16, $17, $18::timestamptz)
 `
 
 type InsertSessionTokenParams struct {
@@ -348,6 +354,9 @@ type InsertSessionTokenParams struct {
 	TriggerActorID  *string
 	TriggerActorIds []string
 	SwarmID         *string
+	Harness         *string
+	Repo            *string
+	Label           *string
 	CreatedAt       time.Time
 }
 
@@ -368,6 +377,9 @@ func (q *Queries) InsertSessionToken(ctx context.Context, arg InsertSessionToken
 		arg.TriggerActorID,
 		arg.TriggerActorIds,
 		arg.SwarmID,
+		arg.Harness,
+		arg.Repo,
+		arg.Label,
 		arg.CreatedAt,
 	)
 	return err
@@ -466,7 +478,7 @@ func (q *Queries) LastLeadWakeMint(ctx context.Context, swarmID *string) (time.T
 }
 
 const latestSessionToken = `-- name: LatestSessionToken :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens WHERE session_id = $1 ORDER BY id DESC LIMIT 1
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label FROM api_tokens WHERE session_id = $1 ORDER BY id DESC LIMIT 1
 `
 
 // The latest token minted for a session, live or not.
@@ -492,6 +504,9 @@ func (q *Queries) LatestSessionToken(ctx context.Context, sessionID *string) (Ap
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }
@@ -854,7 +869,7 @@ func (q *Queries) TokenByHashAny(ctx context.Context, tokenHash string) (ApiToke
 }
 
 const tokenOfUser = `-- name: TokenOfUser :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens WHERE id = $1 AND user_id = $2
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label FROM api_tokens WHERE id = $1 AND user_id = $2
 `
 
 type TokenOfUserParams struct {
@@ -884,6 +899,9 @@ func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (ApiTo
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }

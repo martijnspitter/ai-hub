@@ -402,7 +402,7 @@ func toMessage(v app.MessageView) api.Message {
 		attached := toCards(v.Cards)
 		m.Cards = &attached
 	}
-	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" || v.Via.Repo != "" || v.Via.RunnerID != "" || v.Via.Mode != "" {
+	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" || v.Via.Repo != "" || v.Via.RunnerID != "" || v.Via.Mode != "" || v.Via.SessionID != "" {
 		m.Via = &api.Via{}
 		if v.Via.Credential != "" {
 			credential := api.ViaCredential(v.Via.Credential)
@@ -420,6 +420,9 @@ func toMessage(v app.MessageView) api.Message {
 		if v.Via.Mode != "" {
 			mode := api.WakeMode(v.Via.Mode)
 			m.Via.Mode = &mode
+		}
+		if v.Via.SessionID != "" {
+			m.Via.SessionId = &v.Via.SessionID
 		}
 		if v.Via.RunnerID != "" {
 			m.Via.RunnerId = &v.Via.RunnerID

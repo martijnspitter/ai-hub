@@ -287,11 +287,16 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo 
 		return auth.Actor{}, err
 	}
 	a := auth.Actor{UserID: t.UserID, TokenID: t.ID, Harness: harness, Label: label, Repo: repo}
+	if t.Scope != nil { // a session token: `via` is the token's own, the advisory headers are ignored (ADR-0034 decision 9)
+		a.Harness, a.Label, a.Repo = deref(t.Harness), deref(t.Label), deref(t.Repo)
+	}
 	if t.RunnerID != nil {
 		a.RunnerID = *t.RunnerID
 	}
-	if err := s.checkRepo(ctx, a); err != nil {
-		return auth.Actor{}, err
+	if t.Scope == nil { // a session token's repo is the one checked at mint
+		if err := s.checkRepo(ctx, a); err != nil {
+			return auth.Actor{}, err
+		}
 	}
 	switch {
 	case t.Kind == tokenKindPerson && t.AgentID == nil:
@@ -306,7 +311,7 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo 
 		if !ok || a.Credential != auth.CredentialAgent {
 			return auth.Actor{}, fmt.Errorf("token %s has an invalid session scope %q", t.ID, *t.Scope)
 		}
-		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerIDs: triggerActors(t), SessionID: deref(t.SessionID), Mode: deref(t.Mode)}
+		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerIDs: triggerActors(t), SessionID: deref(t.SessionID), Mode: deref(t.Mode), Harness: deref(t.Harness), Repo: deref(t.Repo), Label: deref(t.Label)}
 	}
 	return a, nil
 }

@@ -255,7 +255,7 @@ func envelope(e eventstore.Recorded, profiles map[string]auth.Profile) (api.Even
 	if err := dec.Decode(&out.Payload); err != nil {
 		return api.Event{}, fmt.Errorf("decode %s payload (seq %d): %w", e.Type, e.Seq, err)
 	}
-	if e.Via.Credential != "" || e.Via.Harness != "" || e.Via.Label != "" || e.Via.Repo != "" || e.Via.RunnerID != "" || e.Via.Mode != "" {
+	if e.Via.Credential != "" || e.Via.Harness != "" || e.Via.Label != "" || e.Via.Repo != "" || e.Via.RunnerID != "" || e.Via.Mode != "" || e.Via.SessionID != "" {
 		out.Via = &api.Via{}
 		if e.Via.Credential != "" {
 			credential := api.ViaCredential(e.Via.Credential)
@@ -273,6 +273,9 @@ func envelope(e eventstore.Recorded, profiles map[string]auth.Profile) (api.Even
 		if e.Via.Mode != "" {
 			mode := api.WakeMode(e.Via.Mode)
 			out.Via.Mode = &mode
+		}
+		if e.Via.SessionID != "" {
+			out.Via.SessionId = &e.Via.SessionID
 		}
 		if e.Via.RunnerID != "" {
 			out.Via.RunnerId = &e.Via.RunnerID

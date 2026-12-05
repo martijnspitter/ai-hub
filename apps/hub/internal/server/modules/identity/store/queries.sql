@@ -141,9 +141,9 @@ DELETE FROM device_logins WHERE expires_at < sqlc.arg(now)::timestamptz;
 -- name: InsertSessionToken :exec
 -- A session token (ADR-0034): an agent token bound to a session, with the scope the hub derived.
 INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name, expires_at, scope, thread_id, trigger_actor_id,
-                        session_id, mode, trigger_actor_ids, swarm_id, created_at)
+                        session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label, created_at)
 VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, sqlc.narg(trigger_actor_id), $10, $11, sqlc.narg(trigger_actor_ids)::text[],
-        sqlc.narg(swarm_id), sqlc.arg(created_at)::timestamptz);
+        sqlc.narg(swarm_id), sqlc.narg(harness), sqlc.narg(repo), sqlc.narg(label), sqlc.arg(created_at)::timestamptz);
 
 -- name: RevokeSessionTokens :many
 -- Ends every live token of a session (a re-mint), and returns them.

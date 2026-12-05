@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -252,6 +253,13 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 	}
 	if a.Credential != "" || a.Harness != "" || a.Label != "" || a.Repo != "" {
 		out.Via = &api.Via{}
+		if a.Session != nil && a.Session.SessionID != "" {
+			out.Via.SessionId = &a.Session.SessionID
+		}
+		if a.Session != nil && a.Session.Mode != "" {
+			mode := api.WakeMode(a.Session.Mode)
+			out.Via.Mode = &mode
+		}
 		if a.Credential != "" {
 			credential := api.ViaCredential(a.Credential)
 			out.Via.Credential = &credential
@@ -267,6 +275,20 @@ func toMe(me app.Me, a auth.Actor) api.Me {
 		}
 		if a.Repo != "" {
 			out.Via.Repo = &a.Repo
+		}
+	}
+	if a.Session != nil {
+		out.Session = &api.MeSession{Scope: api.MeSessionScope(a.Session.Scope), SessionId: a.Session.SessionID}
+		if a.Session.ThreadID != "" {
+			out.Session.ThreadId = &a.Session.ThreadID
+		}
+		if a.Session.Mode != "" {
+			mode := api.WakeMode(a.Session.Mode)
+			out.Session.Mode = &mode
+		}
+		if len(a.Session.TriggerIDs) > 0 {
+			ids := slices.Clone(a.Session.TriggerIDs)
+			out.Session.TriggerActorIds = &ids
 		}
 	}
 	return out

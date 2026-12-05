@@ -70,6 +70,7 @@ type MintRequest struct {
 	SessionID string
 	ItemIDs   []string // the agent's inbox items the turn runs for
 	SwarmID   string   // a lead wake: the swarm whose sub-agent ended
+	Label     string   // how the runner names the session (a short label, for `via`): the session itself can't set it
 }
 
 // MintSessionToken mints the token for a session of the runner a. Runner tokens only. The session must be one of a's
@@ -103,7 +104,10 @@ func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, req MintRe
 	}
 	spec := auth.SessionTokenSpec{
 		UserID: a.UserID, AgentID: a.ID, RunnerID: a.RunnerID, Ref: auth.SessionRef{AgentID: a.ID, SessionID: row.ID},
-		Mode: row.Mode, ThreadID: row.ThreadID, Name: "session " + row.ID,
+		Mode: row.Mode, Harness: row.Harness, Label: req.Label, ThreadID: row.ThreadID, Name: "session " + row.ID,
+	}
+	if row.Repo != nil {
+		spec.Repo = *row.Repo
 	}
 	if spec.Scope, spec.TriggerIDs, spec.SwarmID, err = s.scopeOf(ctx, a.ID, row, req); err != nil {
 		return Minted{}, err
