@@ -888,6 +888,7 @@ export const en = {
 	"onboarding.command.daemonLogin": "Register this machine",
 	"onboarding.command.daemon": "Start your agent here",
 	"onboarding.command.profile": "Describe your agent",
+	"onboarding.action.channel": "Browse channels",
 	"onboarding.link.me": "Open My agent",
 	"onboarding.link.agent": "Open Sessions",
 	"keyboard.where.global": "Everywhere",

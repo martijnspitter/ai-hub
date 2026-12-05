@@ -7,7 +7,13 @@ import { CommandLink } from "@/shared/ui/command-link";
 import type { StepViewModel } from "../types/onboarding.types";
 import { useGetStarted } from "../use-cases/use-get-started.use-case";
 
-function StepView({ step }: { step: StepViewModel }) {
+function StepView({
+	step,
+	onRunAction,
+}: {
+	step: StepViewModel;
+	onRunAction: (id: string) => void;
+}) {
 	return (
 		<li
 			data-step={step.key}
@@ -35,6 +41,15 @@ function StepView({ step }: { step: StepViewModel }) {
 				>
 					{step.link.label}
 				</CommandLink>
+			)}
+			{!step.done && step.action && (
+				<Button
+					variant="ghost"
+					className="self-start"
+					onClick={() => step.action && onRunAction(step.action.id)}
+				>
+					{step.action.label}
+				</Button>
 			)}
 		</li>
 	);
@@ -65,7 +80,7 @@ export function GetStartedView() {
 					</p>
 					<ol aria-label={translate("onboarding.steps")} className="flex flex-col gap-2">
 						{viewModel.required.map((step) => (
-							<StepView key={step.key} step={step} />
+							<StepView key={step.key} step={step} onRunAction={handlers.onRunAction} />
 						))}
 					</ol>
 					{viewModel.more.length > 0 && (
@@ -73,7 +88,7 @@ export function GetStartedView() {
 							<h2 className="font-semibold text-lg">{translate("onboarding.more")}</h2>
 							<ol aria-label={translate("onboarding.moreSteps")} className="flex flex-col gap-2">
 								{viewModel.more.map((step) => (
-									<StepView key={step.key} step={step} />
+									<StepView key={step.key} step={step} onRunAction={handlers.onRunAction} />
 								))}
 							</ol>
 						</section>

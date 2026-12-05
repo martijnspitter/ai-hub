@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { Onboarding } from "../../types/onboarding.types";
-import { commandsOf, isDone, nextStepOf, progressOf, stepsOf } from "../onboarding.mapper";
+import {
+	commandsOf,
+	isDone,
+	nextStepOf,
+	progressOf,
+	stepsOf,
+	stepViewModel,
+} from "../onboarding.mapper";
 
 const onboarding: Onboarding = {
 	hubUrl: "https://hub.acme.test",
@@ -69,6 +76,15 @@ describe("onboarding mapper", () => {
 			hub_login: null,
 			signed_in: null,
 		});
+	});
+
+	it("opens the channels picker from the channel step, which has no page of its own", () => {
+		const step = stepViewModel({ key: "channel", required: false, done: false, commands: [] });
+		expect(step.action).toEqual({ id: "picker.channels", label: "Browse channels" });
+		expect(step.link).toBeNull();
+		expect(
+			stepViewModel({ key: "invite", required: false, done: false, commands: [] }).action,
+		).toBeNull();
 	});
 
 	it("counts the required steps only, and names the next one", () => {
