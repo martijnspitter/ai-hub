@@ -41,4 +41,3 @@ export type {
 	ThreadSummary,
 	ThreadsPage,
 } from "./types/channel.types";
-export { ChannelListView } from "./views/channel-list.view";

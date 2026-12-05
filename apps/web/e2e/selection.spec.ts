@@ -136,18 +136,6 @@ test("keys typed into a field and enter on a button do not move the selection", 
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_a$/);
 });
 
-test("the channels list is a selectable list too", async ({ page }) => {
-	await page.goto("/channels");
-	const rows = page.getByRole("list", { name: "Channels" }).getByRole("listitem");
-	await expect(rows).toHaveCount(3);
-	await page.keyboard.press("j");
-	await page.keyboard.press("j");
-	await page.keyboard.press("j");
-	await expect(selected(page)).toContainText("#ops");
-	await page.keyboard.press("Enter");
-	await expect(page).toHaveURL(/\/channels\/ops$/);
-});
-
 test("a channel's threads are a selectable list: enter opens the selected thread", async ({
 	page,
 }) => {

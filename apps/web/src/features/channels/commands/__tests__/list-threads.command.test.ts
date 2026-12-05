@@ -16,6 +16,8 @@ function run(
 	const dispatched: UnknownAction[] = [];
 	const adapter: IChannelsAdapter = {
 		listChannels: unused,
+		joinChannel: unused,
+		createChannel: unused,
 		listThreads,
 		listOlderThreads,
 		getThread: unused,
@@ -36,7 +38,7 @@ describe("ListThreadsCommand handler", () => {
 
 	it("loads the channel by name and dispatches it with its threads exactly once", async () => {
 		const loaded: ChannelWithThreads = {
-			channel: { id: "spc_dev", name: "dev", topic: "" },
+			channel: { id: "spc_dev", name: "dev", topic: "", isMember: true, memberCount: 1 },
 			threads: [],
 			nextCursor: "c1",
 		};

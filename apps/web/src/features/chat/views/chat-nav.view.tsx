@@ -1,8 +1,6 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
-import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
-import { CommandLink } from "@/shared/ui/command-link";
 import { Icon } from "@/shared/ui/icon";
 import { NavSection } from "@/shared/ui/nav-section";
 import { type NavEntryViewModel, useChatNav } from "../use-cases/use-chat-nav.use-case";
@@ -11,7 +9,11 @@ import { SpaceLinkView } from "./space-link.view";
 const entryClass =
 	"flex min-w-0 flex-1 items-center justify-between gap-2 rounded-control px-2 py-1 text-ink-muted hover:bg-hover hover:text-ink";
 const active = "bg-selected font-medium text-ink";
-const allClass = "rounded-control px-2 py-1 text-ink-muted text-xs hover:bg-hover hover:text-ink";
+const actionClass =
+	"rounded-control px-1 font-medium text-accent-strong text-sm hover:underline focus-visible:outline-2 focus-visible:outline-focus";
+
+const labelClass = (unread: number) =>
+	unread > 0 ? "truncate font-semibold text-ink" : "truncate";
 
 function Row({
 	entry,
@@ -50,7 +52,7 @@ function Unread({ count }: { count: number }) {
 	) : null;
 }
 
-/** The sidebar's conversations: direct and channels, each starred and unread only, the rest behind "All …". */
+/** The sidebar's conversations: the latest direct ones and every channel you are in; "New" and "+" open the pickers. */
 export function ChatNavView() {
 	const { viewModel, handlers } = useChatNav();
 	return (
@@ -61,13 +63,14 @@ export function ChatNavView() {
 				folded={viewModel.direct.folded}
 				onToggle={() => handlers.onToggleSection("direct")}
 				action={
-					<CommandLink
-						href={paths.direct}
-						className="text-accent-strong text-xs hover:underline"
+					<button
+						type="button"
+						onClick={handlers.onOpenDirectPicker}
+						className={actionClass}
 						aria-label={translate("chat.new.label")}
 					>
 						{translate("chat.new.short")}
-					</CommandLink>
+					</button>
 				}
 			>
 				<ul className="flex flex-col gap-0.5">
@@ -82,21 +85,28 @@ export function ChatNavView() {
 								className={entryClass}
 								activeClassName={active}
 							>
-								<span className="truncate">{conversation.label}</span>
+								<span className={labelClass(conversation.unread)}>{conversation.label}</span>
 								<Unread count={conversation.unread} />
 							</SpaceLinkView>
 						</Row>
 					))}
 				</ul>
-				<CommandLink href={paths.direct} className={allClass}>
-					{translate("nav.allDirect", { count: viewModel.direct.total })}
-				</CommandLink>
 			</NavSection>
 			<NavSection
 				title={translate("nav.channels")}
 				foldLabel={translate("nav.fold", { section: translate("nav.channels") })}
 				folded={viewModel.channels.folded}
 				onToggle={() => handlers.onToggleSection("channels")}
+				action={
+					<button
+						type="button"
+						onClick={handlers.onOpenChannelsPicker}
+						className={actionClass}
+						aria-label={translate("channels.browse")}
+					>
+						{translate("channels.browse.short")}
+					</button>
+				}
 			>
 				<ul className="flex flex-col gap-0.5">
 					{viewModel.channels.entries.map((channel) => (
@@ -106,15 +116,12 @@ export function ChatNavView() {
 								className={entryClass}
 								activeClassName={active}
 							>
-								<span className="truncate">{channel.label}</span>
+								<span className={labelClass(channel.unread)}>{channel.label}</span>
 								<Unread count={channel.unread} />
 							</SpaceLinkView>
 						</Row>
 					))}
 				</ul>
-				<CommandLink href={paths.channels} className={allClass}>
-					{translate("nav.allChannels", { count: viewModel.channels.total })}
-				</CommandLink>
 			</NavSection>
 		</nav>
 	);

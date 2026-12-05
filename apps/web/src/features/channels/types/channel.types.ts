@@ -10,6 +10,9 @@ export interface Channel {
 	readonly id: string;
 	readonly name: string;
 	readonly topic: string;
+	/** Whether you are a member: the sidebar lists your channels, the picker behind "+" the others. */
+	readonly isMember: boolean;
+	readonly memberCount: number;
 }
 
 /**
@@ -129,4 +132,10 @@ export interface MessageDeletedPayload {
 	readonly thread_id: string;
 	readonly space_id: string;
 	readonly author_id: string;
+}
+
+/** Payload of the `space.member_joined` and `space.member_left` events (messaging/domain.MemberJoined, MemberLeft). */
+export interface MemberChangedPayload {
+	readonly space_id: string;
+	readonly actor_id: string;
 }

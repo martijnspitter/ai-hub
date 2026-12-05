@@ -211,7 +211,7 @@ test("@ autocomplete, mention chips, and Markdown that can't run scripts", async
 	expect(await page.evaluate("globalThis.pwned")).toBeUndefined();
 });
 
-test("start a conversation with people and agents", async ({ page }) => {
+test("New picks a person or an agent and opens the conversation", async ({ page }) => {
 	const stream = await mockLiveEventStream(page);
 	const withBob = directConversation("spc_bob", [
 		anna,
@@ -220,19 +220,22 @@ test("start a conversation with people and agents", async ({ page }) => {
 	]);
 	const created = await mockCreateConversation(page, withBob);
 	await mockConversationThreads(page, "spc_bob", []);
+	await mockUsers(page, [user(anna), user(bob)]);
 
-	await page.goto("/direct");
-	const who = page.getByRole("combobox");
-	await who.pressSequentially("bo");
-	await who.press("Tab");
-	await who.pressSequentially("@bob/");
-	await who.press("Enter");
-	await expect(who).toHaveValue("@bob @bob/agent ");
+	await page.goto("/");
+	await page.getByRole("button", { name: "New conversation" }).click();
+	const dialog = page.getByRole("dialog", { name: "New conversation" });
+	await dialog.getByRole("textbox", { name: "Search people and agents" }).fill("bob");
+	await expect(dialog.getByRole("listitem")).toHaveText([
+		/Bob@bob/,
+		/Bob's agent@bob\/agent\s*Agent/,
+	]);
 	await mockConversations(page, [withBob]);
-	await page.getByRole("button", { name: "Start conversation" }).click();
+	await dialog.getByRole("button", { name: /Bob's agent/ }).click();
 
 	await expect(page).toHaveURL(/\/direct\/spc_bob$/);
-	expect(created[0]?.postDataJSON()).toEqual({ participants: ["bob", "bob/agent"] });
+	await expect(dialog).toHaveCount(0);
+	expect(created[0]?.postDataJSON()).toEqual({ participants: ["bob/agent"] });
 	stream.publish(conversationCreated(1, withBob));
 	await expect(page.getByRole("heading", { level: 1, name: "Bob, Bob's agent" })).toBeVisible();
 	await expect(
@@ -240,7 +243,6 @@ test("start a conversation with people and agents", async ({ page }) => {
 			.getByRole("navigation", { name: "Conversations" })
 			.getByRole("link", { name: "Bob, Bob's agent" }),
 	).toBeVisible();
-	await expect(page.getByRole("combobox", { name: "Message Bob, Bob's agent" })).toBeVisible();
 });
 
 test("someone who joins while the app is open can be mentioned without a reload", async ({

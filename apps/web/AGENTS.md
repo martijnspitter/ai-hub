@@ -8,7 +8,7 @@ the event stream reconnects (`streamReconnected`, `sync.reconnects`) and after a
 read as `loaded`, and `versionChange` (ADR-0032's window) decides: nothing, a Reload toast (leading the notices stack) or a blocking
 dialog. `app.reload` is the only way to reload, never automatic; composers keep their text per tab (`draft-storage.adapter`, session
 storage) so a reload brings it back;
-`features/channels` is the reference event projection.
+`features/channels` is the reference event projection. A `Channel` knows `isMember` and `memberCount`, kept live by `space.member_joined`/`space.member_left` (yours change `isMember`, anyone's the count; `join_channel` and `create_channel` predict nothing). The sidebar (#282) holds your direct conversations (the 10 most recent, plus unread, starred and open ones; `directNavEntries`) and the channels you are in; "New" and "+" open the pickers (`picker.direct`, `picker.channels`, `core/store/picker.slice.ts`, mounted by the shell only while open; `useKeyboard` lets only the list actions through while one is open). There are no "All" pages: `/direct` and `/channels` redirect home.
 `features/channels` projects threads and messages of every space (channels and direct conversations; a
 `message.edited` changes a message in place and a `message.deleted` turns it into a tombstone, and an older snapshot
 never brings back an older version: messages carry a `version`); `features/chat`

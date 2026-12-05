@@ -5,6 +5,7 @@ import {
 } from "@/core/store/action-context.slice";
 import { type AppViewRootState, appViewReducer } from "@/core/store/app-view.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
+import { type PickerRootState, pickerReducer } from "@/core/store/picker.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
 import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
 import { type SidebarRootState, sidebarReducer } from "@/core/store/sidebar.slice";
@@ -94,6 +95,7 @@ export type RootState = SyncRootState &
 	ActionContextRootState &
 	SelectionRootState &
 	SidebarRootState &
+	PickerRootState &
 	CommandCentreRootState;
 
 export function createAppStore() {
@@ -132,6 +134,7 @@ export function createAppStore() {
 			actionContext: actionContextReducer,
 			selection: selectionReducer,
 			sidebar: sidebarReducer,
+			picker: pickerReducer,
 			commandCentre: commandCentreReducer,
 		},
 	});

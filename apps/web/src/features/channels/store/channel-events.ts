@@ -9,6 +9,8 @@ import type {
 } from "../types/channel.types";
 
 export const CHANNEL_CREATED = "channel.created";
+export const MEMBER_JOINED = "space.member_joined";
+export const MEMBER_LEFT = "space.member_left";
 export const MESSAGE_POSTED = "message.posted";
 export const MESSAGE_DELETED = "message.deleted";
 export const MESSAGE_EDITED = "message.edited";
@@ -17,6 +19,8 @@ export const MESSAGE_CARD_UPDATED = "message.card_updated";
 /** The event types this feature projects; the event stream adapter subscribes to them. */
 export const channelEventTypes = [
 	CHANNEL_CREATED,
+	MEMBER_JOINED,
+	MEMBER_LEFT,
 	MESSAGE_POSTED,
 	MESSAGE_EDITED,
 	MESSAGE_CARD_UPDATED,

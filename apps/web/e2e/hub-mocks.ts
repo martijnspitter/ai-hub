@@ -321,6 +321,51 @@ export async function mockChannels(page: Page, channels: readonly Channel[]) {
 	);
 }
 
+/** A channel Anna is not in (`channel()` is one she is in). */
+export function otherChannel(name: string, topic = "", memberCount = 2): Channel {
+	return { ...channel(name, topic), member_count: memberCount, is_member: false };
+}
+
+/** Answers `POST /v1/channels/{name}/join` (join_channel) with the channel, now joined; records the requests. */
+export async function mockJoinChannel(page: Page, joined: Channel) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => url.pathname === `/v1/channels/${joined.name}/join`,
+		(route) => {
+			requests.push(route.request());
+			return route.fulfill({ json: { ...joined, is_member: true } });
+		},
+	);
+	return requests;
+}
+
+/** Answers `POST /v1/channels` (create_channel) with the channel the hub made; records the requests. */
+export async function mockCreateChannel(page: Page, created: Channel) {
+	const requests: Request[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/channels",
+		(route) => {
+			if (route.request().method() !== "POST") {
+				return route.fallback();
+			}
+			requests.push(route.request());
+			return route.fulfill({ status: 201, json: created });
+		},
+	);
+	return requests;
+}
+
+/** The `space.member_joined` event of someone joining a channel (`channel()`'s ids are `spc_<name>`). */
+export function memberJoined(seq: number, name: string, who: Actor): HubEvent {
+	return {
+		...hubEvent(seq, "space.member_joined", `space:spc_${name}`, {
+			space_id: `spc_${name}`,
+			actor_id: who.id,
+		}),
+		actor: who,
+	};
+}
+
 /** Answers `GET /v1/channels/{name}` and `GET /v1/channels/{name}/threads`. */
 export async function mockChannelThreads(page: Page, found: Channel, threads: readonly Thread[]) {
 	await page.route(

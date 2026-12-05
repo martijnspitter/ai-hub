@@ -23,6 +23,8 @@ function run(getThread: IChannelsAdapter["getThread"]) {
 	const dispatched: UnknownAction[] = [];
 	const adapter: IChannelsAdapter = {
 		listChannels: unused,
+		joinChannel: unused,
+		createChannel: unused,
 		listThreads: unused,
 		listOlderThreads: unused,
 		getThread,

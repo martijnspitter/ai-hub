@@ -16,6 +16,8 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
+| `channel.join` | Join a channel |  | `join_channel` |
+| `channel.create` | Create a channel |  | `create_channel` |
 | `message.send` | Send the message | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent |  | `discard_pending_message` |
 | `conversation.start` | Start a direct conversation with these people |  | `create_direct_conversation` |
@@ -48,13 +50,14 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.inbox` | Go to the inbox | `g i` | `navigate` |
 | `nav.sessions` | Go to my agent's sessions | `g x` | `navigate` |
 | `nav.me` | Go to my agent | `g a` | `navigate` |
-| `nav.channels` | Go to the channels | `g c` | `navigate` |
-| `nav.newDirect` | Start a direct conversation | `g d` | `navigate` |
 | `nav.swarms` | Go to my agent's swarms | `g r` | `navigate` |
 | `nav.agents` | Go to the agents | `g p` | `navigate` |
 | `nav.getStarted` | Go to get started |  | `navigate` |
 | `sidebar.toggleStar` | Star or unstar a space |  | `toggle_star` |
 | `sidebar.toggleSection` | Fold or open a sidebar section |  | `toggle_section` |
+| `picker.direct` | Start a direct conversation | `g d` | `change_picker` |
+| `picker.channels` | Browse, join or create channels | `g c` | `change_picker` |
+| `picker.close` | Close the picker |  | `change_picker` |
 | `swarmSettings.save` | Save the swarm settings |  | `set_swarm_settings` |
 | `theme.set` | Choose a theme |  | `set_theme` |
 | `theme.cycle` | Switch theme (system, light, dark, high contrast) | `g t` | `cycle_theme` |
