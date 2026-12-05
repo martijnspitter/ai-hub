@@ -1,11 +1,14 @@
 -- name: InsertSession :exec
-INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id)
-VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10, $11, $12);
+INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, hold_seq)
+VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10, $11, $12, $10);
 
 -- name: SetHeld :exec
 -- A new holder (the old one's hold expired) doesn't inherit a stop request made of the old one.
+-- A hold by someone new, or after the previous one lapsed or was released, starts a new hold (hold_seq, which ends the
+-- "this turn" scope grants of the one before, ADR-0034); a renewal keeps it.
 UPDATE thread_sessions SET holder = $2, held_until = $3, state = $4, updated_at = $5, note = $6,
-    stop_requested_at = CASE WHEN holder = $2 THEN stop_requested_at ELSE NULL END
+    stop_requested_at = CASE WHEN holder = $2 THEN stop_requested_at ELSE NULL END,
+    hold_seq = CASE WHEN holder IS NOT NULL AND holder = $2 AND held_until > $5 THEN hold_seq ELSE $7 END
 WHERE id = $1;
 
 -- name: SetReleased :exec

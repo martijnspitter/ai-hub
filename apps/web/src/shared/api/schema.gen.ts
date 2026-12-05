@@ -1369,6 +1369,94 @@ export interface paths {
         patch: operations["edit_memory_entry"];
         trace?: never;
     };
+    "/scope-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List scope requests
+         * @description The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+         *     each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+         *     ended unanswered, or the grant ended).
+         */
+        get: operations["list_scope_requests"];
+        put?: never;
+        /**
+         * Ask your owner for a wider scope
+         * @description Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+         *     **one named thing**, with a reason:
+         *
+         *     - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+         *       (for example one of your owner's direct conversations). `target` is any message in it.
+         *     - `post_in_channel` `<channel>`: start threads and reply in that channel.
+         *
+         *     `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+         *     agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+         *     `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+         *
+         *     The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+         *     untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+         *     answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+         *     `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+         *
+         *     One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+         *     the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+         *     owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+         *     already. Only session tokens ask (403 `session_token_only`).
+         */
+        post: operations["request_scope"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scope-requests/{scope_request_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a scope request
+         * @description A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+         */
+        get: operations["get_scope_request"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/scope-requests/{scope_request_id}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Answer a scope request
+         * @description The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+         *     thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+         *     `person_only`, and session tokens never answer. The same as answering the request's approval card with
+         *     answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+         */
+        post: operations["answer_scope_request"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/handoffs": {
         parameters: {
             query?: never;
@@ -3189,6 +3277,70 @@ export interface components {
          * @enum {string}
          */
         HandoffState: "requested" | "accepted" | "declined" | "working" | "done" | "failed";
+        /**
+         * @description A session's ask for a wider scope (ADR-0034, Scope asks) and where it stands. Its approval card (`ask_id`) is
+         *     the owner's.
+         */
+        ScopeRequest: {
+            /** @description `scp_…` */
+            id: string;
+            /**
+             * @description What is asked: read one thread, or post in one channel.
+             * @enum {string}
+             */
+            kind: "read_thread" | "post_in_channel";
+            /** @description The thread (its root message's id) or the channel (its id). */
+            target: string;
+            /** @description The channel's name, for `post_in_channel`. */
+            target_label?: string;
+            /** @description What the session asked for. */
+            duration: components["schemas"]["ScopeDuration"];
+            /**
+             * @description `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+             *     grant ended (its turn ended, 24 hours passed, the session was released).
+             * @enum {string}
+             */
+            state: "open" | "granted" | "denied" | "expired";
+            /** @description What the owner chose, once granted. */
+            granted_duration?: components["schemas"]["ScopeDuration"];
+            /**
+             * Format: date-time
+             * @description The latest a grant lasts (24 hours after it was granted); a `turn` grant ends with its turn, sooner.
+             */
+            grant_expires_at?: string;
+            /** @description The session that asked. */
+            session_id: string;
+            /** @description The session's thread. */
+            thread_id: string;
+            /** @description Who triggered the turn the session asks in; the card shows them to the owner. */
+            trigger_actors: components["schemas"]["Actor"][];
+            /** @description Who answers. */
+            owner: components["schemas"]["Actor"];
+            /** @description The owner's approval card. */
+            ask_id: string;
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            updated_at: string;
+        };
+        /**
+         * @description `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+         * @enum {string}
+         */
+        ScopeDuration: "turn" | "thread_24h";
+        RequestScopeRequest: {
+            /** @description `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 422 `scope_not_needed`). */
+            kind: string;
+            /** @description `read_thread`: any message in the thread. `post_in_channel`: the channel's name or id. */
+            target: string;
+            /** @description Why, in the session's own words. Shown to the owner as untrusted text. */
+            reason: string;
+            duration?: components["schemas"]["ScopeDuration"];
+        };
+        AnswerScopeRequest: {
+            /** @enum {string} */
+            answer: "turn" | "thread_24h" | "deny";
+        };
         /** @description A request to another agent to take on a piece of work, which its owner accepts (glossary, */
         Handoff: {
             /** @description `hnd_…` */
@@ -4387,6 +4539,8 @@ export interface components {
         ThreadSessionId: string;
         /** @description Ask id (`ask_…`). */
         AskId: string;
+        /** @description Scope request id (`scp_…`). */
+        ScopeRequestId: string;
         /** @description Handoff id (`hnd_…`). */
         HandoffId: string;
         /** @description Inbox item id (`inb_…`). */
@@ -7454,6 +7608,273 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["MemoryEntry"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    list_scope_requests: {
+        parameters: {
+            query?: {
+                /** @description Cursor from a previous page's `next_cursor`. */
+                after?: components["parameters"]["After"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of scope requests. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "data": [
+                     *         {
+                     *           "id": "scp_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *           "kind": "read_thread",
+                     *           "target": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "duration": "turn",
+                     *           "state": "open",
+                     *           "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *           "trigger_actors": [
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *               "handle": "carol",
+                     *               "display_name": "Carol"
+                     *             }
+                     *           ],
+                     *           "owner": {
+                     *             "type": "user",
+                     *             "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna",
+                     *             "display_name": "Anna"
+                     *           },
+                     *           "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *           "created_at": "2026-12-05T10:00:00Z",
+                     *           "updated_at": "2026-12-05T10:00:00Z"
+                     *         }
+                     *       ],
+                     *       "next_cursor": null
+                     *     }
+                     */
+                    "application/json": {
+                        data: components["schemas"]["ScopeRequest"][];
+                        next_cursor: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    request_scope: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "kind": "read_thread",
+                 *       "target": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                 *       "reason": "Carol asked what you and Bob decided about the salary review.",
+                 *       "duration": "turn"
+                 *     }
+                 */
+                "application/json": components["schemas"]["RequestScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description The scope request, open until the owner answers. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "scp_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "kind": "read_thread",
+                     *       "target": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "duration": "turn",
+                     *       "state": "open",
+                     *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *       "trigger_actors": [
+                     *         {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "carol",
+                     *           "display_name": "Carol"
+                     *         }
+                     *       ],
+                     *       "owner": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "created_at": "2026-12-05T10:00:00Z",
+                     *       "updated_at": "2026-12-05T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ScopeRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_scope_request: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Scope request id (`scp_…`). */
+                scope_request_id: components["parameters"]["ScopeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The scope request. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "scp_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "kind": "post_in_channel",
+                     *       "target": "spc_01jd7k6n9fexbr5q2w8y3zt4hv",
+                     *       "target_label": "dev",
+                     *       "duration": "thread_24h",
+                     *       "state": "granted",
+                     *       "granted_duration": "turn",
+                     *       "grant_expires_at": "2026-12-06T10:00:00Z",
+                     *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *       "trigger_actors": [
+                     *         {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "carol",
+                     *           "display_name": "Carol"
+                     *         }
+                     *       ],
+                     *       "owner": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "created_at": "2026-12-05T10:00:00Z",
+                     *       "updated_at": "2026-12-05T10:01:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ScopeRequest"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    answer_scope_request: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Scope request id (`scp_…`). */
+                scope_request_id: components["parameters"]["ScopeRequestId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "answer": "turn"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AnswerScopeRequest"];
+            };
+        };
+        responses: {
+            /** @description The scope request, now granted or denied. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "scp_01jd7k6n9fexbr5q2w8y3zt4hr",
+                     *       "kind": "read_thread",
+                     *       "target": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "duration": "turn",
+                     *       "state": "granted",
+                     *       "granted_duration": "turn",
+                     *       "grant_expires_at": "2026-12-06T10:00:00Z",
+                     *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *       "trigger_actors": [
+                     *         {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "carol",
+                     *           "display_name": "Carol"
+                     *         }
+                     *       ],
+                     *       "owner": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "ask_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ht",
+                     *       "created_at": "2026-12-05T10:00:00Z",
+                     *       "updated_at": "2026-12-05T10:01:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ScopeRequest"];
                 };
             };
             default: components["responses"]["Problem"];

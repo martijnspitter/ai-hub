@@ -68,6 +68,44 @@ type Handoff struct {
 	CardMessageID   string
 }
 
+type ScopeGrant struct {
+	ID        string
+	RequestID string
+	AgentID   string
+	OwnerID   string
+	SessionID string
+	RunnerID  string
+	ThreadID  string
+	HoldSeq   int64
+	Kind      string
+	Target    string
+	Duration  string
+	CreatedAt time.Time
+	ExpiresAt time.Time
+	RevokedAt *time.Time
+	Seq       int64
+}
+
+type ScopeRequest struct {
+	ID              string
+	AgentID         string
+	OwnerID         string
+	SessionID       string
+	RunnerID        string
+	ThreadID        string
+	HoldSeq         int64
+	Kind            string
+	Target          string
+	Duration        string
+	TriggerActorIds []string
+	State           string
+	GrantedDuration string
+	AskID           string
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Seq             int64
+}
+
 type WakeGrant struct {
 	ID        string
 	AgentID   string

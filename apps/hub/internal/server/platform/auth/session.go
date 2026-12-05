@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -63,6 +64,10 @@ type Session struct {
 	// `thread` token the brief threads of the swarms started from it. The scope check fills it in for each request,
 	// from the hub's own records. Empty for an `agent` token, which has no thread filter.
 	Threads []string
+
+	// ReadGrants are the threads the owner let the session read with a live scope grant (`read_thread`), filled in by
+	// the scope check for the requests that read or search. Reading and search both use them, so they widen both or neither.
+	ReadGrants []string
 }
 
 // Filtered reports whether the token only reaches Threads (everything but an `agent` token).
@@ -89,6 +94,17 @@ func ErrTokenScope(s *Session, what string) error {
 		hint = fmt.Sprintf("This session token is limited to thread %s (and what that thread started). Ask your owner to do this, or hand it off through your thread.", s.ThreadID)
 	}
 	return kernel.Forbidden("token_scope", "this session token can't "+what, hint)
+}
+
+// ErrTokenScopeAsk is ErrTokenScope for what a session can ask its owner for: the hint names the exact command
+// (ADR-0034, Scope asks). command is built from ids and names the hub resolved, never from the request's own words.
+func ErrTokenScopeAsk(s *Session, what, command string) error {
+	err := ErrTokenScope(s, what)
+	var ke *kernel.Error
+	if errors.As(err, &ke) {
+		ke.Hint += " Or ask your owner for exactly this, for this turn or 24 hours: " + command
+	}
+	return err
 }
 
 // SessionRef names what a session token is bound to, and so what keeps it alive: a held thread session (and for a
