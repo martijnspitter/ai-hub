@@ -29,7 +29,7 @@ func TestAMintForSeveralItemsIsTheNarrowestAndReadsWhatEveryTriggerCanSee(t *tes
 	woke := post(t, w.carol, "dev", "@anna/agent what is the plan?")
 	for who, c := range map[string]*client.ClientWithResponses{"bob": w.bob, "anna": w.anna} {
 		if r, _ := c.ReplyToThreadWithResponse(ctx, woke.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()},
-			client.PostMessageRequest{Body: "@anna/agent from " + who}); r.JSON201 == nil {
+			client.ReplyToThreadRequest{Body: "@anna/agent from " + who}); r.JSON201 == nil {
 			t.Fatalf("%s's reply: %s", who, r.Body)
 		}
 	}
@@ -142,7 +142,7 @@ func TestAWorkSessionNeedsEveryItemApprovedForWork(t *testing.T) {
 	// Carol's message is approved for talk only (work would need the owner); the owner's reply, for work.
 	msg := post(t, w.carol, "dev", "@anna/agent can you look at the importer?")
 	if r, _ := w.anna.ReplyToThreadWithResponse(context.Background(), msg.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "@anna/agent yes, look"}); r.JSON201 == nil {
+		client.ReplyToThreadRequest{Body: "@anna/agent yes, look"}); r.JSON201 == nil {
 		t.Fatalf("anna's reply: %s", r.Body)
 	}
 	owners := itemOfAuthorIn(t, w, msg.ThreadId, w.annaMe.User.Id)
@@ -165,7 +165,7 @@ func TestAnAgentSessionNeverGetsAWiderTokenOnlyANewSessionDoes(t *testing.T) {
 	}
 	// Carol writes in the thread: narrowing is allowed in the same session.
 	if r, _ := w.carol.ReplyToThreadWithResponse(context.Background(), msg.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "@anna/agent and this?"}); r.JSON201 == nil {
+		client.ReplyToThreadRequest{Body: "@anna/agent and this?"}); r.JSON201 == nil {
 		t.Fatalf("carol's reply: %s", r.Body)
 	}
 	carols := itemOfAuthor(t, w, s.Id, w.carolMe.User.Id)

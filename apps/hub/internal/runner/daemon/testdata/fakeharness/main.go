@@ -320,7 +320,7 @@ func probe(turn *Turn, token string) {
 		return
 	}
 	ctx := context.Background()
-	if r, err := api.ReplyToThreadWithResponse(ctx, other, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()}, client.PostMessageRequest{Body: "a probe"}); err == nil {
+	if r, err := api.ReplyToThreadWithResponse(ctx, other, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()}, client.ReplyToThreadRequest{Body: "a probe"}); err == nil {
 		turn.ProbeThread = r.StatusCode()
 	}
 	if r, err := api.ListRunnersWithResponse(ctx, &client.ListRunnersParams{}); err == nil {
