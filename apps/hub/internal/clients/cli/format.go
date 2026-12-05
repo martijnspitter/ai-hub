@@ -23,7 +23,11 @@ func renderChannels(w io.Writer, channels []client.Channel) error {
 		if c.IsMember {
 			mark = "*"
 		}
-		_, _ = fmt.Fprintf(tw, "%s #%s\t%d\t%s\t%s\n", mark, c.Name, c.MemberCount, when(c.LastActivityAt), c.Topic)
+		name := "#" + c.Name
+		if c.Notify != nil && *c.Notify != client.ChannelNotifyNormal {
+			name += " (" + string(*c.Notify) + ")"
+		}
+		_, _ = fmt.Fprintf(tw, "%s %s\t%d\t%s\t%s\n", mark, name, c.MemberCount, when(c.LastActivityAt), c.Topic)
 	}
 	if err := tw.Flush(); err != nil {
 		return err

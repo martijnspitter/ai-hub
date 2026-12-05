@@ -156,9 +156,15 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 
 	// A stop that arrives while the sub-agent is still starting (its session, its worktree) is a stop, not a failure.
 	stoppedEarly := func() bool { return runCtx.Err() != nil && ctx.Err() == nil }
+	// The stop may be on the hub before the daemon's next poll has cancelled runCtx: a session start the hub refuses
+	// because the sub-agent is stopping (403 mode_not_granted) is the stop too, not a failure.
+	stopRequested := func() bool { return stoppedEarly() || d.stopRequested(ctx, sw.Id, sub.Number) }
+	if d.cfg.BeforeSubAgentSession != nil {
+		d.cfg.BeforeSubAgentSession()
+	}
 	c, err := d.start(runCtx, sub.ThreadId, client.WakeModeWork)
 	if err != nil {
-		if stoppedEarly() {
+		if stopRequested() {
 			state = client.SubAgentEndStateStopped
 			return
 		}
@@ -171,7 +177,7 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	dir, branch, err := d.worktree(runCtx, sub.ThreadId)
 	if err != nil {
 		d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
-		if stoppedEarly() {
+		if stopRequested() {
 			state = client.SubAgentEndStateStopped
 			return
 		}
@@ -226,6 +232,20 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		end := EndedSubAgent{Number: sub.Number, Thread: sub.ThreadId, How: d.howEnded(ctx, sub.ThreadId, state)}
 		d.wakeLead(ctx, sw.Id, sw.KeyHash, end, log)
 	}
+}
+
+// stopRequested says whether the hub has the sub-agent stopping or stopped.
+func (d *Daemon) stopRequested(ctx context.Context, swarmID string, number int) bool {
+	resp, err := d.cfg.API.GetSwarmWithResponse(ctx, swarmID, &client.GetSwarmParams{})
+	if err != nil || resp.JSON200 == nil {
+		return false
+	}
+	for _, sub := range resp.JSON200.SubAgents {
+		if sub.Number == number {
+			return sub.State == client.SubAgentStateStopping || sub.State == client.SubAgentStateStopped
+		}
+	}
+	return false
 }
 
 // finishSubAgent reports how a sub-agent ended, on its own context: a sub-agent that ended because the daemon itself

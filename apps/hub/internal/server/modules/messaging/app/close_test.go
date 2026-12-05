@@ -248,7 +248,7 @@ func TestArchivedThreadsAreHiddenFromLists(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := func(archived bool) []string {
-		views, _, err := svc.ListThreads(ctx, "dev", "", 10, archived)
+		views, _, err := svc.ListThreads(ctx, actor("anna"), "dev", "", 10, archived)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -499,6 +499,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/{channel}/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute or follow a channel
+         * @description Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+         *     posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+         *     every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+         *     exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+         *
+         *     **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+         *     items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+         *
+         *     Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+         *     only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+         *     `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+         */
+        post: operations["set_channel_notify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/{channel}/join": {
         parameters: {
             query?: never;
@@ -682,6 +712,32 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/notify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mute or follow a thread
+         * @description Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+         *     and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+         *     see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+         *     archived thread (#287) notifies its followers like any other message.
+         *
+         *     **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+         *     `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+         */
+        post: operations["set_thread_notify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/close": {
         parameters: {
             query?: never;
@@ -777,7 +833,7 @@ export interface paths {
         put?: never;
         /**
          * Mark a thread read
-         * @description Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+         * @description Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
          *     for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
          *     `thread_id` is the id of any message in the thread.
          *     - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -876,7 +932,7 @@ export interface paths {
          *     ("Bob is confused by your agent's message"), unless they are the one who reacted.
          *
          *     Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-         *     `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+         *     `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
          *     `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
          *     The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
          */
@@ -903,7 +959,7 @@ export interface paths {
          *     nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
          *     inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
          *     (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
-         *     An emoji outside the set is 400 `reaction_not_allowed`. The response is the message with its `reactions`.
+         *     An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
          */
         delete: operations["remove_reaction"];
         options?: never;
@@ -2506,6 +2562,13 @@ export interface components {
              *     it. Absent when it has none. Change it with set_channel_repo.
              */
             repo?: string;
+            /**
+             * @description `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+             *     `following`: every message. Clients must tolerate other values.
+             *     The caller's own setting. Absent when the hub doesn't say.
+             * @enum {string}
+             */
+            notify?: "normal" | "muted" | "following";
         };
         Message: {
             /** @description `msg_…` */
@@ -2599,10 +2662,37 @@ export interface components {
              */
             archived_at?: string;
             /**
+             * @description `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+             *     `following`: every message. Clients must tolerate other values.
+             *     The caller's own setting. Absent when the hub doesn't say.
+             * @enum {string}
+             */
+            notify?: "normal" | "muted" | "following";
+            /**
              * @description The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
              *     session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
              */
             nothing_open: boolean;
+        };
+        SetNotifyRequest: {
+            /**
+             * @description `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+             *     `following`: every message. Clients must tolerate other values.
+             * @enum {string}
+             */
+            mode: "normal" | "muted" | "following";
+        };
+        Notify: {
+            /** @description The channel's id (`spc_…`) or the thread's id (its root message, `msg_…`). */
+            target_id: string;
+            /** @enum {string} */
+            kind: "channel" | "thread";
+            /**
+             * @description `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+             *     `following`: every message. Clients must tolerate other values.
+             * @enum {string}
+             */
+            mode: "normal" | "muted" | "following";
         };
         CreateChannelRequest: {
             name: string;
@@ -3605,7 +3695,7 @@ export interface components {
          *     dm over reply.
          * @enum {string}
          */
-        InboxItemKind: "mention" | "dm" | "reply" | "ask" | "confused";
+        InboxItemKind: "mention" | "dm" | "reply" | "ask" | "follow" | "confused";
         /**
          * @description `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
          *     acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
@@ -5474,6 +5564,47 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    set_channel_notify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Channel id (`spc_…`) or name (`dev`). */
+                channel: components["parameters"]["ChannelRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetNotifyRequest"];
+            };
+        };
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notify"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     join_channel: {
         parameters: {
             query?: never;
@@ -5872,6 +6003,47 @@ export interface operations {
                         thread_id: string;
                         agents: components["schemas"]["AgentActivity"][];
                     };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_thread_notify: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetNotifyRequest"];
+            };
+        };
+        responses: {
+            /** @description The setting. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Notify"];
                 };
             };
             default: components["responses"]["Problem"];

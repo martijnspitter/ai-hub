@@ -123,10 +123,11 @@ func (h *Messaging) LeaveChannel(ctx context.Context, req api.LeaveChannelReques
 
 // ListThreads implements list_threads.
 func (h *Messaging) ListThreads(ctx context.Context, req api.ListThreadsRequestObject) (api.ListThreadsResponseObject, error) {
-	if _, err := auth.Require(ctx); err != nil {
+	a, err := auth.Require(ctx)
+	if err != nil {
 		return nil, err
 	}
-	views, next, err := h.svc.ListThreads(ctx, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
+	views, next, err := h.svc.ListThreads(ctx, a, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
 	if err != nil {
 		return nil, err
 	}
@@ -395,11 +396,16 @@ func toDirectConversation(v app.DirectView) api.DirectConversation {
 func ToChannel(v app.ChannelView) api.Channel { return toChannel(v) }
 
 func toChannel(v app.ChannelView) api.Channel {
-	return api.Channel{
+	c := api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),
 		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt, MemberCount: v.MemberCount, IsMember: v.IsMember,
 		Repo: optional(v.Space.Repo),
 	}
+	if v.Notify != "" {
+		mode := api.ChannelNotify(v.Notify)
+		c.Notify = &mode
+	}
+	return c
 }
 
 // optional is a pointer to s, or nil when it is empty: the API omits what isn't set.
@@ -604,6 +610,10 @@ func toThread(v app.ThreadView) api.Thread {
 		Id: v.Thread.ID, Kind: api.ThreadKind(v.Kind), ChannelId: v.Thread.SpaceID, ChannelName: v.ChannelName, Root: toMessage(v.Root),
 		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt, Repo: optional(v.Thread.Repo),
 		State: api.ThreadState(v.Thread.State), ClosedAt: v.Thread.ClosedAt, ArchivedAt: v.Thread.ArchivedAt, NothingOpen: v.NothingOpen,
+	}
+	if v.Notify != "" {
+		mode := api.ThreadNotify(v.Notify)
+		t.Notify = &mode
 	}
 	if v.Thread.CloseReason != "" {
 		reason := api.ThreadCloseReason(v.Thread.CloseReason)

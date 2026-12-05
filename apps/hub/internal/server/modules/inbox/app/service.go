@@ -41,6 +41,8 @@ type Service struct {
 type ThreadReads struct {
 	// ThreadID resolves a message id to its thread's id; a thread the actor can't see is not found (ADR-0007).
 	ThreadID func(ctx context.Context, a auth.Actor, ref string) (string, error)
+	// ChannelID resolves a channel's id or name to its space id (#295); an unknown channel is not found.
+	ChannelID func(ctx context.Context, a auth.Actor, ref string) (string, error)
 	// MessageSeqs says where in the event log each message of the thread was posted, by message id, read through tx.
 	MessageSeqs func(ctx context.Context, tx pgx.Tx, threadID string) (map[string]int64, error)
 }
@@ -115,7 +117,7 @@ var (
 	errInvalidCursor = kernel.Invalid("invalid_cursor", "the cursor is not valid", "Pass next_cursor from the previous page unchanged.")
 	errInvalidState  = kernel.Invalid("invalid_inbox_state", "unknown inbox item state",
 		"Use pending, delivered, acked, done or dismissed.")
-	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply, ask or confused.")
+	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply, ask, follow or confused.")
 )
 
 // ActorScope is the visibility scope of an actor's inbox events: their unit sees them (ADR-0005).

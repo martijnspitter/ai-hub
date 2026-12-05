@@ -197,6 +197,27 @@ func (e AskState) Valid() bool {
 	}
 }
 
+// Defines values for ChannelNotify.
+const (
+	ChannelNotifyFollowing ChannelNotify = "following"
+	ChannelNotifyMuted     ChannelNotify = "muted"
+	ChannelNotifyNormal    ChannelNotify = "normal"
+)
+
+// Valid indicates whether the value is a known member of the ChannelNotify enum.
+func (e ChannelNotify) Valid() bool {
+	switch e {
+	case ChannelNotifyFollowing:
+		return true
+	case ChannelNotifyMuted:
+		return true
+	case ChannelNotifyNormal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -361,6 +382,7 @@ const (
 	InboxItemKindAsk      InboxItemKind = "ask"
 	InboxItemKindConfused InboxItemKind = "confused"
 	InboxItemKindDM       InboxItemKind = "dm"
+	InboxItemKindFollow   InboxItemKind = "follow"
 	InboxItemKindMention  InboxItemKind = "mention"
 	InboxItemKindReply    InboxItemKind = "reply"
 )
@@ -373,6 +395,8 @@ func (e InboxItemKind) Valid() bool {
 	case InboxItemKindConfused:
 		return true
 	case InboxItemKindDM:
+		return true
+	case InboxItemKindFollow:
 		return true
 	case InboxItemKindMention:
 		return true
@@ -527,6 +551,45 @@ func (e MeSessionScope) Valid() bool {
 	}
 }
 
+// Defines values for NotifyKind.
+const (
+	NotifyKindChannel NotifyKind = "channel"
+	NotifyKindThread  NotifyKind = "thread"
+)
+
+// Valid indicates whether the value is a known member of the NotifyKind enum.
+func (e NotifyKind) Valid() bool {
+	switch e {
+	case NotifyKindChannel:
+		return true
+	case NotifyKindThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotifyMode.
+const (
+	NotifyModeFollowing NotifyMode = "following"
+	NotifyModeMuted     NotifyMode = "muted"
+	NotifyModeNormal    NotifyMode = "normal"
+)
+
+// Valid indicates whether the value is a known member of the NotifyMode enum.
+func (e NotifyMode) Valid() bool {
+	switch e {
+	case NotifyModeFollowing:
+		return true
+	case NotifyModeMuted:
+		return true
+	case NotifyModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReactionEmoji.
 const (
 	ReactionEmojiCheck    ReactionEmoji = "✅"
@@ -653,6 +716,27 @@ func (e SessionTokenResponseScope) Valid() bool {
 	case SessionTokenScopeBrief:
 		return true
 	case SessionTokenScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetNotifyRequestMode.
+const (
+	SetNotifyRequestModeFollowing SetNotifyRequestMode = "following"
+	SetNotifyRequestModeMuted     SetNotifyRequestMode = "muted"
+	SetNotifyRequestModeNormal    SetNotifyRequestMode = "normal"
+)
+
+// Valid indicates whether the value is a known member of the SetNotifyRequestMode enum.
+func (e SetNotifyRequestMode) Valid() bool {
+	switch e {
+	case SetNotifyRequestModeFollowing:
+		return true
+	case SetNotifyRequestModeMuted:
+		return true
+	case SetNotifyRequestModeNormal:
 		return true
 	default:
 		return false
@@ -878,6 +962,27 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindDirect:
 		return true
 	case ThreadKindSwarm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadNotify.
+const (
+	ThreadNotifyFollowing ThreadNotify = "following"
+	ThreadNotifyMuted     ThreadNotify = "muted"
+	ThreadNotifyNormal    ThreadNotify = "normal"
+)
+
+// Valid indicates whether the value is a known member of the ThreadNotify enum.
+func (e ThreadNotify) Valid() bool {
+	switch e {
+	case ThreadNotifyFollowing:
+		return true
+	case ThreadNotifyMuted:
+		return true
+	case ThreadNotifyNormal:
 		return true
 	default:
 		return false
@@ -1573,11 +1678,21 @@ type Channel struct {
 	// Name e.g. `dev`. Lowercase letters, digits and dashes.
 	Name string `json:"name"`
 
+	// Notify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	// The caller's own setting. Absent when the hub doesn't say.
+	Notify *ChannelNotify `json:"notify,omitempty"`
+
 	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
 	// it. Absent when it has none. Change it with set_channel_repo.
 	Repo  *string `json:"repo,omitempty"`
 	Topic string  `json:"topic"`
 }
+
+// ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+// The caller's own setting. Absent when the hub doesn't say.
+type ChannelNotify string
 
 // ChartCardV1 The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
 // instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
@@ -2215,6 +2330,25 @@ type Message struct {
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
 type NextCursor = string
 
+// Notify defines model for Notify.
+type Notify struct {
+	Kind NotifyKind `json:"kind"`
+
+	// Mode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	Mode NotifyMode `json:"mode"`
+
+	// TargetId The channel's id (`spc_…`) or the thread's id (its root message, `msg_…`).
+	TargetId string `json:"target_id"`
+}
+
+// NotifyKind defines model for Notify.Kind.
+type NotifyKind string
+
+// NotifyMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+type NotifyMode string
+
 // Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
 type Onboarding struct {
 	// ClientVersion The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release).
@@ -2605,6 +2739,17 @@ type SetChannelRepoRequest struct {
 	Repo string `json:"repo"`
 }
 
+// SetNotifyRequest defines model for SetNotifyRequest.
+type SetNotifyRequest struct {
+	// Mode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	Mode SetNotifyRequestMode `json:"mode"`
+}
+
+// SetNotifyRequestMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+type SetNotifyRequestMode string
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -2889,6 +3034,11 @@ type Thread struct {
 	// session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
 	NothingOpen bool `json:"nothing_open"`
 
+	// Notify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	// The caller's own setting. Absent when the hub doesn't say.
+	Notify *ThreadNotify `json:"notify,omitempty"`
+
 	// Participants Direct conversations only. Who is in the conversation.
 	Participants *[]Actor `json:"participants,omitempty"`
 	ReplyCount   int      `json:"reply_count"`
@@ -2908,6 +3058,11 @@ type ThreadCloseReason string
 
 // ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
+
+// ThreadNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+// The caller's own setting. Absent when the hub doesn't say.
+type ThreadNotify string
 
 // ThreadState `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
 // closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
@@ -3662,6 +3817,23 @@ type PostMessageParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// SetChannelNotifyParams defines parameters for SetChannelNotify.
+type SetChannelNotifyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetChannelRepoParams defines parameters for SetChannelRepo.
@@ -4612,6 +4784,23 @@ type CloseThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetThreadNotifyParams defines parameters for SetThreadNotify.
+type SetThreadNotifyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -4754,6 +4943,9 @@ type CreateChannelJSONRequestBody = CreateChannelRequest
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
 
+// SetChannelNotifyJSONRequestBody defines body for SetChannelNotify for application/json ContentType.
+type SetChannelNotifyJSONRequestBody = SetNotifyRequest
+
 // SetChannelRepoJSONRequestBody defines body for SetChannelRepo for application/json ContentType.
 type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
 
@@ -4843,6 +5035,9 @@ type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 
 // ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
 type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
+
+// SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
+type SetThreadNotifyJSONRequestBody = SetNotifyRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -5773,6 +5968,44 @@ type ClientInterface interface {
 	// Corresponds with POST /channels/{channel}/messages (the `PostMessage` operationId).
 	PostMessage(ctx context.Context, channel ChannelRef, params *PostMessageParams, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SetChannelNotifyWithBody Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotifyWithBody(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetChannelNotify Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotify(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// SetChannelRepoWithBody Set a channel's repo
 	//
 	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
@@ -6344,7 +6577,7 @@ type ClientInterface interface {
 	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
 	//
 	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 	//
@@ -6365,7 +6598,7 @@ type ClientInterface interface {
 	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
 	//
 	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 	//
@@ -6380,7 +6613,7 @@ type ClientInterface interface {
 	// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
 	// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
 	// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
-	// An emoji outside the set is 400 `reaction_not_allowed`. The response is the message with its `reactions`.
+	// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
 	//
 	// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
 	RemoveReaction(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -7044,9 +7277,39 @@ type ClientInterface interface {
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
 	CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// SetThreadNotifyWithBody Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotifyWithBody(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetThreadNotify Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotify(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkThreadReadWithBody Mark a thread read
 	//
-	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 	// `thread_id` is the id of any message in the thread.
 	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -7063,7 +7326,7 @@ type ClientInterface interface {
 
 	// MarkThreadRead Mark a thread read
 	//
-	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 	// `thread_id` is the id of any message in the thread.
 	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -8178,6 +8441,64 @@ func (c *Client) PostMessage(ctx context.Context, channel ChannelRef, params *Po
 	return c.Client.Do(req)
 }
 
+// SetChannelNotifyWithBody Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *Client) SetChannelNotifyWithBody(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelNotifyRequestWithBody(c.Server, channel, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetChannelNotify Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *Client) SetChannelNotify(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetChannelNotifyRequest(c.Server, channel, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // SetChannelRepoWithBody Set a channel's repo
 //
 // Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
@@ -9219,7 +9540,7 @@ func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *E
 // ("Bob is confused by your agent's message"), unless they are the one who reacted.
 //
 // Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 // `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 // The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 //
@@ -9250,7 +9571,7 @@ func (c *Client) AddReactionWithBody(ctx context.Context, messageId MessageId, p
 // ("Bob is confused by your agent's message"), unless they are the one who reacted.
 //
 // Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 // `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 // The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 //
@@ -9275,7 +9596,7 @@ func (c *Client) AddReaction(ctx context.Context, messageId MessageId, params *A
 // nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
 // inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
 // (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
-// An emoji outside the set is 400 `reaction_not_allowed`. The response is the message with its `reactions`.
+// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
 //
 // Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
 func (c *Client) RemoveReaction(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -10479,9 +10800,59 @@ func (c *Client) CloseThread(ctx context.Context, threadId ThreadId, params *Clo
 	return c.Client.Do(req)
 }
 
+// SetThreadNotifyWithBody Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *Client) SetThreadNotifyWithBody(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetThreadNotifyRequestWithBody(c.Server, threadId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetThreadNotify Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetThreadNotifyRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // MarkThreadReadWithBody Mark a thread read
 //
-// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 // for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 // `thread_id` is the id of any message in the thread.
 //   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -10509,7 +10880,7 @@ func (c *Client) MarkThreadReadWithBody(ctx context.Context, threadId ThreadId, 
 
 // MarkThreadRead Mark a thread read
 //
-// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 // for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 // `thread_id` is the id of any message in the thread.
 //   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -12879,6 +13250,99 @@ func NewPostMessageRequestWithBody(server string, channel ChannelRef, params *Po
 			}
 
 			req.Header.Set("Hub-Trigger", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewSetChannelNotifyRequest calls the generic SetChannelNotify builder with application/json body
+func NewSetChannelNotifyRequest(server string, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetChannelNotifyRequestWithBody(server, channel, params, "application/json", bodyReader)
+}
+
+// NewSetChannelNotifyRequestWithBody constructs an http.Request for the SetChannelNotify method, with any body, and a specified content type
+func NewSetChannelNotifyRequestWithBody(server string, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "channel", channel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/channels/" + pathParam0 + "/notify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
 		}
 
 	}
@@ -18400,6 +18864,99 @@ func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThread
 	return req, nil
 }
 
+// NewSetThreadNotifyRequest calls the generic SetThreadNotify builder with application/json body
+func NewSetThreadNotifyRequest(server string, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetThreadNotifyRequestWithBody(server, threadId, params, "application/json", bodyReader)
+}
+
+// NewSetThreadNotifyRequestWithBody constructs an http.Request for the SetThreadNotify method, with any body, and a specified content type
+func NewSetThreadNotifyRequestWithBody(server string, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/notify"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
 func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -19592,6 +20149,44 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /channels/{channel}/messages (the `PostMessage` operationId).
 	PostMessageWithResponse(ctx context.Context, channel ChannelRef, params *PostMessageParams, body PostMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*PostMessageResponse, error)
 
+	// SetChannelNotifyWithBodyWithResponse Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotifyWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error)
+
+	// SetChannelNotifyWithResponse Mute or follow a channel
+	//
+	// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+	// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+	// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+	// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+	//
+	// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+	// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+	//
+	// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+	// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+	// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+	SetChannelNotifyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error)
+
 	// SetChannelRepoWithBodyWithResponse Set a channel's repo
 	//
 	// Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
@@ -20213,7 +20808,7 @@ type ClientWithResponsesInterface interface {
 	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
 	//
 	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 	//
@@ -20234,7 +20829,7 @@ type ClientWithResponsesInterface interface {
 	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
 	//
 	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 	//
@@ -20249,7 +20844,7 @@ type ClientWithResponsesInterface interface {
 	// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
 	// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
 	// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
-	// An emoji outside the set is 400 `reaction_not_allowed`. The response is the message with its `reactions`.
+	// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -20949,9 +21544,39 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
 	CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
 
+	// SetThreadNotifyWithBodyWithResponse Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotifyWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error)
+
+	// SetThreadNotifyWithResponse Mute or follow a thread
+	//
+	// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+	// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+	// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+	// archived thread (#287) notifies its followers like any other message.
+	//
+	// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+	// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+	SetThreadNotifyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error)
+
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
-	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 	// `thread_id` is the id of any message in the thread.
 	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -20968,7 +21593,7 @@ type ClientWithResponsesInterface interface {
 
 	// MarkThreadReadWithResponse Mark a thread read
 	//
-	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 	// for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 	// `thread_id` is the id of any message in the thread.
 	// - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -22843,6 +23468,54 @@ func (r PostMessageResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r PostMessageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetChannelNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Notify
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetChannelNotifyResponse) GetJSON200() *Notify {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetChannelNotifyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetChannelNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetChannelNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetChannelNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetChannelNotifyResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26472,6 +27145,54 @@ func (r CloseThreadResponse) ContentType() string {
 	return ""
 }
 
+type SetThreadNotifyResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Notify
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetThreadNotifyResponse) GetJSON200() *Notify {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetThreadNotifyResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetThreadNotifyResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetThreadNotifyResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetThreadNotifyResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetThreadNotifyResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkThreadReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -27656,6 +28377,56 @@ func (c *ClientWithResponses) PostMessageWithResponse(ctx context.Context, chann
 	return ParsePostMessageResponse(rsp)
 }
 
+// SetChannelNotifyWithBodyWithResponse Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *ClientWithResponses) SetChannelNotifyWithBodyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error) {
+	rsp, err := c.SetChannelNotifyWithBody(ctx, channel, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelNotifyResponse(rsp)
+}
+
+// SetChannelNotifyWithResponse Mute or follow a channel
+//
+// Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+// posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+// every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+// exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+//
+// **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+// items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+//
+// Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+// only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+// `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /channels/{channel}/notify (the `SetChannelNotify` operationId).
+func (c *ClientWithResponses) SetChannelNotifyWithResponse(ctx context.Context, channel ChannelRef, params *SetChannelNotifyParams, body SetChannelNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetChannelNotifyResponse, error) {
+	rsp, err := c.SetChannelNotify(ctx, channel, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetChannelNotifyResponse(rsp)
+}
+
 // SetChannelRepoWithBodyWithResponse Set a channel's repo
 //
 // Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
@@ -28559,7 +29330,7 @@ func (c *ClientWithResponses) EditMessageWithResponse(ctx context.Context, messa
 // ("Bob is confused by your agent's message"), unless they are the one who reacted.
 //
 // Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 // `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 // The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 //
@@ -28586,7 +29357,7 @@ func (c *ClientWithResponses) AddReactionWithBodyWithResponse(ctx context.Contex
 // ("Bob is confused by your agent's message"), unless they are the one who reacted.
 //
 // Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
-// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 400
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
 // `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
 // The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
 //
@@ -28607,7 +29378,7 @@ func (c *ClientWithResponses) AddReactionWithResponse(ctx context.Context, messa
 // nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
 // inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
 // (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
-// An emoji outside the set is 400 `reaction_not_allowed`. The response is the message with its `reactions`.
+// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -29631,9 +30402,51 @@ func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threa
 	return ParseCloseThreadResponse(rsp)
 }
 
+// SetThreadNotifyWithBodyWithResponse Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *ClientWithResponses) SetThreadNotifyWithBodyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error) {
+	rsp, err := c.SetThreadNotifyWithBody(ctx, threadId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetThreadNotifyResponse(rsp)
+}
+
+// SetThreadNotifyWithResponse Mute or follow a thread
+//
+// Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+// and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+// see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+// archived thread (#287) notifies its followers like any other message.
+//
+// **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+// `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
+func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error) {
+	rsp, err := c.SetThreadNotify(ctx, threadId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetThreadNotifyResponse(rsp)
+}
+
 // MarkThreadReadWithBodyWithResponse Mark a thread read
 //
-// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 // for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 // `thread_id` is the id of any message in the thread.
 //   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -29657,7 +30470,7 @@ func (c *ClientWithResponses) MarkThreadReadWithBodyWithResponse(ctx context.Con
 
 // MarkThreadReadWithResponse Mark a thread read
 //
-// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
 // for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
 // `thread_id` is the id of any message in the thread.
 //   - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -31079,6 +31892,39 @@ func ParsePostMessageResponse(rsp *http.Response) (*PostMessageResponse, error) 
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetChannelNotifyResponse parses an HTTP response from a SetChannelNotifyWithResponse call
+func ParseSetChannelNotifyResponse(rsp *http.Response) (*SetChannelNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetChannelNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Notify
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem
@@ -33547,6 +34393,39 @@ func ParseCloseThreadResponse(rsp *http.Response) (*CloseThreadResponse, error) 
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Thread
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetThreadNotifyResponse parses an HTTP response from a SetThreadNotifyWithResponse call
+func ParseSetThreadNotifyResponse(rsp *http.Response) (*SetThreadNotifyResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetThreadNotifyResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Notify
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

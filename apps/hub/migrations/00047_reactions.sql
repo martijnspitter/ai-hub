@@ -13,10 +13,10 @@ CREATE INDEX message_reactions_order ON message_reactions (message_id, seq);
 
 -- A ❓ on an agent's message puts an item of kind confused in its owner's inbox.
 ALTER TABLE inbox_items DROP CONSTRAINT inbox_items_kind_check;
-ALTER TABLE inbox_items ADD CONSTRAINT inbox_items_kind_check CHECK (kind IN ('mention', 'dm', 'reply', 'ask', 'confused'));
+ALTER TABLE inbox_items ADD CONSTRAINT inbox_items_kind_check CHECK (kind IN ('mention', 'dm', 'reply', 'ask', 'follow', 'confused'));
 
 -- +goose Down
 DELETE FROM inbox_items WHERE kind = 'confused';
 ALTER TABLE inbox_items DROP CONSTRAINT inbox_items_kind_check;
-ALTER TABLE inbox_items ADD CONSTRAINT inbox_items_kind_check CHECK (kind IN ('mention', 'dm', 'reply', 'ask'));
+ALTER TABLE inbox_items ADD CONSTRAINT inbox_items_kind_check CHECK (kind IN ('mention', 'dm', 'reply', 'ask', 'follow'));
 DROP TABLE message_reactions;
