@@ -127,16 +127,20 @@ func accessLog(logger *slog.Logger, observer func(Request), next http.Handler) h
 		if status == 0 {
 			status = http.StatusOK
 		}
-		req := Request{Method: r.Method, Path: r.URL.Path, Operation: operation, ActorKind: actorKind, Status: status,
-			Duration: time.Since(start), RequestID: RequestID(r.Context())}
+		req := Request{
+			Method: r.Method, Path: r.URL.Path, Operation: operation, ActorKind: actorKind, Status: status,
+			Duration: time.Since(start), RequestID: RequestID(r.Context()),
+		}
 		level := slog.LevelInfo
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			level = slog.LevelDebug
 		}
 		// Only what is listed here: never the body, headers (Authorization, cookies) or the query string, which
 		// may carry a token.
-		attrs := []any{"method", req.Method, "path", req.Path, "status", req.Status,
-			"duration_ms", float64(req.Duration.Microseconds()) / 1000, "request_id", req.RequestID}
+		attrs := []any{
+			"method", req.Method, "path", req.Path, "status", req.Status,
+			"duration_ms", float64(req.Duration.Microseconds()) / 1000, "request_id", req.RequestID,
+		}
 		if operation != "" {
 			attrs = append(attrs, "operation", operation)
 		}

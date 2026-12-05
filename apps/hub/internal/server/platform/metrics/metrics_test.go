@@ -13,7 +13,7 @@ import (
 func scrape(t *testing.T, r *metrics.Registry) string {
 	t.Helper()
 	rec := httptest.NewRecorder()
-	r.Handler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	r.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 	if rec.Code != http.StatusOK || !strings.HasPrefix(rec.Header().Get("Content-Type"), "text/plain; version=0.0.4") {
 		t.Fatalf("scrape: %d %q", rec.Code, rec.Header().Get("Content-Type"))
 	}

@@ -82,7 +82,7 @@ func (h *adminHandlers) ListAuditLog(ctx context.Context, req api.ListAuditLogRe
 	}
 	limit := auditDefaultLimit
 	if req.Params.Limit != nil && *req.Params.Limit > 0 {
-		limit = min(int(*req.Params.Limit), auditMaxLimit)
+		limit = min(*req.Params.Limit, auditMaxLimit)
 	}
 	rows, err := h.events.ReadTypesBefore(ctx, types, before, limit+1)
 	if err != nil {
