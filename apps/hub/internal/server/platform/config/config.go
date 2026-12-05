@@ -92,6 +92,9 @@ type HTTP struct {
 	Addr string `yaml:"addr"`
 	// PublicURL is the externally visible base URL. Required outside dev mode.
 	PublicURL string `yaml:"public_url"`
+	// MetricsAddr is the internal listen address of GET /metrics (HUB_METRICS_ADDR, #294), e.g. 127.0.0.1:9090. Empty
+	// (the default) serves no metrics at all. Never served on Addr.
+	MetricsAddr string `yaml:"metrics_addr"`
 }
 
 // Database configures Postgres (ADR-0015).
@@ -172,6 +175,7 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 	strs := map[string]*string{
 		"HUB_HTTP_ADDR":    &cfg.HTTP.Addr,
 		"HUB_PUBLIC_URL":   &cfg.HTTP.PublicURL,
+		"HUB_METRICS_ADDR": &cfg.HTTP.MetricsAddr,
 		"HUB_DATABASE_URL": &cfg.Database.URL,
 		"HUB_LOG_LEVEL":    &cfg.Log.Level,
 		"HUB_LOG_FORMAT":   &cfg.Log.Format,
@@ -296,6 +300,15 @@ func (c Config) Validate() error {
 	} else if c.Dev && !c.DevAllowNonLocal && !isLoopback(host) {
 		p = append(p, fmt.Sprintf("dev mode refuses to listen on %q: dev mode has no real authentication. "+
 			"Bind to 127.0.0.1, or set HUB_DEV_ALLOW_NON_LOCAL=true only inside a container whose port is published on localhost", c.HTTP.Addr))
+	}
+
+	if c.HTTP.MetricsAddr != "" {
+		switch _, _, err := net.SplitHostPort(c.HTTP.MetricsAddr); {
+		case err != nil:
+			p = append(p, fmt.Sprintf("http.metrics_addr (HUB_METRICS_ADDR) %q is not host:port (e.g. 127.0.0.1:9090)", c.HTTP.MetricsAddr))
+		case c.HTTP.MetricsAddr == c.HTTP.Addr:
+			p = append(p, "http.metrics_addr (HUB_METRICS_ADDR) must differ from http.addr: metrics are never served on the public port")
+		}
 	}
 
 	if !c.Dev {

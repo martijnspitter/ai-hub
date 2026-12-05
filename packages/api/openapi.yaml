@@ -3719,6 +3719,63 @@ paths:
                   $ref: "#/components/examples/AgentPolicyDefaults"
         default:
           $ref: "#/components/responses/Problem"
+  /admin/audit:
+    get:
+      operationId: list_audit_log
+      tags: [admin]
+      x-person-only: true
+      summary: Read the admin audit log
+      description: |
+        What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+        records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+        when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+
+        Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+        (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+        `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+        `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+        tokens that people mint themselves are credentials, not events, and are not in the log yet.
+
+        Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+        `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+      parameters:
+        - name: type
+          in: query
+          required: false
+          description: Only entries of this event type, e.g. `user.role_changed`. An unaudited type is 422 `invalid_audit_type`.
+          schema:
+            type: string
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of audit entries, newest first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Event"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - seq: 412
+                    id: evt_01jd7k6n9fexbr5q2w8y3zt4hz
+                    type: user.role_changed
+                    occurred_at: "2026-12-01T10:00:00Z"
+                    actor: {type: user, id: usr_01jd7k6n9fexbr5q2w8y3zt4ha, handle: anna, display_name: Anna}
+                    via: {credential: person}
+                    subject: user:usr_01jd7k6n9fexbr5q2w8y3zt4hb
+                    payload: {user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hb, role: admin}
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/rebuild:
     post:
       operationId: rebuild_projections

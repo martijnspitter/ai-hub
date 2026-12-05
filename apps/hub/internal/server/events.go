@@ -41,6 +41,7 @@ type eventHandlers struct {
 	inbox      *inboxapp.Service
 	visibility auth.Visibility // decides non-org scopes; nil means they are never delivered
 	logger     *slog.Logger
+	onStream   func(delta int) // +1 when a stream opens, -1 when it ends (metrics); optional
 }
 
 var errInvalidLastEventID = kernel.Invalid("invalid_last_event_id", "Last-Event-ID is not an event seq",
@@ -111,6 +112,10 @@ type eventStream struct {
 
 func (s eventStream) VisitStreamEventsResponse(w http.ResponseWriter) error {
 	ctx := s.ctx
+	if s.h.onStream != nil {
+		s.h.onStream(1)
+		defer s.h.onStream(-1)
+	}
 	wake, unsubscribe := s.h.wake.Subscribe() // before the first read, so no commit goes unnoticed
 	defer unsubscribe()
 	heartbeat := time.NewTicker(streamHeartbeat)

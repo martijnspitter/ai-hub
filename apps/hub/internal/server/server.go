@@ -89,6 +89,8 @@ type Server struct {
 
 	// InstanceID identifies this hub installation.
 	InstanceID string
+
+	obs *observability
 }
 
 // New connects to the database, applies migrations and builds the HTTP server.
@@ -107,7 +109,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		return nil, err
 	}
 
+	obs := newObservability()
+	obs.collectFromDatabase(pool)
 	h := httpserver.New(logger)
+	h.Observe(obs.observeRequest)
 	h.AddReadinessCheck("database", func(ctx context.Context) error { return pool.Ping(ctx) })
 
 	// Modules register their projectors, policies and reactors here as they land.
@@ -125,6 +130,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		},
 		Upcasters: inboxstore.Upcasters(),
 		Logger:    logger,
+		OnAppend:  func(n int) { obs.appended.Add(float64(n)) },
 	})
 	if err := backfillOnboarding(ctx, pool, events); err != nil {
 		pool.Close()
@@ -152,7 +158,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	memory := memoryapp.New(events, pool, identity)
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
-	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
+	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
 		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
@@ -176,7 +182,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// wake requests (scope actor:<id>) to their recipient's unit (ADR-0005), an agent's policy only to its owner
 	// (scope owner:<id>, ADR-0027).
 	var visibility auth.Visibility = anyScope(messaging.CanSeeScope, inbox.CanSeeScope, asks.CanSeeScope)
-	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, inbox: inbox, visibility: visibility, logger: logger}
+	stream := &eventHandlers{events: events, wake: wake, identity: identity, messaging: messaging, inbox: inbox, visibility: visibility, logger: logger, onStream: func(d int) { obs.streams.Add(float64(d)) }}
 
 	messagingHandlers := messaginghttp.New(messaging)
 	handlers := apiHandlers{
@@ -207,7 +213,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, identity: identity, InstanceID: instanceID}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, identity: identity, InstanceID: instanceID, obs: obs}, nil
 }
 
 // sessionTriggers gives sessions the asks module's record of what triggered a thread's turns.
@@ -382,6 +388,19 @@ func Run(ctx context.Context, cfg config.Config, logger *slog.Logger) error {
 	ln, err := lc.Listen(ctx, "tcp", cfg.HTTP.Addr)
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", cfg.HTTP.Addr, err)
+	}
+	if cfg.HTTP.MetricsAddr != "" {
+		// The internal metrics listener (#294): off unless HUB_METRICS_ADDR is set, never on the public port.
+		mln, err := lc.Listen(ctx, "tcp", cfg.HTTP.MetricsAddr)
+		if err != nil {
+			return fmt.Errorf("listen for metrics on %s: %w", cfg.HTTP.MetricsAddr, err)
+		}
+		logger.InfoContext(ctx, "metrics listening", "addr", mln.Addr().String())
+		go func() {
+			if err := s.ServeMetrics(ctx, mln); err != nil && ctx.Err() == nil {
+				logger.ErrorContext(ctx, "metrics listener stopped", "error", err)
+			}
+		}()
 	}
 	return s.Serve(ctx, ln)
 }
