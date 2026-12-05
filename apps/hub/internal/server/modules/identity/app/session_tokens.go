@@ -152,16 +152,18 @@ func (s *Service) RevokeRunnersSessionToken(ctx context.Context, a auth.Actor, t
 	return err == nil, err
 }
 
-// tokenEvent wraps a token event for the log: about the token, visible to the org's admins' audit view.
+// tokenEvent wraps a token event for the log: about the token, scoped to its owner's unit (actor:<user id>: the
+// person and their agent, as for the inbox), so nobody else's stream carries it. The admin audit log reads the
+// events table by type, not by stream scope, so admins still see it there.
 func tokenEvent(e kernel.Event) eventstore.NewEvent {
-	id := ""
+	id, owner := "", ""
 	switch ev := e.(type) {
 	case domain.TokenIssued:
-		id = ev.TokenID
+		id, owner = ev.TokenID, ev.UserID
 	case domain.TokenRevoked:
-		id = ev.TokenID
+		id, owner = ev.TokenID, ev.UserID
 	}
-	return eventstore.NewEvent{Subject: "token:" + id, Scope: "org", Data: e}
+	return eventstore.NewEvent{Subject: "token:" + id, Scope: "actor:" + owner, Data: e}
 }
 
 // tokenKindOf is the ledger kind of a stored token.
