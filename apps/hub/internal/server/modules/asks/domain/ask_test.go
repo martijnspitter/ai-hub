@@ -27,7 +27,7 @@ func apply(a Ask, e kernel.Event) Ask {
 	case AskCreated:
 		return Ask{
 			Exists: true, ID: ev.AskID, Kind: ev.Kind, State: StateOpen, Options: ev.Options, AskedFor: ev.AskedFor,
-			MessageID: ev.MessageID, ExpiresAt: ev.ExpiresAt,
+			MessageID: ev.MessageID, ThreadID: ev.ThreadID, ExpiresAt: ev.ExpiresAt,
 		}
 	case AskAnswered:
 		a.State = StateAnswered
@@ -148,6 +148,47 @@ func TestAnswer(t *testing.T) {
 	})
 	t.Run("unknown asks", func(t *testing.T) {
 		kerneltest.Given(t, Ask{}, apply).When(answer(anna, "approve", now)).ThenError("ask_not_found")
+	})
+}
+
+func TestAnswerByReply(t *testing.T) {
+	reply := func(by, thread, text string) func(Ask) ([]kernel.Event, error) {
+		return func(a Ask) ([]kernel.Event, error) {
+			e, err := AnswerByReply(a, by, thread, text, now)
+			if err != nil {
+				return nil, err
+			}
+			return []kernel.Event{e}, nil
+		}
+	}
+	text := created(KindText, nil, nil, anna)
+	t.Run("the reply of the person asked, in the ask's thread, is the answer", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, text).When(reply(anna, question, " after lunch ")).
+			Then(AskAnswered{AskID: askID, MessageID: question, Answer: "after lunch", AnsweredBy: anna})
+	})
+	t.Run("not their agent, nor anyone else", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, text).When(reply(annaAgent, question, "x")).ThenError("not_asked")
+		kerneltest.Given(t, Ask{}, apply, text).When(reply(bob, question, "x")).ThenError("not_asked")
+	})
+	t.Run("not a reply in another thread", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, text).When(reply(anna, "msg_other", "x")).ThenError("ask_not_in_thread")
+	})
+	t.Run("choice, approve and wake asks are never answered by a reply", func(t *testing.T) {
+		for _, c := range []AskCreated{
+			created(KindChoice, []string{"a", "b"}, nil, anna),
+			created(KindApprove, []string{AnswerApprove, AnswerDeny}, nil, anna),
+			created(KindWake, []string{AnswerApprove, AnswerDeny}, nil, anna),
+		} {
+			kerneltest.Given(t, Ask{}, apply, c).When(reply(anna, question, "approve")).ThenError("reply_cannot_answer")
+		}
+	})
+	t.Run("not a closed ask, not an empty reply", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply, text, AskAnswered{AskID: askID, Answer: "x", AnsweredBy: anna}).
+			When(reply(anna, question, "again")).ThenError("ask_closed")
+		kerneltest.Given(t, Ask{}, apply, text).When(reply(anna, question, " ")).ThenError("empty_answer")
+	})
+	t.Run("unknown asks", func(t *testing.T) {
+		kerneltest.Given(t, Ask{}, apply).When(reply(anna, question, "x")).ThenError("ask_not_found")
 	})
 }
 

@@ -17,7 +17,7 @@ export function createReplyToThreadHandler(
 ): CommandHandler<ReturnType<typeof ReplyToThreadCommand>> {
 	return (command, { dispatch }) => {
 		const key = idempotencyKeyOf(command);
-		const { spaceId, threadId, body, author } = command.payload;
+		const { spaceId, threadId, body, author, answersAskId } = command.payload;
 		dispatch(
 			messageSending({
 				clientId: key,
@@ -28,6 +28,6 @@ export function createReplyToThreadHandler(
 				createdAt: new Date().toISOString(),
 			}),
 		);
-		return adapter.replyToThread(threadId, body, key);
+		return adapter.replyToThread(threadId, body, key, answersAskId);
 	};
 }

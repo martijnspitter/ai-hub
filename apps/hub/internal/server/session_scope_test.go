@@ -211,7 +211,7 @@ func TestThreadTokenCannotPostOutsideItsThread(t *testing.T) {
 	w := newScopeWorld(t)
 	session := w.woken(t)
 	say := func(thread string) *client.ReplyToThreadResponse {
-		r, _ := session.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "hello"})
+		r, _ := session.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "hello"})
 		return r
 	}
 
@@ -325,7 +325,7 @@ func TestBriefTokenOnlyBriefThreadAndTasks(t *testing.T) {
 	if r, _ := session.GetThreadWithResponse(ctx, briefThread, &client.GetThreadParams{}); r.JSON200 == nil {
 		t.Fatalf("get_thread on the brief thread: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := session.ReplyToThreadWithResponse(ctx, briefThread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "Reader ported."}); r.JSON201 == nil {
+	if r, _ := session.ReplyToThreadWithResponse(ctx, briefThread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Reader ported."}); r.JSON201 == nil {
 		t.Fatalf("reply on the brief thread: %d %s", r.StatusCode(), r.Body)
 	}
 	// Tasks are in reach.
@@ -339,7 +339,7 @@ func TestBriefTokenOnlyBriefThreadAndTasks(t *testing.T) {
 	// Nothing else: not a channel's thread, not the channels, not memory, not the directory, not the swarm itself.
 	other, _ := session.GetThreadWithResponse(ctx, w.woke.ThreadId, &client.GetThreadParams{})
 	wantScopeProblem(t, "get_thread in a channel", other.StatusCode(), other.ApplicationproblemJSONDefault)
-	reachOther, _ := session.ReplyToThreadWithResponse(ctx, w.woke.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "x"})
+	reachOther, _ := session.ReplyToThreadWithResponse(ctx, w.woke.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "x"})
 	wantScopeProblem(t, "reply_to_thread in a channel", reachOther.StatusCode(), reachOther.ApplicationproblemJSONDefault)
 	direct, _ := session.GetThreadWithResponse(ctx, w.carolDMRoot.Id, &client.GetThreadParams{})
 	wantScopeProblem(t, "get_thread in a direct conversation the trigger is in", direct.StatusCode(), direct.ApplicationproblemJSONDefault)
@@ -441,7 +441,7 @@ func TestSwarmBriefThreadsAreInScope(t *testing.T) {
 	if r, _ := session.GetThreadWithResponse(ctx, brief, &client.GetThreadParams{}); r.JSON200 == nil {
 		t.Fatalf("get_thread on a brief thread of a swarm started from its thread: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := session.ReplyToThreadWithResponse(ctx, brief, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "Thanks, merging."}); r.JSON201 == nil {
+	if r, _ := session.ReplyToThreadWithResponse(ctx, brief, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Thanks, merging."}); r.JSON201 == nil {
 		t.Fatalf("reply on a brief thread: %d %s", r.StatusCode(), r.Body)
 	}
 	// ...but not in other swarms', and a session in another thread has none.
@@ -450,7 +450,7 @@ func TestSwarmBriefThreadsAreInScope(t *testing.T) {
 	elsewhere := w.sessionToken(t, "thread", w.elsewhere.ThreadId, w.bobMe.User.Id)
 	closed, _ = elsewhere.GetThreadWithResponse(ctx, brief, &client.GetThreadParams{})
 	wantScopeProblem(t, "get_thread on a brief thread from a session in another thread", closed.StatusCode(), closed.ApplicationproblemJSONDefault)
-	denied, _ := elsewhere.ReplyToThreadWithResponse(ctx, brief, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "x"})
+	denied, _ := elsewhere.ReplyToThreadWithResponse(ctx, brief, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "x"})
 	wantScopeProblem(t, "reply_to_thread on a brief thread from a session in another thread", denied.StatusCode(), denied.ApplicationproblemJSONDefault)
 }
 

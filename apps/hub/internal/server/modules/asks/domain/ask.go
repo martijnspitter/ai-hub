@@ -134,6 +134,7 @@ type Ask struct {
 	Options   []string
 	AskedFor  []string
 	MessageID string
+	ThreadID  string // the thread it was asked in
 	ExpiresAt *time.Time
 }
 
@@ -145,6 +146,12 @@ var (
 	// ErrNotAsked is returned when someone the ask isn't for tries to answer it.
 	ErrNotAsked = kernel.Forbidden("not_asked", "only the people this ask is for can answer it",
 		"Leave it to them; for a wake-up that is the agent's owner. Agents never answer asks (ADR-0027).")
+	// ErrReplyCannotAnswer is returned when a reply names an ask that only an explicit answer can close (#271).
+	ErrReplyCannotAnswer = kernel.Invalid("reply_cannot_answer", "only a text ask can be answered by replying in its thread",
+		"Choose one of the ask's options (answer_ask, hub ask answer); a wake ask is only ever approved explicitly (ADR-0029).")
+	// ErrAskNotInThread is returned when a reply names an ask that was asked in another thread (#271).
+	ErrAskNotInThread = kernel.Invalid("ask_not_in_thread", "this ask was not asked in the thread you reply in",
+		"Reply in the ask's own thread, or answer it with answer_ask (hub ask answer).")
 	errAnswered = kernel.Conflict("ask_closed", "this ask was already answered",
 		"Read the answer with GET /v1/asks/{ask_id} (hub ask show <id>).")
 	errExpired = kernel.Conflict("ask_closed", "this ask expired before it was answered",
@@ -323,6 +330,26 @@ func Answer(a Ask, answererID, answer string, now time.Time) (AskAnswered, error
 			"Pick one of the ask's options.")
 	}
 	return AskAnswered{AskID: a.ID, MessageID: a.MessageID, Answer: a.Options[i], AnsweredBy: answererID}, nil
+}
+
+// AnswerByReply records body, the reply answererID posts in threadID, as the answer to an open text ask that is for
+// them and was asked in that thread (#271). The reply is posted after the ask, because the ask is open: it was
+// created before. Choice, approve and wake asks are never answered by a reply (the person chooses an option; a wake
+// ask is a security decision, ADR-0029).
+func AnswerByReply(a Ask, answererID, threadID, body string, now time.Time) (AskAnswered, error) {
+	if !a.Exists {
+		return AskAnswered{}, ErrAskNotFound
+	}
+	if !slices.Contains(a.AskedFor, answererID) {
+		return AskAnswered{}, ErrNotAsked
+	}
+	if a.Kind != KindText {
+		return AskAnswered{}, ErrReplyCannotAnswer
+	}
+	if a.ThreadID != threadID {
+		return AskAnswered{}, ErrAskNotInThread
+	}
+	return Answer(a, answererID, body, now)
 }
 
 func (a Ask) stillOpen(now time.Time) error {

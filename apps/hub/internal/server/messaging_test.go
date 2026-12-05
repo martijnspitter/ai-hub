@@ -63,13 +63,13 @@ func TestTwoPeopleCoordinateInAChannel(t *testing.T) {
 		t.Fatalf("post_message as agent: %d %s", root.StatusCode(), root.Body)
 	}
 	reply, _ := bob.ReplyToThreadWithResponse(ctx, root.JSON201.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "Nice, I'll review."})
+		client.ReplyToThreadRequest{Body: "Nice, I'll review."})
 	if reply.JSON201 == nil || reply.JSON201.ThreadId != root.JSON201.Id || reply.JSON201.Author.Handle != "bob" {
 		t.Fatalf("reply: %d %s", reply.StatusCode(), reply.Body)
 	}
 	// Replying to a reply lands in the same thread.
 	nested, _ := annasAgent.ReplyToThreadWithResponse(ctx, reply.JSON201.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "PR is up."})
+		client.ReplyToThreadRequest{Body: "PR is up."})
 	if nested.JSON201 == nil || nested.JSON201.ThreadId != root.JSON201.Id {
 		t.Fatalf("reply to a reply: %s", nested.Body)
 	}
@@ -140,7 +140,7 @@ func TestMessagingRulesAndRetries(t *testing.T) {
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		}, 422, "secret_detected"},
 		{"unknown thread", func() (int, *client.Problem) {
-			r, _ := anna.ReplyToThreadWithResponse(ctx, "msg_01h455vb4pex5vsknk084sn02q", &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "x"})
+			r, _ := anna.ReplyToThreadWithResponse(ctx, "msg_01h455vb4pex5vsknk084sn02q", &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "x"})
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		}, 404, "thread_not_found"},
 		{"bad cursor", func() (int, *client.Problem) {
@@ -178,7 +178,7 @@ func TestThreadsArePagedByLatestActivity(t *testing.T) {
 		ids = append(ids, r.JSON201.Id)
 	}
 	// Activity in the oldest thread moves it to the top.
-	_, _ = anna.ReplyToThreadWithResponse(ctx, ids[0], &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "bump"})
+	_, _ = anna.ReplyToThreadWithResponse(ctx, ids[0], &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "bump"})
 
 	var got []string
 	var after *string

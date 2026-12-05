@@ -39,7 +39,7 @@ func TestMessagesCarryCards(t *testing.T) {
 
 	cards := []client.CardInput{cardInput(t, "facts", 1, prFacts)}
 	reply, err := annasAgent.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "PR is up for #13: green, ready for review.", Cards: &cards})
+		client.ReplyToThreadRequest{Body: "PR is up for #13: green, ready for review.", Cards: &cards})
 	if err != nil || reply.JSON201 == nil {
 		t.Fatalf("reply with a card: %v %s", err, reply.Body)
 	}

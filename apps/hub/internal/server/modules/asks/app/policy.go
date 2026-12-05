@@ -8,6 +8,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
+	inboxapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/inbox/app"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -128,4 +129,42 @@ func (TxAsks) Redactions(ctx context.Context, tx pgx.Tx, messageID string) ([]ev
 		Type: domain.TypeAskCreated, Subject: "ask:" + row.ID, Match: map[string]string{"message_id": messageID},
 		Fields: domain.QuestionFields,
 	}}, nil
+}
+
+var _ messagingapp.AskReplies = TxAsks{}
+
+// AnswerByReply implements messagingapp.AskReplies: the person's reply is the answer of the open text ask askID
+// (#271). It locks the ask before the append lock, like Answer, so a reply and an answer queue up. The domain
+// decides; a text ask has no approval card, so there is nothing else to update.
+func (t TxAsks) AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, threadID, body string) ([]eventstore.NewEvent, error) {
+	row, err := store.New(tx).LockAsk(ctx, askID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrAskNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	clock := t.Clock
+	if clock == nil {
+		clock = kernel.SystemClock{}
+	}
+	answered, err := domain.AnswerByReply(toAsk(row), actorID, threadID, body, clock.Now())
+	if err != nil {
+		return nil, err
+	}
+	return []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}, nil
+}
+
+// CompleteByReply implements messagingapp.AskReplies: a reply in the thread of an open choice or approve ask for
+// the person completes their inbox item (they responded), and the ask stays open, because free text isn't one of
+// its options. Wake asks never (ADR-0029): the query leaves them out.
+func (TxAsks) CompleteByReply(ctx context.Context, tx pgx.Tx, actorID, threadID string) ([]eventstore.NewEvent, error) {
+	row, err := store.New(tx).NewestOpenChoiceAsk(ctx, store.NewestOpenChoiceAskParams{ThreadID: threadID, ActorID: actorID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return inboxapp.CompleteAskItems(ctx, tx, row.MessageID, actorID)
 }

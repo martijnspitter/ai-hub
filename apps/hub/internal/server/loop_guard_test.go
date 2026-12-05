@@ -17,7 +17,7 @@ func replyAs(c *client.ClientWithResponses, thread, body, trigger string) *clien
 	if trigger != "" {
 		params.HubTrigger = &trigger
 	}
-	r, _ := c.ReplyToThreadWithResponse(context.Background(), thread, params, client.PostMessageRequest{Body: body})
+	r, _ := c.ReplyToThreadWithResponse(context.Background(), thread, params, client.ReplyToThreadRequest{Body: body})
 	return r
 }
 

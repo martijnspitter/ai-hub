@@ -64,6 +64,8 @@ export interface SendInput {
 	readonly threadId: string | null;
 	readonly body: string;
 	readonly author: Actor;
+	/** A reply only: the open text ask for you in the thread that this reply answers (`answers_ask_id`, #271). */
+	readonly answersAskId?: string;
 }
 
 /** Payload of `direct_conversation.created` (apps/hub/internal/server/modules/messaging/domain.DirectConversationCreated). */
@@ -96,4 +98,6 @@ export interface Draft {
 	readonly dismissedAt: number | null;
 	/** Where to put the caret once a completed mention has rendered; null otherwise. */
 	readonly caretAfterRender: number | null;
+	/** "Reply without answering" (#271): the reply doesn't answer the open text ask it would. */
+	readonly withoutAnswer: boolean;
 }

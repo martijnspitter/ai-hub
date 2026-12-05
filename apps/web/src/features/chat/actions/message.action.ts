@@ -1,5 +1,6 @@
 import { defineAction } from "@/core/actions/action";
 import { withIdempotencyKey } from "@/core/commands/command";
+import { ChangeDraftCommand } from "../commands/change-draft.command";
 import { CreateDirectConversationCommand } from "../commands/create-direct-conversation.command";
 import { DiscardPendingMessageCommand } from "../commands/discard-pending-message.command";
 import { ListDirectConversationThreadsCommand } from "../commands/list-direct-conversation-threads.command";
@@ -10,7 +11,7 @@ import { ReplyToThreadCommand } from "../commands/reply-to-thread.command";
 /**
  * What the composer (or a retry) gives `message.send` in the context's data (`toSendContext`): `kind` (`channel` or
  * `direct`), `spaceId`, `threadId` (empty starts a thread), `body`, the author (`authorType`, `authorId`,
- * `authorHandle`, `authorName`) and, to retry a refused message with its first idempotency key, `clientId`.
+ * `authorHandle`, `authorName`), for a reply `answersAskId` (the open text ask it answers, #271) and, to retry a refused message with its first idempotency key, `clientId`.
  */
 export const messageActions = [
 	defineAction({
@@ -34,12 +35,32 @@ export const messageActions = [
 				},
 			};
 			const command = data.threadId
-				? ReplyToThreadCommand({ ...input, threadId: data.threadId })
+				? ReplyToThreadCommand({
+						...input,
+						threadId: data.threadId,
+						...(data.answersAskId ? { answersAskId: data.answersAskId } : {}),
+					})
 				: data.kind === "channel"
 					? PostMessageCommand({ ...input, threadId: null })
 					: PostDirectMessageCommand({ ...input, threadId: null });
 			return data.clientId ? withIdempotencyKey(command, data.clientId) : command;
 		},
+	}),
+	// While the composer shows "Your reply answers …'s question" (#271): it publishes its draft `scope` and whether it
+	// is `withoutAnswer` now. A draft command, like typing.
+	defineAction({
+		id: "message.toggleAnswer",
+		label: "actions.message.toggleAnswer",
+		where: "composer-ask",
+		keybinding: "mod+alt+a",
+		whileTyping: true,
+		command: ({ data }) =>
+			data.scope
+				? ChangeDraftCommand({
+						scope: data.scope,
+						change: { withoutAnswer: data.withoutAnswer !== "true" },
+					})
+				: null,
 	}),
 	defineAction({
 		id: "message.discard",

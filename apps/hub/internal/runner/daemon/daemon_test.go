@@ -162,7 +162,7 @@ func dm(t *testing.T, from *client.ClientWithResponses, handle, body string) cli
 func reply(t *testing.T, c *client.ClientWithResponses, thread, body string) client.Message {
 	t.Helper()
 	resp, _ := c.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()},
-		client.PostMessageRequest{Body: body})
+		client.ReplyToThreadRequest{Body: body})
 	if resp.JSON201 == nil {
 		t.Fatalf("reply_to_thread: %s", resp.Body)
 	}
@@ -659,7 +659,7 @@ func TestTwoAutoWakingAgentsStopAtTheHopLimit(t *testing.T) {
 
 	// Anna steps in: her message resets the count, and the agents answer again from hop 1.
 	resp, _ := r.anna.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()},
-		client.PostMessageRequest{Body: "Bob reviews it. One line each to confirm, then stop."})
+		client.ReplyToThreadRequest{Body: "Bob reviews it. One line each to confirm, then stop."})
 	if resp.JSON201 == nil {
 		t.Fatalf("reply_to_thread: %s", resp.Body)
 	}

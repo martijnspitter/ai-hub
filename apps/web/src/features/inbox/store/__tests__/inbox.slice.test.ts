@@ -12,6 +12,7 @@ import {
 	selectInboxItemCountByThread,
 	selectInboxItemIdsBySpace,
 	selectInboxItems,
+	selectOpenTextAsksByThread,
 } from "../inbox.slice";
 
 const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
@@ -182,6 +183,54 @@ describe("inbox slice", () => {
 			]),
 		);
 		expect(selectInboxAsk(root(state), "msg_q")?.state).toBe("answered");
+	});
+
+	it("lists the open text asks for you per thread, newest first: a reply there answers one (#271)", () => {
+		let state = inboxReducer(undefined, bootstrapReceived(bootstrap));
+		state = inboxReducer(state, inboxLoaded([]));
+		const ask = (id: string, kind: string, message: string, thread: string, at: string) => [
+			event("ask.created", { ask_id: id, kind, message_id: message, options: [] }),
+			event(
+				"inbox.item_created",
+				{
+					item_id: `inb_${id}`,
+					recipient_id: "usr_anna",
+					kind: "ask",
+					message_id: message,
+					thread_id: thread,
+					space_id: "spc_dm",
+				},
+				at,
+			),
+		];
+		state = inboxReducer(
+			state,
+			eventsReceived([
+				...ask("ask_old", "text", "msg_old", "msg_root", "2026-12-01T10:00:00Z"),
+				...ask("ask_new", "text", "msg_new", "msg_root", "2026-12-01T11:00:00Z"),
+				...ask("ask_pick", "choice", "msg_pick", "msg_root", "2026-12-01T12:00:00Z"),
+				...ask("ask_wake", "wake", "msg_wake", "msg_root", "2026-12-01T12:30:00Z"),
+				...ask("ask_other", "text", "msg_other", "msg_elsewhere", "2026-12-01T13:00:00Z"),
+			]),
+		);
+		expect(selectOpenTextAsksByThread(root(state))).toEqual({
+			msg_root: [
+				{ askId: "ask_new", messageId: "msg_new" },
+				{ askId: "ask_old", messageId: "msg_old" },
+			],
+			msg_elsewhere: [{ askId: "ask_other", messageId: "msg_other" }],
+		});
+
+		state = inboxReducer(
+			state,
+			eventsReceived([
+				event("ask.answered", { ask_id: "ask_new", message_id: "msg_new", answer: "x" }),
+				event("inbox.item_done", { item_id: "inb_ask_new", recipient_id: "usr_anna" }),
+			]),
+		);
+		expect(selectOpenTextAsksByThread(root(state)).msg_root).toEqual([
+			{ askId: "ask_old", messageId: "msg_old" },
+		]);
 	});
 
 	it("marks an ask cancelled when its question is deleted (ask.cancelled)", () => {
