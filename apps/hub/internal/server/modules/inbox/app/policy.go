@@ -42,7 +42,21 @@ const (
 	typeAskExpired     = "ask.expired"
 	typeAskCancelled   = "ask.cancelled"
 	typeMessageDeleted = "message.deleted"
+	typeReactionAdded  = "reaction.added"
 )
+
+// reactionAdded is the part of the reaction.added payload the inbox needs.
+type reactionAdded struct {
+	MessageID     string `json:"message_id"`
+	ThreadID      string `json:"thread_id"`
+	SpaceID       string `json:"space_id"`
+	AuthorID      string `json:"author_id"`
+	AuthorOwnerID string `json:"author_owner_id"`
+	Emoji         string `json:"emoji"`
+}
+
+// questionMark is the one reaction that creates an inbox item, for the owner of the agent whose message it is on.
+const questionMark = "❓"
 
 // askClosed is the part of the ask.answered, ask.expired and ask.cancelled payloads the inbox needs.
 type askClosed struct {
@@ -85,8 +99,40 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 		return closeAskItems(ctx, tx, e)
 	case typeMessageDeleted:
 		return deleted(ctx, tx, e)
+	case typeReactionAdded:
+		return p.confused(ctx, tx, e)
 	}
 	return nil, nil
+}
+
+// confused creates the item for a ❓ on an agent's message, for the agent's owner (#300). Every other reaction
+// creates nothing: reactions never wake an agent or reach an inbox.
+func (p Policy) confused(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var r reactionAdded
+	if err := e.Decode(&r); err != nil {
+		return nil, err
+	}
+	if r.Emoji != questionMark || r.AuthorOwnerID == "" {
+		return nil, nil
+	}
+	deactivated, err := p.actors.Deactivated(ctx, tx, []string{r.AuthorOwnerID})
+	if err != nil {
+		return nil, err
+	}
+	open, err := store.New(tx).OpenItemsOfMessageOfKind(ctx, store.OpenItemsOfMessageOfKindParams{MessageID: r.MessageID, Kind: domain.KindConfused})
+	if err != nil {
+		return nil, err
+	}
+	pending := slices.ContainsFunc(open, func(it store.InboxItem) bool { return it.RecipientID == r.AuthorOwnerID })
+	to := domain.ConfusedRecipient(e.ActorID, r.AuthorID, r.AuthorOwnerID, deactivated[r.AuthorOwnerID], pending)
+	if to == "" {
+		return nil, nil
+	}
+	item := domain.ItemCreated{
+		ItemID: kernel.NewID("inb"), RecipientID: to, Kind: domain.KindConfused,
+		MessageID: r.MessageID, ThreadID: r.ThreadID, SpaceID: r.SpaceID,
+	}
+	return []eventstore.NewEvent{itemEvent(item.ItemID, to, item)}, nil
 }
 
 // deleted dismisses the open items of a deleted message (#99).

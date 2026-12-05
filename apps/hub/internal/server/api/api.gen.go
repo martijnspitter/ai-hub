@@ -360,16 +360,19 @@ func (e HoldThreadSessionRequestState) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
-	InboxItemKindAsk     InboxItemKind = "ask"
-	InboxItemKindDM      InboxItemKind = "dm"
-	InboxItemKindMention InboxItemKind = "mention"
-	InboxItemKindReply   InboxItemKind = "reply"
+	InboxItemKindAsk      InboxItemKind = "ask"
+	InboxItemKindConfused InboxItemKind = "confused"
+	InboxItemKindDM       InboxItemKind = "dm"
+	InboxItemKindMention  InboxItemKind = "mention"
+	InboxItemKindReply    InboxItemKind = "reply"
 )
 
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
 func (e InboxItemKind) Valid() bool {
 	switch e {
 	case InboxItemKindAsk:
+		return true
+	case InboxItemKindConfused:
 		return true
 	case InboxItemKindDM:
 		return true
@@ -520,6 +523,36 @@ func (e MeSessionScope) Valid() bool {
 	case MeSessionScopeBrief:
 		return true
 	case MeSessionScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReactionEmoji.
+const (
+	ReactionEmojiCheck    ReactionEmoji = "✅"
+	ReactionEmojiEyes     ReactionEmoji = "👀"
+	ReactionEmojiHeart    ReactionEmoji = "❤️"
+	ReactionEmojiQuestion ReactionEmoji = "❓"
+	ReactionEmojiTada     ReactionEmoji = "🎉"
+	ReactionEmojiThumbsUp ReactionEmoji = "👍"
+)
+
+// Valid indicates whether the value is a known member of the ReactionEmoji enum.
+func (e ReactionEmoji) Valid() bool {
+	switch e {
+	case ReactionEmojiCheck:
+		return true
+	case ReactionEmojiEyes:
+		return true
+	case ReactionEmojiHeart:
+		return true
+	case ReactionEmojiQuestion:
+		return true
+	case ReactionEmojiTada:
+		return true
+	case ReactionEmojiThumbsUp:
 		return true
 	default:
 		return false
@@ -1155,6 +1188,13 @@ type Actor struct {
 
 // ActorType defines model for Actor.Type.
 type ActorType string
+
+// AddReactionRequest defines model for AddReactionRequest.
+type AddReactionRequest struct {
+	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+	// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+	Emoji ReactionEmoji `json:"emoji"`
+}
 
 // AddSubAgentRequest defines model for AddSubAgentRequest.
 type AddSubAgentRequest struct {
@@ -1958,8 +1998,9 @@ type InboxItem struct {
 	Id string `json:"id"`
 
 	// Kind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+	// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+	// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
 	Kind InboxItemKind `json:"kind"`
 
@@ -1990,8 +2031,9 @@ type InboxItem struct {
 }
 
 // InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
 // dm over reply.
 type InboxItemKind string
 
@@ -2157,6 +2199,10 @@ type Message struct {
 	// Handles that match nobody stay plain text.
 	Mentions *[]Actor `json:"mentions,omitempty"`
 
+	// Reactions Who reacted with what (add_reaction, #300), in the order each emoji was first used. Omitted when there are none
+	// and on deleted messages.
+	Reactions *[]Reaction `json:"reactions,omitempty"`
+
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
 
@@ -2253,6 +2299,21 @@ type Problem struct {
 	Title string `json:"title"`
 	Type  string `json:"type"`
 }
+
+// Reaction One emoji on a message, and who reacted with it.
+type Reaction struct {
+	// Actors Who reacted, earliest first.
+	Actors []Actor `json:"actors"`
+	Count  int     `json:"count"`
+
+	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+	// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+	Emoji ReactionEmoji `json:"emoji"`
+}
+
+// ReactionEmoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+type ReactionEmoji string
 
 // RebuildProjectionsRequest defines model for RebuildProjectionsRequest.
 type RebuildProjectionsRequest struct {
@@ -4075,6 +4136,40 @@ type EditMessageParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AddReactionParams defines parameters for AddReaction.
+type AddReactionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RemoveReactionParams defines parameters for RemoveReaction.
+type RemoveReactionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListRunnersParams defines parameters for ListRunners.
 type ListRunnersParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -4694,6 +4789,9 @@ type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
 
+// AddReactionJSONRequestBody defines body for AddReaction for application/json ContentType.
+type AddReactionJSONRequestBody = AddReactionRequest
+
 // CreateSessionTokenJSONRequestBody defines body for CreateSessionToken for application/json ContentType.
 type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
 
@@ -5304,6 +5402,12 @@ type ServerInterface interface {
 	// EditMessage Edit a message
 	// (PATCH /messages/{message_id})
 	EditMessage(w http.ResponseWriter, r *http.Request, messageId MessageId, params EditMessageParams)
+	// AddReaction React to a message
+	// (POST /messages/{message_id}/reactions)
+	AddReaction(w http.ResponseWriter, r *http.Request, messageId MessageId, params AddReactionParams)
+	// RemoveReaction Remove your reaction
+	// (DELETE /messages/{message_id}/reactions/{emoji})
+	RemoveReaction(w http.ResponseWriter, r *http.Request, messageId MessageId, emoji string, params RemoveReactionParams)
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(w http.ResponseWriter, r *http.Request)
@@ -10411,6 +10515,237 @@ func (siw *ServerInterfaceWrapper) EditMessage(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// AddReaction operation middleware
+func (siw *ServerInterfaceWrapper) AddReaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "message_id" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AddReactionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AddReaction(w, r, messageId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RemoveReaction operation middleware
+func (siw *ServerInterfaceWrapper) RemoveReaction(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "message_id" -------------
+	var messageId MessageId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "message_id", r.PathValue("message_id"), &messageId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "message_id", Err: err})
+		return
+	}
+
+	// ------------- Path parameter "emoji" -------------
+	var emoji string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "emoji", r.PathValue("emoji"), &emoji, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "emoji", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RemoveReactionParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RemoveReaction(w, r, messageId, emoji, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetOpenapiSpec operation middleware
 func (siw *ServerInterfaceWrapper) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) {
 
@@ -14120,6 +14455,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/messages/{message_id}", wrapper.GetMessage)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/messages/{message_id}", wrapper.EditMessage)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/messages/{message_id}/reactions", wrapper.AddReaction)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}/reactions/{emoji}", wrapper.RemoveReaction)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations", wrapper.ListDirectConversations)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/conversations", wrapper.CreateDirectConversation)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/conversations/{conversation_id}", wrapper.GetDirectConversation)
@@ -17161,6 +17498,88 @@ func (response EditMessagedefaultApplicationProblemPlusJSONResponse) VisitEditMe
 	return err
 }
 
+type AddReactionRequestObject struct {
+	MessageId MessageId `json:"message_id"`
+	Params    AddReactionParams
+	Body      *AddReactionJSONRequestBody
+}
+
+type AddReactionResponseObject interface {
+	VisitAddReactionResponse(w http.ResponseWriter) error
+}
+
+type AddReaction200JSONResponse Message
+
+func (response AddReaction200JSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AddReactiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AddReactiondefaultApplicationProblemPlusJSONResponse) VisitAddReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReactionRequestObject struct {
+	MessageId MessageId `json:"message_id"`
+	Emoji     string    `json:"emoji"`
+	Params    RemoveReactionParams
+}
+
+type RemoveReactionResponseObject interface {
+	VisitRemoveReactionResponse(w http.ResponseWriter) error
+}
+
+type RemoveReaction200JSONResponse Message
+
+func (response RemoveReaction200JSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RemoveReactiondefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RemoveReactiondefaultApplicationProblemPlusJSONResponse) VisitRemoveReactionResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetOpenapiSpecRequestObject struct {
 }
 
@@ -19091,6 +19510,12 @@ type StrictServerInterface interface {
 	// EditMessage Edit a message
 	// (PATCH /messages/{message_id})
 	EditMessage(ctx context.Context, request EditMessageRequestObject) (EditMessageResponseObject, error)
+	// AddReaction React to a message
+	// (POST /messages/{message_id}/reactions)
+	AddReaction(ctx context.Context, request AddReactionRequestObject) (AddReactionResponseObject, error)
+	// RemoveReaction Remove your reaction
+	// (DELETE /messages/{message_id}/reactions/{emoji})
+	RemoveReaction(ctx context.Context, request RemoveReactionRequestObject) (RemoveReactionResponseObject, error)
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(ctx context.Context, request GetOpenapiSpecRequestObject) (GetOpenapiSpecResponseObject, error)
@@ -21257,6 +21682,68 @@ func (sh *strictHandler) EditMessage(w http.ResponseWriter, r *http.Request, mes
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(EditMessageResponseObject); ok {
 		if err := validResponse.VisitEditMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AddReaction operation middleware
+func (sh *strictHandler) AddReaction(w http.ResponseWriter, r *http.Request, messageId MessageId, params AddReactionParams) {
+	var request AddReactionRequestObject
+
+	request.MessageId = messageId
+	request.Params = params
+
+	var body AddReactionJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AddReaction(ctx, request.(AddReactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AddReaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AddReactionResponseObject); ok {
+		if err := validResponse.VisitAddReactionResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RemoveReaction operation middleware
+func (sh *strictHandler) RemoveReaction(w http.ResponseWriter, r *http.Request, messageId MessageId, emoji string, params RemoveReactionParams) {
+	var request RemoveReactionRequestObject
+
+	request.MessageId = messageId
+	request.Emoji = emoji
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RemoveReaction(ctx, request.(RemoveReactionRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RemoveReaction")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RemoveReactionResponseObject); ok {
+		if err := validResponse.VisitRemoveReactionResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

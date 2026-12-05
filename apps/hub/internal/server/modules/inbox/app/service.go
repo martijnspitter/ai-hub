@@ -115,7 +115,7 @@ var (
 	errInvalidCursor = kernel.Invalid("invalid_cursor", "the cursor is not valid", "Pass next_cursor from the previous page unchanged.")
 	errInvalidState  = kernel.Invalid("invalid_inbox_state", "unknown inbox item state",
 		"Use pending, delivered, acked, done or dismissed.")
-	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply or ask.")
+	errInvalidKind = kernel.Invalid("invalid_inbox_kind", "unknown inbox item kind", "Use mention, dm, reply, ask or confused.")
 )
 
 // ActorScope is the visibility scope of an actor's inbox events: their unit sees them (ADR-0005).

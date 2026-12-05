@@ -287,10 +287,11 @@ func waitForItem(ctx context.Context, s *session, params client.NextInboxItemPar
 }
 
 var waitedKind = map[client.InboxItemKind]string{
-	client.InboxItemKindMention: "Mention",
-	client.InboxItemKindDM:      "Direct message",
-	client.InboxItemKindReply:   "Reply",
-	client.InboxItemKindAsk:     "Ask",
+	client.InboxItemKindMention:  "Mention",
+	client.InboxItemKindDM:       "Direct message",
+	client.InboxItemKindReply:    "Reply",
+	client.InboxItemKindAsk:      "Ask",
+	client.InboxItemKindConfused: "Confused about your agent's message",
 }
 
 func renderWaitedItem(w io.Writer, it client.InboxItem) error {
@@ -300,6 +301,7 @@ func renderWaitedItem(w io.Writer, it client.InboxItem) error {
 		_, _ = fmt.Fprintln(w, "  "+line)
 	}
 	writeCards(w, m.Cards)
+	writeReactions(w, m)
 	_, err := fmt.Fprintf(w, "\n(reply with: hub reply %s \"…\" · read the thread: hub read %s)\n", it.ThreadId, it.ThreadId)
 	return err
 }

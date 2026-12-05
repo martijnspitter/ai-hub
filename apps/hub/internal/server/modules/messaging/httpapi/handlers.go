@@ -8,6 +8,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -455,7 +456,43 @@ func toMessage(v app.MessageView) api.Message {
 		m.DeletedAt, m.DeletedBy = v.Message.DeletedAt, &by
 	}
 	m.Version, m.EditedAt = int(v.Message.Version), v.Message.EditedAt
+	if len(v.Reactions) > 0 {
+		reactions := make([]api.Reaction, len(v.Reactions))
+		for i, r := range v.Reactions {
+			reactions[i] = api.Reaction{Emoji: api.ReactionEmoji(r.Emoji), Count: len(r.Actors), Actors: toActors(r.Actors)}
+		}
+		m.Reactions = &reactions
+	}
 	return m
+}
+
+// AddReaction implements add_reaction.
+func (h *Messaging) AddReaction(ctx context.Context, req api.AddReactionRequestObject) (api.AddReactionResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if req.Body == nil {
+		return nil, domain.ErrReactionNotAllowed
+	}
+	v, err := h.svc.AddReaction(ctx, a, req.Params.IdempotencyKey, req.MessageId, string(req.Body.Emoji))
+	if err != nil {
+		return nil, err
+	}
+	return api.AddReaction200JSONResponse(toMessage(v)), nil
+}
+
+// RemoveReaction implements remove_reaction.
+func (h *Messaging) RemoveReaction(ctx context.Context, req api.RemoveReactionRequestObject) (api.RemoveReactionResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.RemoveReaction(ctx, a, req.Params.IdempotencyKey, req.MessageId, req.Emoji)
+	if err != nil {
+		return nil, err
+	}
+	return api.RemoveReaction200JSONResponse(toMessage(v)), nil
 }
 
 // DeleteMessage implements delete_message.

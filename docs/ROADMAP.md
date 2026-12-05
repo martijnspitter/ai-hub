@@ -176,7 +176,11 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - **a thread brief**, kept current by its agents (#302);
 - closing and archiving threads, web part (#352): the Close/Reopen action, a "Closed" mark, the "Nothing open here · Close"
   suggestion, the Archived filter (the server and CLI are done, above);
-- reactions (#300).
+- **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;
+  anyone who can read the message; session tokens only in their own threads), `reaction.added` / `reaction.removed`, counts and
+  who on every message view (`reactions`), `hub react`; reactions never wake an agent or reach an inbox, except ❓ on a personal
+  agent's message (an inbox item of kind `confused` for its owner);
+- reactions, web part (#359): the `r` action, the compact row, who on hover.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

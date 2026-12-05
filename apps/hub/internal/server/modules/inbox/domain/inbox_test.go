@@ -266,3 +266,24 @@ func TestMarkThreadRead(t *testing.T) {
 		t.Fatalf("up to seq 0 completes nothing, got %+v", got)
 	}
 }
+
+func TestConfusedRecipient(t *testing.T) {
+	cases := []struct {
+		name                       string
+		reactor, author, owner     string
+		deactivated, alreadyOpened bool
+		want                       string
+	}{
+		{"someone else's ❓ on a personal agent's message tells its owner", bob, annaAgent, anna, false, false, anna},
+		{"a message that isn't a personal agent's tells nobody", bob, carol, "", false, false, ""},
+		{"the owner's own ❓ tells nobody", anna, annaAgent, anna, false, false, ""},
+		{"the agent's ❓ on its own message tells nobody", annaAgent, annaAgent, anna, false, false, ""},
+		{"a deactivated owner is not told", bob, annaAgent, anna, true, false, ""},
+		{"a second ❓ joins the item that is still open", carol, annaAgent, anna, false, true, ""},
+	}
+	for _, c := range cases {
+		if got := ConfusedRecipient(c.reactor, c.author, c.owner, c.deactivated, c.alreadyOpened); got != c.want {
+			t.Errorf("%s: got %q, want %q", c.name, got, c.want)
+		}
+	}
+}

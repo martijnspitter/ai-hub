@@ -293,3 +293,23 @@ SELECT * FROM messages
 WHERE thread_id = sqlc.arg(thread_id)::text AND id <> sqlc.arg(thread_id)::text AND seq < sqlc.arg(before_seq)::bigint
 ORDER BY seq DESC
 LIMIT sqlc.arg(max_rows);
+
+-- name: AddReaction :exec
+INSERT INTO message_reactions (message_id, emoji, actor_id, seq, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT DO NOTHING;
+
+-- name: RemoveReaction :exec
+DELETE FROM message_reactions WHERE message_id = $1 AND emoji = $2 AND actor_id = $3;
+
+-- name: DropReactions :exec
+DELETE FROM message_reactions WHERE message_id = $1;
+
+-- name: HasReacted :one
+SELECT EXISTS (SELECT 1 FROM message_reactions WHERE message_id = $1 AND emoji = $2 AND actor_id = $3);
+
+-- name: ReactionsOfMessages :many
+-- Who reacted with what, in the order each emoji was first used, then in the order of reacting.
+SELECT message_id, emoji, actor_id FROM message_reactions
+WHERE message_id = ANY(sqlc.arg(message_ids)::text[])
+ORDER BY message_id, (SELECT min(f.seq) FROM message_reactions f WHERE f.message_id = message_reactions.message_id AND f.emoji = message_reactions.emoji), seq;

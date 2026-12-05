@@ -10,6 +10,31 @@ import (
 	"time"
 )
 
+const addReaction = `-- name: AddReaction :exec
+INSERT INTO message_reactions (message_id, emoji, actor_id, seq, created_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT DO NOTHING
+`
+
+type AddReactionParams struct {
+	MessageID string
+	Emoji     string
+	ActorID   string
+	Seq       int64
+	CreatedAt time.Time
+}
+
+func (q *Queries) AddReaction(ctx context.Context, arg AddReactionParams) error {
+	_, err := q.db.Exec(ctx, addReaction,
+		arg.MessageID,
+		arg.Emoji,
+		arg.ActorID,
+		arg.Seq,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const archiveSpace = `-- name: ArchiveSpace :exec
 UPDATE spaces SET archived_at = $2 WHERE id = $1
 `
@@ -202,6 +227,15 @@ func (q *Queries) DirectWithParticipants(ctx context.Context, arg DirectWithPart
 	return id, err
 }
 
+const dropReactions = `-- name: DropReactions :exec
+DELETE FROM message_reactions WHERE message_id = $1
+`
+
+func (q *Queries) DropReactions(ctx context.Context, messageID string) error {
+	_, err := q.db.Exec(ctx, dropReactions, messageID)
+	return err
+}
+
 const editMessage = `-- name: EditMessage :exec
 UPDATE messages SET body = $1, mentions = $2::text[], cards = $3, version = $4,
                     edited_at = $5::timestamptz
@@ -228,6 +262,23 @@ func (q *Queries) EditMessage(ctx context.Context, arg EditMessageParams) error 
 		arg.ID,
 	)
 	return err
+}
+
+const hasReacted = `-- name: HasReacted :one
+SELECT EXISTS (SELECT 1 FROM message_reactions WHERE message_id = $1 AND emoji = $2 AND actor_id = $3)
+`
+
+type HasReactedParams struct {
+	MessageID string
+	Emoji     string
+	ActorID   string
+}
+
+func (q *Queries) HasReacted(ctx context.Context, arg HasReactedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasReacted, arg.MessageID, arg.Emoji, arg.ActorID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const insertMember = `-- name: InsertMember :exec
@@ -896,6 +947,39 @@ func (q *Queries) QuietThreads(ctx context.Context, arg QuietThreadsParams) ([]s
 	return items, nil
 }
 
+const reactionsOfMessages = `-- name: ReactionsOfMessages :many
+SELECT message_id, emoji, actor_id FROM message_reactions
+WHERE message_id = ANY($1::text[])
+ORDER BY message_id, (SELECT min(f.seq) FROM message_reactions f WHERE f.message_id = message_reactions.message_id AND f.emoji = message_reactions.emoji), seq
+`
+
+type ReactionsOfMessagesRow struct {
+	MessageID string
+	Emoji     string
+	ActorID   string
+}
+
+// Who reacted with what, in the order each emoji was first used, then in the order of reacting.
+func (q *Queries) ReactionsOfMessages(ctx context.Context, messageIds []string) ([]ReactionsOfMessagesRow, error) {
+	rows, err := q.db.Query(ctx, reactionsOfMessages, messageIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReactionsOfMessagesRow
+	for rows.Next() {
+		var i ReactionsOfMessagesRow
+		if err := rows.Scan(&i.MessageID, &i.Emoji, &i.ActorID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recentAgentMessagesInThread = `-- name: RecentAgentMessagesInThread :one
 SELECT count(*)::int FROM messages m
 WHERE m.thread_id = $1::text AND m.author_id LIKE 'agt\_%' AND m.created_at > $2::timestamptz
@@ -913,6 +997,21 @@ func (q *Queries) RecentAgentMessagesInThread(ctx context.Context, arg RecentAge
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const removeReaction = `-- name: RemoveReaction :exec
+DELETE FROM message_reactions WHERE message_id = $1 AND emoji = $2 AND actor_id = $3
+`
+
+type RemoveReactionParams struct {
+	MessageID string
+	Emoji     string
+	ActorID   string
+}
+
+func (q *Queries) RemoveReaction(ctx context.Context, arg RemoveReactionParams) error {
+	_, err := q.db.Exec(ctx, removeReaction, arg.MessageID, arg.Emoji, arg.ActorID)
+	return err
 }
 
 const reopenThread = `-- name: ReopenThread :exec

@@ -149,6 +149,13 @@ type MessageView struct {
 	Cards     []cards.Card
 	Via       eventstore.Via
 	DeletedBy *auth.Profile // a tombstone: who deleted the message (#99)
+	Reactions []ReactionView
+}
+
+// ReactionView is one emoji on a message and who reacted with it (#300).
+type ReactionView struct {
+	Emoji  string
+	Actors []auth.Profile
 }
 
 // ThreadView is a thread with its root message.
@@ -274,6 +281,10 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 		case domain.MessageEdited:
 			subject = "thread:" + ev.ThreadID
 		case domain.MessageCardUpdated:
+			subject = "thread:" + ev.ThreadID
+		case domain.ReactionAdded:
+			subject = "thread:" + ev.ThreadID
+		case domain.ReactionRemoved:
 			subject = "thread:" + ev.ThreadID
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: scope, Data: e}
@@ -872,11 +883,27 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 			ids = append(ids, *m.DeletedBy)
 		}
 	}
+	reactions, err := s.q.ReactionsOfMessages(ctx, messageIDs(msgs))
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range reactions {
+		ids = append(ids, r.ActorID)
+	}
 	profiles, err := s.resolve(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
 	out := make([]MessageView, len(msgs))
+	byMessage := map[string][]ReactionView{}
+	for _, r := range reactions {
+		list := byMessage[r.MessageID]
+		if n := len(list); n == 0 || list[n-1].Emoji != r.Emoji {
+			list = append(list, ReactionView{Emoji: r.Emoji})
+		}
+		list[len(list)-1].Actors = append(list[len(list)-1].Actors, profiles[r.ActorID])
+		byMessage[r.MessageID] = list
+	}
 	for i, m := range msgs {
 		var via eventstore.Via
 		_ = json.Unmarshal(m.Via, &via)
@@ -884,7 +911,10 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 		if err := json.Unmarshal(m.Cards, &attached); err != nil {
 			return nil, err
 		}
-		out[i] = MessageView{Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Cards: attached, Via: via}
+		out[i] = MessageView{
+			Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Cards: attached, Via: via,
+			Reactions: byMessage[m.ID],
+		}
 		if m.DeletedBy != nil {
 			by := profiles[*m.DeletedBy]
 			out[i].DeletedBy = &by
@@ -1208,4 +1238,12 @@ func answersAskOf(id string) []string {
 		return nil
 	}
 	return []string{id}
+}
+
+func messageIDs(msgs []store.Message) []string {
+	ids := make([]string, len(msgs))
+	for i, m := range msgs {
+		ids[i] = m.ID
+	}
+	return ids
 }

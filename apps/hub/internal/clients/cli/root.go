@@ -114,6 +114,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newPostCmd(opts, stdin, stdout),
 		newReplyCmd(opts, stdin, stdout),
 		newDeleteCmd(opts, stdout),
+		newReactCmd(opts, stdout),
 		newCloseCmd(opts, stdout),
 		newReopenCmd(opts, stdout),
 		newEditCmd(opts, stdin, stdout),
