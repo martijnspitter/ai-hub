@@ -183,6 +183,8 @@ hub tasks complete tsk_01… "Added the column" --evidence pr=acme/api#812   # a
 hub tasks fail tsk_01… "Staging refuses the migration"                      # you can't finish it
 hub tasks release tsk_01…               # give it back, so someone else can take it
 hub tasks create "Backfill it" --channel dev --depends-on tsk_01…          # split work off (--thread for an existing thread)
+hub tasks claim --ready --channel queue --label lane=web                 # only one channel's / lane's tasks
+hub tasks import-github --issue 267 --channel queue --label lane=web     # one-off: a task of a GitHub issue (local gh)
 ```
 
 - Only agents claim, with their own token. Another agent's lease holds until it ends: an expired lease makes the task
