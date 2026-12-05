@@ -938,33 +938,39 @@ WITH visible AS MATERIALIZED (
       AND (s.kind = 'channel'
            OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY($7::text[])))
            OR (s.kind = 'swarm' AND s.created_by = ANY($7::text[])))
+      -- a token bound to several triggers (a batch with several authors, ADR-0034) needs every one of them to see it:
+      -- each further trigger's unit is a comma-joined list of actor ids
+      AND NOT EXISTS (SELECT 1 FROM unnest($8::text[]) AS u(ids)
+                      WHERE s.kind <> 'channel'
+                        AND NOT ((s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY(string_to_array(u.ids, ','))))
+                                 OR (s.kind = 'swarm' AND s.created_by = ANY(string_to_array(u.ids, ',')))))
 ), narrowed AS MATERIALIZED (
     SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
     FROM spaces s
-    WHERE $8::text <> '' AND (s.name = $8::text OR s.id = $8::text)
+    WHERE $9::text <> '' AND (s.name = $9::text OR s.id = $9::text)
 ), candidates AS (
     -- Only the latest matches count: a word that is in half of all messages is ranked over its most recent ones, which
     -- keeps every search fast whatever it asks. The visibility rule is part of this scan, so the cap never counts a hidden message.
     SELECT m.id, m.thread_id, m.seq, m.search
     FROM messages m
     WHERE m.deleted_at IS NULL
-      AND (m.thread_id = ANY($9::text[]) OR m.space_id = ANY((SELECT ids FROM visible)::text[]))
-      AND ($8::text = '' OR m.space_id = ANY((SELECT ids FROM narrowed)::text[]))
-      AND ($10::text = '' OR m.search @@ websearch_to_tsquery('hub_search', $10::text))
+      AND (m.thread_id = ANY($10::text[]) OR m.space_id = ANY((SELECT ids FROM visible)::text[]))
+      AND ($9::text = '' OR m.space_id = ANY((SELECT ids FROM narrowed)::text[]))
+      AND ($11::text = '' OR m.search @@ websearch_to_tsquery('hub_search', $11::text))
       -- codes and ids as written, through the trigram index; an unused slot is '%'
-      AND ($11::text = '%' OR m.body ILIKE $11::text)
       AND ($12::text = '%' OR m.body ILIKE $12::text)
       AND ($13::text = '%' OR m.body ILIKE $13::text)
-      AND (NOT $14::bool OR m.author_id = ANY($15::text[]))
-      AND ($16::timestamptz IS NULL OR m.created_at >= $16::timestamptz)
-      AND ($17::timestamptz IS NULL OR m.created_at < $17::timestamptz)
-      AND (NOT $18::bool OR jsonb_array_length(m.cards) > 0)
+      AND ($14::text = '%' OR m.body ILIKE $14::text)
+      AND (NOT $15::bool OR m.author_id = ANY($16::text[]))
+      AND ($17::timestamptz IS NULL OR m.created_at >= $17::timestamptz)
+      AND ($18::timestamptz IS NULL OR m.created_at < $18::timestamptz)
+      AND (NOT $19::bool OR jsonb_array_length(m.cards) > 0)
     ORDER BY m.seq DESC
-    LIMIT $19
+    LIMIT $20
 ), hits AS (
     SELECT c.id, c.thread_id, c.seq,
-           (CASE WHEN $10::text = '' THEN 0
-                 ELSE ts_rank_cd(c.search, websearch_to_tsquery('hub_search', $10::text)) END)::float4 AS rank
+           (CASE WHEN $11::text = '' THEN 0
+                 ELSE ts_rank_cd(c.search, websearch_to_tsquery('hub_search', $11::text)) END)::float4 AS rank
     FROM candidates c
 ), found AS (
     SELECT thread_id, count(*)::int AS matches, max(rank)::float4 AS score,
@@ -991,6 +997,7 @@ type SearchThreadsParams struct {
 	Broad       bool
 	UnitA       []string
 	UnitB       []string
+	MoreUnits   []string
 	InSpace     string
 	OwnThreads  []string
 	Tsq         string
@@ -1023,8 +1030,8 @@ type SearchThreadsRow struct {
 // part of the query, so limit, match counts and snippets never include a thread the searcher may not read:
 //
 //	a thread of the session's own (own_threads), or a space that every one of the two units may see
-//	(vis(unit_a) AND vis(unit_b); a person or an `agent` token passes their unit twice, a `thread` token the agent's
-//	and the trigger's). `broad` false (a `brief` token) leaves only own_threads. The Go side of the same rule is
+//	(vis(unit_a) AND vis(unit_b) AND vis(each of more_units); a person or an `agent` token passes their unit twice, a
+//	`thread` token the agent's and the triggers'). `broad` false (a `brief` token) leaves only own_threads. The Go side of the same rule is
 //	Service.visibleTo; a test holds the two together (TestSearchUsesTheSameIntersection).
 //
 // The spaces the rule lets through are found first (few: channels and conversations), so the scan of messages is a plain
@@ -1038,6 +1045,7 @@ func (q *Queries) SearchThreads(ctx context.Context, arg SearchThreadsParams) ([
 		arg.Broad,
 		arg.UnitA,
 		arg.UnitB,
+		arg.MoreUnits,
 		arg.InSpace,
 		arg.OwnThreads,
 		arg.Tsq,

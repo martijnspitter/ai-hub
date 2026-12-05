@@ -49,6 +49,19 @@ func TestAMintForSeveralItemsIsTheNarrowestAndReadsWhatEveryTriggerCanSee(t *tes
 		t.Fatalf("a direct conversation the one trigger is in: %d %s", r.StatusCode(), r.Body)
 	}
 
+	// Search follows reading: Carol's direct conversation with the agent is found with Carol's token alone, not with
+	// the batch's, since Bob can't see it.
+	searchFor := func(c *client.ClientWithResponses) int {
+		r, _ := c.SearchWithResponse(ctx, &client.SearchParams{Q: "look something up"})
+		if r.JSON200 == nil {
+			t.Fatalf("search: %d %s", r.StatusCode(), r.Body)
+		}
+		return len(r.JSON200.Data)
+	}
+	if n := searchFor(c); n != 1 {
+		t.Errorf("a one-trigger token searching its trigger's conversation: %d hits", n)
+	}
+
 	// All three: the owner's item doesn't widen it, and every author's reach narrows what it reads: Bob isn't in
 	// Carol's direct conversation with the agent.
 	all := w.mintItems(w.runner, s.Id, items, "")
@@ -64,6 +77,9 @@ func TestAMintForSeveralItemsIsTheNarrowestAndReadsWhatEveryTriggerCanSee(t *tes
 	c = api(t, w.base, client.Credentials{Token: all.JSON201.Token})
 	r, _ := c.GetDirectConversationWithResponse(ctx, w.carolAgentDM)
 	wantScopeProblem(t, "a direct conversation only one of the triggers is in", r.StatusCode(), r.ApplicationproblemJSONDefault)
+	if n := searchFor(c); n != 0 {
+		t.Errorf("a token with several triggers found a conversation only one of them is in: %d hits", n)
+	}
 	if r, _ := c.GetThreadWithResponse(ctx, woke.ThreadId, &client.GetThreadParams{}); r.JSON200 == nil {
 		t.Fatalf("its own thread: %d %s", r.StatusCode(), r.Body)
 	}
