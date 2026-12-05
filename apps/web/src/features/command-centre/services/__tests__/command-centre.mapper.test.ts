@@ -5,12 +5,12 @@ import { translate } from "@/core/i18n/translate";
 import type { Place } from "../../types/command-centre.types";
 import { toCommandCentreGroups } from "../command-centre.mapper";
 
-const go = (id: string, label: "nav.inbox" | "nav.work" | "nav.agent", where = "global") =>
+const go = (id: string, label: "nav.inbox" | "nav.work" | "nav.sessions", where = "global") =>
 	defineAction({ id, label, where, command: () => NavigateCommand({ path: "/" }) });
 
 const inbox = go("nav.inbox", "nav.inbox");
 const work = go("nav.work", "nav.work");
-const agent = go("nav.agent", "nav.agent", "thread");
+const agent = go("nav.sessions", "nav.sessions", "thread");
 
 const places: Place[] = [
 	{
@@ -44,7 +44,7 @@ const ids = (groups: ReturnType<typeof toCommandCentreGroups>) =>
 describe("toCommandCentreGroups without a search", () => {
 	it("suggests the view's own actions first, then the global ones and some places", () => {
 		expect(ids(toCommandCentreGroups(base))).toEqual([
-			["suggested", ["action:nav.agent"]],
+			["suggested", ["action:nav.sessions"]],
 			["actions", ["action:nav.inbox", "action:nav.work"]],
 			["places", ["place:/channels/dev", "place:/agents/agt_1"]],
 		]);
@@ -56,7 +56,7 @@ describe("toCommandCentreGroups without a search", () => {
 			recents: ["place:/channels/dev", "action:nav.work", "action:gone"],
 		});
 		expect(ids(groups)).toEqual([
-			["suggested", ["action:nav.agent"]],
+			["suggested", ["action:nav.sessions"]],
 			["recent", ["place:/channels/dev", "action:nav.work"]],
 			["actions", ["action:nav.inbox"]],
 			["places", ["place:/agents/agt_1"]],
@@ -87,7 +87,7 @@ describe("toCommandCentreGroups with a search", () => {
 	it("puts the group with the best match first, so enter runs the best match", () => {
 		const groups = toCommandCentreGroups({
 			...base,
-			actions: [go("nav.agent", "nav.agent"), ...base.actions],
+			actions: [go("nav.sessions", "nav.sessions"), ...base.actions],
 			query: "dev",
 		});
 		expect(groups[0]?.value).toBe("places");

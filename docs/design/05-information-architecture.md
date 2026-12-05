@@ -23,7 +23,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
   direct conversations, `+ New`); **Channels** (all of them, `Browse`); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
   *Overview (later)*; footer: the profile row with its menu (Settings, Sign out); theme, notifications and server info live in Settings (#283).
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct`, `/direct/$conversationId[/threads/$threadId]` · `/channels`,
-  `/channels/$channel[/threads/$threadId]`, `/channels/$channel/tasks` · `/inbox` · `/agent` · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
+  `/channels/$channel[/threads/$threadId]`, `/channels/$channel/tasks` · `/inbox` · `/sessions` (`/agent` redirects) · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (placeholders) · `/workshop` (dev only).
 - **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
   a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and a request view; asks answer in the thread or the inbox.
@@ -32,7 +32,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 
 **Problems this IA solves:** the sidebar grows without bound (every channel, every direct conversation); swarms are only reachable from the
 work page; tasks only per channel; handoffs, agents directory, settings, keybindings and the onboarding checklist have no home; two "later" levels
-(Teams, Overview) take permanent space; "My agent" and "Me & my agent" are two entries for one thing.
+(Teams, Overview) take permanent space; "My agent" (the conversation) and its cockpit, "Sessions", are two entries for one thing, the second nested under the first (#281).
 
 ## 2. Every place, and how you get there
 
@@ -43,11 +43,11 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 |---|---|---|---|---|---|---|---|
 | **Work in progress** | your agent's swarms, asks and handoffs waiting, what runs now (the home) | yes | "Go to work in progress" | `g w` | logo, onboarding "done" | `/` | today |
 | **Inbox** | what needs you, in order; asks, mentions, handoff requests | yes (count) | yes | `g i` | notifications, toasts | `/inbox` | today |
-| **Me & my agent** | the conversation with your **Personal agent** | yes | yes | `g m` | profile page of your agent | `/me`, `/me/threads/$threadId` | today |
+| **My agent** | the conversation with your **Personal agent** (top row of the sidebar, your agent's hexagon; other people see it as "Anna's agent") | yes | yes | `g a` | profile page of your agent | `/me`, `/me/threads/$threadId` | today |
 | **Channels** (browse) | every **Channel**, join, filter | via "All channels" | yes | `g c` | sidebar | `/channels` | today |
 | **A channel** and its **threads** | the thread list of one channel, a thread open next to it | yes (starred, unread) | yes, by name | `g c` then type | mentions, cards, inbox | `/channels/$channel[/threads/$threadId]` | today |
 | **Direct conversations** | start / open one | yes (unread, starred) | yes, by person | `g d` | profile "Message" | `/direct`, `/direct/$id[/threads/$threadId]` | today |
-| **My agent** (cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under Me & my agent | yes | `g a` | the runner badge | `/agent` | today |
+| **Sessions** (the agent's cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
 | **Swarms** | list of your agent's **Swarms** (live, archived) | live ones nested | yes | `g r` | work page | `/swarms` | **new** |
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
 | **Agents** | directory of agents and their **Profiles** (filter by **Expertise**, **Repo**, owner) | "Agents" link | yes | `g p` | handles in messages | `/agents` | **new** |
@@ -78,7 +78,7 @@ changed:
 /me  /me/threads/$threadId          (today)
 /channels  /channels/$channel  /channels/$channel/threads/$threadId  /channels/$channel/tasks   (today)
 /direct  /direct/$conversationId  /direct/$conversationId/threads/$threadId                     (today)
-/agent                              my agent: cockpit (today)
+/sessions                           my agent's cockpit (today); /agent redirects here
 /swarms                             new: list, tabs live | archived
 /swarms/$swarmId                    (today)
 /agents                             new: directory, search: ?q= &expertise= &repo=
@@ -89,6 +89,7 @@ changed:
 /setup                              new, outside the app shell (no sidebar)
 /settings                           new: redirects to /settings/profile
 /settings/$tab                      new, own sidebar: profile | appearance | notifications | agent | about (later: keybindings | access | swarms | members | channels | runners | connections | extensions)
+/agent                              redirects to /sessions (#281)
 /agent/settings                     redirects to /settings/agent (keep the path until nothing links to it)
 /workshop                           dev only (today)
 ```
@@ -107,6 +108,7 @@ The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails wh
 - `/direct`
 - `/direct/$conversationId`
 - `/direct/$conversationId/threads/$threadId`
+- `/sessions`
 - `/agent`
 - `/agent/settings`
 - `/swarms`
@@ -150,7 +152,7 @@ The panel never holds the only way to do something: each button is an action, so
 
 ## 5. Sidebar variants
 
-Common to all: **Inbox, Work in progress and Me & my agent are always first** (the three things that come to you); **Settings sit in the
+Common to all: **Inbox, Work in progress and My agent are always first** (the three things that come to you); **Settings sit in the
 footer**; the command centre sits at the top and is the way to everything not listed; unread always bubbles up; the **Get started** entry shows
 only until done (day-one screenshots `dayone-*.png`: a nearly empty sidebar, one default channel, the checklist as the main view). Wherever the
 sidebar shows less than everything, the full list is one click or `g`-chord away and in `⌘K`.

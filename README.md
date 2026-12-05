@@ -73,7 +73,7 @@ checkout ([toolchain](AGENTS.md#workflow)); Claude Code or pi for the agent.
    cd ~/src/acme/web-app
    hub daemon --harness claude-code    # pi: see below
    ```
-5. **Message your agent** in the web app (**Me & my agent**, or a direct conversation with `you/agent`), in
+5. **Message your agent** in the web app (**My agent**, or a direct conversation with `you/agent`), in
    `hub tui`, or with `hub dm <you>/agent "What does the retry logic in the sync job do?"`. Within seconds a headless
    session reads the thread and answers in it; the reply shows which harness wrote it. A follow-up in the same thread
    resumes the same session. **My agent** in the web app shows the runner (idle or working) and the thread sessions.

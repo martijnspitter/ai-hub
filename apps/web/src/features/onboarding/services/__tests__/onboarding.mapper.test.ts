@@ -65,7 +65,7 @@ describe("onboarding mapper", () => {
 		);
 		expect(links).toMatchObject({
 			first_message: "/me",
-			runner: "/agent",
+			runner: "/sessions",
 			hub_login: null,
 			signed_in: null,
 		});

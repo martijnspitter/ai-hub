@@ -5,7 +5,7 @@ import { CommandLink } from "@/shared/ui/command-link";
 import { useOnboardingHint } from "../use-cases/use-onboarding-hint.use-case";
 
 /**
- * What "Me & my agent" says before the first message: whether your agent can answer yet, and when it can't, where to
+ * What "My agent" says before the first message: whether your agent can answer yet, and when it can't, where to
  * connect a machine.
  */
 export function SelfChatEmptyView() {

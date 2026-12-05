@@ -154,11 +154,20 @@ const getStartedRoute = createRoute({
 	component: GetStartedView,
 });
 
-// Your agent's cockpit: its presence, runners and sessions (#16).
+// Your agent's cockpit, "Sessions" (#281): its presence, runners and sessions (#16).
+const sessionsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/sessions",
+	component: AgentCockpitView,
+});
+
+// The cockpit was /agent before #281; the old path leads to /sessions.
 const agentRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agent",
-	component: AgentCockpitView,
+	beforeLoad: () => {
+		throw redirect({ href: "/sessions", replace: true });
+	},
 });
 
 // Swarm settings moved into Settings → My agent (#283); the old path leads there.
@@ -280,6 +289,7 @@ const routeTree = rootRoute.addChildren([
 	overviewRoute,
 	inboxRoute,
 	getStartedRoute,
+	sessionsRoute,
 	agentRoute,
 	swarmSettingsRoute,
 	settingsRoute,

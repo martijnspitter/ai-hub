@@ -162,7 +162,7 @@ test("the owner sets how the agent's swarms run", async ({ page }) => {
 		return route.fulfill({ json: settings });
 	});
 
-	await page.goto("/agent");
+	await page.goto("/sessions");
 	await page.getByRole("link", { name: "Swarm settings" }).click();
 	await expect(page).toHaveURL(/\/settings\/agent$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Agent" })).toBeVisible();

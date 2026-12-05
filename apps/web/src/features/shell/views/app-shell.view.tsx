@@ -93,7 +93,7 @@ export function AppShellView() {
 							<GetStartedNavView />
 							<MeNavView />
 							<div className="ml-4 flex flex-col gap-0.5">
-								<PlaceLink place={viewModel.places.agent} />
+								<PlaceLink place={viewModel.places.sessions} />
 								<SwarmsNavView />
 							</div>
 						</nav>
