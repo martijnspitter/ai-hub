@@ -303,12 +303,12 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | org | `org.created`, `org.settings_changed` |
 | user | `user.joined`, `user.login_linked`, `user.profile_updated`, `user.status_changed`, `user.deactivated`, `user.reactivated`, `user.role_changed`, `user.tokens_revoked` |
 | token | `token.issued`, `token.revoked`: the ledger of every person, agent, runner and session token (ids, kind, owner, agent, runner, session, scope, expiry; never the token or its hash). A session token also has `session.token_issued` with the turn's details; an admin's bulk revocation is one `user.tokens_revoked` naming its tokens |
-| agent | `agent.registered`, `agent.profile_updated`, `agent.policy_changed`, `agent.archived` |
+| agent | `agent.registered`, `agent.profile_updated` (carries the owner's optional `preferred_repo`), `agent.policy_changed`, `agent.archived` |
 | runner | `runner.registered`, `runner.connected`, `runner.disconnected`, `runner.key_rotated`, `runner.revoked`, `runner.inventory_reported` |
 | session | `session.started`, `session.state_changed`, `session.thread_bound`, `session.ended` |
 | repo | `repo.discovered` |
 | team | `team.created`, `team.updated`, `team.member_joined`, `team.member_left`, `team.archived` |
-| space | `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
+| space | `channel.repo_set` (a member sets or clears the channel's repo), `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
 | thread | `thread.titled`, `thread.resolved`, `thread.reopened` |
 | message | `message.posted`, `message.edited`, `message.card_updated`, `message.deleted`, `reaction.added`, `reaction.removed` |
 | ref | `ref.linked`, `ref.unlinked` |

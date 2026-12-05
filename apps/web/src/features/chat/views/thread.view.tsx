@@ -63,6 +63,11 @@ export function ThreadView({
 					{thread.listHidden ? translate("thread.list.show") : translate("thread.list.hide")}
 				</Button>
 				<h2 className="min-w-0 flex-1 truncate font-semibold">{thread.title}</h2>
+				{thread.repo && (
+					<span className="shrink-0 text-ink-muted text-sm" title={translate("thread.repo.hint")}>
+						{thread.repo}
+					</span>
+				)}
 				<ThreadTaskView threadId={thread.id} />
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				<SpaceLinkView

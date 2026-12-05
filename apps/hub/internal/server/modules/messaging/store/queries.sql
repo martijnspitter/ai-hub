@@ -1,5 +1,8 @@
 -- name: InsertSpace :exec
-INSERT INTO spaces (id, kind, name, topic, created_by, created_at, last_seq) VALUES ($1, $2, $3, $4, $5, $6, $7);
+INSERT INTO spaces (id, kind, name, topic, created_by, created_at, last_seq, repo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
+
+-- name: SetSpaceRepo :exec
+UPDATE spaces SET repo = $2 WHERE id = $1;
 
 -- name: InsertMember :exec
 INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING;
@@ -11,7 +14,14 @@ DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
 
 -- name: InsertThread :exec
-INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4);
+INSERT INTO threads (id, space_id, last_activity_at, last_seq, repo) VALUES ($1, $2, $3, $4, $5);
+
+-- name: ThreadRepos :many
+-- The repo of each thread and of the channel it is in (#291): '' for none. Only what the thread's own space holds;
+-- who may see it is the caller's to check.
+SELECT t.id AS thread_id, t.repo AS thread_repo, s.repo AS channel_repo
+FROM threads t JOIN spaces s ON s.id = t.space_id
+WHERE t.id = ANY(sqlc.arg(thread_ids)::text[]);
 
 -- name: BumpThread :exec
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1;

@@ -125,7 +125,7 @@ const threadsSlice = createSlice({
 					if (!isEventOfType<MessagePostedPayload>(event, MESSAGE_POSTED)) {
 						continue;
 					}
-					const { message_id, thread_id } = event.payload;
+					const { message_id, thread_id, repo } = event.payload;
 					if (message_id === thread_id) {
 						if (!state.entities[thread_id]) {
 							const root = messageFromEvent(event);
@@ -135,6 +135,7 @@ const threadsSlice = createSlice({
 								root,
 								replyCount: 0,
 								lastActivityAt: root.createdAt,
+								...(repo ? { repo } : {}),
 							});
 						}
 						continue;

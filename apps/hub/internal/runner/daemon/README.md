@@ -69,7 +69,14 @@ and `HUB_TRIGGER` for the loop guard (below).
   runners, so follow-ups reach the machine that has the harness session and resume it. Once that runner is offline
   (it stopped, or the hub hasn't heard from it for 90 seconds) or revoked, whichever runner polls first takes the
   thread and starts a new session there (a runner never resumes another runner's session: it isn't on its disk).
-  New threads go to whichever runner polls first. Daemons that run on a plain agent token aren't routed.
+  New threads go to whichever runner polls first, unless the thread has a repo (#291): the **cascade** is the thread's
+  own `repo` (set on its first message, `hub post --repo`, never changed), else its channel's (`hub channels repo`,
+  any member may change it), else the repo your owner prefers for your agent (`hub agent profile set --repo`).
+  When that repo is one of another **connected** runner of the same agent and not of the polling runner,
+  `next_inbox_item` skips the thread for the polling one. No repo, a repo none of the agent's other runners has, a
+  repo both have, or a thread with an open session (that goes to the runner that holds it) is today's choice. Only the
+  agent's own runners are looked at: another person's runners and repos never matter. Daemons that run on a plain agent
+  token aren't routed.
 - **Clean-up (#139):** the hub forgets a runner's tokens a day after they expire (keeping each runner's most
   recently used one, for `last_seen_at`) and assertion ids once they expire.
 - **Revoking:** `hub runners` lists your agent's runners; `hub runners revoke <id>` (owner-only) stops one: its

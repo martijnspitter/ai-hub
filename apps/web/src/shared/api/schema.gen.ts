@@ -476,6 +476,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/{channel}/repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a channel's repo
+         * @description Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+         *     403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+         *     Threads started later in the channel without a repo of their own follow it; setting what it already is records
+         *     nothing.
+         */
+        post: operations["set_channel_repo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/{channel}/join": {
         parameters: {
             query?: never;
@@ -2370,6 +2393,11 @@ export interface components {
             member_count: number;
             /** @description Whether the caller (as they act now) is a member. */
             is_member: boolean;
+            /**
+             * @description The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
+             *     it. Absent when it has none. Change it with set_channel_repo.
+             */
+            repo?: string;
         };
         Message: {
             /** @description `msg_…` */
@@ -2431,10 +2459,21 @@ export interface components {
             reply_count: number;
             /** Format: date-time */
             last_activity_at: string;
+            /**
+             * @description The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
+             *     when it has none: the channel's repo, then the agent's preferred repo, decide instead.
+             */
+            repo?: string;
         };
         CreateChannelRequest: {
             name: string;
             topic?: string;
+            /** @description The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo. */
+            repo?: string;
+        };
+        SetChannelRepoRequest: {
+            /** @description A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo. */
+            repo: string;
         };
         DirectConversation: {
             /** @description `spc_…` */
@@ -2459,6 +2498,12 @@ export interface components {
             body: string;
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
+            /**
+             * @description The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+             *     cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
+             *     thread's session, and never changes.
+             */
+            repo?: string;
         };
         ReplyToThreadRequest: {
             /** @description Markdown. With cards, the summary line that clients without the card type show. When it answers an ask, this text is the answer. */
@@ -2878,12 +2923,23 @@ export interface components {
             tags: string[];
             /** @description Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013). */
             repos: string[];
+            /**
+             * @description The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+             *     The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
+             */
+            preferred_repo?: string;
         };
         /** @description The fields to change; the others stay. */
         SetAgentProfileRequest: {
             description?: string;
             expertise?: string;
             tags?: string[];
+            /**
+             * @description The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
+             *     never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
+             *     anything else than a remote, 422 `unknown_repo` for one no runner reported.
+             */
+            preferred_repo?: string;
         };
         /** @description A person's "Get started" checklist (glossary: Onboarding checklist). */
         Onboarding: {
@@ -5200,6 +5256,52 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description The channel. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_channel_repo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Channel id (`spc_…`) or name (`dev`). */
+                channel: components["parameters"]["ChannelRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "repo": "github.com/acme/web-app"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetChannelRepoRequest"];
+            };
+        };
         responses: {
             /** @description The channel. */
             200: {

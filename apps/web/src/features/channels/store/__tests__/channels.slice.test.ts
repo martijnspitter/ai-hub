@@ -178,4 +178,28 @@ describe("channels slice", () => {
 
 		expect(selectChannels({ channels: state })).toEqual([]);
 	});
+	it("follows a channel's repo: set at creation, changed by a member, cleared", () => {
+		const repoSet = (repo?: string) =>
+			event("channel.repo_set", {
+				space_id: "spc_1",
+				set_by: "usr_anna",
+				...(repo ? { repo } : {}),
+			});
+		let state = channelsReducer(
+			undefined,
+			eventsReceived([
+				event("channel.created", {
+					space_id: "spc_1",
+					name: "web",
+					created_by: "usr_anna",
+					repo: "github.com/acme/web-app",
+				}),
+			]),
+		);
+		expect(selectChannelByName({ channels: state }, "web")?.repo).toBe("github.com/acme/web-app");
+		state = channelsReducer(state, eventsReceived([repoSet("github.com/acme/api")]));
+		expect(selectChannelByName({ channels: state }, "web")?.repo).toBe("github.com/acme/api");
+		state = channelsReducer(state, eventsReceived([repoSet()]));
+		expect(selectChannelByName({ channels: state }, "web")?.repo).toBeUndefined();
+	});
 });

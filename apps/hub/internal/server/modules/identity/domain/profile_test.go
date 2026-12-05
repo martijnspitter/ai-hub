@@ -10,7 +10,7 @@ import (
 
 func applyProfile(p Profile, e kernel.Event) Profile {
 	if ev, ok := e.(AgentProfileUpdated); ok {
-		p = Profile{Description: ev.Description, Expertise: ev.Expertise, Tags: ev.Tags}
+		p = Profile{Description: ev.Description, Expertise: ev.Expertise, Tags: ev.Tags, PreferredRepo: ev.PreferredRepo}
 	}
 	return p
 }
@@ -50,4 +50,22 @@ func TestUpdateProfileRefusesBadInput(t *testing.T) {
 		many[i] = "t" + strings.Repeat("a", i)
 	}
 	kerneltest.Given(t, Profile{}, applyProfile).When(change(ProfileChange{Tags: ptr(many)})).ThenError("invalid_tag")
+}
+
+func TestUpdateProfileSetsAndClearsThePreferredRepo(t *testing.T) {
+	kerneltest.Given(t, Profile{}, applyProfile).When(change(ProfileChange{PreferredRepo: ptr("github.com/acme/web-app")})).Then(
+		AgentProfileUpdated{AgentID: "agt_anna", Tags: []string{}, PreferredRepo: "github.com/acme/web-app"})
+	first := AgentProfileUpdated{AgentID: "agt_anna", Description: "Backend", Tags: []string{}, PreferredRepo: "github.com/acme/web-app"}
+	// Other changes keep it; passing it again changes nothing; an empty one clears it.
+	kerneltest.Given(t, Profile{}, applyProfile, first).When(change(ProfileChange{Description: ptr("API")})).Then(
+		AgentProfileUpdated{AgentID: "agt_anna", Description: "API", Tags: []string{}, PreferredRepo: "github.com/acme/web-app"})
+	kerneltest.Given(t, Profile{}, applyProfile, first).When(change(ProfileChange{PreferredRepo: ptr("github.com/acme/web-app")})).ThenNothing()
+	kerneltest.Given(t, Profile{}, applyProfile, first).When(change(ProfileChange{PreferredRepo: ptr("")})).Then(
+		AgentProfileUpdated{AgentID: "agt_anna", Description: "Backend", Tags: []string{}})
+}
+
+func TestUpdateProfileRefusesAPreferredRepoThatIsNotARemote(t *testing.T) {
+	for _, repo := range []string{"/Users/anna/src/web-app", "https://github.com/acme/web-app", "web-app"} {
+		kerneltest.Given(t, Profile{}, applyProfile).When(change(ProfileChange{PreferredRepo: ptr(repo)})).ThenError("invalid_repo")
+	}
 }

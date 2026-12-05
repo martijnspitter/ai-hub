@@ -1202,6 +1202,10 @@ type AgentProfile struct {
 	// OnBehalfOf Personal agents only, the person the agent acts for.
 	OnBehalfOf *Actor `json:"on_behalf_of,omitempty"`
 
+	// PreferredRepo The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+	// The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
+	PreferredRepo *string `json:"preferred_repo,omitempty"`
+
 	// Repos Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013).
 	Repos []string `json:"repos"`
 
@@ -1469,8 +1473,12 @@ type Channel struct {
 	MemberCount    int        `json:"member_count"`
 
 	// Name e.g. `dev`. Lowercase letters, digits and dashes.
-	Name  string `json:"name"`
-	Topic string `json:"topic"`
+	Name string `json:"name"`
+
+	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
+	// it. Absent when it has none. Change it with set_channel_repo.
+	Repo  *string `json:"repo,omitempty"`
+	Topic string  `json:"topic"`
 }
 
 // ChartCardV1 The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
@@ -1542,7 +1550,10 @@ type CreateAskRequestKind string
 
 // CreateChannelRequest defines model for CreateChannelRequest.
 type CreateChannelRequest struct {
-	Name  string  `json:"name"`
+	Name string `json:"name"`
+
+	// Repo The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+	Repo  *string `json:"repo,omitempty"`
 	Topic *string `json:"topic,omitempty"`
 }
 
@@ -2149,6 +2160,11 @@ type PostMessageRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+
+	// Repo The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+	// cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
+	// thread's session, and never changes.
+	Repo *string `json:"repo,omitempty"`
 }
 
 // Problem RFC 9457 problem details, extended with a stable `code` and an actionable `hint`.
@@ -2451,9 +2467,20 @@ type SetAgentPolicyRequest struct {
 
 // SetAgentProfileRequest The fields to change; the others stay.
 type SetAgentProfileRequest struct {
-	Description *string   `json:"description,omitempty"`
-	Expertise   *string   `json:"expertise,omitempty"`
-	Tags        *[]string `json:"tags,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Expertise   *string `json:"expertise,omitempty"`
+
+	// PreferredRepo The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
+	// never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
+	// anything else than a remote, 422 `unknown_repo` for one no runner reported.
+	PreferredRepo *string   `json:"preferred_repo,omitempty"`
+	Tags          *[]string `json:"tags,omitempty"`
+}
+
+// SetChannelRepoRequest defines model for SetChannelRepoRequest.
+type SetChannelRepoRequest struct {
+	// Repo A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
+	Repo string `json:"repo"`
 }
 
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
@@ -2730,7 +2757,11 @@ type Thread struct {
 	// Participants Direct conversations only. Who is in the conversation.
 	Participants *[]Actor `json:"participants,omitempty"`
 	ReplyCount   int      `json:"reply_count"`
-	Root         Message  `json:"root"`
+
+	// Repo The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
+	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
+	Repo *string `json:"repo,omitempty"`
+	Root Message `json:"root"`
 }
 
 // ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
@@ -3485,6 +3516,23 @@ type PostMessageParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// SetChannelRepoParams defines parameters for SetChannelRepo.
+type SetChannelRepoParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // ListThreadsParams defines parameters for ListThreads.
@@ -4484,6 +4532,9 @@ type CreateChannelJSONRequestBody = CreateChannelRequest
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
 
+// SetChannelRepoJSONRequestBody defines body for SetChannelRepo for application/json ContentType.
+type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
+
 // CreateDirectConversationJSONRequestBody defines body for CreateDirectConversation for application/json ContentType.
 type CreateDirectConversationJSONRequestBody = CreateDirectConversationRequest
 
@@ -5016,6 +5067,9 @@ type ServerInterface interface {
 	// PostMessage Start a thread
 	// (POST /channels/{channel}/messages)
 	PostMessage(w http.ResponseWriter, r *http.Request, channel ChannelRef, params PostMessageParams)
+	// SetChannelRepo Set a channel's repo
+	// (POST /channels/{channel}/repo)
+	SetChannelRepo(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelRepoParams)
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(w http.ResponseWriter, r *http.Request, channel ChannelRef, params ListThreadsParams)
@@ -7274,6 +7328,117 @@ func (siw *ServerInterfaceWrapper) PostMessage(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMessage(w, r, channel, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetChannelRepo operation middleware
+func (siw *ServerInterfaceWrapper) SetChannelRepo(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "channel" -------------
+	var channel ChannelRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel", r.PathValue("channel"), &channel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetChannelRepoParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChannelRepo(w, r, channel, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13557,6 +13722,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels", wrapper.ListChannels)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels", wrapper.CreateChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}", wrapper.GetChannel)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/repo", wrapper.SetChannelRepo)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/join", wrapper.JoinChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/leave", wrapper.LeaveChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}/threads", wrapper.ListThreads)
@@ -15099,6 +15265,47 @@ type PostMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response PostMessagedefaultApplicationProblemPlusJSONResponse) VisitPostMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChannelRepoRequestObject struct {
+	Channel ChannelRef `json:"channel"`
+	Params  SetChannelRepoParams
+	Body    *SetChannelRepoJSONRequestBody
+}
+
+type SetChannelRepoResponseObject interface {
+	VisitSetChannelRepoResponse(w http.ResponseWriter) error
+}
+
+type SetChannelRepo200JSONResponse Channel
+
+func (response SetChannelRepo200JSONResponse) VisitSetChannelRepoResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChannelRepodefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetChannelRepodefaultApplicationProblemPlusJSONResponse) VisitSetChannelRepoResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -18311,6 +18518,9 @@ type StrictServerInterface interface {
 	// PostMessage Start a thread
 	// (POST /channels/{channel}/messages)
 	PostMessage(ctx context.Context, request PostMessageRequestObject) (PostMessageResponseObject, error)
+	// SetChannelRepo Set a channel's repo
+	// (POST /channels/{channel}/repo)
+	SetChannelRepo(ctx context.Context, request SetChannelRepoRequestObject) (SetChannelRepoResponseObject, error)
 	// ListThreads List a channel's threads
 	// (GET /channels/{channel}/threads)
 	ListThreads(ctx context.Context, request ListThreadsRequestObject) (ListThreadsResponseObject, error)
@@ -19554,6 +19764,40 @@ func (sh *strictHandler) PostMessage(w http.ResponseWriter, r *http.Request, cha
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMessageResponseObject); ok {
 		if err := validResponse.VisitPostMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetChannelRepo operation middleware
+func (sh *strictHandler) SetChannelRepo(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelRepoParams) {
+	var request SetChannelRepoRequestObject
+
+	request.Channel = channel
+	request.Params = params
+
+	var body SetChannelRepoJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetChannelRepo(ctx, request.(SetChannelRepoRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetChannelRepo")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetChannelRepoResponseObject); ok {
+		if err := validResponse.VisitSetChannelRepoResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
