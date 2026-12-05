@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.19
+  version: 0.3.20
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -4275,6 +4275,102 @@ paths:
                   $ref: "#/components/examples/AgentPolicyDefaults"
         default:
           $ref: "#/components/responses/Problem"
+  /org:
+    get:
+      operationId: get_org
+      tags: [system]
+      summary: Name the Org
+      description: |
+        Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+        an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+      security: []
+      responses:
+        "200":
+          description: The Org.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Org"
+              example:
+                name: Acme
+        default:
+          $ref: "#/components/responses/Problem"
+  /admin/org:
+    get:
+      operationId: get_org_settings
+      tags: [admin]
+      x-person-only: true
+      summary: Read the Org's settings
+      description: |
+        The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+        no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+        403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+      responses:
+        "200":
+          description: The settings.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgSettings"
+              example:
+                name: Acme
+                name_source: database
+                domains: [acme.test]
+                emails: [carol@partner.test]
+                allow_list_source: database
+                unmatched_people: 0
+                version: 2
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: set_org
+      tags: [admin]
+      x-person-only: true
+      summary: Name the Org and change who may join
+      description: |
+        Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+        Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+        change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+        tokens get 403, a member 403 `admin_required`.
+
+        Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+        read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+        (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+        422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+        sign-in is refused (`unmatched_people` counts them).
+      parameters:
+        - $ref: "#/components/parameters/IfMatch"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetOrgRequest"
+            example:
+              name: Acme
+              domains: [acme.test]
+      responses:
+        "200":
+          description: The settings as they are now, and the seq of the last event written (0 when nothing changed).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrgSettingsChanged"
+              example:
+                name: Acme
+                name_source: database
+                domains: [acme.test]
+                emails: []
+                allow_list_source: database
+                unmatched_people: 0
+                version: 2
+                seq: 1843
+        default:
+          $ref: "#/components/responses/Problem"
   /admin/audit:
     get:
       operationId: list_audit_log
@@ -4286,7 +4382,7 @@ paths:
         records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
         when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
 
-        Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+        Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
         (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
         `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
         owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
@@ -7149,6 +7245,83 @@ components:
         dev:
           type: boolean
           description: True when the hub runs in dev mode (local login, no real authentication).
+
+    Org:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          maxLength: 60
+          description: The Org's name; empty until an admin names it.
+    SettingSource:
+      type: string
+      enum: [env, database, default]
+      description: |
+        Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+        or `default` (nobody did).
+    OrgSettings:
+      type: object
+      required: [name, name_source, domains, emails, allow_list_source, unmatched_people, version]
+      properties:
+        name:
+          type: string
+          maxLength: 60
+        name_source:
+          $ref: "#/components/schemas/SettingSource"
+        domains:
+          type: array
+          items:
+            type: string
+          description: The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+        emails:
+          type: array
+          items:
+            type: string
+          description: The effective allowed email addresses.
+        allow_list_source:
+          $ref: "#/components/schemas/SettingSource"
+        unmatched_people:
+          type: integer
+          minimum: 0
+          description: How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+        version:
+          type: integer
+          minimum: 0
+          description: Of the stored settings; the `If-Match` of `set_org`.
+    OrgSettingsChanged:
+      allOf:
+        - $ref: "#/components/schemas/OrgSettings"
+        - type: object
+          required: [seq]
+          properties:
+            seq:
+              type: integer
+              format: int64
+              description: Seq of the last event this call wrote; 0 when it changed nothing.
+    SetOrgRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          maxLength: 200
+          description: The Org's name, 1 to 60 characters.
+        domains:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            maxLength: 255
+          description: Replaces the allowed email domains (acme.test).
+        emails:
+          type: array
+          maxItems: 500
+          items:
+            type: string
+            maxLength: 320
+          description: Replaces the allowed email addresses.
 
     Problem:
       type: object

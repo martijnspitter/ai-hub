@@ -36,7 +36,8 @@ type Service struct {
 	pool   *pgxpool.Pool
 	q      *store.Queries
 	clock  kernel.Clock
-	allow  domain.AllowList
+	allow  domain.AllowList // the environment's (WithAllowList); the database's is the Org's (ADR-0035)
+	dev    bool
 
 	instanceID  string               // the audience of runner assertions (WithInstanceID)
 	sessionLive auth.SessionLiveness // whether a session token's session still lives (WithSessionLiveness)
@@ -45,8 +46,12 @@ type Service struct {
 // Option configures the service.
 type Option func(*Service)
 
-// WithAllowList restricts who may sign in (ADR-0011).
+// WithAllowList restricts who may sign in from the environment (ADR-0011). When it is set it wins over the list an
+// admin keeps in the database (ADR-0035).
 func WithAllowList(a domain.AllowList) Option { return func(s *Service) { s.allow = a } }
+
+// WithDev says the hub runs in dev mode: an empty allow-list is fine there.
+func WithDev(dev bool) Option { return func(s *Service) { s.dev = dev } }
 
 // New creates the service.
 func New(events *eventstore.Store, pool *pgxpool.Pool, clock kernel.Clock, opts ...Option) *Service {
@@ -64,7 +69,11 @@ func New(events *eventstore.Store, pool *pgxpool.Pool, clock kernel.Clock, opts 
 // sign-in creates them and their personal agent; a new login with the verified email of someone who already joined
 // is linked to that person (ADR-0005: one person, one agent, however they sign in).
 func (s *Service) SignIn(ctx context.Context, id domain.ProviderIdentity) (store.User, error) {
-	if err := s.allow.Admit(id); err != nil {
+	allow, err := s.EffectiveAllowList(ctx)
+	if err != nil {
+		return store.User{}, err
+	}
+	if err := allow.Admit(id); err != nil {
 		return store.User{}, err
 	}
 	email := domain.NormalizeEmail(id.Email)
@@ -147,6 +156,8 @@ func identityEvents(events []kernel.Event) []eventstore.NewEvent {
 			subject = "user:" + ev.UserID
 		case domain.AgentRegistered:
 			subject = "agent:" + ev.AgentID
+		case domain.OrgNamed, domain.OrgAllowListChanged:
+			subject = "org"
 		}
 		out[i] = eventstore.NewEvent{Subject: subject, Scope: "org", Data: e}
 	}

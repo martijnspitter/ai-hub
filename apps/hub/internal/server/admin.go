@@ -40,11 +40,12 @@ func (h *adminHandlers) RebuildProjections(ctx context.Context, req api.RebuildP
 	return api.RebuildProjections200JSONResponse{Projections: out.Projections, Events: int64(out.Events), Seq: out.Seq}, nil
 }
 
-// auditedTypes are the event types of the admin audit log (#294): what changed who can do what. Sign-in
-// configuration (who may join) is environment, not events; a sign-in linked to a person is `user.login_linked`.
+// auditedTypes are the event types of the admin audit log (#294): what changed who can do what. Who may
+// join and the Org's name are events (ADR-0035); a sign-in linked to a person is `user.login_linked`.
 // Every token minted or ended is `token.issued` / `token.revoked` (#334); a session token also has its own
 // `session.token_issued` with the turn's details.
 var auditedTypes = []string{
+	identitydomain.TypeOrgNamed, identitydomain.TypeOrgAllowListChanged,
 	identitydomain.TypeUserRoleChanged, identitydomain.TypeUserDeactivated, identitydomain.TypeUserReactivated,
 	identitydomain.TypeTokensRevoked, identitydomain.TypeLoginLinked, identitydomain.TypeTokenIssued, identitydomain.TypeTokenRevoked,
 	identitydomain.TypeRunnerRegistered, identitydomain.TypeRunnerRevoked,

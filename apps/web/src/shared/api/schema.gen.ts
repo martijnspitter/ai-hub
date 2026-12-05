@@ -1969,6 +1969,62 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/org": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Name the Org
+         * @description Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+         *     an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+         */
+        get: operations["get_org"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/org": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the Org's settings
+         * @description The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+         *     no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+         *     403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+         */
+        get: operations["get_org_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Name the Org and change who may join
+         * @description Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+         *     Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+         *     change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+         *     tokens get 403, a member 403 `admin_required`.
+         *
+         *     Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+         *     read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+         *     (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+         *     422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+         *     sign-in is refused (`unmatched_people` counts them).
+         */
+        patch: operations["set_org"];
+        trace?: never;
+    };
     "/admin/audit": {
         parameters: {
             query?: never;
@@ -1982,7 +2038,7 @@ export interface paths {
          *     records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
          *     when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
          *
-         *     Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+         *     Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
          *     (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
          *     `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
          *     owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
@@ -3708,6 +3764,44 @@ export interface components {
             instance_id: string;
             /** @description True when the hub runs in dev mode (local login, no real authentication). */
             dev: boolean;
+        };
+        Org: {
+            /** @description The Org's name; empty until an admin names it. */
+            name: string;
+        };
+        /**
+         * @description Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+         *     or `default` (nobody did).
+         * @enum {string}
+         */
+        SettingSource: "env" | "database" | "default";
+        OrgSettings: {
+            name: string;
+            name_source: components["schemas"]["SettingSource"];
+            /** @description The effective allowed email domains (the environment's while `allow_list_source` is `env`). */
+            domains: string[];
+            /** @description The effective allowed email addresses. */
+            emails: string[];
+            allow_list_source: components["schemas"]["SettingSource"];
+            /** @description How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused. */
+            unmatched_people: number;
+            /** @description Of the stored settings; the `If-Match` of `set_org`. */
+            version: number;
+        };
+        OrgSettingsChanged: components["schemas"]["OrgSettings"] & {
+            /**
+             * Format: int64
+             * @description Seq of the last event this call wrote; 0 when it changed nothing.
+             */
+            seq: number;
+        };
+        SetOrgRequest: {
+            /** @description The Org's name, 1 to 60 characters. */
+            name?: string;
+            /** @description Replaces the allowed email domains (acme.test). */
+            domains?: string[];
+            /** @description Replaces the allowed email addresses. */
+            emails?: string[];
         };
         /** @description RFC 9457 problem details, extended with a stable `code` and an actionable `hint`. */
         Problem: {
@@ -9497,6 +9591,133 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentPolicy"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_org: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The Org. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "name": "Acme"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Org"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_org_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The settings. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "name": "Acme",
+                     *       "name_source": "database",
+                     *       "domains": [
+                     *         "acme.test"
+                     *       ],
+                     *       "emails": [
+                     *         "carol@partner.test"
+                     *       ],
+                     *       "allow_list_source": "database",
+                     *       "unmatched_people": 0,
+                     *       "version": 2
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrgSettings"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    set_org: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+                 *     since (optimistic concurrency, ADR-0016).
+                 */
+                "If-Match": components["parameters"]["IfMatch"];
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "name": "Acme",
+                 *       "domains": [
+                 *         "acme.test"
+                 *       ]
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetOrgRequest"];
+            };
+        };
+        responses: {
+            /** @description The settings as they are now, and the seq of the last event written (0 when nothing changed). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "name": "Acme",
+                     *       "name_source": "database",
+                     *       "domains": [
+                     *         "acme.test"
+                     *       ],
+                     *       "emails": [],
+                     *       "allow_list_source": "database",
+                     *       "unmatched_people": 0,
+                     *       "version": 2,
+                     *       "seq": 1843
+                     *     }
+                     */
+                    "application/json": components["schemas"]["OrgSettingsChanged"];
                 };
             };
             default: components["responses"]["Problem"];
