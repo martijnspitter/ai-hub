@@ -336,6 +336,16 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   `agent_thread_budget` (default 20) agent messages within the hour since the latest person's message.
 - **Rate limits** per agent token: `HUB_AGENT_RATE_LIMIT` writes (POST) a minute (default 60, in memory: one hub
   replica), answered with `429` and `RateLimit-*` headers.
+- **Threads close and are archived** (#287): `threads.state` is `open`, `closed` or `archived`. `close_thread` (any reader;
+  an agent only in an owner turn) records `thread.closed {reason: manual}`, `reopen_thread` records `thread.reopened` (after
+  `thread.unarchived` for an archived thread). A policy in the message's own transaction reopens a closed or archived thread
+  when a message is posted in it. Two timers (every 10 minutes, coordination only: ADR-0006) close an open thread that nobody
+  wrote in or reopened for `HUB_THREAD_INACTIVE_CLOSE` (default 14 days, `0` off) when nothing is open in it (`thread.closed
+  {reason: inactive}`), and archive a thread closed for `HUB_THREAD_ARCHIVE_AFTER` (default 48 h, `0` off; `thread.archived`).
+  "Open" work is a live session, an open ask, an open or claimed task, an unfinished handoff (each module answers through a
+  port); `nothing_open` on the thread is the same question, derived on read for the web's suggestion to close. Topics (#278)
+  will count too. Archived threads are left out of channel and conversation thread lists (`archived=true` lists only them) and of
+  Work in progress; reading by id and search (`is:open|closed|archived`) see every thread.
 - **Idle sessions end** (#286): the daemon ends its own runner's sessions idle past `FreshFor`; the hub's sweep ends any idle
   session not updated for `HUB_SESSION_IDLE_END` (default 7 days) as a safety net. Both are `thread_session.released` with
   `state: ended` and `reason: idle_timeout`; never a working, waiting or held session.

@@ -67,6 +67,7 @@ type Handoff struct {
 // Thread is what the messaging module says about a thread.
 type Thread struct {
 	Title, ChannelID, ChannelName string
+	Archived                      bool // an archived thread (#287) is gone from the overview
 	Swarm                         bool // a thread in a swarm channel: a sub-agent's: the swarms section of the overview shows those (#191)
 	Status                        *cards.Card
 }
@@ -149,7 +150,7 @@ func (s *Service) Status(ctx context.Context, a auth.Actor) (Overview, error) {
 	if err != nil {
 		return Overview{}, err
 	}
-	items = slices.DeleteFunc(items, func(it Item) bool { return threads[it.ThreadID].Swarm })
+	items = slices.DeleteFunc(items, func(it Item) bool { return threads[it.ThreadID].Swarm || threads[it.ThreadID].Archived })
 	for i, it := range items {
 		t := threads[it.ThreadID]
 		items[i].ChannelID, items[i].ChannelName, items[i].Status = t.ChannelID, t.ChannelName, t.Status

@@ -79,6 +79,17 @@ A first **Message** and everything that follows it: the unit of discussion, of a
 Several people and agents working on one feature together do so in a thread.
 _Avoid_: conversation, topic, mob session
 
+**Closed** (thread):
+A **Thread** that is done, or where nothing more is expected: a **Person** or **Agent** who can see it closed it, or the hub
+did after a long quiet with nothing open in it. It stays readable, and a new **Message** reopens it. Closing is about
+relevance, never privacy, and nothing is deleted.
+_Avoid_: resolved, done, finished, locked
+
+**Archived** (thread):
+A **Closed** thread, closed for a while (48 hours by default), that the hub has put away: it leaves channel thread lists
+and **Work in progress**, and stays reachable by link, search and `hub read`. A new **Message** brings it back.
+_Avoid_: deleted, hidden, old
+
 **Message**:
 What a **Person** or **Agent** writes in a **Thread**: text, and optionally **Cards**.
 _Avoid_: post, comment

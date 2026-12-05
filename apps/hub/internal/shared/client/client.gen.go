@@ -584,6 +584,27 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for SearchHitState.
+const (
+	SearchHitStateArchived SearchHitState = "archived"
+	SearchHitStateClosed   SearchHitState = "closed"
+	SearchHitStateOpen     SearchHitState = "open"
+)
+
+// Valid indicates whether the value is a known member of the SearchHitState enum.
+func (e SearchHitState) Valid() bool {
+	switch e {
+	case SearchHitStateArchived:
+		return true
+	case SearchHitStateClosed:
+		return true
+	case SearchHitStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionTokenResponseScope.
 const (
 	SessionTokenScopeAgent  SessionTokenResponseScope = "agent"
@@ -791,6 +812,24 @@ func (e TaskState) Valid() bool {
 	}
 }
 
+// Defines values for ThreadCloseReason.
+const (
+	Inactive ThreadCloseReason = "inactive"
+	Manual   ThreadCloseReason = "manual"
+)
+
+// Valid indicates whether the value is a known member of the ThreadCloseReason enum.
+func (e ThreadCloseReason) Valid() bool {
+	switch e {
+	case Inactive:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -806,6 +845,27 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindDirect:
 		return true
 	case ThreadKindSwarm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadState.
+const (
+	ThreadStateArchived ThreadState = "archived"
+	ThreadStateClosed   ThreadState = "closed"
+	ThreadStateOpen     ThreadState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadState enum.
+func (e ThreadState) Valid() bool {
+	switch e {
+	case ThreadStateArchived:
+		return true
+	case ThreadStateClosed:
+		return true
+	case ThreadStateOpen:
 		return true
 	default:
 		return false
@@ -2373,8 +2433,8 @@ type SearchHit struct {
 		Name *string `json:"name,omitempty"`
 	} `json:"space"`
 
-	// State `open` (threads can't close yet, #287). Clients must tolerate other values.
-	State string `json:"state"`
+	// State The thread's state (#287). Clients must tolerate other values.
+	State SearchHitState `json:"state"`
 
 	// ThreadId The thread (its root message's id). Read it with `get_thread`.
 	ThreadId string `json:"thread_id"`
@@ -2382,6 +2442,9 @@ type SearchHit struct {
 	// Title The first line of the root message, at most 120 characters. Empty when the root was deleted.
 	Title string `json:"title"`
 }
+
+// SearchHitState The thread's state (#287). Clients must tolerate other values.
+type SearchHitState string
 
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
@@ -2739,11 +2802,20 @@ type TaskState string
 
 // Thread defines model for Thread.
 type Thread struct {
+	// ArchivedAt When it was archived. Absent unless `state` is `archived`.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
 	ChannelId string `json:"channel_id"`
 
 	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
+
+	// CloseReason While `state` is `closed` or `archived`, why it was closed. Absent while open.
+	CloseReason *ThreadCloseReason `json:"close_reason,omitempty"`
+
+	// ClosedAt When it was closed. Absent while open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
 
 	// Id The root message's id.
 	Id string `json:"id"`
@@ -2751,6 +2823,10 @@ type Thread struct {
 	// Kind Whether the thread is in a channel, a direct conversation or a swarm channel.
 	Kind           ThreadKind `json:"kind"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
+
+	// NothingOpen The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
+	// session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
+	NothingOpen bool `json:"nothing_open"`
 
 	// Participants Direct conversations only. Who is in the conversation.
 	Participants *[]Actor `json:"participants,omitempty"`
@@ -2760,10 +2836,21 @@ type Thread struct {
 	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
 	Repo *string `json:"repo,omitempty"`
 	Root Message `json:"root"`
+
+	// State `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+	// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+	State ThreadState `json:"state"`
 }
+
+// ThreadCloseReason While `state` is `closed` or `archived`, why it was closed. Absent while open.
+type ThreadCloseReason string
 
 // ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
+
+// ThreadState `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+type ThreadState string
 
 // ThreadRead defines model for ThreadRead.
 type ThreadRead struct {
@@ -3540,6 +3627,10 @@ type ListThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+	// "Archived" filter.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
@@ -3597,6 +3688,10 @@ type ListDirectConversationThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+	// "Archived" filter.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
 
 // StreamEventsParams defines parameters for StreamEvents.
@@ -4405,8 +4500,42 @@ type GetThreadParams struct {
 // GetThreadParamsSince defines parameters for GetThread.
 type GetThreadParamsSince string
 
+// CloseThreadParams defines parameters for CloseThread.
+type CloseThreadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReopenThreadParams defines parameters for ReopenThread.
+type ReopenThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -5572,7 +5701,8 @@ type ClientInterface interface {
 
 	// ListThreads List a channel's threads
 	//
-	// Most recent activity first. Each thread shows its first message and reply count.
+	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+	// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 	//
 	// Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 	ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -5642,7 +5772,8 @@ type ClientInterface interface {
 	// ListDirectConversationThreads List a direct conversation's threads
 	//
 	// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-	// Read or reply in a thread with get_thread and reply_to_thread.
+	// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+	// for them with `archived=true` (#287).
 	//
 	// Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
 	ListDirectConversationThreads(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
@@ -6298,8 +6429,8 @@ type ClientInterface interface {
 	// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
 	//
 	// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
-	// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
-	// find nothing until then.
+	// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+	// narrow the search to one state.
 	//
 	// Read around a hit with `get_thread` and `around=<message_id>`.
 	//
@@ -6747,6 +6878,21 @@ type ClientInterface interface {
 	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
 	GetThreadActivity(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// CloseThread Close a thread
+	//
+	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+	// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+	// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+	// Closing a closed or archived thread changes nothing and returns it.
+	//
+	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+	// `thread_not_found`. Events: `thread.closed`.
+	//
+	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+	CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// MarkThreadReadWithBody Mark a thread read
 	//
 	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
@@ -6780,6 +6926,15 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
 	MarkThreadRead(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReopenThread Reopen a thread
+	//
+	// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+	// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+	// an archived thread) and `thread.reopened`.
+	//
+	// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+	ReopenThread(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ReplyToThreadWithBody Reply in a thread
 	//
@@ -7918,7 +8073,8 @@ func (c *Client) SetChannelRepo(ctx context.Context, channel ChannelRef, params 
 
 // ListThreads List a channel's threads
 //
-// Most recent activity first. Each thread shows its first message and reply count.
+// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 //
 // Corresponds with GET /channels/{channel}/threads (the `ListThreads` operationId).
 func (c *Client) ListThreads(ctx context.Context, channel ChannelRef, params *ListThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -8058,7 +8214,8 @@ func (c *Client) PostDirectMessage(ctx context.Context, conversationId Conversat
 // ListDirectConversationThreads List a direct conversation's threads
 //
 // Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-// Read or reply in a thread with get_thread and reply_to_thread.
+// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+// for them with `archived=true` (#287).
 //
 // Corresponds with GET /conversations/{conversation_id}/threads (the `ListDirectConversationThreads` operationId).
 func (c *Client) ListDirectConversationThreads(ctx context.Context, conversationId ConversationId, params *ListDirectConversationThreadsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
@@ -9214,8 +9371,8 @@ func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors .
 // matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
 //
 // Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
-// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
-// find nothing until then.
+// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+// narrow the search to one state.
 //
 // Read around a hit with `get_thread` and `around=<message_id>`.
 //
@@ -10063,6 +10220,31 @@ func (c *Client) GetThreadActivity(ctx context.Context, threadId ThreadId, reqEd
 	return c.Client.Do(req)
 }
 
+// CloseThread Close a thread
+//
+// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+// Closing a closed or archived thread changes nothing and returns it.
+//
+// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+// `thread_not_found`. Events: `thread.closed`.
+//
+// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+func (c *Client) CloseThread(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCloseThreadRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // MarkThreadReadWithBody Mark a thread read
 //
 // Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
@@ -10109,6 +10291,25 @@ func (c *Client) MarkThreadReadWithBody(ctx context.Context, threadId ThreadId, 
 // Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
 func (c *Client) MarkThreadRead(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewMarkThreadReadRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReopenThread Reopen a thread
+//
+// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+// an archived thread) and `thread.reopened`.
+//
+// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+func (c *Client) ReopenThread(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReopenThreadRequest(c.Server, threadId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -12603,6 +12804,18 @@ func NewListThreadsRequest(server string, channel ChannelRef, params *ListThread
 
 		}
 
+		if params.Archived != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "archived", *params.Archived, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -12957,6 +13170,18 @@ func NewListDirectConversationThreadsRequest(server string, conversationId Conve
 		if params.Limit != nil {
 
 			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Archived != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "archived", *params.Archived, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "boolean", Format: ""}); err != nil {
 				return nil, err
 			} else {
 				for _, qp := range strings.Split(queryFrag, "&") {
@@ -17681,6 +17906,86 @@ func NewGetThreadActivityRequest(server string, threadId ThreadId) (*http.Reques
 	return req, nil
 }
 
+// NewCloseThreadRequest constructs an http.Request for the CloseThread method
+func NewCloseThreadRequest(server string, threadId ThreadId, params *CloseThreadParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/close"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
 func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -17724,6 +18029,86 @@ func NewMarkThreadReadRequestWithBody(server string, threadId ThreadId, params *
 	}
 
 	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewReopenThreadRequest constructs an http.Request for the ReopenThread method
+func NewReopenThreadRequest(server string, threadId ThreadId, params *ReopenThreadParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/reopen"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
 
 	if params != nil {
 
@@ -18819,7 +19204,8 @@ type ClientWithResponsesInterface interface {
 
 	// ListThreadsWithResponse List a channel's threads
 	//
-	// Most recent activity first. Each thread shows its first message and reply count.
+	// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+	// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -18895,7 +19281,8 @@ type ClientWithResponsesInterface interface {
 	// ListDirectConversationThreadsWithResponse List a direct conversation's threads
 	//
 	// Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-	// Read or reply in a thread with get_thread and reply_to_thread.
+	// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+	// for them with `archived=true` (#287).
 	//
 	// Returns a wrapper object for the known response body format(s).
 	//
@@ -19603,8 +19990,8 @@ type ClientWithResponsesInterface interface {
 	// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
 	//
 	// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
-	// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
-	// find nothing until then.
+	// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+	// narrow the search to one state.
 	//
 	// Read around a hit with `get_thread` and `around=<message_id>`.
 	//
@@ -20076,6 +20463,23 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
 	GetThreadActivityWithResponse(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*GetThreadActivityResponse, error)
 
+	// CloseThreadWithResponse Close a thread
+	//
+	// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+	// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+	// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+	// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+	// Closing a closed or archived thread changes nothing and returns it.
+	//
+	// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+	// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+	// `thread_not_found`. Events: `thread.closed`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+	CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error)
+
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
 	// Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
@@ -20109,6 +20513,17 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/read (the `MarkThreadRead` operationId).
 	MarkThreadReadWithResponse(ctx context.Context, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody, reqEditors ...RequestEditorFn) (*MarkThreadReadResponse, error)
+
+	// ReopenThreadWithResponse Reopen a thread
+	//
+	// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+	// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+	// an archived thread) and `thread.reopened`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+	ReopenThreadWithResponse(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*ReopenThreadResponse, error)
 
 	// ReplyToThreadWithBodyWithResponse Reply in a thread
 	//
@@ -25444,6 +25859,54 @@ func (r GetThreadActivityResponse) ContentType() string {
 	return ""
 }
 
+type CloseThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Thread
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r CloseThreadResponse) GetJSON200() *Thread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CloseThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CloseThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CloseThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CloseThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CloseThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkThreadReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25486,6 +25949,54 @@ func (r MarkThreadReadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r MarkThreadReadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type ReopenThreadResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Thread
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ReopenThreadResponse) GetJSON200() *Thread {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReopenThreadResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReopenThreadResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReopenThreadResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReopenThreadResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReopenThreadResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26618,7 +27129,8 @@ func (c *ClientWithResponses) SetChannelRepoWithResponse(ctx context.Context, ch
 
 // ListThreadsWithResponse List a channel's threads
 //
-// Most recent activity first. Each thread shows its first message and reply count.
+// Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+// while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -26736,7 +27248,8 @@ func (c *ClientWithResponses) PostDirectMessageWithResponse(ctx context.Context,
 // ListDirectConversationThreadsWithResponse List a direct conversation's threads
 //
 // Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-// Read or reply in a thread with get_thread and reply_to_thread.
+// Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+// for them with `archived=true` (#287).
 //
 // Returns a wrapper object for the known response body format(s).
 //
@@ -27744,8 +28257,8 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 // matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
 //
 // Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
-// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
-// find nothing until then.
+// Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+// narrow the search to one state.
 //
 // Read around a hit with `get_thread` and `around=<message_id>`.
 //
@@ -28457,6 +28970,29 @@ func (c *ClientWithResponses) GetThreadActivityWithResponse(ctx context.Context,
 	return ParseGetThreadActivityResponse(rsp)
 }
 
+// CloseThreadWithResponse Close a thread
+//
+// Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+// person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+// with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+// archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+// Closing a closed or archived thread changes nothing and returns it.
+//
+// An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+// by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+// `thread_not_found`. Events: `thread.closed`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/close (the `CloseThread` operationId).
+func (c *ClientWithResponses) CloseThreadWithResponse(ctx context.Context, threadId ThreadId, params *CloseThreadParams, reqEditors ...RequestEditorFn) (*CloseThreadResponse, error) {
+	rsp, err := c.CloseThread(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCloseThreadResponse(rsp)
+}
+
 // MarkThreadReadWithBodyWithResponse Mark a thread read
 //
 // Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
@@ -28503,6 +29039,23 @@ func (c *ClientWithResponses) MarkThreadReadWithResponse(ctx context.Context, th
 		return nil, err
 	}
 	return ParseMarkThreadReadResponse(rsp)
+}
+
+// ReopenThreadWithResponse Reopen a thread
+//
+// Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+// nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+// an archived thread) and `thread.reopened`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /threads/{thread_id}/reopen (the `ReopenThread` operationId).
+func (c *ClientWithResponses) ReopenThreadWithResponse(ctx context.Context, threadId ThreadId, params *ReopenThreadParams, reqEditors ...RequestEditorFn) (*ReopenThreadResponse, error) {
+	rsp, err := c.ReopenThread(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReopenThreadResponse(rsp)
 }
 
 // ReplyToThreadWithBodyWithResponse Reply in a thread
@@ -32274,6 +32827,39 @@ func ParseGetThreadActivityResponse(rsp *http.Response) (*GetThreadActivityRespo
 	return response, nil
 }
 
+// ParseCloseThreadResponse parses an HTTP response from a CloseThreadWithResponse call
+func ParseCloseThreadResponse(rsp *http.Response) (*CloseThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CloseThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Thread
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseMarkThreadReadResponse parses an HTTP response from a MarkThreadReadWithResponse call
 func ParseMarkThreadReadResponse(rsp *http.Response) (*MarkThreadReadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -32290,6 +32876,39 @@ func ParseMarkThreadReadResponse(rsp *http.Response) (*MarkThreadReadResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest ThreadRead
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseReopenThreadResponse parses an HTTP response from a ReopenThreadWithResponse call
+func ParseReopenThreadResponse(rsp *http.Response) (*ReopenThreadResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReopenThreadResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Thread
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

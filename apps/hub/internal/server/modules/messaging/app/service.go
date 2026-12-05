@@ -26,6 +26,7 @@ import (
 type Service struct {
 	events     *eventstore.Store
 	q          *store.Queries
+	db         store.DBTX
 	directory  auth.Directory
 	admins     Admins
 	limits     Limits // agents' loop guard limits; nil: the defaults
@@ -34,6 +35,8 @@ type Service struct {
 	repos      KnownRepos
 	askReplies AskReplies      // nil: replies never touch asks
 	seenOf     func() SeenSeqs // nil: `since=me` only counts the actor's own replies
+	openWork   []OpenWork      // nil: nothing is ever open in a thread but its messages
+	clock      kernel.Clock
 }
 
 // SeenSeqs tells how far an actor has taken in a thread through their inbox (#285). The inbox module implements it.
@@ -123,7 +126,7 @@ type Admins interface {
 // New creates the service. directory resolves authors, mentions and units, admins tells admins apart (both
 // implemented by the identity module); copies are other modules' copies of message content (nil: none).
 func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, copies ContentCopies, opts ...Option) *Service {
-	s := &Service{events: events, q: store.New(pool), directory: directory, admins: admins, copies: copies}
+	s := &Service{events: events, q: store.New(pool), db: pool, directory: directory, admins: admins, copies: copies, clock: kernel.SystemClock{}}
 	for _, o := range opts {
 		o(s)
 	}
@@ -155,6 +158,8 @@ type ThreadView struct {
 	ChannelName  string
 	Participants []auth.Profile // direct conversations only
 	Root         MessageView
+	// NothingOpen is the derived suggestion to close (#287): the thread is open and nothing is open in it (domain.NothingOpen).
+	NothingOpen bool
 }
 
 // DirectView is a direct conversation with its participants resolved.
@@ -254,6 +259,14 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 			subject = "space:" + ev.SpaceID
 		case domain.SwarmChannelArchived:
 			subject = "space:" + ev.SpaceID
+		case domain.ThreadClosed:
+			subject = "thread:" + ev.ThreadID
+		case domain.ThreadReopened:
+			subject = "thread:" + ev.ThreadID
+		case domain.ThreadArchived:
+			subject = "thread:" + ev.ThreadID
+		case domain.ThreadUnarchived:
+			subject = "thread:" + ev.ThreadID
 		case domain.MessagePosted:
 			subject = "thread:" + ev.ThreadID
 		case domain.MessageDeleted:
@@ -591,25 +604,26 @@ func (s *Service) channelViews(ctx context.Context, rows []store.ListChannelsRow
 	return out, nil
 }
 
-// ListThreads returns a channel's threads, most recent activity first. The cursor is an activity seq.
-func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int) ([]ThreadView, string, error) {
+// ListThreads returns a channel's threads, most recent activity first. The cursor is an activity seq. Archived threads
+// are left out (#287); with archived, only they are listed.
+func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	sp, err := resolveChannel(ctx, s.q, ref)
 	if err != nil {
 		return nil, "", err
 	}
-	return s.threads(ctx, sp, nil, after, limit)
+	return s.threads(ctx, sp, nil, after, limit, archived)
 }
 
 // ListDirectThreads returns a direct conversation's threads, like ListThreads, if the actor can see it.
-func (s *Service) ListDirectThreads(ctx context.Context, a auth.Actor, id, after string, limit int) ([]ThreadView, string, error) {
+func (s *Service) ListDirectThreads(ctx context.Context, a auth.Actor, id, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	v, err := s.Direct(ctx, a, id)
 	if err != nil {
 		return nil, "", err
 	}
-	return s.threads(ctx, v.Space, v.Participants, after, limit)
+	return s.threads(ctx, v.Space, v.Participants, after, limit, archived)
 }
 
-func (s *Service) threads(ctx context.Context, sp store.Space, participants []auth.Profile, after string, limit int) ([]ThreadView, string, error) {
+func (s *Service) threads(ctx context.Context, sp store.Space, participants []auth.Profile, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	before := int64(math.MaxInt64)
 	if after != "" {
 		var err error
@@ -617,7 +631,7 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 			return nil, "", errInvalidCursor
 		}
 	}
-	rows, err := s.q.ListThreads(ctx, store.ListThreadsParams{SpaceID: sp.ID, BeforeSeq: before, MaxRows: int32(limit + 1)})
+	rows, err := s.q.ListThreads(ctx, store.ListThreadsParams{SpaceID: sp.ID, BeforeSeq: before, Archived: archived, MaxRows: int32(limit + 1)})
 	if err != nil {
 		return nil, "", err
 	}
@@ -637,6 +651,9 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 	out := make([]ThreadView, len(rows))
 	for i, r := range rows {
 		out[i] = ThreadView{Thread: r.Thread, Kind: sp.Kind, ChannelName: deref(r.ChannelName), Participants: participants, Root: roots[i]}
+	}
+	if err := s.markNothingOpen(ctx, out); err != nil {
+		return nil, "", err
 	}
 	return out, next, nil
 }
@@ -812,6 +829,11 @@ func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd T
 	}
 	page.Thread = ThreadView{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}
 	page.Messages = views[1:]
+	one := []ThreadView{page.Thread}
+	if err := s.markNothingOpen(ctx, one); err != nil {
+		return ThreadPage{}, err
+	}
+	page.Thread = one[0]
 	return page, nil
 }
 
