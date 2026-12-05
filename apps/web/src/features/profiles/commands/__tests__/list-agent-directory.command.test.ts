@@ -17,6 +17,7 @@ const bob: AgentProfile = {
 	expertise: "payments",
 	tags: [],
 	repos: [],
+	preferredRepo: "",
 };
 
 describe("ListAgentDirectoryCommand handler", () => {

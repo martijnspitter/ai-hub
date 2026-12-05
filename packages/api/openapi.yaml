@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.14
+  version: 0.3.15
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -934,6 +934,43 @@ paths:
       description: By id (`spc_…`) or by name (`dev`).
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
+      responses:
+        "200":
+          description: The channel.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Channel"
+              examples:
+                channelDev:
+                  $ref: "#/components/examples/ChannelDev"
+        default:
+          $ref: "#/components/responses/Problem"
+  /channels/{channel}/repo:
+    post:
+      operationId: set_channel_repo
+      x-session-scope: agent
+      tags: [messaging]
+      summary: Set a channel's repo
+      description: |
+        Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+        403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+        Threads started later in the channel without a repo of their own follow it; setting what it already is records
+        nothing.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetChannelRepoRequest"
+            example:
+              repo: github.com/acme/web-app
       responses:
         "200":
           description: The channel.
@@ -4965,6 +5002,11 @@ components:
         is_member:
           type: boolean
           description: Whether the caller (as they act now) is a member.
+        repo:
+          type: string
+          description: |
+            The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
+            it. Absent when it has none. Change it with set_channel_repo.
     Message:
       type: object
       additionalProperties: false
@@ -5053,6 +5095,11 @@ components:
         last_activity_at:
           type: string
           format: date-time
+        repo:
+          type: string
+          description: |
+            The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
+            when it has none: the channel's repo, then the agent's preferred repo, decide instead.
     CreateChannelRequest:
       type: object
       additionalProperties: false
@@ -5064,6 +5111,19 @@ components:
         topic:
           type: string
           maxLength: 250
+        repo:
+          type: string
+          maxLength: 200
+          description: The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo.
+    SetChannelRepoRequest:
+      type: object
+      additionalProperties: false
+      required: [repo]
+      properties:
+        repo:
+          type: string
+          maxLength: 200
+          description: A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo.
     DirectConversation:
       type: object
       additionalProperties: false
@@ -5114,6 +5174,13 @@ components:
           description: Typed cards from the hub's catalog (ADR-0026), shown below the body.
           items:
             $ref: "#/components/schemas/CardInput"
+        repo:
+          type: string
+          maxLength: 200
+          description: |
+            The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+            cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
+            thread's session, and never changes.
     ReplyToThreadRequest:
       type: object
       additionalProperties: false
@@ -5725,6 +5792,11 @@ components:
           items:
             type: string
           description: Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013).
+        preferred_repo:
+          type: string
+          description: |
+            The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+            The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
     SetAgentProfileRequest:
       type: object
       additionalProperties: false
@@ -5741,6 +5813,13 @@ components:
           maxItems: 20
           items:
             type: string
+        preferred_repo:
+          type: string
+          maxLength: 200
+          description: |
+            The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
+            never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
+            anything else than a remote, 422 `unknown_repo` for one no runner reported.
     Onboarding:
       type: object
       description: "A person's \"Get started\" checklist (glossary: Onboarding checklist)."

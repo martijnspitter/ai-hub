@@ -30,6 +30,8 @@ type ChannelCreated struct {
 	Name      string `json:"name"`
 	Topic     string `json:"topic,omitempty"`
 	CreatedBy string `json:"created_by"`
+	// Repo is the channel's repo (#291), optional: a normalised remote.
+	Repo string `json:"repo,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -66,6 +68,9 @@ type MessagePosted struct {
 	Cards []cards.Card `json:"cards,omitempty"`
 	// Hop is the loop guard's count (#95): 0 for a person's message (and before #95), see Hop.
 	Hop int `json:"hop,omitempty"`
+	// Repo is the repo of the thread this message starts (#291), optional: a normalised remote. Only the message that
+	// starts a thread has one.
+	Repo string `json:"repo,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -75,7 +80,8 @@ func (MessagePosted) EventType() string { return TypeMessagePosted }
 type Channel struct {
 	Exists      bool
 	ID          string
-	ActorMember bool // whether the acting actor is a member
+	ActorMember bool   // whether the acting actor is a member
+	Repo        string // the channel's repo (#291), "" for none
 }
 
 // Limits.
@@ -113,7 +119,7 @@ func NormalizeChannelName(raw string) (string, error) {
 }
 
 // CreateChannel creates a channel and joins its creator.
-func CreateChannel(nameTaken bool, spaceID, rawName, topic, actorID string) ([]kernel.Event, error) {
+func CreateChannel(nameTaken bool, spaceID, rawName, topic, repo, actorID string) ([]kernel.Event, error) {
 	name, err := NormalizeChannelName(rawName)
 	if err != nil {
 		return nil, err
@@ -126,8 +132,12 @@ func CreateChannel(nameTaken bool, spaceID, rawName, topic, actorID string) ([]k
 	if utf8.RuneCountInString(topic) > MaxTopic {
 		return nil, kernel.Invalid("topic_too_long", "the topic is longer than 250 characters", "Shorten the topic.")
 	}
+	repo, err = CheckRepo(repo)
+	if err != nil {
+		return nil, err
+	}
 	return []kernel.Event{
-		ChannelCreated{SpaceID: spaceID, Name: name, Topic: topic, CreatedBy: actorID},
+		ChannelCreated{SpaceID: spaceID, Name: name, Topic: topic, CreatedBy: actorID, Repo: repo},
 		MemberJoined{SpaceID: spaceID, ActorID: actorID},
 	}, nil
 }

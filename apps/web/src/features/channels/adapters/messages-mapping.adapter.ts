@@ -13,6 +13,7 @@ export function toChannel(channel: ApiChannel): Channel {
 		topic: channel.topic,
 		isMember: channel.is_member,
 		memberCount: channel.member_count,
+		...(channel.repo ? { repo: channel.repo } : {}),
 	};
 }
 
@@ -23,6 +24,7 @@ export function toThread(thread: ApiThread): ThreadSummary {
 		root: toMessage(thread.root),
 		replyCount: thread.reply_count,
 		lastActivityAt: thread.last_activity_at,
+		...(thread.repo ? { repo: thread.repo } : {}),
 	};
 }
 

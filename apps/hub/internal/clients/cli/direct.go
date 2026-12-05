@@ -26,9 +26,10 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	var (
 		key       string
 		cardFlags []string
+		repo      string
 	)
 	cmd := &cobra.Command{
-		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json]",
+		Use:   "dm <handle> [@handle...] [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app]",
 		Short: "Message people or agents directly (continues the conversation with exactly them, if any)",
 		Long:  "Message people or agents directly (continues the conversation with exactly them, if any).\n\n" + markdownTextHelp,
 		Example: `  hub dm bob "Can you review the migration?"
@@ -66,7 +67,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 				return problemError(conv.ApplicationproblemJSONDefault, conv.StatusCode())
 			}
 			resp, err := s.api.PostDirectMessageWithResponse(cmd.Context(), c.Id,
-				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
+				&client.PostDirectMessageParams{IdempotencyKey: base + ":message", HubTrigger: trigger()}, postRequest(text, attached, repo))
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -83,6 +84,7 @@ func newDMCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
+	cmd.Flags().StringVar(&repo, "repo", "", repoFlagUsage("this"))
 	return cmd
 }
 

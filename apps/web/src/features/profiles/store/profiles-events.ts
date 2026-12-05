@@ -8,4 +8,6 @@ export interface AgentProfileUpdatedPayload {
 	readonly description: string;
 	readonly expertise: string;
 	readonly tags: string[];
+	/** Absent when the agent has none (and in events from before it existed). */
+	readonly preferred_repo?: string;
 }

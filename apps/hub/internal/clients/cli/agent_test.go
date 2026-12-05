@@ -298,3 +298,45 @@ func TestHubTasksAreClaimedAndCompletedByAgents(t *testing.T) {
 		t.Fatalf("failing a done task: %d %s %s", code, out, errOut)
 	}
 }
+
+// Repos (#291): a preferred repo, a channel's and a thread's are remotes a runner reported, never paths.
+func TestReposOfProfilesChannelsAndThreadsThroughTheCLI(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	t.Setenv("HUB_TOKEN_FILE", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, out, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("channels create: %d %s %s", code, out, errOut)
+	}
+	for _, repo := range []string{"/Users/anna/src/web-app", "github.com/acme/unknown"} {
+		want := "invalid_repo"
+		if strings.HasPrefix(repo, "github") {
+			want = "unknown_repo"
+		}
+		for _, args := range [][]string{
+			{"post", "dev", "hello", "--repo", repo},
+			{"channels", "create", "api", "--repo", repo},
+			{"channels", "repo", "dev", repo},
+		} {
+			if code, _, errOut := run(t, args...); code == ExitOK || !strings.Contains(errOut, want) {
+				t.Errorf("hub %s: %d %s", strings.Join(args, " "), code, errOut)
+			}
+		}
+		if code, _, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--repo", repo); code == ExitOK || !strings.Contains(errOut, want) {
+			t.Errorf("hub agent profile set --repo %s: %d %s", repo, code, errOut)
+		}
+	}
+	// Clearing needs no repo; so does a channel that has none.
+	if code, out, errOut := run(t, "channels", "repo", "dev", "--clear"); code != ExitOK || !strings.Contains(out, "Updated #dev") {
+		t.Fatalf("channels repo --clear: %d %s %s", code, out, errOut)
+	}
+	if code, _, _ := run(t, "channels", "repo", "dev"); code != ExitUsage {
+		t.Fatalf("channels repo without a repo: %d", code)
+	}
+	if code, out, errOut := runAtTerminal(t, "yes\n", "agent", "profile", "set", "--repo", ""); code != ExitOK || strings.Contains(out, "prefers:") {
+		t.Fatalf("profile set --repo \"\": %d %s %s", code, out, errOut)
+	}
+}

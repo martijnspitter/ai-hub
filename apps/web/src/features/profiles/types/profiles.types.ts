@@ -10,6 +10,8 @@ export interface AgentProfile {
 	readonly tags: string[];
 	/** Derived expertise: the repos its runners report. */
 	readonly repos: string[];
+	/** The repo its owner prefers its new threads to work in (the cascade's last step); "" when none. */
+	readonly preferredRepo: string;
 }
 
 /** What the owner has typed into the profile form; fields they didn't touch are absent. */
@@ -18,6 +20,7 @@ export interface ProfileDraft {
 	readonly expertise?: string;
 	/** Comma-separated, as typed. */
 	readonly tags?: string;
+	readonly preferredRepo?: string;
 }
 
 /** What the owner saves: the fields that changed. */
@@ -25,6 +28,8 @@ export interface ProfileChange {
 	readonly description?: string;
 	readonly expertise?: string;
 	readonly tags?: readonly string[];
+	/** "" clears it. */
+	readonly preferredRepo?: string;
 }
 
 /** What the agents directory is narrowed to (`?expertise=` and `?repo=`); empty means no narrowing. */

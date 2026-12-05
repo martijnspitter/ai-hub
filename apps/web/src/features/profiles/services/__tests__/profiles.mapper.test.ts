@@ -11,6 +11,7 @@ const profile: AgentProfile = {
 	expertise: "Billing",
 	tags: ["api", "payments"],
 	repos: [],
+	preferredRepo: "",
 };
 
 describe("parseTags", () => {
@@ -26,6 +27,7 @@ describe("profileForm", () => {
 			description: "Backend",
 			expertise: "Billing",
 			tags: "api, payments",
+			preferredRepo: "",
 		});
 		expect(profileForm(profile, { tags: "api" }).tags).toBe("api");
 	});
@@ -35,6 +37,15 @@ describe("profileChange", () => {
 	it("is empty when nothing differs", () => {
 		expect(profileChange(profile, null)).toEqual({});
 		expect(profileChange(profile, { description: " Backend ", tags: "Payments, api" })).toEqual({});
+	});
+
+	it('holds a preferred repo that differs, and "" to clear one', () => {
+		expect(profileChange(profile, { preferredRepo: " github.com/acme/api " })).toEqual({
+			preferredRepo: "github.com/acme/api",
+		});
+		const prefers = { ...profile, preferredRepo: "github.com/acme/api" };
+		expect(profileChange(prefers, null)).toEqual({});
+		expect(profileChange(prefers, { preferredRepo: "" })).toEqual({ preferredRepo: "" });
 	});
 
 	it("holds only the fields that differ", () => {

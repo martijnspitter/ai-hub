@@ -28,6 +28,8 @@ export interface OpenThreadViewModel {
 	readonly id: string;
 	/** The first line of its first message; empty until that has loaded. */
 	readonly title: string;
+	/** The repo the thread works in; empty when it has none. */
+	readonly repo: string;
 	/** "Back to #dev": the back control below `lg`, where the thread takes the whole screen. */
 	readonly backLabel: string;
 	readonly status: "loading" | "ready" | "failed";

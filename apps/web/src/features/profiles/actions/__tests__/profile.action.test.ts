@@ -21,6 +21,15 @@ describe("profile.save", () => {
 		);
 	});
 
+	it("saves a preferred repo, and an emptied one", () => {
+		expect(
+			save?.command(contextOf(toProfileSaveContext({ preferredRepo: "github.com/acme/api" }))),
+		).toEqual(SetAgentProfileCommand({ change: { preferredRepo: "github.com/acme/api" } }));
+		expect(save?.command(contextOf(toProfileSaveContext({ preferredRepo: "" })))).toEqual(
+			SetAgentProfileCommand({ change: { preferredRepo: "" } }),
+		);
+	});
+
 	it("creates nothing when nothing changed", () => {
 		expect(save?.command(emptyActionContext)).toBeNull();
 	});

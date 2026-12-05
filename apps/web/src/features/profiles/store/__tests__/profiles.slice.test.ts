@@ -21,9 +21,10 @@ const profile: AgentProfile = {
 	expertise: "",
 	tags: [],
 	repos: ["github.com/acme/api"],
+	preferredRepo: "",
 };
 
-function updated(agentId: string, description: string): HubEvent {
+function updated(agentId: string, description: string, preferredRepo?: string): HubEvent {
 	return {
 		seq: 1,
 		id: "evt_1",
@@ -31,7 +32,13 @@ function updated(agentId: string, description: string): HubEvent {
 		occurred_at: "2026-12-01T10:05:00Z",
 		actor: bob,
 		subject: `agent:${agentId}`,
-		payload: { agent_id: agentId, description, expertise: "Billing", tags: ["api"] },
+		payload: {
+			agent_id: agentId,
+			description,
+			expertise: "Billing",
+			tags: ["api"],
+			...(preferredRepo ? { preferred_repo: preferredRepo } : {}),
+		},
 	};
 }
 
@@ -55,6 +62,16 @@ describe("profiles slice", () => {
 			expertise: "Billing",
 			tags: ["api"],
 		});
+	});
+
+	it("follows the preferred repo, and clears it when the event has none", () => {
+		const s = state(
+			agentProfileLoaded(profile),
+			eventsReceived([updated("agt_bob", "", "github.com/acme/api")]),
+		);
+		expect(selectAgentProfile(root(s), "agt_bob")?.preferredRepo).toBe("github.com/acme/api");
+		const cleared = profilesReducer(s, eventsReceived([updated("agt_bob", "")]));
+		expect(selectAgentProfile(root(cleared), "agt_bob")?.preferredRepo).toBe("");
 	});
 
 	it("ignores the profile of an agent it never read", () => {
