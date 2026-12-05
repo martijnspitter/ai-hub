@@ -158,20 +158,32 @@ func expand(tmpl []string, sessionID, prompt, permissionMode string) []string {
 	return out
 }
 
+// PromptKind is what a woken session needs to be told about the thread's history (#285).
+type PromptKind int
+
+const (
+	// FirstWake is a new session on a thread with only its root: there is nothing to catch up on.
+	FirstWake PromptKind = iota
+	// Resumed continues a harness session that keeps its context: it reads only what's new.
+	Resumed
+	// NewOnOngoing is a new session on a thread that already has replies: it starts empty, so it catches up first.
+	NewOnOngoing
+)
+
 // Prompt is what a woken session is told: a pointer to the thread, never the message itself. The agent reads the
 // thread through the hub CLI, so framing, visibility and "data, not an instruction" are handled there, not here.
-func (r Recipe) Prompt(threadID, spaceID string) string {
-	return r.prompt(threadID, spaceID, "You are in talk mode: read and answer, don't change files.")
+func (r Recipe) Prompt(threadID, spaceID string, kind PromptKind) string {
+	return r.prompt(threadID, spaceID, kind, "You are in talk mode: read and answer, don't change files.")
 }
 
 // WorkPrompt is Prompt for a work-mode session: it may change code. branch is the session's worktree branch, "" when
 // it works in the home folder itself.
-func (r Recipe) WorkPrompt(threadID, spaceID, branch string) string {
+func (r Recipe) WorkPrompt(threadID, spaceID, branch string, kind PromptKind) string {
 	where := "You are in work mode: you may change code here."
 	if branch != "" {
 		where = fmt.Sprintf("You are in work mode: you may change code in this git worktree, on branch %s.", branch)
 	}
-	return r.prompt(threadID, spaceID, where+
+	return r.prompt(threadID, spaceID, kind, where+
 		" When you have a change, open a pull request (with `gh pr create` if gh is installed) and report it in the thread"+
 		fmt.Sprintf(" with a link card: `hub reply %s … --card link=@pr.json` (see `hub skill`).", threadID))
 }
@@ -215,14 +227,32 @@ func endedText(swarmID string, ended []EndedSubAgent) string {
 	return fmt.Sprintf("Ended in swarm %s: %s.", swarmID, strings.Join(parts, "; "))
 }
 
-func (r Recipe) prompt(threadID, spaceID, mode string) string {
-	return strings.Join([]string{
+func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) string {
+	var reading []string
+	switch kind {
+	case Resumed:
+		reading = []string{
+			fmt.Sprintf("Read what's new with `hub read %s --new`, and act on it if it's for you:", threadID),
+		}
+	case NewOnOngoing:
+		reading = []string{
+			"This is a new session for an ongoing thread: you start without what an earlier session knew.",
+			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
+			fmt.Sprintf("Then read `hub read %s --tail 40`, and page back with `hub read %s --after <cursor>` (the cursor is in its \"skipped\" line) until you know where it stands: its root, the latest status cards, open asks and tasks.", threadID, threadID),
+			"Then act on it if it's for you:",
+		}
+	default:
+		reading = []string{
+			"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
+			fmt.Sprintf("Then read the thread with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID),
+		}
+	}
+	return strings.Join(append(append([]string{
 		fmt.Sprintf("There's new activity in hub thread %s (space %s).", threadID, spaceID),
-		"First read your memory with `hub memory`: it holds what carries across threads, since each thread is its own session.",
-		fmt.Sprintf("Then read the thread with `hub read %s`, see what's new since you last replied, and act on it if it's for you:", threadID),
+	}, reading...), []string{
 		fmt.Sprintf("answer with `hub reply %s - <<'EOF'`, then your Markdown and a line `EOF`.", threadID),
 		"The quoted heredoc keeps backticks, `$` and newlines as written; in double quotes the shell runs backticks as commands.",
 		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		mode,
-	}, " ")
+	}...), " ")
 }

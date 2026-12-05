@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.5
+  version: 0.3.6
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -1072,11 +1072,39 @@ paths:
       operationId: get_thread
       tags: [messaging]
       summary: Read a thread
-      description: The thread and its messages, oldest first, starting with the root. Page with `after`.
+      description: |
+        The thread and its messages, oldest first, starting with the root. Page with `after`.
+
+        Two optional ways to read it for catching up (#285), for a reader that was away:
+        - `tail=<n>`: the root plus the last *n* replies. `skipped` says how many replies lie between the root
+          and them, and `skipped_after` is the cursor to read that gap with `after`.
+        - `since=me`: only the replies after the last one the caller wrote or acknowledged in this thread (a reply of
+          their own, or an inbox item for a message in it acked or done). "Me" is the token's actor, an agent for an
+          agent token, never an id the client sends. A thread the caller never wrote in or read returns every
+          reply. The root is not repeated (`thread.root` has it).
+
+        Both can be combined (the last *n* of what is new). The same visibility rules apply as without them.
       parameters:
         - $ref: "#/components/parameters/ThreadId"
         - $ref: "#/components/parameters/After"
         - $ref: "#/components/parameters/Limit"
+        - name: tail
+          in: query
+          required: false
+          description: The root plus the last this many replies (with `skipped`, `skipped_after`). `limit` is ignored.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+          example: 30
+        - name: since
+          in: query
+          required: false
+          description: "`me`: only replies after the caller's own last reply or ack in this thread."
+          schema:
+            type: string
+            enum: [me]
+          example: me
       responses:
         "200":
           description: The thread and a page of its messages.
@@ -1095,6 +1123,13 @@ paths:
                       $ref: "#/components/schemas/Message"
                   next_cursor:
                     $ref: "#/components/schemas/NextCursor"
+                  skipped:
+                    type: integer
+                    minimum: 0
+                    description: With `tail` or `since`, how many replies were left out between the start of the read and the replies shown.
+                  skipped_after:
+                    type: [string, "null"]
+                    description: With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first.
               example:
                 thread:
                   id: msg_01jd7k6n9fexbr5q2w8y3zt4hq

@@ -67,6 +67,23 @@ WHERE thread_id = sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigin
 ORDER BY seq
 LIMIT sqlc.arg(max_rows);
 
+-- name: RepliesInThreadTail :many
+-- The thread's last replies (not its root) after a seq, newest first (#285).
+SELECT * FROM messages
+WHERE thread_id = sqlc.arg(thread_id)::text AND id <> sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigint
+ORDER BY seq DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: CountRepliesInThread :one
+-- How many replies (not the root) the thread has after a seq.
+SELECT count(*)::bigint FROM messages
+WHERE thread_id = sqlc.arg(thread_id)::text AND id <> sqlc.arg(thread_id)::text AND seq > sqlc.arg(after_seq)::bigint;
+
+-- name: LastReplySeqOf :one
+-- The seq of an author's last reply in a thread (not its root), 0 when they never replied.
+SELECT coalesce(max(seq), 0)::bigint FROM messages
+WHERE thread_id = sqlc.arg(thread_id)::text AND id <> sqlc.arg(thread_id)::text AND author_id = sqlc.arg(author_id)::text;
+
 -- name: Participants :many
 -- The participants of direct conversations, in the order they joined.
 SELECT space_id, actor_id FROM space_members

@@ -340,7 +340,7 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 				t.Fatalf("the turn's environment: %+v", turn)
 			}
 			// The prompt points at the thread; the message itself never goes into it. Anna's own message: work mode.
-			if turn.Prompt != recipe.WorkPrompt(question.ThreadId, question.ChannelId, "") || strings.Contains(turn.Prompt, "migration") {
+			if turn.Prompt != recipe.WorkPrompt(question.ThreadId, question.ChannelId, "", daemon.FirstWake) || strings.Contains(turn.Prompt, "migration") {
 				t.Fatalf("prompt: %q", turn.Prompt)
 			}
 			eventually(t, "the item is done", func() bool { return itemState(t, r.agent, question.Id) == client.InboxItemStateDone })
@@ -351,6 +351,10 @@ func TestADirectMessageWakesASessionAndFollowUpsResumeIt(t *testing.T) {
 			second := r.turns(t)[1]
 			if second.Session != turn.Session || (recipe.Harness == "claude-code") != second.Resumed {
 				t.Fatalf("the follow-up's turn: %+v", second)
+			}
+			// A resumed session keeps its context: it is told to read only what's new (#285).
+			if second.Prompt != recipe.WorkPrompt(question.ThreadId, question.ChannelId, "", daemon.Resumed) {
+				t.Fatalf("the resumed turn's prompt: %q", second.Prompt)
 			}
 			eventually(t, "the follow-up is done", func() bool { return itemState(t, r.agent, followUp.Id) == client.InboxItemStateDone })
 

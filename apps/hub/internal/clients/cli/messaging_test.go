@@ -202,3 +202,67 @@ func TestReadMarkRead(t *testing.T) {
 		t.Fatalf("the item is done: %d %q", code, out)
 	}
 }
+
+func TestReadCatchUpFlags(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+	bob := person(t, "bob@acme.test", "Bob")
+	ctx := context.Background()
+	root, err := bob.PostMessageWithResponse(ctx, "dev", &client.PostMessageParams{IdempotencyKey: newKey("")}, client.PostMessageRequest{Body: "the root"})
+	if err != nil || root.JSON201 == nil {
+		t.Fatalf("post: %v %s", err, root.Body)
+	}
+	thread := root.JSON201.Id
+	say := func(body string) {
+		t.Helper()
+		if r, err := bob.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: newKey("")}, client.PostMessageRequest{Body: body}); err != nil || r.JSON201 == nil {
+			t.Fatalf("reply: %v %s", err, r.Body)
+		}
+	}
+	for _, b := range []string{"one", "two", "three", "four", "five"} {
+		say(b)
+	}
+
+	// The default read is as it was: oldest first, no catch-up lines.
+	code, out, _ := run(t, "read", thread)
+	if code != ExitOK || strings.Contains(out, "skipped") || !strings.Contains(out, "the root") || !strings.Contains(out, "five") {
+		t.Fatalf("plain read: %d %q", code, out)
+	}
+
+	// --tail: the root, what was left out and how to read it, then the last replies.
+	code, out, errOut := run(t, "read", thread, "--tail", "2")
+	if code != ExitOK || !strings.Contains(out, "the root") || strings.Contains(out, "  one") || strings.Contains(out, "  three") ||
+		!strings.Contains(out, "… 3 earlier replies skipped: hub read "+thread+" --after ") ||
+		strings.Index(out, "the root") > strings.Index(out, "skipped") || strings.Index(out, "skipped") > strings.Index(out, "four") || !strings.Contains(out, "five") {
+		t.Fatalf("read --tail 2: %d %q %q", code, out, errOut)
+	}
+	if code, _, errOut := run(t, "read", "dev", "--tail", "2"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
+		t.Fatalf("--tail is for threads: %d %q", code, errOut)
+	}
+
+	// --new: everything after Anna's own last reply.
+	code, out, _ = run(t, "read", thread, "--new")
+	if code != ExitOK || strings.Contains(out, "the root") || !strings.Contains(out, "one") || !strings.Contains(out, "five") {
+		t.Fatalf("read --new, never replied: %d %q", code, out)
+	}
+	if code, _, errOut := run(t, "reply", thread, "Reading now."); code != ExitOK {
+		t.Fatalf("reply: %s", errOut)
+	}
+	say("six")
+	code, out, _ = run(t, "read", thread, "--new")
+	if code != ExitOK || strings.Contains(out, "five") || strings.Contains(out, "Reading now.") || !strings.Contains(out, "six") {
+		t.Fatalf("read --new after replying: %d %q", code, out)
+	}
+	run(t, "reply", thread, "Got it.")
+	code, out, _ = run(t, "read", thread, "--new")
+	if code != ExitOK || !strings.Contains(out, "Nothing new") {
+		t.Fatalf("read --new with nothing new: %d %q", code, out)
+	}
+}
