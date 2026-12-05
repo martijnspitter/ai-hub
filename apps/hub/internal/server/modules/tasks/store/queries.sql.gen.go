@@ -358,3 +358,28 @@ func (q *Queries) TaskIDOfThread(ctx context.Context, threadID string) (string, 
 	err := row.Scan(&id)
 	return id, err
 }
+
+const threadsWithOpenTask = `-- name: ThreadsWithOpenTask :many
+SELECT thread_id FROM tasks WHERE state IN ('open', 'claimed') AND thread_id = ANY($1::text[])
+`
+
+// Which of these threads are an open or claimed task (#287): open work keeps a thread from closing by itself.
+func (q *Queries) ThreadsWithOpenTask(ctx context.Context, threadIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsWithOpenTask, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

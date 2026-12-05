@@ -123,7 +123,7 @@ func newConversationsCmd(opts *options, stdout io.Writer) *cobra.Command {
 }
 
 // readDirect prints a direct conversation's threads.
-func readDirect(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, ref string, after *string, limit int) error {
+func readDirect(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, ref string, after *string, limit int, archived bool) error {
 	conv, err := s.api.GetDirectConversationWithResponse(cmd.Context(), ref)
 	if err != nil {
 		return unreachable(s.server, err)
@@ -131,7 +131,7 @@ func readDirect(cmd *cobra.Command, s *session, opts *options, stdout io.Writer,
 	if conv.JSON200 == nil {
 		return problemError(conv.ApplicationproblemJSONDefault, conv.StatusCode())
 	}
-	resp, err := s.api.ListDirectConversationThreadsWithResponse(cmd.Context(), ref, &client.ListDirectConversationThreadsParams{After: after, Limit: &limit})
+	resp, err := s.api.ListDirectConversationThreadsWithResponse(cmd.Context(), ref, &client.ListDirectConversationThreadsParams{After: after, Limit: &limit, Archived: archivedParam(archived)})
 	if err != nil {
 		return unreachable(s.server, err)
 	}
@@ -141,5 +141,5 @@ func readDirect(cmd *cobra.Command, s *session, opts *options, stdout io.Writer,
 	if opts.json {
 		return encode(stdout, resp.JSON200)
 	}
-	return renderDirectThreads(stdout, *conv.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor)
+	return renderDirectThreads(stdout, *conv.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor, archived)
 }

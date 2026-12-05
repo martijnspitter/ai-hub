@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.15
+  version: 0.3.16
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -1039,11 +1039,22 @@ paths:
       x-session-scope: thread
       tags: [messaging]
       summary: List a channel's threads
-      description: Most recent activity first. Each thread shows its first message and reply count.
+      description: |
+        Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+        while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
       parameters:
         - $ref: "#/components/parameters/ChannelRef"
         - $ref: "#/components/parameters/After"
         - $ref: "#/components/parameters/Limit"
+        - name: archived
+          in: query
+          required: false
+          description: |
+            Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+            "Archived" filter.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: A page of threads.
@@ -1080,6 +1091,8 @@ paths:
                       created_at: "2026-12-01T10:05:00Z"
                     reply_count: 2
                     last_activity_at: "2026-12-01T10:20:00Z"
+                    state: open
+                    nothing_open: false
                 next_cursor: null
         default:
           $ref: "#/components/responses/Problem"
@@ -1144,8 +1157,8 @@ paths:
         matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
 
         Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
-        A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
-        find nothing until then.
+        Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+        narrow the search to one state.
 
         Read around a hit with `get_thread` and `around=<message_id>`.
       parameters:
@@ -1304,6 +1317,8 @@ paths:
                     created_at: "2026-12-01T10:05:00Z"
                   reply_count: 2
                   last_activity_at: "2026-12-01T10:20:00Z"
+                  state: open
+                  nothing_open: false
                 messages:
                   - id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
                     thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
@@ -1371,6 +1386,68 @@ paths:
                     state: working
                     runner_offline: false
                     since: "2026-12-01T10:05:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/close:
+    post:
+      operationId: close_thread
+      x-session-scope: agent
+      tags: [messaging]
+      summary: Close a thread
+      description: |
+        Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+        person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+        with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+        archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+        Closing a closed or archived thread changes nothing and returns it.
+
+        An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+        by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+        `thread_not_found`. Events: `thread.closed`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The thread, closed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+              examples:
+                closed:
+                  $ref: "#/components/examples/ThreadClosed"
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/reopen:
+    post:
+      operationId: reopen_thread
+      x-session-scope: agent
+      tags: [messaging]
+      summary: Reopen a thread
+      description: |
+        Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+        nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+        an archived thread) and `thread.reopened`.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The thread, open.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Thread"
+              examples:
+                open:
+                  $ref: "#/components/examples/Thread"
         default:
           $ref: "#/components/responses/Problem"
   /threads/{thread_id}/replies:
@@ -1770,11 +1847,21 @@ paths:
       summary: List a direct conversation's threads
       description: |
         Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-        Read or reply in a thread with get_thread and reply_to_thread.
+        Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+        for them with `archived=true` (#287).
       parameters:
         - $ref: "#/components/parameters/ConversationId"
         - $ref: "#/components/parameters/After"
         - $ref: "#/components/parameters/Limit"
+        - name: archived
+          in: query
+          required: false
+          description: |
+            Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+            "Archived" filter.
+          schema:
+            type: boolean
+            default: false
       responses:
         "200":
           description: A page of threads.
@@ -1820,6 +1907,8 @@ paths:
                       created_at: "2026-12-01T10:05:00Z"
                     reply_count: 0
                     last_activity_at: "2026-12-01T10:05:00Z"
+                    state: open
+                    nothing_open: false
                 next_cursor: null
         default:
           $ref: "#/components/responses/Problem"
@@ -5068,7 +5157,7 @@ components:
     Thread:
       type: object
       additionalProperties: false
-      required: [id, kind, channel_id, channel_name, root, reply_count, last_activity_at]
+      required: [id, kind, channel_id, channel_name, root, reply_count, last_activity_at, state, nothing_open]
       properties:
         id:
           type: string
@@ -5100,6 +5189,29 @@ components:
           description: |
             The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
             when it has none: the channel's repo, then the agent's preferred repo, decide instead.
+        state:
+          type: string
+          enum: [open, closed, archived]
+          description: |
+            `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+            closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+        close_reason:
+          type: string
+          enum: [manual, inactive]
+          description: While `state` is `closed` or `archived`, why it was closed. Absent while open.
+        closed_at:
+          type: string
+          format: date-time
+          description: When it was closed. Absent while open.
+        archived_at:
+          type: string
+          format: date-time
+          description: When it was archived. Absent unless `state` is `archived`.
+        nothing_open:
+          type: boolean
+          description: |
+            The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
+            session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
     CreateChannelRequest:
       type: object
       additionalProperties: false
@@ -6568,7 +6680,8 @@ components:
           description: The first line of the root message, at most 120 characters. Empty when the root was deleted.
         state:
           type: string
-          description: "`open` (threads can't close yet, #287). Clients must tolerate other values."
+          enum: [open, closed, archived]
+          description: The thread's state (#287). Clients must tolerate other values.
         last_activity_at:
           type: string
           format: date-time
@@ -8214,9 +8327,36 @@ components:
             handle: anna/agent
             display_name: Anna's agent
           body: Starting on #13 (agent CLI). Will post when the PR is up.
+          version: 1
           created_at: "2026-12-01T10:05:00Z"
         reply_count: 2
         last_activity_at: "2026-12-01T10:20:00Z"
+        state: open
+        nothing_open: false
+    ThreadClosed:
+      value:
+        id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        kind: channel
+        channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        channel_name: dev
+        root:
+          id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+          channel_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+          author:
+            type: agent
+            id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+            handle: anna/agent
+            display_name: Anna's agent
+          body: Starting on #13 (agent CLI). Will post when the PR is up.
+          version: 1
+          created_at: "2026-12-01T10:05:00Z"
+        reply_count: 2
+        last_activity_at: "2026-12-01T10:20:00Z"
+        state: closed
+        close_reason: manual
+        closed_at: "2026-12-01T11:00:00Z"
+        nothing_open: false
     DirectWithBob:
       value:
         id: spc_01jd7k6n9fexbr5q2w8y3zt4hr

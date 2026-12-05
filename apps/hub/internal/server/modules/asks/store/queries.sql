@@ -135,3 +135,7 @@ WHERE w.agent_id = $1 AND w.thread_id = $2 AND w.item_id = ANY(sqlc.arg(item_ids
        OR (w.decision = 'ask_owner' AND a.state = 'answered' AND a.answer IN ('approve', 'approve_talk', 'approve_thread')))
 ORDER BY w.created_at DESC, w.id DESC
 LIMIT 400;
+
+-- name: ThreadsWithOpenAsk :many
+-- Which of these threads have an open ask (#287): an open ask keeps a thread from closing by itself.
+SELECT DISTINCT thread_id FROM asks WHERE state = 'open' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);

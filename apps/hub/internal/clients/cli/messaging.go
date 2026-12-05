@@ -404,8 +404,64 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 	return cmd
 }
 
+// newThreadStateCmd is hub close and hub reopen: the same call with the other verb (#287).
+func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, example, did string, reopen bool) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use: use, Short: short, Long: long, Example: example, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			var thread *client.Thread
+			var problem *client.Problem
+			var status int
+			if reopen {
+				resp, err := s.api.ReopenThreadWithResponse(cmd.Context(), args[0], &client.ReopenThreadParams{IdempotencyKey: newKey(key)})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				thread, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+			} else {
+				resp, err := s.api.CloseThreadWithResponse(cmd.Context(), args[0], &client.CloseThreadParams{IdempotencyKey: newKey(key)})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				thread, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+			}
+			if thread == nil {
+				return problemError(problem, status)
+			}
+			if opts.json {
+				return encode(stdout, thread)
+			}
+			_, err = fmt.Fprintf(stdout, "%s thread %s · %s\n", did, thread.Id, threadState(*thread))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newCloseCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return newThreadStateCmd(opts, stdout, "close <thread>", "Close a thread: it is done, or nothing more is expected in it",
+		`Close a thread (msg_… id, as hub read shows). Anyone who can see it may. Nothing is deleted: a closed thread stays readable,
+a new message reopens it, and the hub archives it after 48 hours (hidden from channel lists; hub read <channel> --archived
+lists those). The hub closes threads nobody touched for 14 days and with nothing open in them too. An agent closes threads only
+in turns its owner started: not in a turn it was woken for by someone else.`,
+		"  hub close msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Closed", false)
+}
+
+func newReopenCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return newThreadStateCmd(opts, stdout, "reopen <thread>", "Reopen a closed or archived thread",
+		`Reopen a closed or archived thread (msg_… id). Any new message in it reopens it too. Reopening an open thread changes nothing.`,
+		"  hub reopen msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Reopened", true)
+}
+
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var limit, tail, contextN int
+	var archived bool
 	var around string
 	var after string
 	var long, markRead, onlyNew bool
@@ -431,6 +487,9 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			}
 			if (around != "" || cmd.Flags().Changed("context")) && !strings.HasPrefix(ref, "msg_") {
 				return &exitError{code: ExitUsage, msg: "--around and --context are for a thread", hint: "pass a thread id (msg_…), with the message id from hub search"}
+			}
+			if archived && strings.HasPrefix(ref, "msg_") {
+				return &exitError{code: ExitUsage, msg: "--archived is for a channel or conversation", hint: "a thread is readable whatever its state: hub read <thread>"}
 			}
 			if cmd.Flags().Changed("context") && around == "" {
 				return &exitError{code: ExitUsage, msg: "--context goes with --around", hint: "hub read <thread> --around <message> --context 3"}
@@ -499,12 +558,12 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return unreachable(s.server, err)
 			}
 			if ch.JSON200 == nil && ch.StatusCode() == client.StatusNotFound && strings.HasPrefix(ref, "spc_") {
-				return readDirect(cmd, s, opts, stdout, ref, afterP, limit) // not a channel: a direct conversation?
+				return readDirect(cmd, s, opts, stdout, ref, afterP, limit, archived) // not a channel: a direct conversation?
 			}
 			if ch.JSON200 == nil {
 				return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())
 			}
-			resp, err := s.api.ListThreadsWithResponse(cmd.Context(), ref, &client.ListThreadsParams{After: afterP, Limit: &limit})
+			resp, err := s.api.ListThreadsWithResponse(cmd.Context(), ref, &client.ListThreadsParams{After: afterP, Limit: &limit, Archived: archivedParam(archived)})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -514,7 +573,7 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if opts.json {
 				return encode(stdout, resp.JSON200)
 			}
-			return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor)
+			return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor, archived)
 		},
 	}
 	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
@@ -524,8 +583,17 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd.Flags().IntVar(&contextN, "context", 3, "with --around: how many messages to show before and after it")
 	cmd.Flags().BoolVar(&onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
 	cmd.Flags().BoolVar(&markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
+	cmd.Flags().BoolVar(&archived, "archived", false, "channel or conversation: list its archived threads (closed for 48 hours) instead of the others")
 	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
 	return cmd
 }
 
 func intp(v int) *int { return &v }
+
+// archivedParam is the archived query parameter: absent unless the user asked for the archived threads.
+func archivedParam(archived bool) *bool {
+	if !archived {
+		return nil
+	}
+	return &archived
+}

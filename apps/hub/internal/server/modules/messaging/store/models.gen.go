@@ -47,4 +47,9 @@ type Thread struct {
 	LastActivityAt time.Time
 	LastSeq        int64
 	Repo           string
+	State          string
+	CloseReason    string
+	ClosedAt       *time.Time
+	ArchivedAt     *time.Time
+	ReopenedAt     *time.Time
 }

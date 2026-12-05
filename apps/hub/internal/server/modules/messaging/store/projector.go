@@ -112,6 +112,30 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt, LastSeq: e.Seq})
+	case domain.TypeThreadClosed:
+		var ev domain.ThreadClosed
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.CloseThread(ctx, CloseThreadParams{ID: ev.ThreadID, Reason: ev.Reason, ClosedAt: e.OccurredAt})
+	case domain.TypeThreadReopened:
+		var ev domain.ThreadReopened
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.ReopenThread(ctx, ReopenThreadParams{ID: ev.ThreadID, ReopenedAt: e.OccurredAt})
+	case domain.TypeThreadArchived:
+		var ev domain.ThreadArchived
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.ArchiveThread(ctx, ArchiveThreadParams{ID: ev.ThreadID, ArchivedAt: e.OccurredAt})
+	case domain.TypeThreadUnarchived:
+		var ev domain.ThreadUnarchived
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.UnarchiveThread(ctx, ev.ThreadID)
 	case domain.TypeMessageEdited:
 		var ev domain.MessageEdited
 		if err := e.Decode(&ev); err != nil {

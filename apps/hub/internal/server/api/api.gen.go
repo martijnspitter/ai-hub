@@ -586,6 +586,27 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for SearchHitState.
+const (
+	SearchHitStateArchived SearchHitState = "archived"
+	SearchHitStateClosed   SearchHitState = "closed"
+	SearchHitStateOpen     SearchHitState = "open"
+)
+
+// Valid indicates whether the value is a known member of the SearchHitState enum.
+func (e SearchHitState) Valid() bool {
+	switch e {
+	case SearchHitStateArchived:
+		return true
+	case SearchHitStateClosed:
+		return true
+	case SearchHitStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SessionTokenResponseScope.
 const (
 	SessionTokenScopeAgent  SessionTokenResponseScope = "agent"
@@ -793,6 +814,24 @@ func (e TaskState) Valid() bool {
 	}
 }
 
+// Defines values for ThreadCloseReason.
+const (
+	Inactive ThreadCloseReason = "inactive"
+	Manual   ThreadCloseReason = "manual"
+)
+
+// Valid indicates whether the value is a known member of the ThreadCloseReason enum.
+func (e ThreadCloseReason) Valid() bool {
+	switch e {
+	case Inactive:
+		return true
+	case Manual:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadKind.
 const (
 	ThreadKindChannel ThreadKind = "channel"
@@ -808,6 +847,27 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindDirect:
 		return true
 	case ThreadKindSwarm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadState.
+const (
+	ThreadStateArchived ThreadState = "archived"
+	ThreadStateClosed   ThreadState = "closed"
+	ThreadStateOpen     ThreadState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadState enum.
+func (e ThreadState) Valid() bool {
+	switch e {
+	case ThreadStateArchived:
+		return true
+	case ThreadStateClosed:
+		return true
+	case ThreadStateOpen:
 		return true
 	default:
 		return false
@@ -2375,8 +2435,8 @@ type SearchHit struct {
 		Name *string `json:"name,omitempty"`
 	} `json:"space"`
 
-	// State `open` (threads can't close yet, #287). Clients must tolerate other values.
-	State string `json:"state"`
+	// State The thread's state (#287). Clients must tolerate other values.
+	State SearchHitState `json:"state"`
 
 	// ThreadId The thread (its root message's id). Read it with `get_thread`.
 	ThreadId string `json:"thread_id"`
@@ -2384,6 +2444,9 @@ type SearchHit struct {
 	// Title The first line of the root message, at most 120 characters. Empty when the root was deleted.
 	Title string `json:"title"`
 }
+
+// SearchHitState The thread's state (#287). Clients must tolerate other values.
+type SearchHitState string
 
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
@@ -2741,11 +2804,20 @@ type TaskState string
 
 // Thread defines model for Thread.
 type Thread struct {
+	// ArchivedAt When it was archived. Absent unless `state` is `archived`.
+	ArchivedAt *time.Time `json:"archived_at,omitempty"`
+
 	// ChannelId The space (`spc_…`) the thread is in, a channel or a direct conversation.
 	ChannelId string `json:"channel_id"`
 
 	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
+
+	// CloseReason While `state` is `closed` or `archived`, why it was closed. Absent while open.
+	CloseReason *ThreadCloseReason `json:"close_reason,omitempty"`
+
+	// ClosedAt When it was closed. Absent while open.
+	ClosedAt *time.Time `json:"closed_at,omitempty"`
 
 	// Id The root message's id.
 	Id string `json:"id"`
@@ -2753,6 +2825,10 @@ type Thread struct {
 	// Kind Whether the thread is in a channel, a direct conversation or a swarm channel.
 	Kind           ThreadKind `json:"kind"`
 	LastActivityAt time.Time  `json:"last_activity_at"`
+
+	// NothingOpen The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
+	// session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
+	NothingOpen bool `json:"nothing_open"`
 
 	// Participants Direct conversations only. Who is in the conversation.
 	Participants *[]Actor `json:"participants,omitempty"`
@@ -2762,10 +2838,21 @@ type Thread struct {
 	// when it has none: the channel's repo, then the agent's preferred repo, decide instead.
 	Repo *string `json:"repo,omitempty"`
 	Root Message `json:"root"`
+
+	// State `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+	// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+	State ThreadState `json:"state"`
 }
+
+// ThreadCloseReason While `state` is `closed` or `archived`, why it was closed. Absent while open.
+type ThreadCloseReason string
 
 // ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
+
+// ThreadState `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+// closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+type ThreadState string
 
 // ThreadRead defines model for ThreadRead.
 type ThreadRead struct {
@@ -3542,6 +3629,10 @@ type ListThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+	// "Archived" filter.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
 
 // ListDirectConversationsParams defines parameters for ListDirectConversations.
@@ -3599,6 +3690,10 @@ type ListDirectConversationThreadsParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Archived Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+	// "Archived" filter.
+	Archived *bool `form:"archived,omitempty" json:"archived,omitempty"`
 }
 
 // StreamEventsParams defines parameters for StreamEvents.
@@ -4407,8 +4502,42 @@ type GetThreadParams struct {
 // GetThreadParamsSince defines parameters for GetThread.
 type GetThreadParamsSince string
 
+// CloseThreadParams defines parameters for CloseThread.
+type CloseThreadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// ReopenThreadParams defines parameters for ReopenThread.
+type ReopenThreadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 
@@ -5277,9 +5406,15 @@ type ServerInterface interface {
 	// GetThreadActivity What agents are doing in a thread
 	// (GET /threads/{thread_id}/activity)
 	GetThreadActivity(w http.ResponseWriter, r *http.Request, threadId ThreadId)
+	// CloseThread Close a thread
+	// (POST /threads/{thread_id}/close)
+	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
+	// ReopenThread Reopen a thread
+	// (POST /threads/{thread_id}/reopen)
+	ReopenThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ReopenThreadParams)
 	// ReplyToThread Reply in a thread
 	// (POST /threads/{thread_id}/replies)
 	ReplyToThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ReplyToThreadParams)
@@ -7492,6 +7627,19 @@ func (siw *ServerInterfaceWrapper) ListThreads(w http.ResponseWriter, r *http.Re
 		return
 	}
 
+	// ------------- Optional query parameter "archived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archived", r.URL.Query(), &params.Archived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archived"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archived", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListThreads(w, r, channel, params)
 	}))
@@ -7847,6 +7995,19 @@ func (siw *ServerInterfaceWrapper) ListDirectConversationThreads(w http.Response
 			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
 		} else {
 			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "archived" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "archived", r.URL.Query(), &params.Archived, runtime.BindQueryParameterOptions{Type: "boolean", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "archived"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "archived", Err: err})
 		}
 		return
 	}
@@ -13031,6 +13192,117 @@ func (siw *ServerInterfaceWrapper) GetThreadActivity(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// CloseThread operation middleware
+func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params CloseThreadParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CloseThread(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkThreadRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http.Request) {
 
@@ -13133,6 +13405,117 @@ func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.MarkThreadRead(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ReopenThread operation middleware
+func (siw *ServerInterfaceWrapper) ReopenThread(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReopenThreadParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReopenThread(w, r, threadId, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13730,6 +14113,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/close", wrapper.CloseThread)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/reopen", wrapper.ReopenThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
@@ -18167,6 +18552,46 @@ func (response GetThreadActivitydefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type CloseThreadRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   CloseThreadParams
+}
+
+type CloseThreadResponseObject interface {
+	VisitCloseThreadResponse(w http.ResponseWriter) error
+}
+
+type CloseThread200JSONResponse Thread
+
+func (response CloseThread200JSONResponse) VisitCloseThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CloseThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CloseThreaddefaultApplicationProblemPlusJSONResponse) VisitCloseThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkThreadReadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   MarkThreadReadParams
@@ -18197,6 +18622,46 @@ type MarkThreadReaddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response MarkThreadReaddefaultApplicationProblemPlusJSONResponse) VisitMarkThreadReadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenThreadRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   ReopenThreadParams
+}
+
+type ReopenThreadResponseObject interface {
+	VisitReopenThreadResponse(w http.ResponseWriter) error
+}
+
+type ReopenThread200JSONResponse Thread
+
+func (response ReopenThread200JSONResponse) VisitReopenThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ReopenThreaddefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReopenThreaddefaultApplicationProblemPlusJSONResponse) VisitReopenThreadResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -18728,9 +19193,15 @@ type StrictServerInterface interface {
 	// GetThreadActivity What agents are doing in a thread
 	// (GET /threads/{thread_id}/activity)
 	GetThreadActivity(ctx context.Context, request GetThreadActivityRequestObject) (GetThreadActivityResponseObject, error)
+	// CloseThread Close a thread
+	// (POST /threads/{thread_id}/close)
+	CloseThread(ctx context.Context, request CloseThreadRequestObject) (CloseThreadResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
+	// ReopenThread Reopen a thread
+	// (POST /threads/{thread_id}/reopen)
+	ReopenThread(ctx context.Context, request ReopenThreadRequestObject) (ReopenThreadResponseObject, error)
 	// ReplyToThread Reply in a thread
 	// (POST /threads/{thread_id}/replies)
 	ReplyToThread(ctx context.Context, request ReplyToThreadRequestObject) (ReplyToThreadResponseObject, error)
@@ -21815,6 +22286,33 @@ func (sh *strictHandler) GetThreadActivity(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// CloseThread operation middleware
+func (sh *strictHandler) CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams) {
+	var request CloseThreadRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CloseThread(ctx, request.(CloseThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CloseThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CloseThreadResponseObject); ok {
+		if err := validResponse.VisitCloseThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // MarkThreadRead operation middleware
 func (sh *strictHandler) MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams) {
 	var request MarkThreadReadRequestObject
@@ -21842,6 +22340,33 @@ func (sh *strictHandler) MarkThreadRead(w http.ResponseWriter, r *http.Request, 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(MarkThreadReadResponseObject); ok {
 		if err := validResponse.VisitMarkThreadReadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ReopenThread operation middleware
+func (sh *strictHandler) ReopenThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ReopenThreadParams) {
+	var request ReopenThreadRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReopenThread(ctx, request.(ReopenThreadRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReopenThread")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReopenThreadResponseObject); ok {
+		if err := validResponse.VisitReopenThreadResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
