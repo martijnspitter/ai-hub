@@ -247,7 +247,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 		tokenFile: tokenFile,
-		usage: &usage,
+		usage:     &usage,
 	})
 	d.reportUsage(s.Id, "", usage, log)
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
