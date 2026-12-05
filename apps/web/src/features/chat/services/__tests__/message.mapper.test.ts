@@ -53,6 +53,12 @@ describe("toMessageViewModel", () => {
 				via: { harness: "pi", mode: "talk", label: "#94 agent tokens" },
 			}).provenance,
 		).toBe("pi · talk mode · #94 agent tokens");
+		expect(
+			toMessageViewModel({
+				...message(anna),
+				via: { harness: "pi", mode: "talk", session_id: "ses_01jd7k6n9fexbr5q2w8y3zt4hs" },
+			}).provenance,
+		).toBe("pi · talk mode · session 3zt4hs");
 		expect(toMessageViewModel({ ...message(anna), via: null }).provenance).toBe("");
 	});
 

@@ -68,12 +68,12 @@ type sessionToken struct {
 // openSessionToken mints the session's token for the turn (the items it runs for, or the swarm of a lead wake; a
 // sub-agent's names neither), writes it to the session's own file and keeps it fresh until close. A hub refusal comes
 // back as a *mintError.
-func (d *Daemon) openSessionToken(ctx context.Context, sessionID string, itemIDs []string, swarmID string) (*sessionToken, error) {
+func (d *Daemon) openSessionToken(ctx context.Context, sessionID string, itemIDs []string, swarmID, label string) (*sessionToken, error) {
 	file, err := d.tokenFileFor(sessionID)
 	if err != nil {
 		return nil, err
 	}
-	t := &sessionToken{d: d, file: file, req: client.CreateSessionTokenRequest{SessionId: sessionID, SwarmId: optional(swarmID)}}
+	t := &sessionToken{d: d, file: file, req: client.CreateSessionTokenRequest{SessionId: sessionID, SwarmId: optional(swarmID), Label: optional(label)}}
 	if len(itemIDs) > 0 {
 		t.req.ItemIds = &itemIDs
 	}

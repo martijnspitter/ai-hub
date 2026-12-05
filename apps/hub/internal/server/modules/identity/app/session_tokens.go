@@ -53,7 +53,7 @@ func (s *Service) IssueSessionToken(ctx context.Context, tx pgx.Tx, spec auth.Se
 	err = q.InsertSessionToken(ctx, store.InsertSessionTokenParams{
 		ID: out.ID, UserID: spec.UserID, AgentID: &spec.AgentID, RunnerID: &spec.RunnerID, TokenHash: hash, Name: spec.Name,
 		ExpiresAt: out.ExpiresAt, Scope: &scope, ThreadID: &spec.ThreadID, TriggerActorID: optional(first), Mode: &mode,
-		SessionID: &spec.Ref.SessionID, TriggerActorIds: spec.TriggerIDs, SwarmID: optional(spec.SwarmID), CreatedAt: s.clock.Now(),
+		SessionID: &spec.Ref.SessionID, TriggerActorIds: spec.TriggerIDs, SwarmID: optional(spec.SwarmID), Harness: optional(spec.Harness), Repo: optional(spec.Repo), Label: optional(spec.Label), CreatedAt: s.clock.Now(),
 	})
 	if err != nil {
 		return auth.IssuedSessionToken{}, fmt.Errorf("store session token: %w", err)

@@ -194,7 +194,7 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	var subToken *sessionToken
 	if d.usesSessionTokens() {
 		// A sub-agent's token is `brief`: its brief thread and tasks. It needs no items.
-		tok, terr := d.openSessionToken(runCtx, c.session.Id, nil, "")
+		tok, terr := d.openSessionToken(runCtx, c.session.Id, nil, "", label)
 		if terr != nil {
 			stopRenewing()
 			d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)

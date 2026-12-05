@@ -86,7 +86,7 @@ behind keeps working.
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
-  can see): the rest of slice #290 (#276–#277: `via` and `whoami`, scope asks). This is the
+  can see): the rest of slice #290 (#277: scope asks; #276 landed: `via` and `whoami` come from the token, headers are ignored for a session token). This is the
   precondition for search and for isolation that relies on the hub.
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
