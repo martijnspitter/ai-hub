@@ -13,6 +13,7 @@ import type { OpenThreadViewModel } from "../types/thread.types";
 import type { ComposerProps } from "../use-cases/use-composer.use-case";
 import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
+import { NotifyMenuView } from "./notify-menu.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
 
@@ -33,6 +34,8 @@ export function ThreadView({
 	onToggleList,
 	onClose,
 	onReopen,
+	onToggleMute,
+	onToggleFollow,
 }: {
 	thread: OpenThreadViewModel;
 	link: SpaceLink;
@@ -46,13 +49,15 @@ export function ThreadView({
 	onToggleList: () => void;
 	onClose: () => void;
 	onReopen: () => void;
+	onToggleMute: () => void;
+	onToggleFollow: () => void;
 }) {
 	return (
 		<section
 			aria-label={translate("thread.title.panel")}
 			className="flex min-h-0 min-w-0 flex-1 flex-col"
 		>
-			<header className="flex items-center gap-2 border-line border-b px-4 py-2 lg:px-6">
+			<header className="flex flex-wrap items-center gap-x-2 gap-y-1 border-line border-b px-4 py-2 lg:px-6">
 				<SpaceLinkView
 					link={link}
 					className="shrink-0 rounded-control px-2 py-1 text-accent-strong text-sm hover:bg-hover lg:hidden"
@@ -68,7 +73,7 @@ export function ThreadView({
 				>
 					{thread.listHidden ? translate("thread.list.show") : translate("thread.list.hide")}
 				</Button>
-				<h2 className="min-w-0 flex-1 truncate font-semibold">{thread.title}</h2>
+				<h2 className="min-w-32 flex-1 truncate font-semibold">{thread.title}</h2>
 				{thread.state !== "open" && (
 					<Badge tone="neutral" title={thread.stateHint}>
 						{thread.stateLabel}
@@ -86,6 +91,11 @@ export function ThreadView({
 				>
 					{translate("panel.toggle")}
 				</CommandLink>
+				<NotifyMenuView
+					notify={thread.notify}
+					onToggleMute={onToggleMute}
+					onToggleFollow={onToggleFollow}
+				/>
 				<ThreadTaskView threadId={thread.id} />
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				{thread.state === "open" ? (

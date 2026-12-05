@@ -26,6 +26,8 @@ function run(
 		listThreads,
 		listOlderThreads,
 		listArchivedThreads,
+		setChannelNotify: unused,
+		setThreadNotify: unused,
 		closeThread: unused,
 		reopenThread: unused,
 		getThread: unused,

@@ -38,6 +38,7 @@ import {
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
+import { toNotifyViewModel } from "../services/notify.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import {
@@ -203,6 +204,10 @@ export function useChat(
 				suggestClose: thread.thread?.state === "open" && thread.thread.nothingOpen,
 				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
+				notify: toNotifyViewModel(thread.thread?.notify, translate("notify.thread"), {
+					mute: "m",
+					follow: "f",
+				}),
 				listHidden,
 				focusedMessageId: messageId,
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
@@ -313,6 +318,23 @@ export function useChat(
 	const reopenThread = () =>
 		threadId && void actions.runById("thread.reopen", contextOf({ threadId, threadState }));
 
+	// Mute and follow (#295) are toggles: the hub decides what a mode means, the setting arrives as `thread.notify_set`.
+	const threadNotify = thread.thread?.notify ?? "normal";
+	const toggleThreadMute = () =>
+		threadId && void actions.runById("thread.toggleMute", contextOf({ threadId, threadNotify }));
+	const toggleThreadFollow = () =>
+		threadId && void actions.runById("thread.toggleFollow", contextOf({ threadId, threadNotify }));
+	const channelNotify = channel?.notify ?? "normal";
+	const toggleChannelMute = () =>
+		channel &&
+		void actions.runById("channel.toggleMute", contextOf({ channelId: channel.id, channelNotify }));
+	const toggleChannelFollow = () =>
+		channel &&
+		void actions.runById(
+			"channel.toggleFollow",
+			contextOf({ channelId: channel.id, channelNotify }),
+		);
+
 	const toggleThreadList = () =>
 		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
 
@@ -329,6 +351,15 @@ export function useChat(
 			selectedId: list.selectedId,
 			isEmpty: timeline.length === 0,
 			archived: showArchived,
+			channelId: channel?.id ?? "",
+			channelNotifyMode: channelNotify,
+			channelNotify: channel
+				? toNotifyViewModel(
+						channel.notify,
+						translate("channels.name", { name: channel.name }),
+						null,
+					)
+				: null,
 			older:
 				showArchived || typeof olderCursor !== "string"
 					? ("none" as const)
@@ -360,6 +391,10 @@ export function useChat(
 			onToggleThreadList: toggleThreadList,
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,
+			onToggleThreadMute: toggleThreadMute,
+			onToggleThreadFollow: toggleThreadFollow,
+			onToggleChannelMute: toggleChannelMute,
+			onToggleChannelFollow: toggleChannelFollow,
 		},
 	};
 }
