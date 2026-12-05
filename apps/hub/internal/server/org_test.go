@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/google/googletest"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
@@ -211,5 +212,44 @@ func TestTheEnvironmentsAllowListWins(t *testing.T) {
 	s, _ := anna.GetOrgSettingsWithResponse(ctx)
 	if s.JSON200 == nil || s.JSON200.AllowListSource != client.Env || !slices.Equal(s.JSON200.Domains, []string{"acme.test"}) || s.JSON200.NameSource != client.Database {
 		t.Fatalf("get_org_settings: %s", s.Body)
+	}
+}
+
+// ADR-0035 decisions 7 and 9: the allow-list (emails included) never reaches a member; the name is public.
+func TestMembersNeverReceiveTheAllowListOnTheStream(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false) // first person: admin
+	bobToken := devToken(t, base, "bob@acme.test", "Bob")
+
+	_, frames := openStream(t, ctx, base, bobToken, "?after=0", "")
+
+	if r := orgChange(anna, `"0"`, client.SetOrgRequest{Emails: &[]string{"carol@partner.test", "anna@acme.test"}}); r.JSON200 == nil {
+		t.Fatalf("allow-list: %d %s", r.StatusCode(), r.Body)
+	}
+	if r := orgChange(anna, `"1"`, client.SetOrgRequest{Name: ptr("Acme")}); r.JSON200 == nil {
+		t.Fatalf("name: %d %s", r.StatusCode(), r.Body)
+	}
+	for {
+		select {
+		case f, ok := <-frames:
+			if !ok {
+				t.Fatal("stream closed before org.named")
+			}
+			switch f.data.Type {
+			case "org.allow_list_changed":
+				t.Fatalf("a member's stream carried the allow-list: %+v", f.data)
+			case "org.named":
+				// Admins still see the change in the audit log.
+				al, _ := anna.ListAuditLogWithResponse(ctx, &client.ListAuditLogParams{})
+				if al.JSON200 == nil || !strings.Contains(string(al.Body), "org.allow_list_changed") {
+					t.Fatalf("audit log: %s", al.Body)
+				}
+				return
+			}
+		case <-ctx.Done():
+			t.Fatal("timed out waiting for org.named")
+		}
 	}
 }
