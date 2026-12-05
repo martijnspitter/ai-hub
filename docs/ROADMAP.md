@@ -161,7 +161,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 ### D3 · Onboarding (in progress)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,
 the Get started checklist) done (#260). Left, each starting with an ADR:
-- S2: the Org name and a web-editable allow-list (#261);
+- S2: the Org name and a web-editable allow-list (#261, ADR-0035 accepted): server, API and CLI done (S2a/S2b: `get_org`, `get_org_settings`, `set_org`, `hub admin org [set]`, env wins per setting, lock-out guards, audited); the web part (S2c) is next;
 - S3: invite links (#262);
 - S4: the `/setup` wizard (#263).
 

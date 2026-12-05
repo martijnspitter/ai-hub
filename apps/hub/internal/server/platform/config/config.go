@@ -56,7 +56,8 @@ type Auth struct {
 	// DevLogin forces dev login on or off in dev mode (HUB_DEV_LOGIN). Nil means: on unless Google is configured.
 	DevLogin *bool  `yaml:"dev_login"`
 	Google   Google `yaml:"google"`
-	// AllowedDomains admits people whose email domain or Google Workspace domain (`hd`) is listed, e.g. acme.test.
+	// AllowedDomains (and AllowedEmails) are the environment's allow-list: when either is set it wins over the list an
+	// admin keeps in the database (ADR-0035) and that list is read-only. AllowedDomains admits people whose email domain or Google Workspace domain (`hd`) is listed, e.g. acme.test.
 	AllowedDomains []string `yaml:"allowed_domains"`
 	// AllowedEmails admits these people, whatever their domain. With both lists empty, any Google account may join
 	// (allowed in dev mode only).
