@@ -911,6 +911,62 @@ export interface paths {
         patch: operations["edit_message"];
         trace?: never;
     };
+    "/messages/{message_id}/reactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * React to a message
+         * @description Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+         *     "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+         *     "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+         *     `reaction.added` event, which the event stream delivers so clients update the message where it is.
+         *
+         *     **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+         *     (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+         *     ("Bob is confused by your agent's message"), unless they are the one who reacted.
+         *
+         *     Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+         *     `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+         *     `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+         *     The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+         */
+        post: operations["add_reaction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/messages/{message_id}/reactions/{emoji}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove your reaction
+         * @description Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+         *     nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+         *     inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+         *     (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+         *     An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+         */
+        delete: operations["remove_reaction"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/conversations": {
         parameters: {
             query?: never;
@@ -2643,6 +2699,11 @@ export interface components {
              * @description When the message was last edited; absent until it is.
              */
             edited_at?: string;
+            /**
+             * @description Who reacted with what (add_reaction, #300), in the order each emoji was first used. Omitted when there are none
+             *     and on deleted messages.
+             */
+            reactions?: components["schemas"]["Reaction"][];
         };
         Thread: {
             /** @description The root message's id. */
@@ -2771,6 +2832,22 @@ export interface components {
              *     403 `person_only`. Leave it out to reply without answering.
              */
             answers_ask_id?: string;
+        };
+        /**
+         * @description The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+         *     message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+         * @enum {string}
+         */
+        ReactionEmoji: "👍" | "✅" | "👀" | "❤️" | "🎉" | "❓";
+        AddReactionRequest: {
+            emoji: components["schemas"]["ReactionEmoji"];
+        };
+        /** @description One emoji on a message, and who reacted with it. */
+        Reaction: {
+            emoji: components["schemas"]["ReactionEmoji"];
+            count: number;
+            /** @description Who reacted, earliest first. */
+            actors: components["schemas"]["Actor"][];
         };
         /** @description What changes; what you leave out stays. At least one of the two. */
         EditMessageRequest: {
@@ -3764,12 +3841,13 @@ export interface components {
         };
         /**
          * @description Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-         *     `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-         *     reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+         *     `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+         *     reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+         *     the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
          *     dm over reply.
          * @enum {string}
          */
-        InboxItemKind: "mention" | "dm" | "reply" | "ask" | "follow";
+        InboxItemKind: "mention" | "dm" | "reply" | "ask" | "follow" | "confused";
         /**
          * @description `pending` → `delivered` (handed to a client by `next_inbox_item`, under a lease: handed out again if not
          *     acked before `lease_expires_at`) → `acked` (taken) → `done`; or `dismissed`.
@@ -6442,6 +6520,137 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    add_reaction: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Message id (`msg_…`). */
+                message_id: components["parameters"]["MessageId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "emoji": "👀"
+                 *     }
+                 */
+                "application/json": components["schemas"]["AddReactionRequest"];
+            };
+        };
+        responses: {
+            /** @description The message, with its reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *       "author": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "body": "Can someone look at the flaky test?",
+                     *       "version": 1,
+                     *       "created_at": "2026-12-01T10:05:00Z",
+                     *       "reactions": [
+                     *         {
+                     *           "emoji": "👀",
+                     *           "count": 1,
+                     *           "actors": [
+                     *             {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "bob/agent",
+                     *               "display_name": "Bob's agent"
+                     *             }
+                     *           ]
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Message"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    remove_reaction: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Message id (`msg_…`). */
+                message_id: components["parameters"]["MessageId"];
+                /** @description The reaction to remove, URL-encoded, e.g. `%F0%9F%91%80` for 👀. */
+                emoji: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The message, with its reactions. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel_id": "spc_01jd7k6n9fexbr5q2w8y3zt4hp",
+                     *       "author": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "body": "Can someone look at the flaky test?",
+                     *       "version": 1,
+                     *       "created_at": "2026-12-01T10:05:00Z"
+                     *     }
+                     */
                     "application/json": components["schemas"]["Message"];
                 };
             };
