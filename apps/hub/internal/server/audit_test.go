@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/testpg"
@@ -37,7 +38,9 @@ func TestAdminAuditLog(t *testing.T) {
 	}
 	var types []string
 	for _, e := range page.JSON200.Data {
-		types = append(types, e.Type)
+		if !strings.HasPrefix(e.Type, "token.") { // signing in mints tokens: see TestTokenEventsAreInTheAuditLog
+			types = append(types, e.Type)
+		}
 	}
 	// Newest first; role changes, the deactivation and the tokens it revoked; no channel.created, no message.
 	if want := []string{"user.tokens_revoked", "user.deactivated", "user.role_changed", "user.role_changed"}; !slices.Equal(types, want) {
@@ -89,5 +92,42 @@ func TestAuditLogIsForAdminsWithAPersonToken(t *testing.T) {
 	}
 	if r, _ := anon.ListAuditLogWithResponse(ctx, &client.ListAuditLogParams{}); r.StatusCode() != http.StatusUnauthorized {
 		t.Fatalf("anonymous: %d %s", r.StatusCode(), r.Body)
+	}
+}
+
+// #334: minting and revoking tokens is in the audit log, for admins, filterable by type, and carries no secret.
+func TestTokenEventsAreInTheAuditLog(t *testing.T) {
+	ctx := context.Background()
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	made, _ := bob.CreateAgentTokenWithResponse(ctx, client.CreateAgentTokenRequest{Name: ptr("bob's agent")})
+	if made.JSON201 == nil {
+		t.Fatalf("create_agent_token: %s", made.Body)
+	}
+	if r, _ := bob.RevokeTokenWithResponse(ctx, made.JSON201.Id); r.StatusCode() != http.StatusNoContent {
+		t.Fatalf("revoke_token: %d %s", r.StatusCode(), r.Body)
+	}
+
+	issued, _ := anna.ListAuditLogWithResponse(ctx, &client.ListAuditLogParams{Type: ptr("token.issued")})
+	if issued.JSON200 == nil || len(issued.JSON200.Data) != 3 { // two sign-ins and bob's agent token
+		t.Fatalf("token.issued: %s", issued.Body)
+	}
+	newest := issued.JSON200.Data[0]
+	if newest.Payload["token_id"] != made.JSON201.Id || newest.Payload["kind"] != "agent" || newest.Payload["name"] != "bob's agent" {
+		t.Fatalf("newest token.issued: %v", newest.Payload)
+	}
+	revoked, _ := anna.ListAuditLogWithResponse(ctx, &client.ListAuditLogParams{Type: ptr("token.revoked")})
+	if revoked.JSON200 == nil || len(revoked.JSON200.Data) != 1 || revoked.JSON200.Data[0].Payload["token_id"] != made.JSON201.Id ||
+		revoked.JSON200.Data[0].Payload["reason"] != "owner" {
+		t.Fatalf("token.revoked: %s", revoked.Body)
+	}
+	for _, body := range [][]byte{issued.Body, revoked.Body} {
+		if strings.Contains(string(body), "hubt_") || strings.Contains(string(body), made.JSON201.Token) {
+			t.Fatalf("the audit log carries a token: %s", body)
+		}
+	}
+	if r, _ := bob.ListAuditLogWithResponse(ctx, &client.ListAuditLogParams{Type: ptr("token.issued")}); r.StatusCode() != http.StatusForbidden {
+		t.Fatalf("a member reads the audit log: %d", r.StatusCode())
 	}
 }
