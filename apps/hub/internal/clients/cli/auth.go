@@ -270,6 +270,9 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 				line += "\n  via " + strings.Join(via, " · ")
 			}
 			line += sessionLines(me)
+			if org := orgName(cmd, s); org != "" {
+				line += "\n  org " + org
+			}
 			_, err = fmt.Fprintln(stdout, line)
 			return err
 		},

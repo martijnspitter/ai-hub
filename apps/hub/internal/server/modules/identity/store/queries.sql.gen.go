@@ -103,6 +103,31 @@ func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUser
 	return items, nil
 }
 
+const activeUserEmails = `-- name: ActiveUserEmails :many
+SELECT email FROM users WHERE deactivated_at IS NULL
+`
+
+// The email of every active (not deactivated) person: how many of them an allow-list no longer admits.
+func (q *Queries) ActiveUserEmails(ctx context.Context) ([]string, error) {
+	rows, err := q.db.Query(ctx, activeUserEmails)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var email string
+		if err := rows.Scan(&email); err != nil {
+			return nil, err
+		}
+		items = append(items, email)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const agentByID = `-- name: AgentByID :one
 SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo FROM agents WHERE id = $1
 `
@@ -576,6 +601,53 @@ func (q *Queries) LockActiveAdmins(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const lockOrgSettings = `-- name: LockOrgSettings :one
+SELECT name, domains, emails, version FROM org_settings FOR UPDATE
+`
+
+type LockOrgSettingsRow struct {
+	Name    string
+	Domains []string
+	Emails  []string
+	Version int32
+}
+
+// The Org's settings, locked until the transaction ends: two admins changing them at once see each other's change.
+func (q *Queries) LockOrgSettings(ctx context.Context) (LockOrgSettingsRow, error) {
+	row := q.db.QueryRow(ctx, lockOrgSettings)
+	var i LockOrgSettingsRow
+	err := row.Scan(
+		&i.Name,
+		&i.Domains,
+		&i.Emails,
+		&i.Version,
+	)
+	return i, err
+}
+
+const orgSettings = `-- name: OrgSettings :one
+SELECT name, domains, emails, version FROM org_settings
+`
+
+type OrgSettingsRow struct {
+	Name    string
+	Domains []string
+	Emails  []string
+	Version int32
+}
+
+func (q *Queries) OrgSettings(ctx context.Context) (OrgSettingsRow, error) {
+	row := q.db.QueryRow(ctx, orgSettings)
+	var i OrgSettingsRow
+	err := row.Scan(
+		&i.Name,
+		&i.Domains,
+		&i.Emails,
+		&i.Version,
+	)
+	return i, err
+}
+
 const personalAgentOf = `-- name: PersonalAgentOf :one
 SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
 `
@@ -597,6 +669,15 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 		&i.PreferredRepo,
 	)
 	return i, err
+}
+
+const resetOrgSettings = `-- name: ResetOrgSettings :exec
+UPDATE org_settings SET name = '', domains = '{}', emails = '{}', version = 0
+`
+
+func (q *Queries) ResetOrgSettings(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, resetOrgSettings)
+	return err
 }
 
 const revokeRunnersSessionToken = `-- name: RevokeRunnersSessionToken :one
@@ -767,6 +848,29 @@ type RevokeTokensByIDParams struct {
 // Projected from user.tokens_revoked: the event names the tokens, so a replay leaves later tokens alone.
 func (q *Queries) RevokeTokensByID(ctx context.Context, arg RevokeTokensByIDParams) error {
 	_, err := q.db.Exec(ctx, revokeTokensByID, arg.RevokedAt, arg.Ids)
+	return err
+}
+
+const setOrgAllowList = `-- name: SetOrgAllowList :exec
+UPDATE org_settings SET domains = $1, emails = $2, version = version + 1
+`
+
+type SetOrgAllowListParams struct {
+	Domains []string
+	Emails  []string
+}
+
+func (q *Queries) SetOrgAllowList(ctx context.Context, arg SetOrgAllowListParams) error {
+	_, err := q.db.Exec(ctx, setOrgAllowList, arg.Domains, arg.Emails)
+	return err
+}
+
+const setOrgName = `-- name: SetOrgName :exec
+UPDATE org_settings SET name = $1, version = version + 1
+`
+
+func (q *Queries) SetOrgName(ctx context.Context, name string) error {
+	_, err := q.db.Exec(ctx, setOrgName, name)
 	return err
 }
 

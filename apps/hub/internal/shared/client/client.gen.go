@@ -842,6 +842,27 @@ func (e SetUserRoleRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for SettingSource.
+const (
+	Database SettingSource = "database"
+	Default  SettingSource = "default"
+	Env      SettingSource = "env"
+)
+
+// Valid indicates whether the value is a known member of the SettingSource enum.
+func (e SettingSource) Valid() bool {
+	switch e {
+	case Database:
+		return true
+	case Default:
+		return true
+	case Env:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusCardV1State.
 const (
 	StatusCardV1StateBlocked StatusCardV1State = "blocked"
@@ -2492,6 +2513,63 @@ type OnboardingItem struct {
 	Required bool `json:"required"`
 }
 
+// Org defines model for Org.
+type Org struct {
+	// Name The Org's name; empty until an admin names it.
+	Name string `json:"name"`
+}
+
+// OrgSettings defines model for OrgSettings.
+type OrgSettings struct {
+	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	AllowListSource SettingSource `json:"allow_list_source"`
+
+	// Domains The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+	Domains []string `json:"domains"`
+
+	// Emails The effective allowed email addresses.
+	Emails []string `json:"emails"`
+	Name   string   `json:"name"`
+
+	// NameSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	NameSource SettingSource `json:"name_source"`
+
+	// UnmatchedPeople How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+	UnmatchedPeople int `json:"unmatched_people"`
+
+	// Version Of the stored settings; the `If-Match` of `set_org`.
+	Version int `json:"version"`
+}
+
+// OrgSettingsChanged defines model for OrgSettingsChanged.
+type OrgSettingsChanged struct {
+	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	AllowListSource SettingSource `json:"allow_list_source"`
+
+	// Domains The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+	Domains []string `json:"domains"`
+
+	// Emails The effective allowed email addresses.
+	Emails []string `json:"emails"`
+	Name   string   `json:"name"`
+
+	// NameSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	NameSource SettingSource `json:"name_source"`
+
+	// Seq Seq of the last event this call wrote; 0 when it changed nothing.
+	Seq int64 `json:"seq"`
+
+	// UnmatchedPeople How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+	UnmatchedPeople int `json:"unmatched_people"`
+
+	// Version Of the stored settings; the `If-Match` of `set_org`.
+	Version int `json:"version"`
+}
+
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
 	// Body Markdown. With cards, the summary line that clients without the card type show.
@@ -2922,6 +3000,18 @@ type SetNotifyRequest struct {
 // `following`: every message. Clients must tolerate other values.
 type SetNotifyRequestMode string
 
+// SetOrgRequest defines model for SetOrgRequest.
+type SetOrgRequest struct {
+	// Domains Replaces the allowed email domains (acme.test).
+	Domains *[]string `json:"domains,omitempty"`
+
+	// Emails Replaces the allowed email addresses.
+	Emails *[]string `json:"emails,omitempty"`
+
+	// Name The Org's name, 1 to 60 characters.
+	Name *string `json:"name,omitempty"`
+}
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -2942,6 +3032,10 @@ type SetUserRoleRequest struct {
 
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
+
+// SettingSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+// or `default` (nobody did).
+type SettingSource string
 
 // StartSwarmRequest defines model for StartSwarmRequest.
 type StartSwarmRequest struct {
@@ -3717,6 +3811,27 @@ type ListAuditLogParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetOrgParams defines parameters for SetOrg.
+type SetOrgParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
@@ -5185,6 +5300,9 @@ type GetWorkStatusParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
+type SetOrgJSONRequestBody = SetOrgRequest
+
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
@@ -5744,7 +5862,7 @@ type ClientInterface interface {
 	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
 	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
 	//
-	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
@@ -5756,6 +5874,51 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 	ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetOrgSettings Read the Org's settings
+	//
+	// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+	// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+	//
+	// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+	GetOrgSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrgWithBody Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrgWithBody(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// SetOrg Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrg(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RebuildProjectionsWithBody Rebuild read models from the event log
 	//
@@ -6909,6 +7072,14 @@ type ClientInterface interface {
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// GetOrg Name the Org
+	//
+	// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+	// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+	//
+	// Corresponds with GET /org (the `GetOrg` operationId).
+	GetOrg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// CreateSessionTokenWithBody Mint the token one session runs with (runner only)
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -7893,7 +8064,7 @@ type ClientInterface interface {
 // records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
 // when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
 //
-// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 // (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
@@ -7906,6 +8077,81 @@ type ClientInterface interface {
 // Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 func (c *Client) ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewListAuditLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetOrgSettings Read the Org's settings
+//
+// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+//
+// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+func (c *Client) GetOrgSettings(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgSettingsRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrgWithBody Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *Client) SetOrgWithBody(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// SetOrg Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *Client) SetOrg(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSetOrgRequest(c.Server, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -10048,6 +10294,24 @@ func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditor
 	return c.Client.Do(req)
 }
 
+// GetOrg Name the Org
+//
+// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+//
+// Corresponds with GET /org (the `GetOrg` operationId).
+func (c *Client) GetOrg(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetOrgRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // CreateSessionTokenWithBody Mint the token one session runs with (runner only)
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -11840,6 +12104,128 @@ func NewListAuditLogRequest(server string, params *ListAuditLogParams) (*http.Re
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
 	if err != nil {
 		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetOrgSettingsRequest constructs an http.Request for the GetOrgSettings method
+func NewGetOrgSettingsRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/org"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewSetOrgRequest calls the generic SetOrg builder with application/json body
+func NewSetOrgRequest(server string, params *SetOrgParams, body SetOrgJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewSetOrgRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewSetOrgRequestWithBody constructs an http.Request for the SetOrg method, with any body, and a specified content type
+func NewSetOrgRequestWithBody(server string, params *SetOrgParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/org"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPatch, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "If-Match", params.IfMatch, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("If-Match", headerParam0)
+
+		var headerParam1 string
+
+		headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam1)
+
+		if params.HubHarness != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam2)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam3)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam4 string
+
+			headerParam4, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam4)
+		}
+
 	}
 
 	return req, nil
@@ -16865,6 +17251,33 @@ func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewGetOrgRequest constructs an http.Request for the GetOrg method
+func NewGetOrgRequest(server string) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/org"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewCreateSessionTokenRequest calls the generic CreateSessionToken builder with application/json body
 func NewCreateSessionTokenRequest(server string, body CreateSessionTokenJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -20781,7 +21194,7 @@ type ClientWithResponsesInterface interface {
 	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
 	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
 	//
-	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
 	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
@@ -20795,6 +21208,53 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
 	ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error)
+
+	// GetOrgSettingsWithResponse Read the Org's settings
+	//
+	// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+	// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+	// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+	GetOrgSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgSettingsResponse, error)
+
+	// SetOrgWithBodyWithResponse Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrgWithBodyWithResponse(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgResponse, error)
+
+	// SetOrgWithResponse Name the Org and change who may join
+	//
+	// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+	// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+	// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+	// tokens get 403, a member 403 `admin_required`.
+	//
+	// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+	// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+	// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+	// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+	// sign-in is refused (`unmatched_people` counts them).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+	SetOrgWithResponse(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgResponse, error)
 
 	// RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 	//
@@ -22048,6 +22508,16 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpecWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiSpecResponse, error)
 
+	// GetOrgWithResponse Name the Org
+	//
+	// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+	// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /org (the `GetOrg` operationId).
+	GetOrgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgResponse, error)
+
 	// CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -23126,6 +23596,102 @@ func (r ListAuditLogResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ListAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetOrgSettingsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSettings
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgSettingsResponse) GetJSON200() *OrgSettings {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgSettingsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgSettingsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgSettingsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgSettingsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgSettingsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type SetOrgResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *OrgSettingsChanged
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SetOrgResponse) GetJSON200() *OrgSettingsChanged {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SetOrgResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SetOrgResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SetOrgResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SetOrgResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SetOrgResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26782,6 +27348,54 @@ func (r GetOpenapiSpecResponse) ContentType() string {
 	return ""
 }
 
+type GetOrgResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Org
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetOrgResponse) GetJSON200() *Org {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetOrgResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetOrgResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetOrgResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetOrgResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetOrgResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type CreateSessionTokenResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -29219,7 +29833,7 @@ func (r GetWorkStatusResponse) ContentType() string {
 // records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
 // when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
 //
-// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// Audited event types: `org.named`, `org.allow_list_changed`, `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 // (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
 // `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
 // owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
@@ -29238,6 +29852,71 @@ func (c *ClientWithResponses) ListAuditLogWithResponse(ctx context.Context, para
 		return nil, err
 	}
 	return ParseListAuditLogResponse(rsp)
+}
+
+// GetOrgSettingsWithResponse Read the Org's settings
+//
+// The Org's name and who may join (ADR-0035), where each comes from (`source`) and how many active people the list
+// no longer admits. Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member
+// 403 `admin_required`. `version` is what `set_org` takes as `If-Match`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/org (the `GetOrgSettings` operationId).
+func (c *ClientWithResponses) GetOrgSettingsWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgSettingsResponse, error) {
+	rsp, err := c.GetOrgSettings(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgSettingsResponse(rsp)
+}
+
+// SetOrgWithBodyWithResponse Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *ClientWithResponses) SetOrgWithBodyWithResponse(ctx context.Context, params *SetOrgParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*SetOrgResponse, error) {
+	rsp, err := c.SetOrgWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgResponse(rsp)
+}
+
+// SetOrgWithResponse Name the Org and change who may join
+//
+// Changes the Org's name and/or allow-list (ADR-0035). Send only what changes; a list sent replaces that list.
+// Values equal to what they are record nothing. `If-Match` is the settings' `version` (`"2"`; `"0"` before the first
+// change): if it changed since, 412 `org_version_mismatch`. Admins only, with a person token: agent and session
+// tokens get 403, a member 403 `admin_required`.
+//
+// Environment wins per setting: while `HUB_ALLOWED_DOMAINS` or `HUB_ALLOWED_EMAILS` is set, the allow-list is
+// read-only and changing it fails with 409 `org_setting_env_locked`. A change that would leave the list empty
+// (outside dev mode) fails with 422 `allow_list_empty`, one that would no longer admit your own email with
+// 422 `allow_list_locks_you_out`. Removing a domain or email signs nobody out and deactivates nobody: their next
+// sign-in is refused (`unmatched_people` counts them).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with PATCH /admin/org (the `SetOrg` operationId).
+func (c *ClientWithResponses) SetOrgWithResponse(ctx context.Context, params *SetOrgParams, body SetOrgJSONRequestBody, reqEditors ...RequestEditorFn) (*SetOrgResponse, error) {
+	rsp, err := c.SetOrg(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSetOrgResponse(rsp)
 }
 
 // RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
@@ -31080,6 +31759,22 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 	return ParseGetOpenapiSpecResponse(rsp)
 }
 
+// GetOrgWithResponse Name the Org
+//
+// Public, no authentication: the Org's name, so the sign-in page can say which hub this is. `name` is empty until
+// an admin names the Org (`set_org`). Only the name is public: who may join (domains, emails) never is.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /org (the `GetOrg` operationId).
+func (c *ClientWithResponses) GetOrgWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOrgResponse, error) {
+	rsp, err := c.GetOrg(ctx, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetOrgResponse(rsp)
+}
+
 // CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
@@ -32572,6 +33267,72 @@ func ParseListAuditLogResponse(rsp *http.Response) (*ListAuditLogResponse, error
 			// NextCursor Opaque cursor for the next page, or null when there are no more items.
 			NextCursor *NextCursor `json:"next_cursor"`
 		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgSettingsResponse parses an HTTP response from a GetOrgSettingsWithResponse call
+func ParseGetOrgSettingsResponse(rsp *http.Response) (*GetOrgSettingsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgSettingsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSettings
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSetOrgResponse parses an HTTP response from a SetOrgWithResponse call
+func ParseSetOrgResponse(rsp *http.Response) (*SetOrgResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SetOrgResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest OrgSettingsChanged
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}
@@ -35116,6 +35877,39 @@ func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, e
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest map[string]any
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetOrgResponse parses an HTTP response from a GetOrgWithResponse call
+func ParseGetOrgResponse(rsp *http.Response) (*GetOrgResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetOrgResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Org
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

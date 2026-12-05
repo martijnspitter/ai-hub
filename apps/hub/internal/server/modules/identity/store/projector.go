@@ -84,6 +84,18 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetUserRole(ctx, SetUserRoleParams{ID: ev.UserID, Role: ev.Role})
+	case domain.TypeOrgNamed:
+		var ev domain.OrgNamed
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetOrgName(ctx, ev.Name)
+	case domain.TypeOrgAllowListChanged:
+		var ev domain.OrgAllowListChanged
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetOrgAllowList(ctx, SetOrgAllowListParams{Domains: nonNil(ev.Domains), Emails: nonNil(ev.Emails)})
 	case domain.TypeTokensRevoked:
 		var ev domain.TokensRevoked
 		if err := e.Decode(&ev); err != nil {
@@ -149,7 +161,10 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 		DELETE FROM login_identities;
 		DELETE FROM agents;
 		DELETE FROM users`)
-	return err
+	if err != nil {
+		return err
+	}
+	return New(tx).ResetOrgSettings(ctx)
 }
 
 // Projectors is everything this module projects.
@@ -161,4 +176,12 @@ func orNone(isolation string) string {
 		return "none"
 	}
 	return isolation
+}
+
+// nonNil is a list for a NOT NULL array column.
+func nonNil(s []string) []string {
+	if s == nil {
+		return []string{}
+	}
+	return s
 }

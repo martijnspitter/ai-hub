@@ -139,6 +139,9 @@ your own:
    HUB_ALLOWED_DOMAINS=acme.test          # Workspace (`hd`) or email domains, comma-separated
    HUB_ALLOWED_EMAILS=anna@other.test     # and/or individual people
    ```
+   A fresh hub needs these for its first boot. Once it runs, an admin can also name the Org and edit who may join
+   without a restart (`hub admin org set --name Acme --domain acme.test`, ADR-0035), **unless** these variables set the
+   list: then the environment wins and the list is read-only (409 `org_setting_env_locked`).
 
 For a hosted hub, `hub-server init` walks you through all of this at your terminal (public URL, both clients with the exact
 redirect URI, who may join, the database URL) and writes the env file, readable only by you and never into a git

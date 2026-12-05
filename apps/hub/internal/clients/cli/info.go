@@ -50,8 +50,12 @@ hub info always answers, so you can see which version to install.`,
 			case v.olderThan(client.HubVersions{APIVersion: info.ApiVersion, Version: info.Version}) != "":
 				verdict = "older than the hub: " + installHint(info.Version)
 			}
-			_, err = fmt.Fprintf(stdout, "hub %s at %s\n  api %s · %s · instance %s\n  this CLI: hub %s · api %s (%s)\n",
-				info.Version, s.server, info.ApiVersion, mode, info.InstanceId, v.version, v.apiVersion, verdict)
+			org := ""
+			if name := orgName(cmd, s); name != "" {
+				org = "  org " + name + "\n"
+			}
+			_, err = fmt.Fprintf(stdout, "hub %s at %s\n%s  api %s · %s · instance %s\n  this CLI: hub %s · api %s (%s)\n",
+				info.Version, s.server, org, info.ApiVersion, mode, info.InstanceId, v.version, v.apiVersion, verdict)
 			return err
 		},
 	}

@@ -157,6 +157,7 @@ func TestEverySpecPersonOnlyOperationRefusesAgentTokens(t *testing.T) {
 				req.Header.Set("Authorization", "Bearer "+agent)
 				req.Header.Set("Content-Type", "application/json")
 				req.Header.Set("Idempotency-Key", key())
+				req.Header.Set("If-Match", `"1"`)
 				resp, err := http.DefaultClient.Do(req)
 				if err != nil {
 					t.Fatal(err)
