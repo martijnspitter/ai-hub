@@ -63,6 +63,9 @@ export function toMessage(message: ApiMessage): Message {
 		createdAt: message.created_at,
 		version: message.version,
 		...(message.edited_at ? { editedAt: message.edited_at } : {}),
+		...(message.reactions?.length
+			? { reactions: message.reactions.map(({ emoji, actors }) => ({ emoji, actors })) }
+			: {}),
 		...(message.deleted_at && message.deleted_by
 			? { deleted: { at: message.deleted_at, by: message.deleted_by } }
 			: {}),

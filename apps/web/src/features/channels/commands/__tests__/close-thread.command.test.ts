@@ -26,6 +26,8 @@ describe("CloseThreadCommand handler", () => {
 			createChannel: unused,
 			joinChannel: unused,
 			reopenThread: unused,
+			addReaction: unused,
+			removeReaction: unused,
 			setChannelNotify: unused,
 			setThreadNotify: unused,
 			closeThread: async (threadId, key) => {

@@ -185,7 +185,9 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   anyone who can read the message; session tokens only in their own threads), `reaction.added` / `reaction.removed`, counts and
   who on every message view (`reactions`), `hub react`; reactions never wake an agent or reach an inbox, except ❓ on a personal
   agent's message (an inbox item of kind `confused` for its owner);
-- reactions, web part (#359): the `r` action, the compact row, who on hover.
+- **Done:** reactions, web part (#359): `r` (or the React button) on the message under the pointer opens a picker, a compact row under
+  the message counts each emoji (yours is pressed; who reacted shows on hover and focus), clicking yours takes it back, and the
+  inbox says who is confused by your agent's message.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

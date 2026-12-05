@@ -29,7 +29,10 @@ export function toInboxItemViewModel(
 ): InboxItemViewModel {
 	return {
 		id: item.id,
-		why: translate(item.ask?.kind === "wake" ? "inbox.kind.wake" : kinds[item.kind]),
+		why:
+			item.kind === "confused"
+				? translate("inbox.confused", { who: confusedBy(item.message) })
+				: translate(item.ask?.kind === "wake" ? "inbox.kind.wake" : kinds[item.kind]),
 		author: item.message?.author.display_name ?? "",
 		where:
 			channelName === null
@@ -50,6 +53,15 @@ export function toInboxItemViewModel(
 				? toAskViewModel(item.ask, confirming?.itemId === item.id ? confirming.answer : null)
 				: null,
 	};
+}
+
+/** Who reacted ❓ to your agent's message (#359): "Bob", "Bob and Anna", or "Someone" when the message doesn't say. */
+function confusedBy(message: InboxRecord["item"]["message"]): string {
+	const names =
+		message?.reactions
+			?.find((reaction) => reaction.emoji === "❓")
+			?.actors.map((actor) => actor.display_name) ?? [];
+	return names.length === 0 ? translate("inbox.confused.someone") : names.join(", ");
 }
 
 function toAskViewModel(ask: InboxAsk, confirming: string | null): InboxAskViewModel {

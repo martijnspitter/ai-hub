@@ -2,9 +2,10 @@ import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { Markdown } from "@/shared/ui/markdown";
 import type { ApprovalHandlers } from "../types/card.types";
-import type { MessageViewModel } from "../types/message.types";
+import type { MessageViewModel, ReactionHandlers } from "../types/message.types";
 import { AuthorView } from "./author.view";
 import { CardView } from "./card.view";
+import { MessageReactControlView, MessageReactionsView } from "./message-reactions.view";
 
 /**
  * One message as a block (no bubble): its header (who wrote it, provenance, time), then the body as Markdown and its
@@ -15,11 +16,17 @@ export function MessageView({
 	message,
 	approval,
 	repo,
+	reactions,
+	reacting = false,
 }: {
 	message: MessageViewModel;
 	approval: ApprovalHandlers;
 	/** The thread's repo: a bare `#12` links to it (#267). */
 	repo?: string | null;
+	/** What reactions can do (#359); without it (the timeline) reactions aren't shown. */
+	reactions?: ReactionHandlers;
+	/** Its reaction picker is open. */
+	reacting?: boolean;
 }) {
 	return (
 		<article
@@ -28,8 +35,8 @@ export function MessageView({
 			data-author={message.author.kind}
 			className={
 				message.continued
-					? "flex flex-col gap-1 border-(--unit) border-l-2 pt-1.5 pl-3"
-					: "flex flex-col gap-1 border-(--unit) border-l-2 pl-3"
+					? "group relative flex flex-col gap-1 border-(--unit) border-l-2 pt-1.5 pl-3"
+					: "group relative flex flex-col gap-1 border-(--unit) border-l-2 pl-3"
 			}
 		>
 			{!message.continued && (
@@ -58,6 +65,10 @@ export function MessageView({
 					{message.cards.map((card) => (
 						<CardView key={card.key} card={card} approval={approval} />
 					))}
+					{reactions && <MessageReactionsView message={message} handlers={reactions} />}
+					{reactions && (
+						<MessageReactControlView message={message} reacting={reacting} handlers={reactions} />
+					)}
 				</>
 			)}
 		</article>

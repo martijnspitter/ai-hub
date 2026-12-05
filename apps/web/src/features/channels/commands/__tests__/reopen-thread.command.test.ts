@@ -28,6 +28,8 @@ describe("ReopenThreadCommand handler", () => {
 			setChannelNotify: unused,
 			setThreadNotify: unused,
 			closeThread: unused,
+			addReaction: unused,
+			removeReaction: unused,
 			reopenThread: async (threadId, key) => {
 				calls.push(`${threadId}:${key}`);
 			},

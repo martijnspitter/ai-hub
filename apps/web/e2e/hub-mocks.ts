@@ -449,6 +449,26 @@ export function channelCreated(seq: number, name: string, topic?: string): HubEv
 }
 
 /** The `message.posted` event for a message, as the hub delivers it (the actor is the author). */
+/** `reaction.added` or `reaction.removed`: `by` reacted to (took back) `emoji` on `target` (#300). */
+export function reactionChanged(
+	seq: number,
+	type: "reaction.added" | "reaction.removed",
+	target: Message,
+	emoji: string,
+	by: Actor = anna,
+): HubEvent {
+	return {
+		...hubEvent(seq, type, `thread:${target.thread_id}`, {
+			message_id: target.id,
+			thread_id: target.thread_id,
+			space_id: target.channel_id,
+			author_id: target.author.id,
+			emoji,
+		}),
+		actor: by,
+	};
+}
+
 export function messagePosted(seq: number, posted: Message): HubEvent {
 	return {
 		seq,
