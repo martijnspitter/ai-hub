@@ -23,6 +23,14 @@ const (
 	TypeSessionTokenIssued = "session.token_issued"
 )
 
+// End reasons: why a session ended on its own, recorded on the release (#286). A session that ends any other way
+// (replaced, restarted, stopped, a turn that ended it) has none.
+const (
+	// ReasonIdleTimeout: the session sat idle until nobody would resume it: the daemon past its FreshFor, or the
+	// hub's safety net after HUB_SESSION_IDLE_END.
+	ReasonIdleTimeout = "idle_timeout"
+)
+
 // States of a session. ended is final.
 const (
 	StateStarting = "starting" // just bound; its first turn is about to run
@@ -88,6 +96,7 @@ type SessionReleased struct {
 	SessionID string `json:"session_id"`
 	AgentID   string `json:"agent_id"`
 	State     string `json:"state"`
+	Reason    string `json:"reason,omitempty"` // why it ended on its own (ReasonIdleTimeout); optional, so version 1 stays (#286)
 }
 
 // EventType implements kernel.Event.
@@ -128,6 +137,7 @@ type Session struct {
 	State     string
 	Holder    string    // empty when nobody holds it
 	HeldUntil time.Time // when Holder's hold expires
+	UpdatedAt time.Time // when it was last held, released or reported on
 }
 
 // HeldBy reports who holds the session at now: Holder until its hold expires, then nobody.
@@ -168,6 +178,8 @@ var (
 	errInvalidMode = kernel.Invalid("invalid_mode", "unknown session mode", "Use talk or work.")
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a session's repo must be a normalised git remote (host/owner/name)",
 		"Send e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
+	errInvalidReason = kernel.Invalid("invalid_end_reason", "unknown end reason, or one given for a session that doesn't end",
+		"Leave reason out, or send idle_timeout together with state ended.")
 	errInvalidState = kernel.Invalid("invalid_thread_session_state", "this state can't be reported here",
 		"Holding reports starting, working, waiting or idle; releasing leaves idle or ended.")
 	errInvalidHold = kernel.Invalid("invalid_hold_seconds", fmt.Sprintf("a hold lasts %s to %s", MinHold, MaxHold),
@@ -269,14 +281,17 @@ func Hold(s Session, holder, state, note string, hold time.Duration, now time.Ti
 	return []kernel.Event{SessionHeld{SessionID: s.ID, AgentID: s.AgentID, Holder: holder, HeldUntil: now.Add(d), State: state, Note: note}}, nil
 }
 
-// Release ends holder's hold and leaves the session in state (idle or ended). Someone else's unexpired hold
-// refuses it; an ended session stays as it is.
-func Release(s Session, holder, state string, now time.Time) ([]kernel.Event, error) {
+// Release ends holder's hold and leaves the session in state (idle or ended), with the reason it ended on its own
+// (empty, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
+func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.Event, error) {
 	if !s.Exists {
 		return nil, ErrNotFound
 	}
 	if !slices.Contains(ReleasedStates, state) {
 		return nil, errInvalidState
+	}
+	if reason != "" && (reason != ReasonIdleTimeout || state != StateEnded) {
+		return nil, errInvalidReason
 	}
 	if s.State == StateEnded {
 		return nil, nil
@@ -284,7 +299,18 @@ func Release(s Session, holder, state string, now time.Time) ([]kernel.Event, er
 	if s.heldByOther(holder, now) {
 		return nil, ErrHeld
 	}
-	return []kernel.Event{SessionReleased{SessionID: s.ID, AgentID: s.AgentID, State: state}}, nil
+	return []kernel.Event{SessionReleased{SessionID: s.ID, AgentID: s.AgentID, State: state, Reason: reason}}, nil
+}
+
+// EndIfIdle is the hub's safety net for sessions nobody resumes (#286): an idle session not updated for limit ends
+// with ReasonIdleTimeout. Never a session that is starting, working or waiting, or one whose hold hasn't expired
+// (its holder is still at it). It decides on the session as read under its lock, so a session that became active
+// since the sweep looked is left alone. The runner is not asked: it may be off or gone.
+func EndIfIdle(s Session, limit time.Duration, now time.Time) []kernel.Event {
+	if !s.Exists || s.State != StateIdle || s.HeldBy(now) != "" || now.Sub(s.UpdatedAt) < limit {
+		return nil
+	}
+	return []kernel.Event{SessionReleased{SessionID: s.ID, AgentID: s.AgentID, State: StateEnded, Reason: ReasonIdleTimeout}}
 }
 
 // RequestStop is the owner's request to stop a session. A session someone holds is running a turn: the holder is

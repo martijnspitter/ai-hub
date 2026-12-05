@@ -97,6 +97,19 @@ const done: WorkItem = {
 	status: null,
 };
 
+const endedIdle: WorkItem = {
+	...base,
+	id: "ses_3",
+	section: "done",
+	state: "done",
+	title: "Draft the release notes",
+	thread_id: "msg_three",
+	session_id: "ses_3",
+	stoppable: false,
+	end_reason: "idle_timeout",
+	status: null,
+};
+
 test.beforeEach(async ({ page }) => {
 	await mockSession(page);
 	await mockServerInfo(page);
@@ -105,13 +118,14 @@ test.beforeEach(async ({ page }) => {
 
 test("the home page shows your work in progress by section", async ({ page }) => {
 	await mockLiveEventStream(page);
-	await mockWorkStatus(page, () => [base, idle, waitingOn, waitingForMe, done]);
+	await mockWorkStatus(page, () => [base, idle, waitingOn, waitingForMe, done, endedIdle]);
 
 	await page.goto("/");
 
 	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
 	const agent = page.getByRole("region", { name: "Anna's agent's sessions" });
-	await expect(agent.getByRole("listitem")).toHaveCount(2);
+	// Idle sessions are folded away; only the one at work is listed (#286).
+	await expect(agent.getByRole("listitem")).toHaveCount(1);
 	await expect(agent.getByRole("listitem").first()).toContainText("Fix the flaky sync test");
 	await expect(agent.getByRole("listitem").first()).toContainText("working");
 	await expect(agent.getByRole("listitem").first()).toContainText("for 12 min");
@@ -121,7 +135,15 @@ test("the home page shows your work in progress by section", async ({ page }) =>
 	await expect(agent.getByRole("listitem").first()).toContainText(
 		"Status: Fix the flaky sync test: working",
 	);
-	await expect(agent.getByRole("button", { name: "Stop session" })).toHaveCount(2); // a running turn is asked to stop too (#191)
+	await expect(agent.getByRole("button", { name: "Stop session" })).toHaveCount(1); // a running turn is asked to stop too (#191)
+	const folded = agent.getByTestId("idle-sessions");
+	await expect(folded.getByText("Idle (1)")).toBeVisible();
+	await expect(folded.getByText("Review the billing migration")).toBeHidden();
+	await folded.getByText("Idle (1)").click();
+	await expect(folded.getByText("Review the billing migration")).toBeVisible();
+	await expect(folded).toContainText("Resumes on the next message.");
+	await expect(folded).toContainText("for 12 min");
+	await expect(folded.getByRole("button", { name: "Stop session" })).toBeVisible();
 
 	const waiting = page.getByRole("region", { name: "Waiting on", exact: true });
 	await expect(waiting).toContainText("Which database should the cache use?");
@@ -137,6 +159,8 @@ test("the home page shows your work in progress by section", async ({ page }) =>
 	const lately = page.getByRole("region", { name: "Done lately" });
 	await expect(lately).toContainText("Upgrade the linter");
 	await expect(lately).toContainText("failed");
+	await expect(lately).toContainText("Draft the release notes");
+	await expect(lately).toContainText("Ended: it sat idle and nobody resumed it.");
 	await page.screenshot({ path: "test-results/work-home.png", fullPage: true });
 });
 
@@ -170,7 +194,9 @@ test("the work follows sessions and asks live", async ({ page }) => {
 	stream.publish(
 		hubEvent(11, "thread_session.released", "thread_session:ses_1", { session_id: "ses_1" }),
 	);
-	await expect(page.getByRole("region", { name: "Anna's agent's sessions" })).toContainText("idle");
+	await expect(page.getByRole("region", { name: "Anna's agent's sessions" })).toContainText(
+		"Idle (1)",
+	);
 	await expect(forMe).toContainText("Nobody waits on you.");
 });
 
@@ -186,6 +212,7 @@ test("stopping a session asks the hub, and answering opens the thread", async ({
 	});
 
 	await page.goto("/");
+	await page.getByText("Idle (1)").click();
 	await page.getByRole("button", { name: "Stop session" }).click();
 	await expect.poll(() => stopped).toEqual(["POST"]);
 	stream.publish(

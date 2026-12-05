@@ -1,8 +1,5 @@
-// Screenshots of the main screens in every theme for docs/screenshots/214-*.png and the PR. Not a test of behaviour, so it
+// Screenshots of the main screens in every theme for apps/web/screenshots/214-*.png and the PR. Not a test of behaviour, so it
 // only runs when asked: `DESIGN_SCREENSHOTS=1 make e2e`.
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
@@ -21,13 +18,16 @@ import {
 	mockWorkStatus,
 	thread,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type WorkItem = components["schemas"]["WorkItem"];
 type InboxItem = components["schemas"]["InboxItem"];
 
-test.skip(!process.env.DESIGN_SCREENSHOTS, "set DESIGN_SCREENSHOTS=1 to write docs/screenshots");
+test.skip(
+	!process.env.DESIGN_SCREENSHOTS,
+	"set DESIGN_SCREENSHOTS=1 to write apps/web/screenshots",
+);
 
-const out = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "docs", "screenshots");
 const themes = ["light", "dark", "high-contrast"] as const;
 
 const dev = channel("dev", "Building the hub with the hub");
@@ -103,8 +103,7 @@ const inboxItem: InboxItem = {
 };
 
 async function shoot(page: Page, theme: (typeof themes)[number], name: string) {
-	mkdirSync(out, { recursive: true });
-	await page.screenshot({ path: join(out, `214-${name}-${theme}.png`) });
+	await page.screenshot({ path: screenshotPath(`214-${name}-${theme}.png`) });
 }
 
 for (const theme of themes) {

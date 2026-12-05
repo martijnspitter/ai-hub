@@ -761,6 +761,21 @@ func (e ThreadKind) Valid() bool {
 	}
 }
 
+// Defines values for ThreadSessionEndReason.
+const (
+	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
+)
+
+// Valid indicates whether the value is a known member of the ThreadSessionEndReason enum.
+func (e ThreadSessionEndReason) Valid() bool {
+	switch e {
+	case ThreadSessionEndReasonIdleTimeout:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadSessionState.
 const (
 	ThreadSessionStateEnded    ThreadSessionState = "ended"
@@ -2081,6 +2096,12 @@ type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder *ThreadSessionHolder `json:"holder,omitempty"`
 
+	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// restarted, stopped) have no reason.
+	Reason *ThreadSessionEndReason `json:"reason,omitempty"`
+
 	// State `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
 	State ReleaseThreadSessionRequestState `json:"state"`
 }
@@ -2543,6 +2564,12 @@ type ThreadSession struct {
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
 
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// restarted, stopped) have no reason.
+	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
+
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
 	Harness string `json:"harness"`
 
@@ -2587,6 +2614,12 @@ type ThreadSession struct {
 	// UpdatedAt When it was last held, released or reported on.
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+// restarted, stopped) have no reason.
+type ThreadSessionEndReason string
 
 // ThreadSessionHoldSeconds How long the hold lasts unless renewed.
 type ThreadSessionHoldSeconds = int
@@ -2742,8 +2775,14 @@ type WorkItem struct {
 	ChannelId string `json:"channel_id"`
 
 	// ChannelName Empty for direct conversations.
-	ChannelName string  `json:"channel_name"`
-	Harness     *string `json:"harness"`
+	ChannelName string `json:"channel_name"`
+
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// restarted, stopped) have no reason.
+	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
+	Harness   *string                 `json:"harness"`
 
 	// Id The session's (`ses_…`), ask's (`ask_…`) or handoff's (`hnd_…`) id.
 	Id   string       `json:"id"`

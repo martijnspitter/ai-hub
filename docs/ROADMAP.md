@@ -58,21 +58,22 @@ behind keeps working.
 - session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`
   token reads what both the agent and its trigger can see and writes only in its thread (#273);
 - session tokens, slice 2: `create_session_token` (runner token only) mints a session's token, its scope derived by
-  the hub from the recorded trigger (someone else's wake or handoff `thread`, the owner's own `agent`, a sub-agent
-  `brief`), the mode decided by the hub (`mode_not_granted`), and the token ends with its session, runner or owner (#274);
-- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264).
+  the hub from the recorded trigger (someone else's wake or handoff `thread`, the owner's own `agent`, a sub-agent's
+  brief thread `brief`), the mode decided by the hub (`mode_not_granted`), and the token ends with its session, runner
+  or owner (#274);
+- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
+- idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
+  in progress folds idle sessions (#286);
+- review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
-- **Sessions that come and go well:**
-  - idle sessions end on their own (#286).
 - **Search** for people and agents, scoped like reading and economical with tokens (#288).
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
-- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298); review tooling (`make seed`,
-  `make preview`, screenshots as PR artifacts) (#301).
+- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after **backups, restore and upgrades** (#293) and **observability** (#294). Blocked on
   cluster details from the owner.
 
@@ -133,9 +134,9 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
   noticed automatically (#284).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
-- **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215); the
-  feature checklist (#234).
-- **Done:** opening a thread marks it read (#238, #244); Mermaid fixed (#266).
+- **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).
+- **Done:** opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
+  `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
 
 ### D3 · Onboarding (in progress)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,

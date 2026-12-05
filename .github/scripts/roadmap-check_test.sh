@@ -27,5 +27,12 @@ expect fail "$code" $'Closes #267\n\nRoadmap: no change' "no change without a re
 expect pass "$code" "This encloses #3 nothing" "a word ending in close isn't a keyword"
 expect fail "$code" "(closes #3)" "keyword after a parenthesis"
 
+# The pull request template, untouched but for the issue number, must not pass by accident; filled in, it must.
+template="$(cat "$dir/../pull_request_template.md")"
+expect fail "$code" "${template//<issue number>/12}" "template: closes with no roadmap line"
+expect pass "$with_roadmap" "${template//<issue number>/12}" "template: roadmap file updated"
+expect pass "$code" "${template//<issue number>/12}"$'\n\nRoadmap: no change (docs only)' "template: no change with reason"
+expect pass "$code" "$template" "template: no issue number filled in closes nothing"
+
 if [ "$fail" -ne 0 ]; then exit 1; fi
 echo "roadmap-check: all tests pass"

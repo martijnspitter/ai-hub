@@ -17,7 +17,7 @@ HUB_ENV_FILE ?= $(HOME)/.config/ai-hub/hub.env
 
 .DEFAULT_GOAL := help
 
-.PHONY: gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
+.PHONY: seed preview gen-actions gen-tokens gen-icons assets docker db-reset install help setup web-add check lint lint-go lint-boundaries lint-web lint-api lint-api-compat lint-migrations lint-release gen-check fmt test test-go test-web e2e gen build build-web build-go dist release-notes release test-release dev dev-web db up down protect-main
 
 help: ## Show targets
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  %-14s %s\n", $$1, $$2}'
@@ -94,7 +94,7 @@ lint-migrations: ## Fail if a migration on main was changed, or a new one isn't 
 # Pinned like the tools in apps/hub/tools/go.mod; `go run …@version` because actionlint's YAML library conflicts with theirs.
 ACTIONLINT := go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
 SHELLCHECK_IMAGE := koalaman/shellcheck:v0.11.0
-SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
+SHELL_SCRIPTS := deploy/install.sh deploy/changelog.sh deploy/changelog_test.sh deploy/release.sh apps/hub/scripts/dev.sh apps/hub/scripts/preview.sh apps/hub/scripts/api-compat.sh apps/hub/scripts/api-compat_test.sh .github/scripts/roadmap-check.sh .github/scripts/roadmap-check_test.sh
 lint-release: ## Lint the GitHub workflows (actionlint) and the install script (shellcheck)
 	@$(ACTIONLINT)
 	@if command -v shellcheck >/dev/null 2>&1; then shellcheck $(SHELL_SCRIPTS); \
@@ -207,6 +207,17 @@ dev: assets db ## Run everything locally: deps, Postgres, web app, install `hub`
 	$(GO) install -trimpath -ldflags "$(LDFLAGS)" ./cmd/hub
 	$(GO) build -trimpath -tags webembed -ldflags "$(LDFLAGS)" -o $(CURDIR)/bin/hub-server ./cmd/hub-server
 	@sh $(HUB_DIR)/scripts/dev.sh "$$($(GO) env GOBIN | grep . || echo $$($(GO) env GOPATH)/bin)/hub" "$(CURDIR)/bin/hub-server" "$(HUB_ENV_FILE)" "$(DEV_DATABASE_URL)" "$(DEV_ADDR)"
+
+# make seed fills a dev-mode hub through its API with a demo org (people, channels, threads, asks, tasks, a swarm, an idle
+# and a working agent; #301). Safe to run twice. It needs the hub running with --dev (make dev).
+SEED_SERVER ?= http://127.0.0.1:8080
+seed: assets ## Fill a dev-mode hub with a demo org through the API (SEED_SERVER, default :8080); safe to run twice
+	$(GO) run ./cmd/hub-seed --server "$(SEED_SERVER)"
+
+# make preview PR=<n>: the pull request running on this machine, in a temporary worktree with its own database on free
+# ports, seeded; Ctrl-C removes everything (apps/hub/scripts/preview.sh). Local only.
+preview: ## Run pull request PR=<n> locally (temporary worktree, own database, free port, seeded); Ctrl-C cleans up
+	@sh $(HUB_DIR)/scripts/preview.sh "$(PR)" "$(CURDIR)"
 
 dev-web: ## Run the Vite dev server with hot reload (proxies /v1 to make dev; use dev login there, Google redirects back to :8080)
 	$(PNPM) dev

@@ -100,7 +100,11 @@ func (h *Sessions) ReleaseThreadSession(ctx context.Context, req api.ReleaseThre
 	if req.Body.Holder != nil {
 		holder = *req.Body.Holder
 	}
-	v, err := h.svc.Release(ctx, a, req.Params.IdempotencyKey, req.SessionId, holder, string(req.Body.State))
+	reason := ""
+	if req.Body.Reason != nil {
+		reason = string(*req.Body.Reason)
+	}
+	v, err := h.svc.Release(ctx, a, req.Params.IdempotencyKey, req.SessionId, holder, string(req.Body.State), reason)
 	if err != nil {
 		return nil, err
 	}
@@ -160,6 +164,10 @@ func toSession(v app.SessionView) api.ThreadSession {
 	}
 	out.Repo, out.RunnerId = s.Repo, s.RunnerID
 	out.Note = s.Note
+	if s.EndReason != nil {
+		reason := api.ThreadSessionEndReason(*s.EndReason)
+		out.EndReason = &reason
+	}
 	// A stop request matters while someone holds the session; a hold that expired took it with it.
 	out.StopRequested = s.StopRequestedAt != nil && v.HeldBy() != ""
 	return out

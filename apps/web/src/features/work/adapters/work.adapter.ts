@@ -46,6 +46,7 @@ function toItem(i: ApiItem): WorkItem {
 		stopRequested: i.stop_requested,
 		statusText: i.status?.text ?? null,
 		note: i.note ?? null,
+		endReason: i.end_reason ?? null,
 	};
 }
 

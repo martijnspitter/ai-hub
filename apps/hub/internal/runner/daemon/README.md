@@ -91,6 +91,13 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    A worktree with uncommitted changes, or whose branch is unmerged with its upstream still there (unpushed work), is kept
    and the daemon logs why.
 4. **Settle:** the items are marked done; the session is released `idle`.
+5. **Idle sessions end (#286):** at start and every `IdleSweep` (10 min), the daemon ends the sessions **its own runner started** that
+   have sat idle past `--fresh-for` (`release_thread_session` with `state: ended`, `reason: idle_timeout`): it would never resume
+   them, and the same point is where worktree clean-up treats them as dead. A plain-agent-token daemon ends only sessions no runner
+   started; nothing held, working, waiting or within `--fresh-for` is touched. The hub ends what runners that are off or gone leave:
+   an idle session not updated for `HUB_SESSION_IDLE_END` (default `168h`, `0` turns it off; swept every 10 minutes by a timer in the
+   sessions module, never a working, waiting or held session) ends with the same reason. The thread keeps all its messages; its next
+   message starts a new session that catches up. Work in progress folds idle sessions and shows ended ones under "Done lately".
 
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
 waits and joins the thread's session in the next turn, which covers everything queued so far.

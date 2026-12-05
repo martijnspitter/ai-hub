@@ -92,6 +92,37 @@ changed:
 /workshop                           dev only (today)
 ```
 
+The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails when a route in `app/router.tsx` is not in it. Add the place (section 2) and its route here **before** adding the route; entries not built yet are fine.
+
+<!-- ia-routes:start -->
+- `/`
+- `/inbox`
+- `/me`
+- `/me/threads/$threadId`
+- `/channels`
+- `/channels/$channel`
+- `/channels/$channel/threads/$threadId`
+- `/channels/$channel/tasks`
+- `/direct`
+- `/direct/$conversationId`
+- `/direct/$conversationId/threads/$threadId`
+- `/agent`
+- `/agent/settings`
+- `/swarms`
+- `/swarms/$swarmId`
+- `/agents`
+- `/agents/$agentId`
+- `/tasks`
+- `/handoffs`
+- `/get-started`
+- `/setup`
+- `/settings`
+- `/settings/$tab`
+- `/teams`
+- `/overview`
+- `/workshop`
+<!-- ia-routes:end -->
+
 Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,
 `?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
 (`thread.close` already does this for threads). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's

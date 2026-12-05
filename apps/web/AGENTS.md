@@ -127,7 +127,7 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   (`translate`). A menu item's `onSelect` is an action run through `IActionService`, like any button. The dev-only
   **workshop** (`/workshop`, `features/workshop`, only the dev server and a `VITE_WORKSHOP=1` build; the e2e build has it)
   shows every component in every state; `e2e/workshop.spec.ts` checks and screenshots it in light, dark and high
-  contrast (`DESIGN_SCREENSHOTS=1` writes `docs/screenshots/214-workshop-*.png`, `UPDATE_WORKSHOP_BASELINES=1` records this
+  contrast (`DOC_SCREENSHOTS=1` writes `docs/screenshots/214-workshop-*.png`, the only images a doc references, `UPDATE_WORKSHOP_BASELINES=1` records this
   platform's baselines; baselines are per platform and compared only where they exist). Add a component → add its states
   to the workshop. The thread's side panel (`ThreadSidePanelView`, from `xl`) is built from `SidePanel`.
 - **Design system:** the design language is `docs/design/04-design-language.md`. Tokens are three layers (DTCG) in
@@ -140,6 +140,18 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   self-hosted (`app/fonts.css`), icons come from `shared/ui/icon.tsx` (Lucide, the only importer of `lucide-react`).
   Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes from any company's
   design system, theme or branding.
+
+## Feature checklist (D2, #234)
+
+The pull request template carries the same list; tick what applies, say why for what doesn't.
+
+- [ ] **Place:** the feature's route is a place in `docs/design/05-information-architecture.md` (section 2 table and the `ia-routes` list; `lint/ia-routes.test.ts` fails otherwise), with a reload-safe URL and a glossary-term title.
+- [ ] **Actions and keys:** every intent is an action with a `nav.*`/command entry, so it is in `⌘K` and the `?` help, and `make gen-actions` is run (see Actions above, `docs/design/actions.md`).
+- [ ] **States:** empty (what lands here and the one next action), loading and error are designed, not blank (`docs/design/04-design-language.md`).
+- [ ] **i18n:** no literal UI text, copy in `core/i18n/en.ts` (ADR-0019).
+- [ ] **Themes:** checked in light, dark and high contrast; the CI preview artifact has the screenshots (`make preview PR=<n>`), none are committed.
+- [ ] **Workshop:** each new shared component and its states are in `/workshop` (Components and the workshop above).
+- [ ] **Tests and roadmap:** Vitest/Playwright per step 6 below; `docs/ROADMAP.md` updated or `Roadmap: no change (<why>)`.
 
 ## Adding a feature
 

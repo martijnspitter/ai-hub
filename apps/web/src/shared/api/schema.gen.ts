@@ -3438,6 +3438,7 @@ export interface components {
              *     Absent when there is none; the next hold or release clears it.
              */
             note?: string;
+            end_reason?: components["schemas"]["ThreadSessionEndReason"];
             /** Format: date-time */
             created_at: string;
             /**
@@ -3519,7 +3520,16 @@ export interface components {
              * @enum {string}
              */
             state: "idle" | "ended";
+            reason?: components["schemas"]["ThreadSessionEndReason"];
         };
+        /**
+         * @description Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+         *     its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
+         *     (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+         *     restarted, stopped) have no reason.
+         * @enum {string}
+         */
+        ThreadSessionEndReason: "idle_timeout";
         /** @description Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder. */
         ThreadSessionHolder: string;
         /**
@@ -3639,6 +3649,7 @@ export interface components {
             stop_requested: boolean;
             /** @description For a session, why it waits (`note` of the session), e.g. the commands a work turn was denied (#184). Absent otherwise. */
             note?: string;
+            end_reason?: components["schemas"]["ThreadSessionEndReason"];
             /** @description The latest status card of the thread. */
             status: components["schemas"]["Card"] | null;
         };
