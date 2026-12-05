@@ -213,3 +213,30 @@ func TestStoppingASwarmCleansRenamedBranchWorktrees(t *testing.T) {
 		})
 	}
 }
+
+// The owner answers in the lead thread of an idle swarm at work (#264): that work turn gets the swarm's own key
+// (never in argv), so it adds a sub-agent to that swarm instead of being refused or starting another.
+func TestTheOwnersReplyInAnIdleSwarmsLeadThreadCanDirectTheSwarm(t *testing.T) {
+	r := newRig(t)
+	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SWARM_ADD_MINE=1", "FAKE_HARNESS_SUB_SLEEP=60s")
+	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
+	swarm, first := leadASwarm(t, r, cfg)
+	eventually(t, "the lead is idle and the swarm works", func() bool {
+		return len(sessions(t, r.anna, first.Thread, client.ThreadSessionStateIdle)) == 1 &&
+			swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning
+	})
+
+	reply(t, r.anna, first.Thread, "Also port the invoice tests")
+	eventually(t, "the owner's reply got a turn", func() bool { return len(r.turnsIn(t, first.Thread)) == 2 })
+	second := r.turnsIn(t, first.Thread)[1]
+	if !second.SwarmKey || second.SwarmSecret || second.SwarmKeyHash != swarm.KeyHash {
+		t.Fatalf("the reply's key: has %v, in argv %v, hash %q, swarm's %q", second.SwarmKey, second.SwarmSecret, second.SwarmKeyHash, swarm.KeyHash)
+	}
+	if second.SwarmAdd != 201 || second.SwarmStart != 0 {
+		t.Fatalf("the reply's turn: add %d, start %d; want the swarm directed, no new one", second.SwarmAdd, second.SwarmStart)
+	}
+	eventually(t, "the swarm has its second sub-agent", func() bool { return len(swarmOf(t, r.anna, swarm.Id).SubAgents) == 2 })
+	if n := len(swarms(t, r.anna, client.SwarmStateWorking, client.SwarmStateStopped)); n != 1 {
+		t.Fatalf("swarms: %d", n)
+	}
+}
