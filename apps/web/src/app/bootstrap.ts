@@ -82,6 +82,7 @@ import {
 import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
+import { registerUsageFeature, usageEventTypes } from "@/features/usage";
 import {
 	registerWorkFeature,
 	subAgentActions,
@@ -159,6 +160,7 @@ export function bootstrapApp() {
 					...activityEventTypes,
 					...onboardingEventTypes,
 					...workEventTypes,
+					...usageEventTypes,
 				],
 			}),
 		)
@@ -208,6 +210,7 @@ export function bootstrapApp() {
 	registerTasksFeature(container, bus);
 	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
+	registerUsageFeature(container, bus);
 	registerWorkFeature(container, bus);
 	registerOnboardingFeature(container, bus);
 	registerThemeFeature(container, bus);

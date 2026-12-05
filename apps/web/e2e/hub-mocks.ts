@@ -930,3 +930,61 @@ export async function mockSearch(
 	);
 	return asked;
 }
+
+type Usage = components["schemas"]["Usage"];
+type UsageTotals = components["schemas"]["UsageTotals"];
+
+/** A figure of `get_usage`: three turns that all reported a cost, unless `over` says otherwise. */
+export function usageTotals(over: Partial<UsageTotals> = {}): UsageTotals {
+	return {
+		turns: 3,
+		input_tokens: 162_000,
+		output_tokens: 12_800,
+		cache_read_tokens: 240_000,
+		cache_write_tokens: 18_000,
+		cost_usd: 0.84,
+		turns_without_cost: 0,
+		...over,
+	};
+}
+
+/** Nothing reported yet: what `get_usage` answers for an agent that ran no turn. */
+export const noUsage: Usage = {
+	agent: annasAgent,
+	since: "2026-11-28T00:00:00Z",
+	until: "2026-12-05T10:40:00Z",
+	total: usageTotals({
+		turns: 0,
+		input_tokens: 0,
+		output_tokens: 0,
+		cache_read_tokens: 0,
+		cache_write_tokens: 0,
+		cost_usd: 0,
+	}),
+	by_day: [],
+	by_session: [],
+	by_swarm: [],
+};
+
+/**
+ * Answers `GET /v1/usage` (get_usage) with what `usage` says now (or a failure), so a test can change it between
+ * reads. Counts the reads. Later mocks win.
+ */
+export async function mockUsage(page: Page, usage: () => Usage | "failed" = () => noUsage) {
+	const reads = { count: 0 };
+	await page.route(
+		(url) => url.pathname === "/v1/usage",
+		(route) => {
+			reads.count += 1;
+			const answer = usage();
+			return answer === "failed"
+				? route.fulfill({
+						status: 500,
+						contentType: "application/problem+json",
+						json: { type: "about:blank", title: "boom", status: 500, code: "internal" },
+					})
+				: route.fulfill({ json: answer });
+		},
+	);
+	return reads;
+}
