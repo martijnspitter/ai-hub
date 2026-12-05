@@ -1,5 +1,6 @@
 // Public surface of the shell feature: the app's frame (sidebar, navigation, connection status) and the pages for
 // levels without a feature yet. The router imports only from here.
+export { appActions } from "./actions/app.action";
 export { clipboardActions } from "./actions/clipboard.action";
 export { listActions } from "./actions/list.action";
 export { navigationActions } from "./actions/navigation.action";

@@ -1,11 +1,14 @@
+import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { Toast, ToastRegion } from "@/shared/ui/toast";
 import { useNotices } from "../use-cases/use-notices.use-case";
 
-export function NoticesView() {
+/** The toast stack. `leading` is more toasts (each an `li`) the shell puts first, such as the new-version toast. */
+export function NoticesView({ leading }: { leading?: ReactNode }) {
 	const { viewModel, handlers } = useNotices();
 	return (
 		<ToastRegion label={translate("notices.label")}>
+			{leading}
 			{viewModel.items.map((notice) => (
 				<li key={notice.id}>
 					<Toast

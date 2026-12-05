@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "../events";
 import { bootstrapReceived, signedOut } from "../session";
-import { connectionChanged, syncReducer } from "../sync.slice";
+import { connectionChanged, streamReconnected, syncReducer } from "../sync.slice";
 
 const event = (seq: number): HubEvent => ({
 	seq,
@@ -15,7 +15,11 @@ const event = (seq: number): HubEvent => ({
 
 describe("sync slice", () => {
 	it("starts idle without a cursor", () => {
-		expect(syncReducer(undefined, { type: "init" })).toEqual({ cursor: null, connection: "idle" });
+		expect(syncReducer(undefined, { type: "init" })).toEqual({
+			cursor: null,
+			connection: "idle",
+			reconnects: 0,
+		});
 	});
 
 	it("advances the cursor to the highest seq in a batch and never moves it back", () => {
@@ -58,6 +62,12 @@ describe("sync slice", () => {
 		expect(state.cursor).toBe(44);
 
 		expect(syncReducer(state, signedOut()).cursor).toBeNull();
+	});
+
+	it("counts reconnects", () => {
+		let state = syncReducer(undefined, streamReconnected());
+		state = syncReducer(state, streamReconnected());
+		expect(state.reconnects).toBe(2);
 	});
 
 	it("tracks the connection status", () => {

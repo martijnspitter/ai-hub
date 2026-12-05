@@ -108,8 +108,14 @@ export const en = {
 	"connection.reconnecting": "Reconnecting…",
 	"connection.closed": "Disconnected",
 
+	"versionNotice.newer": "A new version of the hub is running",
+	"versionNotice.newer.hint":
+		"Reload to use it. Nothing reloads by itself, so your drafts are safe.",
+	"versionNotice.incompatible": "This page is out of date",
+	"versionNotice.incompatible.hint":
+		"The hub no longer understands this page, so sending may fail. Reload to continue; your drafts are kept.",
+	"versionNotice.reload": "Reload",
 	"serverInfo.title": "This hub",
-	"serverInfo.refresh": "Refresh",
 	"serverInfo.loading": "Loading…",
 	"serverInfo.failed": "Couldn't load hub details.",
 	"serverInfo.version": "Hub {version}",
@@ -545,6 +551,7 @@ export const en = {
 	"problem.client_incompatible":
 		"The hub was updated and this page is out of date. Reload the page.",
 	"actions.nav.open": "Open a page",
+	"actions.app.reload": "Reload the app",
 	"actions.code.copy": "Copy a code block",
 	"actions.nav.work": "Go to work in progress",
 	"actions.nav.inbox": "Go to the inbox",

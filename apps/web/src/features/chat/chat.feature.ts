@@ -3,7 +3,11 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { ChatAdapterToken, createChatAdapter } from "./adapters/chat.adapter";
-import { ChangeDraftCommand, changeDraftHandler } from "./commands/change-draft.command";
+import {
+	createDraftStorageAdapter,
+	DraftStorageAdapterToken,
+} from "./adapters/draft-storage.adapter";
+import { ChangeDraftCommand, createChangeDraftHandler } from "./commands/change-draft.command";
 import {
 	CreateDirectConversationCommand,
 	createCreateDirectConversationHandler,
@@ -30,6 +34,7 @@ import {
 	createReplyToThreadHandler,
 	ReplyToThreadCommand,
 } from "./commands/reply-to-thread.command";
+import { createRestoreDraftHandler, RestoreDraftCommand } from "./commands/restore-draft.command";
 import {
 	ToggleThreadListCommand,
 	toggleThreadListHandler,
@@ -40,8 +45,10 @@ import { ChatService, ChatServiceToken } from "./services/chat.service";
 export function registerChatFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ChatAdapterToken, (c) => createChatAdapter(c.resolve(HubApiClientToken)))
+		.register(DraftStorageAdapterToken, () => createDraftStorageAdapter())
 		.register(ChatServiceToken, (c) => new ChatService(c.resolve(CommandBusToken)));
 	const adapter = container.resolve(ChatAdapterToken);
+	const drafts = container.resolve(DraftStorageAdapterToken);
 	bus
 		.register(ListDirectConversationsCommand, createListDirectConversationsHandler(adapter))
 		.register(CreateDirectConversationCommand, createCreateDirectConversationHandler(adapter))
@@ -54,6 +61,7 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 		.register(ReplyToThreadCommand, createReplyToThreadHandler(adapter))
 		.register(ListUsersCommand, createListUsersHandler(adapter))
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
-		.register(ChangeDraftCommand, changeDraftHandler)
+		.register(ChangeDraftCommand, createChangeDraftHandler(drafts))
+		.register(RestoreDraftCommand, createRestoreDraftHandler(drafts))
 		.register(ToggleThreadListCommand, toggleThreadListHandler);
 }

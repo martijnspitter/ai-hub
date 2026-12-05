@@ -16,6 +16,7 @@ import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
 import { ChatServiceToken, type SendTarget } from "../services/chat.service";
+import { draftKeyOf } from "../services/draft-key.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft } from "../types/chat.types";
@@ -50,10 +51,19 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		return () => void scopes.end(listboxId);
 	}, [service, scopes, listboxId]);
 
+	// The text typed here is kept for the tab, so a reload (a new hub version, #284) brings it back.
+	const draftKey = draftKeyOf(target, threadId);
+	useEffect(() => {
+		if (draftKey) {
+			void service.loadSavedDraft(listboxId, draftKey);
+		}
+	}, [service, listboxId, draftKey]);
+
 	const query = mentionQueryAt(text, caret);
 	const suggestions = query && query.start !== dismissedAt ? suggest(people, query.prefix) : [];
 	const activeIndex = Math.min(active, Math.max(suggestions.length - 1, 0));
-	const change = (draft: Partial<Draft>) => void service.changeDraft(listboxId, draft);
+	const change = (draft: Partial<Draft>) =>
+		void service.changeDraft(listboxId, draft, draftKey ?? undefined);
 
 	const pick = (handle: string) => {
 		if (!query) {

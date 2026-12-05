@@ -6,6 +6,7 @@ import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
+import { VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
 import { SwarmsNavView } from "@/features/work";
@@ -112,7 +113,7 @@ export function AppShellView() {
 			>
 				<Outlet />
 			</main>
-			<NoticesView />
+			<NoticesView leading={<VersionNoticeView />} />
 			<NotificationDeliveryView />
 			<KeyboardSystemView />
 		</div>

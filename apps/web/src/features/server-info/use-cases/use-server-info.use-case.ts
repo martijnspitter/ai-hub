@@ -15,7 +15,7 @@ export type ServerInfoViewModel =
 			readonly devMode: boolean;
 	  };
 
-/** Shows which hub the app talks to: loads `get_server_info` once and on demand. */
+/** Shows which hub the app talks to (Settings → Hub → About). `useVersionNotice` keeps it current. */
 export function useServerInfo() {
 	const service = useInjected(ServerInfoServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -40,8 +40,5 @@ export function useServerInfo() {
 		viewModel = { status: load === "failed" ? "failed" : "loading" };
 	}
 
-	return {
-		viewModel,
-		handlers: { onRefresh: () => void scopes.track(scope, "info", () => service.load()) },
-	};
+	return { viewModel };
 }
