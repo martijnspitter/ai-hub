@@ -78,7 +78,43 @@ describe("message.send", () => {
 	});
 });
 
+describe("message.send answering an ask", () => {
+	it("a reply names the ask it answers (#271)", () => {
+		const command = send({
+			kind: "channel",
+			spaceId: "spc_dev",
+			threadId: "msg_root",
+			body: "Thursday.",
+			author: anna,
+			answersAskId: "ask_1",
+		});
+
+		expect(command).toEqual(
+			ReplyToThreadCommand({
+				spaceId: "spc_dev",
+				threadId: "msg_root",
+				body: "Thursday.",
+				author: anna,
+				answersAskId: "ask_1",
+			}),
+		);
+	});
+});
+
 describe("the other message actions", () => {
+	it("message.toggleAnswer flips the draft's 'reply without answering' (#271)", () => {
+		const toggle = action("message.toggleAnswer");
+		expect(toggle.where).toBe("composer-ask");
+		expect(toggle.command(contextOf({ scope: "c1", withoutAnswer: "false" }))).toMatchObject({
+			type: "change_draft",
+			payload: { scope: "c1", change: { withoutAnswer: true } },
+		});
+		expect(toggle.command(contextOf({ scope: "c1", withoutAnswer: "true" }))).toMatchObject({
+			payload: { change: { withoutAnswer: false } },
+		});
+		expect(toggle.command(contextOf({}))).toBeNull();
+	});
+
 	it("discard drops a pending message", () => {
 		expect(action("message.discard").command(contextOf({ clientId: "key-1" }))).toMatchObject({
 			type: "discard_pending_message",

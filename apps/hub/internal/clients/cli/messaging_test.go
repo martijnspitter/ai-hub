@@ -222,7 +222,7 @@ func TestReadCatchUpFlags(t *testing.T) {
 	thread := root.JSON201.Id
 	say := func(body string) {
 		t.Helper()
-		if r, err := bob.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: newKey("")}, client.PostMessageRequest{Body: body}); err != nil || r.JSON201 == nil {
+		if r, err := bob.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: newKey("")}, client.ReplyToThreadRequest{Body: body}); err != nil || r.JSON201 == nil {
 			t.Fatalf("reply: %v %s", err, r.Body)
 		}
 	}

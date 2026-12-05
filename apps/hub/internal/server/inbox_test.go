@@ -14,7 +14,7 @@ import (
 func reply(t *testing.T, c *client.ClientWithResponses, thread, body string) client.Message {
 	t.Helper()
 	resp, err := c.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: body})
+		client.ReplyToThreadRequest{Body: body})
 	if err != nil || resp.JSON201 == nil {
 		t.Fatalf("reply_to_thread: %v %s", err, resp.Body)
 	}

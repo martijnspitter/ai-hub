@@ -305,7 +305,7 @@ func TestSessionsAndPostsSayWhichRepoTheyWorkedIn(t *testing.T) {
 
 	// Hub-Repo: the runner's sessions post with one of its repos; the message says so.
 	posted, err := api(t, base, client.Credentials{Token: issued.JSON201.Token, Repo: "github.com/acme/web-app"}).ReplyToThreadWithResponse(ctx, thread.Id,
-		&client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "It adds a column."})
+		&client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "It adds a column."})
 	if err != nil || posted.JSON201 == nil || posted.JSON201.Via == nil || posted.JSON201.Via.Repo == nil || *posted.JSON201.Via.Repo != "github.com/acme/web-app" {
 		t.Fatalf("a reply with Hub-Repo: %v %s", err, posted.Body)
 	}

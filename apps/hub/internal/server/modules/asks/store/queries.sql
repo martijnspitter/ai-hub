@@ -39,6 +39,14 @@ SELECT * FROM asks WHERE message_id = $1;
 -- The people asked by the ask whose question is this message.
 SELECT asked_for FROM asks WHERE message_id = $1;
 
+-- name: NewestOpenChoiceAsk :one
+-- The newest open choice or approve ask for this person in the thread (wake asks never): a reply there responds to it (#271).
+SELECT * FROM asks
+WHERE thread_id = sqlc.arg(thread_id)::text AND state = 'open' AND kind IN ('choice', 'approve')
+  AND sqlc.arg(actor_id)::text = ANY(asked_for)
+ORDER BY seq DESC
+LIMIT 1;
+
 -- name: AsksByMessageIDs :many
 SELECT * FROM asks WHERE message_id = ANY(sqlc.arg(message_ids)::text[]);
 

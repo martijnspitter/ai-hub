@@ -25,6 +25,19 @@ describe("toSendContext", () => {
 		});
 	});
 
+	it("carries the ask a reply answers (#271)", () => {
+		expect(
+			toSendContext({
+				kind: "channel",
+				spaceId: "spc_dev",
+				threadId: "msg_root",
+				body: "Thursday.",
+				author: anna,
+				answersAskId: "ask_1",
+			}),
+		).toMatchObject({ threadId: "msg_root", answersAskId: "ask_1" });
+	});
+
 	it("carries the first idempotency key of a retry", () => {
 		expect(
 			toSendContext({

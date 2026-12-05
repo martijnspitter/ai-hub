@@ -142,7 +142,7 @@ func TestSessionTokenScopeFollowsTheTrigger(t *testing.T) {
 	ctx := context.Background()
 	w := newMintWorld(t)
 	say := func(c *client.ClientWithResponses, thread string) (int, *client.Problem) {
-		r, _ := c.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "on it"})
+		r, _ := c.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "on it"})
 		return r.StatusCode(), r.ApplicationproblemJSONDefault
 	}
 	startsThread := func(c *client.ClientWithResponses) int {
@@ -305,7 +305,7 @@ func TestReMintRevokesTheOldTokenAndNeverWidens(t *testing.T) {
 
 	// Anna answers in the thread, mentioning her agent: the latest trigger is now the owner's own.
 	if r, _ := w.anna.ReplyToThreadWithResponse(ctx, msg.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "@anna/agent go ahead"}); r.JSON201 == nil {
+		client.ReplyToThreadRequest{Body: "@anna/agent go ahead"}); r.JSON201 == nil {
 		t.Fatalf("anna's reply: %s", r.Body)
 	}
 	third, tok3 := w.mustMint(t, s.Id)

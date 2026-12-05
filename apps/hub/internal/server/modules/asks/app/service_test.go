@@ -72,7 +72,7 @@ func setup(t *testing.T) hub {
 		Upcasters: inboxstore.Upcasters(),
 	})
 	identity := identityapp.New(events, pool, c)
-	messaging := messagingapp.New(events, pool, identity, identity, app.TxAsks{}, messagingapp.WithLimits(app.TxAsks{}))
+	messaging := messagingapp.New(events, pool, identity, identity, app.TxAsks{}, messagingapp.WithLimits(app.TxAsks{}), messagingapp.WithAskReplies(app.TxAsks{}))
 	asks := app.New(events, pool, app.Deps{
 		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
 		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Clock: c,
@@ -257,7 +257,7 @@ func TestAThreadGrantLastsADay(t *testing.T) {
 		if ref == "" {
 			posted, err = h.messaging.PostDirect(ctx, bob, key, direct.Space.ID, body, nil, "")
 		} else {
-			posted, err = h.messaging.Reply(ctx, bob, key, ref, body, nil, "")
+			posted, err = h.messaging.Reply(ctx, bob, key, ref, body, nil, "", "")
 		}
 		if err != nil {
 			t.Fatal(err)

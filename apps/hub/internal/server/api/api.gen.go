@@ -2111,6 +2111,19 @@ type ReleaseThreadSessionRequest struct {
 // ReleaseThreadSessionRequestState `idle`: resumable. `ended`: the thread's next wake-up starts a new session.
 type ReleaseThreadSessionRequestState string
 
+// ReplyToThreadRequest defines model for ReplyToThreadRequest.
+type ReplyToThreadRequest struct {
+	// AnswersAskId `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
+	// 403 `person_only`. Leave it out to reply without answering.
+	AnswersAskId *string `json:"answers_ask_id,omitempty"`
+
+	// Body Markdown. With cards, the summary line that clients without the card type show. When it answers an ask, this text is the answer.
+	Body string `json:"body"`
+
+	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
+	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
 // RequestWakeRequest defines model for RequestWakeRequest.
 type RequestWakeRequest struct {
 	// ItemId An item (`inb_…`) in the agent's inbox.
@@ -4271,7 +4284,7 @@ type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
 
 // ReplyToThreadJSONRequestBody defines body for ReplyToThread for application/json ContentType.
-type ReplyToThreadJSONRequestBody = PostMessageRequest
+type ReplyToThreadJSONRequestBody = ReplyToThreadRequest
 
 // RequestWakeJSONRequestBody defines body for RequestWake for application/json ContentType.
 type RequestWakeJSONRequestBody = RequestWakeRequest

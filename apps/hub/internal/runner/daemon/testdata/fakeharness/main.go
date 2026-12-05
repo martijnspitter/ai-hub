@@ -172,7 +172,7 @@ func reply(turn Turn) error {
 		params.HubTrigger = &turn.Trigger
 	}
 	resp, err := api.ReplyToThreadWithResponse(context.Background(), turn.Thread, params,
-		client.PostMessageRequest{Body: "fake turn in session " + turn.Session})
+		client.ReplyToThreadRequest{Body: "fake turn in session " + turn.Session})
 	if err != nil {
 		return err
 	}

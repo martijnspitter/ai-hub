@@ -215,12 +215,12 @@ func TestAgentTokensActOnlyAsTheAgent(t *testing.T) {
 		t.Fatalf("post_message with an agent token: %+v %+v", root.Author, root.Via)
 	}
 	question, _ := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "@anna/agent which branch?"})
+		client.ReplyToThreadRequest{Body: "@anna/agent which branch?"})
 	if question.JSON201 == nil {
 		t.Fatalf("reply: %s", question.Body)
 	}
 	answer, _ := agent.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "feat/94-agent-tokens"})
+		client.ReplyToThreadRequest{Body: "feat/94-agent-tokens"})
 	if answer.JSON201 == nil || answer.JSON201.Author.Id != annaMe.Agent.Id {
 		t.Fatalf("reply with an agent token: %s", answer.Body)
 	}
