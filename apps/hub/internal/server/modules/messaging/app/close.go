@@ -96,7 +96,8 @@ func (s *Service) ReopenThread(ctx context.Context, a auth.Actor, idemKey, ref s
 }
 
 func (s *Service) changeState(ctx context.Context, a auth.Actor, op, idemKey, ref string,
-	decide func(domain.Thread, string) ([]kernel.Event, error)) (ThreadView, error) {
+	decide func(domain.Thread, string) ([]kernel.Event, error),
+) (ThreadView, error) {
 	unit, err := s.unit(ctx, a)
 	if err != nil {
 		return ThreadView{}, err
@@ -229,7 +230,8 @@ func (s *Service) ArchiveClosed(ctx context.Context, after time.Duration) (int, 
 }
 
 func (s *Service) runTimer(ctx context.Context, op string, ids []string,
-	decide func(context.Context, pgx.Tx, domain.Thread) ([]kernel.Event, error)) (int, error) {
+	decide func(context.Context, pgx.Tx, domain.Thread) ([]kernel.Event, error),
+) (int, error) {
 	n := 0
 	for _, id := range ids {
 		out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: eventstore.SystemActor, Operation: op},

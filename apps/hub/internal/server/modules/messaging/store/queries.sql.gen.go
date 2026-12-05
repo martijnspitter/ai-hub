@@ -681,30 +681,6 @@ func (q *Queries) LockMessage(ctx context.Context, id string) (Message, error) {
 	return i, err
 }
 
-const lockThread = `-- name: LockThread :one
-SELECT id, space_id, reply_count, last_activity_at, last_seq, repo, state, close_reason, closed_at, archived_at, reopened_at FROM threads WHERE id = $1 FOR UPDATE
-`
-
-// Locks a thread for a change of state, before the append lock, so two changes of one thread queue up.
-func (q *Queries) LockThread(ctx context.Context, id string) (Thread, error) {
-	row := q.db.QueryRow(ctx, lockThread, id)
-	var i Thread
-	err := row.Scan(
-		&i.ID,
-		&i.SpaceID,
-		&i.ReplyCount,
-		&i.LastActivityAt,
-		&i.LastSeq,
-		&i.Repo,
-		&i.State,
-		&i.CloseReason,
-		&i.ClosedAt,
-		&i.ArchivedAt,
-		&i.ReopenedAt,
-	)
-	return i, err
-}
-
 const messageByID = `-- name: MessageByID :one
 SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages WHERE id = $1
 `

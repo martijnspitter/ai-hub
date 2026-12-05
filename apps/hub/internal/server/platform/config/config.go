@@ -132,8 +132,10 @@ func Defaults() Config {
 	return Config{
 		HTTP: HTTP{Addr: "127.0.0.1:8080"},
 		Log:  Log{Level: "info"},
-		Limits: Limits{AgentWritesPerMinute: 60, MaxSubAgents: 4, SessionIdleEnd: 7 * 24 * time.Hour,
-			ThreadInactiveClose: 14 * 24 * time.Hour, ThreadArchiveAfter: 48 * time.Hour},
+		Limits: Limits{
+			AgentWritesPerMinute: 60, MaxSubAgents: 4, SessionIdleEnd: 7 * 24 * time.Hour,
+			ThreadInactiveClose: 14 * 24 * time.Hour, ThreadArchiveAfter: 48 * time.Hour,
+		},
 	}
 }
 

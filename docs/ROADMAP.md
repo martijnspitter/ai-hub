@@ -175,7 +175,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
 - closing and archiving threads, web part (#352): the Close/Reopen action, a "Closed" mark, the "Nothing open here · Close"
-  suggestion, the Archived filter (the server and CLI are done, below);
+  suggestion, the Archived filter (the server and CLI are done, above);
 - reactions (#300).
 
 ## M1 retro: what we changed
