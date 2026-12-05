@@ -54,6 +54,7 @@ import { type SettingsRootState, settingsReducer } from "@/features/settings";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
 import { type ThemeRootState, themeReducer } from "@/features/theme";
+import { type UsageRootState, usageReducer } from "@/features/usage";
 import { type WorkRootState, workReducer } from "@/features/work";
 
 /**
@@ -88,6 +89,7 @@ export type RootState = SyncRootState &
 	TasksRootState &
 	ActivityRootState &
 	OnboardingRootState &
+	UsageRootState &
 	WorkRootState &
 	ActionContextRootState &
 	SelectionRootState &
@@ -125,6 +127,7 @@ export function createAppStore() {
 			tasks: tasksReducer,
 			activity: activityReducer,
 			onboarding: onboardingReducer,
+			usage: usageReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,
 			selection: selectionReducer,
