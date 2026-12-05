@@ -198,7 +198,7 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 				),
 				list: threadList,
 				messages: threadMessages,
-				panel: toThreadPanelViewModel(threadMessages),
+				panel: toThreadPanelViewModel(threadMessages, thread.thread?.repo),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
 					.map((message) => toPendingMessageViewModel(message, cardContext.meId)),
