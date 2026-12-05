@@ -1,5 +1,5 @@
 import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
-import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { eventsReceived, type HubEvent, isEventOfType } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
@@ -7,6 +7,8 @@ import type {
 	MessageDeletedPayload,
 	MessageEditedPayload,
 	MessagePostedPayload,
+	ThreadClosedPayload,
+	ThreadStateChangedPayload,
 	ThreadSummary,
 } from "../types/channel.types";
 import {
@@ -18,9 +20,14 @@ import {
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
+	THREAD_ARCHIVED,
+	THREAD_CLOSED,
+	THREAD_REOPENED,
+	THREAD_UNARCHIVED,
 	tombstone,
 } from "./channel-events";
 import {
+	archivedThreadsLoaded,
 	channelThreadsLoaded,
 	olderThreadsLoaded,
 	spaceThreadsLoaded,
@@ -84,11 +91,30 @@ const threadsSlice = createSlice({
 				}
 				state.olderCursor[action.payload.spaceId] = action.payload.nextCursor;
 			})
+			.addCase(archivedThreadsLoaded, (state, action) => {
+				for (const thread of action.payload.threads) {
+					mergeSnapshot(state, thread);
+				}
+			})
 			.addCase(threadLoaded, (state, action) => {
 				mergeSnapshot(state, action.payload.thread);
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const change = stateChange(event);
+					if (change) {
+						const thread = state.entities[change.id];
+						if (thread) {
+							const {
+								closeReason: _reason,
+								closedAt: _closed,
+								archivedAt: _archived,
+								...rest
+							} = thread;
+							threads.setOne(state, { ...rest, ...change.changes });
+						}
+						continue;
+					}
 					if (isEventOfType<MessageEditedPayload>(event, MESSAGE_EDITED)) {
 						// An edited root changes in place; the thread keeps its place and activity.
 						const thread = state.entities[event.payload.message_id];
@@ -135,6 +161,8 @@ const threadsSlice = createSlice({
 								root,
 								replyCount: 0,
 								lastActivityAt: root.createdAt,
+								state: "open",
+								nothingOpen: false,
 								...(repo ? { repo } : {}),
 							});
 						}
@@ -145,7 +173,12 @@ const threadsSlice = createSlice({
 					if (thread && compareTimestamps(event.occurred_at, thread.lastActivityAt) > 0) {
 						threads.updateOne(state, {
 							id: thread_id,
-							changes: { replyCount: thread.replyCount + 1, lastActivityAt: event.occurred_at },
+							// A reply means something is going on: the hub's "nothing open" suggestion no longer holds.
+							changes: {
+								replyCount: thread.replyCount + 1,
+								lastActivityAt: event.occurred_at,
+								nothingOpen: false,
+							},
 						});
 					}
 				}
@@ -153,6 +186,41 @@ const threadsSlice = createSlice({
 			.addCase(signedOut, () => initialState);
 	},
 });
+
+/**
+ * What a `thread.closed`, `thread.reopened`, `thread.archived` or `thread.unarchived` event makes of a thread's state
+ * (#287), as the fields that replace the old ones (the close reason and times are dropped first); null for any other
+ * event. A reopened archived thread arrives as `thread.unarchived` (closed again) and then `thread.reopened`.
+ */
+function stateChange(
+	event: HubEvent,
+): { readonly id: string; readonly changes: Partial<ThreadSummary> } | null {
+	if (isEventOfType<ThreadClosedPayload>(event, THREAD_CLOSED)) {
+		const { thread_id, reason } = event.payload;
+		return {
+			id: thread_id,
+			changes: {
+				state: "closed",
+				closeReason: reason,
+				closedAt: event.occurred_at,
+				nothingOpen: false,
+			},
+		};
+	}
+	if (isEventOfType<ThreadStateChangedPayload>(event, THREAD_ARCHIVED)) {
+		return {
+			id: event.payload.thread_id,
+			changes: { state: "archived", archivedAt: event.occurred_at, nothingOpen: false },
+		};
+	}
+	if (isEventOfType<ThreadStateChangedPayload>(event, THREAD_UNARCHIVED)) {
+		return { id: event.payload.thread_id, changes: { state: "closed", nothingOpen: false } };
+	}
+	if (isEventOfType<ThreadStateChangedPayload>(event, THREAD_REOPENED)) {
+		return { id: event.payload.thread_id, changes: { state: "open" } };
+	}
+	return null;
+}
 
 export const threadsReducer = threadsSlice.reducer;
 
@@ -179,3 +247,13 @@ export const selectThreadsInChannel = createSelector(
 
 /** Every thread in the store, latest activity first. */
 export const selectThreads = selectors.selectAll;
+
+/** A space's threads that are not archived (#287): what lists, the sidebar and the command centre show. */
+export const selectLiveThreadsInChannel = createSelector([selectThreadsInChannel], (all) =>
+	all.filter((thread) => thread.state !== "archived"),
+);
+
+/** A space's archived threads, latest activity first: the channel's "Archived" filter. */
+export const selectArchivedThreadsInChannel = createSelector([selectThreadsInChannel], (all) =>
+	all.filter((thread) => thread.state === "archived"),
+);

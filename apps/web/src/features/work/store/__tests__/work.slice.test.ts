@@ -35,6 +35,9 @@ describe("work slice", () => {
 			"ask.created",
 			"handoff.finished",
 			"message.card_updated",
+			"thread.closed",
+			"thread.archived",
+			"thread.reopened",
 		];
 		for (const type of changing) {
 			const state = workReducer(undefined, eventsReceived([event(type)] as never));

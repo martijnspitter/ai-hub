@@ -21,6 +21,8 @@ export interface ThreadListItemViewModel {
 	readonly unread: string | null;
 	readonly unreadCount: number;
 	readonly isOpen: boolean;
+	/** "Closed" while the thread is closed (#287), "Archived" once it is put away; null while it is open. */
+	readonly stateLabel: string | null;
 }
 
 /** The open thread (#159): its title, its messages and those on their way, and the compact list beside it. */
@@ -30,6 +32,12 @@ export interface OpenThreadViewModel {
 	readonly title: string;
 	/** The repo the thread works in; empty when it has none. */
 	readonly repo: string;
+	readonly state: "open" | "closed" | "archived";
+	/** "Closed" or "Archived" with when and why, as the mark's tooltip; empty while it is open. */
+	readonly stateLabel: string;
+	readonly stateHint: string;
+	/** The hub suggests closing it: nothing is open in it ("Nothing open here · Close"). */
+	readonly suggestClose: boolean;
 	/** "Back to #dev": the back control below `lg`, where the thread takes the whole screen. */
 	readonly backLabel: string;
 	readonly status: "loading" | "ready" | "failed";

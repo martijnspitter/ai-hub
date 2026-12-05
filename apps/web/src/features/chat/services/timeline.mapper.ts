@@ -4,6 +4,7 @@ import type { ThreadSummary } from "@/features/channels";
 import type { CardContext } from "../types/card.types";
 import type { MessageViewModel } from "../types/message.types";
 import { toMessageViewModel } from "./message.mapper";
+import { toStateLabel } from "./thread-list.mapper";
 
 /** A top-level message of a chat: it starts a thread, with how many replies it has and when the last came. */
 export interface TimelineItemViewModel {
@@ -11,6 +12,8 @@ export interface TimelineItemViewModel {
 	readonly message: MessageViewModel;
 	readonly replies: string;
 	readonly lastReply: string;
+	/** "Closed" or "Archived" (#287); null while the thread is open. */
+	readonly stateLabel: string | null;
 }
 
 export function toTimelineItemViewModel(
@@ -19,6 +22,7 @@ export function toTimelineItemViewModel(
 ): TimelineItemViewModel {
 	return {
 		id: summary.id,
+		stateLabel: toStateLabel(summary),
 		message: toMessageViewModel(summary.root, context),
 		replies:
 			summary.replyCount === 0
