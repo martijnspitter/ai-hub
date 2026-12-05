@@ -183,6 +183,14 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey, key, title s
 	out, err := eventstore.Execute(ctx, s.events, a.Command("start_swarm", idemKey, eventstore.HashRequest(title, requested)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			events, err := domain.StartSwarm(id, a.ID, title, channelID, key, max, s.maxSubAgents)
+			if a.Session != nil { // remember the thread it was started from (ADR-0034 decision 5)
+				for i, ev := range events {
+					if started, ok := ev.(domain.SwarmStarted); ok {
+						started.ThreadID = a.Session.ThreadID
+						events[i] = started
+					}
+				}
+			}
 			return decision(a.ID, id, events, err)
 		})
 	if err != nil {
@@ -381,4 +389,10 @@ func (s *Service) ChangeSettings(ctx context.Context, a auth.Actor, idemKey stri
 		return SettingsView{}, err
 	}
 	return s.SettingsOf(ctx, a)
+}
+
+// BriefThreads returns the brief threads of the agent's swarms that were started from threadID (a session's thread):
+// a `thread` session reads and replies there (ADR-0034 decision 5). It reads the hub's own records.
+func (s *Service) BriefThreads(ctx context.Context, agentID, threadID string) ([]string, error) {
+	return s.q.BriefThreadsStartedFrom(ctx, store.BriefThreadsStartedFromParams{AgentID: agentID, ThreadID: &threadID})
 }

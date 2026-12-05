@@ -23,6 +23,7 @@ import {
 	thread,
 	user,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type ThreadSession = components["schemas"]["ThreadSession"];
 type WorkItem = components["schemas"]["WorkItem"];
@@ -84,7 +85,7 @@ test("a message from a woken session says whether it was in talk or work mode, l
 	await expect(articles.nth(2)).toContainText("claude-code · work mode");
 	await expect(articles.nth(3)).toContainText("pi");
 	await expect(articles.nth(3)).not.toContainText("mode");
-	await page.screenshot({ path: "../../docs/screenshots/184-byline-mode.png" });
+	await page.screenshot({ path: screenshotPath("184-byline-mode.png") });
 
 	// The mode arrives with the event too.
 	stream.publish(
@@ -132,7 +133,7 @@ test("the cockpit shows why a work session waits, and clears it when the session
 	await expect(sessions).toContainText("claude-code · work mode");
 	await expect(sessions.getByTestId("session-note")).toContainText("denied these commands");
 	await expect(sessions.getByTestId("session-note")).toContainText("- Bash: make test");
-	await page.screenshot({ path: "../../docs/screenshots/184-cockpit-note.png" });
+	await page.screenshot({ path: screenshotPath("184-cockpit-note.png") });
 
 	// Held again for the next turn, without a note: gone.
 	stream.publish({

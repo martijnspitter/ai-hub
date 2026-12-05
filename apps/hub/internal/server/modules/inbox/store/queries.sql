@@ -23,6 +23,7 @@ WHERE recipient_id = sqlc.arg(recipient_id)::text
   AND (sqlc.narg(kind)::text IS NULL OR kind = sqlc.narg(kind)::text)
   AND (sqlc.narg(thread_id)::text IS NULL OR thread_id = sqlc.narg(thread_id)::text)
   AND NOT (thread_id = ANY(COALESCE(sqlc.arg(skip_thread_ids)::text[], '{}')))
+  AND (sqlc.narg(only_thread_ids)::text[] IS NULL OR thread_id = ANY(sqlc.narg(only_thread_ids)::text[]))
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
@@ -32,6 +33,7 @@ FOR UPDATE SKIP LOCKED;
 SELECT * FROM inbox_items
 WHERE recipient_id = sqlc.arg(recipient_id)::text AND state = ANY(sqlc.arg(states)::text[])
   AND seq < sqlc.arg(before_seq)::bigint
+  AND (sqlc.narg(only_thread_ids)::text[] IS NULL OR thread_id = ANY(sqlc.narg(only_thread_ids)::text[]))
 ORDER BY seq DESC
 LIMIT sqlc.arg(max_rows);
 

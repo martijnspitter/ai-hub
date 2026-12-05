@@ -19,6 +19,7 @@ import {
 	starSpaces,
 	thread,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type Ask = components["schemas"]["Ask"];
 type InboxItem = components["schemas"]["InboxItem"];
@@ -68,7 +69,7 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await openPalette(page);
 	await expect(palette(page).getByRole("option", { name: /Go to the inbox/ })).toBeVisible();
 	await expect(palette(page).getByText("Recent")).toBeHidden();
-	await page.screenshot({ path: "../../docs/screenshots/213-command-centre.png" });
+	await page.screenshot({ path: screenshotPath("213-command-centre.png") });
 
 	await page.keyboard.type("inbox");
 	await expect(palette(page).getByRole("option")).toHaveCount(1);
@@ -86,7 +87,7 @@ test("the command centre finds places: a channel, a thread, an agent", async ({ 
 	await openPalette(page);
 	await page.keyboard.type("ops");
 	await expect(palette(page).getByRole("option", { name: /#ops/ })).toBeVisible();
-	await page.screenshot({ path: "../../docs/screenshots/213-command-centre-search.png" });
+	await page.screenshot({ path: screenshotPath("213-command-centre-search.png") });
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/channels\/ops$/);
 });
@@ -121,7 +122,7 @@ test("? shows the keyboard help with every action and its keys", async ({ page }
 	const inbox = help.getByRole("listitem").filter({ hasText: "Go to the inbox" });
 	await expect(inbox.locator("kbd")).toHaveText(["G", "I"]);
 	await expect(help.getByRole("region", { name: "In a thread" })).toBeVisible();
-	await page.screenshot({ path: "../../docs/screenshots/213-keyboard-help.png" });
+	await page.screenshot({ path: screenshotPath("213-keyboard-help.png") });
 
 	await page.keyboard.press("Escape");
 	await expect(help).toBeHidden();

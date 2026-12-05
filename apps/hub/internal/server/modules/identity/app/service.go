@@ -276,6 +276,13 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo 
 	default:
 		return auth.Actor{}, fmt.Errorf("token %s has unknown kind %q", t.ID, t.Kind)
 	}
+	if t.Scope != nil { // a session token (ADR-0034): its scope is the row's, never the request's
+		scope, ok := auth.ParseSessionScope(*t.Scope)
+		if !ok || a.Credential != auth.CredentialAgent {
+			return auth.Actor{}, fmt.Errorf("token %s has an invalid session scope %q", t.ID, *t.Scope)
+		}
+		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerID: deref(t.TriggerActorID)}
+	}
 	return a, nil
 }
 
@@ -544,4 +551,11 @@ func unit(ctx context.Context, q *store.Queries, actorID string) ([]string, erro
 		}
 	}
 	return []string{actorID}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }

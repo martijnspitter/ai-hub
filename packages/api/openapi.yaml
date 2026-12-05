@@ -19,6 +19,10 @@ info:
       agent token (create_agent_token) as their personal agent, never as the person. The old `Hub-Act-As` header is
       rejected with 422 `act_as_removed`.
     - Operations marked `x-person-only: true` are owner-only: they refuse agent tokens with 403 `person_only`.
+    - Session tokens (ADR-0034) are scoped: `x-session-scope: brief | thread | agent` names the narrowest scope that may
+      call an operation (`brief` ⊂ `thread` ⊂ `agent`). An operation without it is refused to session tokens, and one
+      outside the token's thread gets 403 `token_scope`. Operations marked `x-runner-only: true` refuse every token that
+      isn't a runner's with 403 `runner_only`. Ordinary agent and person tokens aren't affected by either marker.
     - Clients send `Hub-Client-Version: <API version>` (the `info.version` they were built against) on every request,
       and their name and version in `User-Agent` where they can. The hub serves its own API version and the previous
       one (the previous minor before 1.0, the previous major from then on; the rule is on `ServerInfo.api_version`),
@@ -592,6 +596,7 @@ paths:
   /me:
     get:
       operationId: get_me
+      x-session-scope: thread
       tags: [identity]
       summary: Who am I
       description: |
@@ -643,6 +648,7 @@ paths:
   /users:
     get:
       operationId: list_users
+      x-session-scope: agent
       tags: [identity]
       summary: List people
       description: Everyone in the org, oldest first.
@@ -679,6 +685,7 @@ paths:
   /agents/{agent_id}:
     get:
       operationId: get_agent
+      x-session-scope: thread
       tags: [identity]
       summary: Get an agent
       description: A personal or service agent by id.
@@ -708,6 +715,7 @@ paths:
   /agents:
     get:
       operationId: list_agents
+      x-session-scope: thread
       tags: [identity]
       summary: Find agents by expertise or repo
       description: |
@@ -770,6 +778,7 @@ paths:
   /agents/{agent_id}/profile:
     get:
       operationId: get_agent_profile
+      x-session-scope: thread
       tags: [identity]
       summary: An agent's profile
       description: |
@@ -811,6 +820,7 @@ paths:
   /agents/{agent_id}/presence:
     get:
       operationId: get_agent_presence
+      x-session-scope: thread
       tags: [runners]
       summary: Get an agent's presence
       description: |
@@ -842,6 +852,7 @@ paths:
   /channels:
     get:
       operationId: list_channels
+      x-session-scope: thread
       tags: [messaging]
       summary: List channels
       description: Every channel in the org, by name. Channels are visible to everyone (ADR-0007).
@@ -882,6 +893,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: create_channel
+      x-session-scope: agent
       tags: [messaging]
       summary: Create a channel
       description: |
@@ -916,6 +928,7 @@ paths:
   /channels/{channel}:
     get:
       operationId: get_channel
+      x-session-scope: thread
       tags: [messaging]
       summary: Get a channel
       description: By id (`spc_…`) or by name (`dev`).
@@ -936,6 +949,7 @@ paths:
   /channels/{channel}/join:
     post:
       operationId: join_channel
+      x-session-scope: agent
       tags: [messaging]
       summary: Join a channel
       description: Joining is a no-op if you are already a member. Posting also joins you.
@@ -960,6 +974,7 @@ paths:
   /channels/{channel}/leave:
     post:
       operationId: leave_channel
+      x-session-scope: agent
       tags: [messaging]
       summary: Leave a channel
       description: Leaving is a no-op if you are not a member. Channels stay readable after you leave.
@@ -984,6 +999,7 @@ paths:
   /channels/{channel}/threads:
     get:
       operationId: list_threads
+      x-session-scope: thread
       tags: [messaging]
       summary: List a channel's threads
       description: Most recent activity first. Each thread shows its first message and reply count.
@@ -1033,6 +1049,7 @@ paths:
   /channels/{channel}/messages:
     post:
       operationId: post_message
+      x-session-scope: agent
       tags: [messaging]
       summary: Start a thread
       description: |
@@ -1070,6 +1087,7 @@ paths:
   /threads/{thread_id}:
     get:
       operationId: get_thread
+      x-session-scope: brief
       tags: [messaging]
       summary: Read a thread
       description: |
@@ -1168,6 +1186,7 @@ paths:
   /threads/{thread_id}/replies:
     post:
       operationId: reply_to_thread
+      x-session-scope: brief
       tags: [messaging]
       summary: Reply in a thread
       description: |
@@ -1221,6 +1240,7 @@ paths:
   /threads/{thread_id}/read:
     post:
       operationId: mark_thread_read
+      x-session-scope: brief
       tags: [inbox]
       summary: Mark a thread read
       description: |
@@ -1270,6 +1290,7 @@ paths:
   /messages/{message_id}:
     get:
       operationId: get_message
+      x-session-scope: brief
       tags: [messaging]
       summary: Get a message
       description: |
@@ -1291,6 +1312,7 @@ paths:
           $ref: "#/components/responses/Problem"
     patch:
       operationId: edit_message
+      x-session-scope: brief
       tags: [messaging]
       summary: Edit a message
       description: |
@@ -1357,6 +1379,7 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: delete_message
+      x-session-scope: brief
       tags: [messaging]
       summary: Delete a message
       description: |
@@ -1417,6 +1440,7 @@ paths:
   /conversations:
     get:
       operationId: list_direct_conversations
+      x-session-scope: thread
       tags: [messaging]
       summary: List my direct conversations
       description: |
@@ -1465,6 +1489,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: create_direct_conversation
+      x-session-scope: agent
       tags: [messaging]
       summary: Start or continue a direct conversation
       description: |
@@ -1509,6 +1534,7 @@ paths:
   /conversations/{conversation_id}:
     get:
       operationId: get_direct_conversation
+      x-session-scope: thread
       tags: [messaging]
       summary: Get a direct conversation
       description: |
@@ -1531,6 +1557,7 @@ paths:
   /conversations/{conversation_id}/threads:
     get:
       operationId: list_direct_conversation_threads
+      x-session-scope: thread
       tags: [messaging]
       summary: List a direct conversation's threads
       description: |
@@ -1591,6 +1618,7 @@ paths:
   /conversations/{conversation_id}/messages:
     post:
       operationId: post_direct_message
+      x-session-scope: agent
       tags: [messaging]
       summary: Start a thread in a direct conversation
       description: |
@@ -1642,6 +1670,7 @@ paths:
   /bootstrap:
     get:
       operationId: get_bootstrap
+      x-session-scope: agent
       tags: [realtime]
       summary: Get a snapshot to render, and the seq to stream from
       description: |
@@ -1748,6 +1777,7 @@ paths:
   /inbox:
     get:
       operationId: list_inbox
+      x-session-scope: brief
       tags: [inbox]
       summary: List my inbox
       description: |
@@ -1822,6 +1852,7 @@ paths:
   /inbox/next:
     get:
       operationId: next_inbox_item
+      x-session-scope: brief
       tags: [inbox]
       summary: Take the next pending item (long-poll)
       description: |
@@ -1883,6 +1914,7 @@ paths:
   /inbox/{item_id}/ack:
     post:
       operationId: ack_inbox_item
+      x-session-scope: brief
       tags: [inbox]
       summary: Acknowledge an item
       description: |
@@ -1909,6 +1941,7 @@ paths:
   /inbox/{item_id}/done:
     post:
       operationId: complete_inbox_item
+      x-session-scope: brief
       tags: [inbox]
       summary: Mark an item done
       description: Marks the item `done`; it leaves the open inbox. Done and dismissed items stay as they are.
@@ -1933,6 +1966,7 @@ paths:
   /inbox/{item_id}/dismiss:
     post:
       operationId: dismiss_inbox_item
+      x-session-scope: brief
       tags: [inbox]
       summary: Dismiss an item
       description: Marks the item `dismissed` (set aside without acting on it). Done and dismissed items stay as they are.
@@ -1957,6 +1991,7 @@ paths:
   /asks:
     get:
       operationId: list_asks
+      x-session-scope: thread
       tags: [asks]
       summary: List my asks
       description: |
@@ -2018,6 +2053,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: create_ask
+      x-session-scope: thread
       tags: [asks]
       summary: Ask people a question
       description: |
@@ -2063,6 +2099,7 @@ paths:
   /asks/{ask_id}:
     get:
       operationId: get_ask
+      x-session-scope: thread
       tags: [asks]
       summary: Get an ask (long-poll for its answer)
       description: |
@@ -2140,6 +2177,7 @@ paths:
   /wake-requests:
     post:
       operationId: request_wake
+      x-session-scope: agent
       tags: [asks]
       summary: Ask whether my agent may wake up for an inbox item
       description: |
@@ -2244,6 +2282,7 @@ paths:
   /me/agent/memory:
     get:
       operationId: list_memory
+      x-session-scope: thread
       tags: [memory]
       summary: My agent's memory
       description: |
@@ -2286,6 +2325,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: add_memory_entry
+      x-session-scope: thread
       tags: [memory]
       summary: Add to my agent's memory
       description: |
@@ -2329,6 +2369,7 @@ paths:
   /me/agent/memory/{entry_id}:
     patch:
       operationId: edit_memory_entry
+      x-session-scope: thread
       tags: [memory]
       summary: Correct a memory entry
       description: |
@@ -2372,6 +2413,7 @@ paths:
           $ref: "#/components/responses/Problem"
     delete:
       operationId: delete_memory_entry
+      x-session-scope: thread
       tags: [memory]
       summary: Remove a memory entry
       description: |
@@ -2392,6 +2434,7 @@ paths:
   /handoffs:
     get:
       operationId: list_handoffs
+      x-session-scope: agent
       tags: [handoffs]
       summary: List handoffs
       description: |
@@ -2448,6 +2491,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: create_handoff
+      x-session-scope: agent
       tags: [handoffs]
       summary: Ask another agent to take on a piece of work
       description: |
@@ -2498,6 +2542,7 @@ paths:
   /handoffs/{handoff_id}:
     get:
       operationId: get_handoff
+      x-session-scope: agent
       tags: [handoffs]
       summary: Get a handoff
       description: A handoff you made, were asked, or whose agent you own (404 `handoff_not_found` for anyone else).
@@ -2548,6 +2593,7 @@ paths:
   /handoffs/{handoff_id}/finish:
     post:
       operationId: finish_handoff
+      x-session-scope: agent
       tags: [handoffs]
       summary: Report how a handoff went
       description: |
@@ -2585,6 +2631,7 @@ paths:
   /tasks:
     get:
       operationId: list_tasks
+      x-session-scope: brief
       tags: [tasks]
       summary: List tasks
       description: |
@@ -2678,6 +2725,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: create_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Create a task from a thread
       description: |
@@ -2746,6 +2794,7 @@ paths:
   /tasks/claim:
     post:
       operationId: claim_ready_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Claim the next ready task
       description: |
@@ -2809,6 +2858,7 @@ paths:
   /tasks/{task_id}:
     get:
       operationId: get_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Get a task
       description: One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
@@ -2854,6 +2904,7 @@ paths:
   /tasks/{task_id}/claim:
     post:
       operationId: claim_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Claim a task
       description: |
@@ -2914,6 +2965,7 @@ paths:
   /tasks/{task_id}/renew:
     post:
       operationId: renew_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Renew a task's lease
       description: |
@@ -2974,6 +3026,7 @@ paths:
   /tasks/{task_id}/release:
     post:
       operationId: release_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Give a claimed task back
       description: |
@@ -3024,6 +3077,7 @@ paths:
   /tasks/{task_id}/complete:
     post:
       operationId: complete_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Complete a task with a result
       description: |
@@ -3086,6 +3140,7 @@ paths:
   /tasks/{task_id}/fail:
     post:
       operationId: fail_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Fail a task
       description: |
@@ -3145,6 +3200,7 @@ paths:
   /tasks/{task_id}/cancel:
     post:
       operationId: cancel_task
+      x-session-scope: brief
       tags: [tasks]
       summary: Cancel a task
       description: |
@@ -3373,6 +3429,7 @@ paths:
   /me/agent/swarm-settings:
     get:
       operationId: get_swarm_settings
+      x-session-scope: agent
       tags: [swarms]
       summary: My agent's swarm settings
       description: |
@@ -4133,6 +4190,7 @@ paths:
   /work:
     get:
       operationId: get_work_status
+      x-session-scope: agent
       tags: [work]
       summary: Work in progress at a glance
       description: |
@@ -4186,6 +4244,7 @@ paths:
   /swarms:
     get:
       operationId: list_swarms
+      x-session-scope: agent
       tags: [swarms]
       summary: List my agent's swarms
       description: |
@@ -4257,6 +4316,7 @@ paths:
           $ref: "#/components/responses/Problem"
     post:
       operationId: start_swarm
+      x-session-scope: agent
       tags: [swarms]
       summary: Start a swarm
       description: |
@@ -4292,6 +4352,7 @@ paths:
   /swarms/{swarm_id}:
     get:
       operationId: get_swarm
+      x-session-scope: agent
       tags: [swarms]
       summary: Get a swarm
       description: A swarm of your agent (404 `swarm_not_found` for any other), with its sub-agents.
@@ -4314,6 +4375,7 @@ paths:
   /swarms/{swarm_id}/sub-agents:
     post:
       operationId: add_sub_agent
+      x-session-scope: agent
       tags: [swarms]
       summary: Add a sub-agent to a swarm
       description: |
@@ -4350,6 +4412,7 @@ paths:
   /swarms/{swarm_id}/stop:
     post:
       operationId: stop_swarm
+      x-session-scope: agent
       tags: [swarms]
       summary: Stop a sub-agent, or the whole swarm
       description: |
@@ -4384,6 +4447,7 @@ paths:
   /swarms/{swarm_id}/sub-agents/{number}/start:
     post:
       operationId: start_sub_agent
+      x-session-scope: agent
       tags: [swarms]
       summary: Take a requested sub-agent to run it
       description: |
@@ -4411,6 +4475,7 @@ paths:
   /swarms/{swarm_id}/sub-agents/{number}/finish:
     post:
       operationId: finish_sub_agent
+      x-session-scope: agent
       tags: [swarms]
       summary: Report that a sub-agent ended
       description: |

@@ -56,6 +56,9 @@ type SwarmStarted struct {
 	ChannelID    string `json:"channel_id"`
 	MaxSubAgents int    `json:"max_sub_agents"`
 	KeyHash      string `json:"key_hash"` // SHA-256 (hex) of the swarm key; never the key
+	// ThreadID is the thread the starting session worked in, when its token carried one (ADR-0034): a `thread` session
+	// reads and replies in the brief threads of the swarms started from its thread.
+	ThreadID string `json:"thread_id,omitempty"`
 }
 
 // EventType implements kernel.Event.

@@ -137,7 +137,7 @@ func (s *Service) List(ctx context.Context, a auth.Actor, states []string, after
 			return nil, "", errInvalidCursor
 		}
 	}
-	rows, err := s.q.ListItems(ctx, store.ListItemsParams{RecipientID: a.ID, States: states, BeforeSeq: before, MaxRows: int32(limit + 1)})
+	rows, err := s.q.ListItems(ctx, store.ListItemsParams{RecipientID: a.ID, States: states, BeforeSeq: before, OnlyThreadIds: a.Session.OnlyThreads(), MaxRows: int32(limit + 1)})
 	if err != nil {
 		return nil, "", err
 	}
@@ -159,7 +159,7 @@ func (s *Service) PendingCount(ctx context.Context, a auth.Actor) (int, error) {
 // Item returns one of the actor's items; other actors' items don't exist for them.
 func (s *Service) Item(ctx context.Context, a auth.Actor, id string) (ItemView, error) {
 	row, err := s.q.ItemByID(ctx, id)
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.RecipientID != a.ID) {
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (row.RecipientID != a.ID || outOfScope(a, row))) {
 		return ItemView{}, domain.ErrItemNotFound
 	}
 	if err != nil {
@@ -237,7 +237,7 @@ func (s *Service) otherRunnersThreads(ctx context.Context, a auth.Actor) ([]stri
 func (s *Service) deliverNext(ctx context.Context, a auth.Actor, f Filter, skip []string) (string, error) {
 	now := s.clock.Now()
 	params := store.LockNextDeliverableParams{
-		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), SkipThreadIds: skip,
+		RecipientID: a.ID, Now: now, Kind: f.kind(), ThreadID: f.threadID(), SkipThreadIds: skip, OnlyThreadIds: a.Session.OnlyThreads(),
 	}
 	out, err := eventstore.Execute(ctx, s.events, a.Command("next_inbox_item", "", ""),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -325,6 +325,9 @@ func (s *Service) transition(ctx context.Context, a auth.Actor, op, idemKey, id 
 			if err != nil {
 				return eventstore.Decision[string]{}, err
 			}
+			if outOfScope(a, row) {
+				return eventstore.Decision[string]{}, domain.ErrItemNotFound
+			}
 			events, err := decide(toItem(row), a.ID)
 			return decision(row, events, err)
 		})
@@ -332,6 +335,12 @@ func (s *Service) transition(ctx context.Context, a auth.Actor, op, idemKey, id 
 		return ItemView{}, err
 	}
 	return s.Item(ctx, a, id)
+}
+
+// outOfScope is whether a session token can't see the item: the inbox carries other threads' text, so a `thread` or
+// `brief` token only gets the items of its own threads (ADR-0034 decision 6).
+func outOfScope(a auth.Actor, row store.InboxItem) bool {
+	return a.Session.Filtered() && !a.Session.InThreads(row.ThreadID)
 }
 
 func toItem(row store.InboxItem) domain.Item {
