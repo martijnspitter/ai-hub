@@ -82,7 +82,8 @@ behind keeps working.
 - observability, server and CLI: Prometheus `/metrics` on an internal listener (`HUB_METRICS_ADDR`, off by default;
   requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
   log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
-  (`list_audit_log`, `hub admin audit`). The web part is #326 (#294).
+  (`list_audit_log`, `hub admin audit`), read in Settings → Hub → Audit log (`/settings/audit`, `g u`, admins only; filter
+  by kind, paged, unknown kinds shown as the hub names them) (#326, #294).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
