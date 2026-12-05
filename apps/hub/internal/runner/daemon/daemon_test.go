@@ -43,6 +43,9 @@ func TestMain(m *testing.M) {
 		fmt.Fprintf(os.Stderr, "build the fake harness: %v\n%s", err, out)
 		os.Exit(1)
 	}
+	// Run it once so the first test doesn't pay for the first run of a new binary (macOS scans it on first exec, which
+	// under load can take longer than a test's wait for its first turn). Its exit status is of no interest.
+	_ = exec.CommandContext(context.Background(), fakeHarness).Run()
 	code := m.Run()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)

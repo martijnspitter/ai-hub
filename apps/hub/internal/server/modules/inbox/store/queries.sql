@@ -71,4 +71,25 @@ FOR UPDATE;
 -- acknowledged or completed. 0 when none (#285). An item's seq is the seq of the message that created it.
 SELECT coalesce(max(seq), 0)::bigint FROM inbox_items
 WHERE recipient_id = sqlc.arg(recipient_id)::text AND thread_id = sqlc.arg(thread_id)::text
-  AND state IN ('acked', 'done') AND kind IN ('mention', 'dm', 'reply');
+  AND state IN ('acked', 'done') AND kind IN ('mention', 'dm', 'reply', 'follow');
+
+-- name: UpsertNotify :exec
+-- Sets one actor's mode for a channel or thread (muted or following).
+INSERT INTO notify_settings (actor_id, target_id, kind, mode, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (actor_id, target_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = EXCLUDED.updated_at;
+
+-- name: DeleteNotify :exec
+-- Back to normal: no row.
+DELETE FROM notify_settings WHERE actor_id = $1 AND target_id = $2;
+
+-- name: NotifyForTargets :many
+-- Everybody's settings for these targets (a message's thread and channel), for the inbox policy.
+SELECT actor_id, target_id, kind, mode FROM notify_settings WHERE target_id = ANY(sqlc.arg(target_ids)::text[]);
+
+-- name: NotifyModesOf :many
+-- One actor's settings among these targets, for the views.
+SELECT target_id, mode FROM notify_settings WHERE actor_id = sqlc.arg(actor_id)::text AND target_id = ANY(sqlc.arg(target_ids)::text[]);
+
+-- name: NotifyModeOf :one
+SELECT coalesce((SELECT mode FROM notify_settings WHERE actor_id = $1 AND target_id = $2), 'normal')::text;

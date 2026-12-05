@@ -985,6 +985,55 @@ paths:
                   $ref: "#/components/examples/ChannelDev"
         default:
           $ref: "#/components/responses/Problem"
+  /channels/{channel}/notify:
+    post:
+      operationId: set_channel_notify
+      x-session-scope: agent
+      tags: [messaging]
+      summary: Mute or follow a channel
+      description: |
+        Sets how much of the channel needs your attention (#295), for you only: `normal` (the default: replies in threads you
+        posted in, direct messages, mentions and asks), `muted` (only asks and mentions) or `following` (every message of
+        every thread in it). A thread's own setting (`set_thread_notify`) wins over the channel's. What you can't see doesn't
+        exist for you: an unknown channel is 404 `channel_not_found`. Setting the mode already set records nothing.
+
+        **Never muted:** an ask for you and a message that mentions you always reach your inbox. Muting changes which inbox
+        items are created from now on, nothing is hidden or removed, and other people's settings are their own.
+
+        Settings belong to whoever you act as: a person's and their agent's are separate (ADR-0027). An agent changes its own
+        only in a turn its owner started: a session token needs the `agent` scope, so a turn woken by someone else (`thread`,
+        `brief`) gets 403 `token_scope`. Events: `space.notify_set`, visible to your own unit only.
+      parameters:
+        - $ref: "#/components/parameters/ChannelRef"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetNotifyRequest"
+            examples:
+              mute:
+                value:
+                  mode: muted
+              follow:
+                value:
+                  mode: following
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notify"
+              examples:
+                muted:
+                  $ref: "#/components/examples/NotifyChannelMuted"
+        default:
+          $ref: "#/components/responses/Problem"
   /channels/{channel}/join:
     post:
       operationId: join_channel
@@ -1390,6 +1439,51 @@ paths:
                     since: "2026-12-01T10:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/notify:
+    post:
+      operationId: set_thread_notify
+      x-session-scope: agent
+      tags: [messaging]
+      summary: Mute or follow a thread
+      description: |
+        Sets how much of the thread needs your attention (#295), for you only: `normal` (the default), `muted` (only asks
+        and mentions) or `following` (every message in it). It wins over the thread's channel's setting. A thread you can't
+        see is 404 `thread_not_found`, like reading it, so following never reveals one. A reply that reopens a closed or
+        archived thread (#287) notifies its followers like any other message.
+
+        **Never muted:** an ask for you and a message that mentions you. Who may and the session scope are as for
+        `set_channel_notify`. Events: `thread.notify_set`, visible to your own unit only.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetNotifyRequest"
+            examples:
+              mute:
+                value:
+                  mode: muted
+              follow:
+                value:
+                  mode: following
+      responses:
+        "200":
+          description: The setting.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Notify"
+              examples:
+                muted:
+                  $ref: "#/components/examples/NotifyThreadFollowing"
+        default:
+          $ref: "#/components/responses/Problem"
   /threads/{thread_id}/close:
     post:
       operationId: close_thread
@@ -1531,7 +1625,7 @@ paths:
       tags: [inbox]
       summary: Mark a thread read
       description: |
-        Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm` and `reply`
+        Marks your own open inbox items for messages in the thread `done`: the ones of kind `mention`, `dm`, `reply` and `follow`
         for messages up to `up_to_seq`. Opening a thread does this (the web app), so reading it clears its markers.
         `thread_id` is the id of any message in the thread.
         - **Asks never complete.** An `ask` needs an answer or an explicit dismiss, so it stays open.
@@ -5323,6 +5417,13 @@ components:
           description: |
             The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
             it. Absent when it has none. Change it with set_channel_repo.
+        notify:
+          type: string
+          enum: [normal, muted, following]
+          description: |
+            `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+            `following`: every message. Clients must tolerate other values.
+            The caller's own setting. Absent when the hub doesn't say.
     Message:
       type: object
       additionalProperties: false
@@ -5434,11 +5535,46 @@ components:
           type: string
           format: date-time
           description: When it was archived. Absent unless `state` is `archived`.
+        notify:
+          type: string
+          enum: [normal, muted, following]
+          description: |
+            `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+            `following`: every message. Clients must tolerate other values.
+            The caller's own setting. Absent when the hub doesn't say.
         nothing_open:
           type: boolean
           description: |
             The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
             session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
+    SetNotifyRequest:
+      type: object
+      additionalProperties: false
+      required: [mode]
+      properties:
+        mode:
+          type: string
+          enum: [normal, muted, following]
+          description: |
+            `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+            `following`: every message. Clients must tolerate other values.
+    Notify:
+      type: object
+      additionalProperties: false
+      required: [target_id, kind, mode]
+      properties:
+        target_id:
+          type: string
+          description: The channel's id (`spc_…`) or the thread's id (its root message, `msg_…`).
+        kind:
+          type: string
+          enum: [channel, thread]
+        mode:
+          type: string
+          enum: [normal, muted, following]
+          description: |
+            `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+            `following`: every message. Clients must tolerate other values.
     CreateChannelRequest:
       type: object
       additionalProperties: false
@@ -7072,7 +7208,7 @@ components:
           description: How many of your inbox items (as you act now) are pending.
     InboxItemKind:
       type: string
-      enum: [mention, dm, reply, ask]
+      enum: [mention, dm, reply, ask, follow]
       x-enum-varnames: [InboxItemKindMention, InboxItemKindDM, InboxItemKindReply, InboxItemKindAsk]
       description: |
         Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
@@ -8660,6 +8796,16 @@ components:
         last_activity_at: "2026-12-01T10:20:00Z"
         state: open
         nothing_open: false
+    NotifyChannelMuted:
+      value:
+        target_id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+        kind: channel
+        mode: muted
+    NotifyThreadFollowing:
+      value:
+        target_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+        kind: thread
+        mode: following
     ThreadClosed:
       value:
         id: msg_01jd7k6n9fexbr5q2w8y3zt4hq

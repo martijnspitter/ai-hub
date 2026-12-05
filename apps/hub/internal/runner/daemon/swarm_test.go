@@ -242,21 +242,39 @@ func TestStoppingASubAgentStopsItsHarness(t *testing.T) {
 	})
 }
 
-// A stop that arrives before the sub-agent's harness starts (while its session or worktree is being set up) ends it
-// as stopped, not failed: under load the stop often lands in that window.
+// A stop that arrives before the sub-agent's harness starts (before its session starts, or while its worktree is
+// being made) ends it as stopped, not failed. The hook holds the sub-agent at each point until the test has stopped
+// it, so the stop always lands in the window (no sleeps, whatever the load): before the session the hub even refuses
+// the start (mode_not_granted) because the sub-agent is stopping.
 func TestStoppingASubAgentWhileItStartsEndsItAsStopped(t *testing.T) {
-	r := newRig(t)
-	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
-	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
-	cfg.BeforeSubAgentWorktree = func() { time.Sleep(time.Second) } // widen the window the race needs
-	swarm, _ := leadASwarm(t, r, cfg)
+	for _, point := range []string{"before its session", "before its worktree"} {
+		t.Run(point, func(t *testing.T) {
+			r := newRig(t)
+			cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
+			cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
+			stopped := make(chan struct{})
+			hold := func() {
+				select {
+				case <-stopped:
+				case <-time.After(30 * time.Second):
+				}
+			}
+			if point == "before its session" {
+				cfg.BeforeSubAgentSession = hold
+			} else {
+				cfg.BeforeSubAgentWorktree = hold
+			}
+			swarm, _ := leadASwarm(t, r, cfg)
 
-	eventually(t, "the sub-agent was taken", func() bool { return swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning })
-	stopped, err := r.agent.StopSwarmWithResponse(context.Background(), swarm.Id, &client.StopSwarmParams{IdempotencyKey: uuid.NewString()}, client.StopSwarmJSONRequestBody{SubAgent: ptr(1)})
-	if err != nil || stopped.JSON200 == nil {
-		t.Fatalf("stop_swarm: %v %s", err, stopped.Body)
+			eventually(t, "the sub-agent was taken", func() bool { return swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning })
+			stop, err := r.agent.StopSwarmWithResponse(context.Background(), swarm.Id, &client.StopSwarmParams{IdempotencyKey: uuid.NewString()}, client.StopSwarmJSONRequestBody{SubAgent: ptr(1)})
+			if err != nil || stop.JSON200 == nil {
+				t.Fatalf("stop_swarm: %v %s", err, stop.Body)
+			}
+			close(stopped)
+			eventually(t, "the sub-agent ended as stopped", func() bool {
+				return swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateStopped
+			})
+		})
 	}
-	eventually(t, "the sub-agent ended as stopped", func() bool {
-		return swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateStopped
-	})
 }

@@ -21,6 +21,21 @@ func (q *Queries) CountPending(ctx context.Context, recipientID string) (int32, 
 	return column_1, err
 }
 
+const deleteNotify = `-- name: DeleteNotify :exec
+DELETE FROM notify_settings WHERE actor_id = $1 AND target_id = $2
+`
+
+type DeleteNotifyParams struct {
+	ActorID  string
+	TargetID string
+}
+
+// Back to normal: no row.
+func (q *Queries) DeleteNotify(ctx context.Context, arg DeleteNotifyParams) error {
+	_, err := q.db.Exec(ctx, deleteNotify, arg.ActorID, arg.TargetID)
+	return err
+}
+
 const deliverableThreads = `-- name: DeliverableThreads :many
 SELECT DISTINCT thread_id FROM inbox_items
 WHERE recipient_id = $1::text
@@ -285,6 +300,94 @@ func (q *Queries) LockOpenItemsInThread(ctx context.Context, arg LockOpenItemsIn
 	return items, nil
 }
 
+const notifyForTargets = `-- name: NotifyForTargets :many
+SELECT actor_id, target_id, kind, mode FROM notify_settings WHERE target_id = ANY($1::text[])
+`
+
+type NotifyForTargetsRow struct {
+	ActorID  string
+	TargetID string
+	Kind     string
+	Mode     string
+}
+
+// Everybody's settings for these targets (a message's thread and channel), for the inbox policy.
+func (q *Queries) NotifyForTargets(ctx context.Context, targetIds []string) ([]NotifyForTargetsRow, error) {
+	rows, err := q.db.Query(ctx, notifyForTargets, targetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotifyForTargetsRow
+	for rows.Next() {
+		var i NotifyForTargetsRow
+		if err := rows.Scan(
+			&i.ActorID,
+			&i.TargetID,
+			&i.Kind,
+			&i.Mode,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const notifyModeOf = `-- name: NotifyModeOf :one
+SELECT coalesce((SELECT mode FROM notify_settings WHERE actor_id = $1 AND target_id = $2), 'normal')::text
+`
+
+type NotifyModeOfParams struct {
+	ActorID  string
+	TargetID string
+}
+
+func (q *Queries) NotifyModeOf(ctx context.Context, arg NotifyModeOfParams) (string, error) {
+	row := q.db.QueryRow(ctx, notifyModeOf, arg.ActorID, arg.TargetID)
+	var column_1 string
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const notifyModesOf = `-- name: NotifyModesOf :many
+SELECT target_id, mode FROM notify_settings WHERE actor_id = $1::text AND target_id = ANY($2::text[])
+`
+
+type NotifyModesOfParams struct {
+	ActorID   string
+	TargetIds []string
+}
+
+type NotifyModesOfRow struct {
+	TargetID string
+	Mode     string
+}
+
+// One actor's settings among these targets, for the views.
+func (q *Queries) NotifyModesOf(ctx context.Context, arg NotifyModesOfParams) ([]NotifyModesOfRow, error) {
+	rows, err := q.db.Query(ctx, notifyModesOf, arg.ActorID, arg.TargetIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotifyModesOfRow
+	for rows.Next() {
+		var i NotifyModesOfRow
+		if err := rows.Scan(&i.TargetID, &i.Mode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const openItemsOfMessage = `-- name: OpenItemsOfMessage :many
 SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items WHERE message_id = $1 AND state IN ('pending', 'delivered', 'acked') ORDER BY seq
 `
@@ -369,7 +472,7 @@ func (q *Queries) OpenItemsOfMessageOfKind(ctx context.Context, arg OpenItemsOfM
 const seenSeqInThread = `-- name: SeenSeqInThread :one
 SELECT coalesce(max(seq), 0)::bigint FROM inbox_items
 WHERE recipient_id = $1::text AND thread_id = $2::text
-  AND state IN ('acked', 'done') AND kind IN ('mention', 'dm', 'reply')
+  AND state IN ('acked', 'done') AND kind IN ('mention', 'dm', 'reply', 'follow')
 `
 
 type SeenSeqInThreadParams struct {
@@ -404,6 +507,32 @@ func (q *Queries) SetItemState(ctx context.Context, arg SetItemStateParams) erro
 		arg.State,
 		arg.UpdatedAt,
 		arg.LeaseExpiresAt,
+	)
+	return err
+}
+
+const upsertNotify = `-- name: UpsertNotify :exec
+INSERT INTO notify_settings (actor_id, target_id, kind, mode, updated_at)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (actor_id, target_id) DO UPDATE SET mode = EXCLUDED.mode, updated_at = EXCLUDED.updated_at
+`
+
+type UpsertNotifyParams struct {
+	ActorID   string
+	TargetID  string
+	Kind      string
+	Mode      string
+	UpdatedAt time.Time
+}
+
+// Sets one actor's mode for a channel or thread (muted or following).
+func (q *Queries) UpsertNotify(ctx context.Context, arg UpsertNotifyParams) error {
+	_, err := q.db.Exec(ctx, upsertNotify,
+		arg.ActorID,
+		arg.TargetID,
+		arg.Kind,
+		arg.Mode,
+		arg.UpdatedAt,
 	)
 	return err
 }
