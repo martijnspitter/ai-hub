@@ -100,7 +100,7 @@ func TestMuteAndFollowDecideWhatReachesTheInbox(t *testing.T) {
 		t.Fatalf("follow #ops: %s", r.Body)
 	}
 	reply(t, w.carol, other, "ops reply")
-	if got := kindsFor(t, w.anna, "ops reply"); got["ops reply"] != client.Follow {
+	if got := kindsFor(t, w.anna, "ops reply"); got["ops reply"] != client.InboxItemKindFollow {
 		t.Fatalf("following #ops: %v", got)
 	}
 	setChannelNotify(t, w.anna, "ops", client.SetNotifyRequestModeNormal)
@@ -145,7 +145,7 @@ func TestAFollowedClosedThreadReopensForItsFollowers(t *testing.T) {
 		t.Fatalf("close: %s", r.Body)
 	}
 	reply(t, w.anna, thread, "one more thing")
-	if got := kindsFor(t, w.carol, "one more thing"); got["one more thing"] != client.Follow {
+	if got := kindsFor(t, w.carol, "one more thing"); got["one more thing"] != client.InboxItemKindFollow {
 		t.Fatalf("the follower hears of the reopening reply: %v", got)
 	}
 	if r, _ := w.carol.GetThreadWithResponse(ctx, thread, &client.GetThreadParams{}); r.JSON200 == nil || r.JSON200.Thread.State != client.ThreadStateOpen {

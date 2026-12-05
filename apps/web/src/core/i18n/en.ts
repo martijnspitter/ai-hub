@@ -361,6 +361,7 @@ export const en = {
 	"inbox.kind.dm": "Direct message",
 	"inbox.kind.reply": "Reply",
 	"inbox.kind.follow": "Following",
+	"inbox.kind.confused": "Confused",
 	"inbox.kind.ask": "Ask",
 	"inbox.kind.wake": "Wake-up approval",
 	"inbox.ask.answers": "Answer",
@@ -387,6 +388,7 @@ export const en = {
 	"notifications.kind.reply": "{author} replied in your thread",
 	"notifications.kind.follow": "{author} posted in a thread you follow",
 	"notifications.kind.ask": "{author} asks you",
+	"notifications.kind.confused": "Someone is confused by {author}'s message",
 
 	"notices.label": "Notices",
 	"notices.dismiss": "Dismiss",

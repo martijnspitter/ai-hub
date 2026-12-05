@@ -64,10 +64,11 @@ var fenceLabels = map[string]string{
 
 // kindLabels say why an inbox item is there.
 var kindLabels = map[client.InboxItemKind]string{
-	client.InboxItemKindMention: "mention",
-	client.InboxItemKindDM:      "direct message",
-	client.InboxItemKindReply:   "reply",
-	client.InboxItemKindAsk:     "ask",
+	client.InboxItemKindMention:  "mention",
+	client.InboxItemKindDM:       "direct message",
+	client.InboxItemKindReply:    "reply",
+	client.InboxItemKindAsk:      "ask",
+	client.InboxItemKindConfused: "confused",
 }
 
 // answerKeys are the keys that answer an ask in the inbox (choices take 1–8, by position).
