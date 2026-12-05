@@ -3,6 +3,7 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { ChannelsAdapterToken, createChannelsAdapter } from "./adapters/channels.adapter";
+import { AddReactionCommand, createAddReactionHandler } from "./commands/add-reaction.command";
 import { CloseThreadCommand, createCloseThreadHandler } from "./commands/close-thread.command";
 import {
 	CreateChannelCommand,
@@ -12,6 +13,10 @@ import { createGetThreadHandler, GetThreadCommand } from "./commands/get-thread.
 import { createJoinChannelHandler, JoinChannelCommand } from "./commands/join-channel.command";
 import { createListChannelsHandler, ListChannelsCommand } from "./commands/list-channels.command";
 import { createListThreadsHandler, ListThreadsCommand } from "./commands/list-threads.command";
+import {
+	createRemoveReactionHandler,
+	RemoveReactionCommand,
+} from "./commands/remove-reaction.command";
 import { createReopenThreadHandler, ReopenThreadCommand } from "./commands/reopen-thread.command";
 import {
 	createSetChannelNotifyHandler,
@@ -37,6 +42,8 @@ export function registerChannelsFeature(container: Container, bus: CommandBus): 
 		.register(CreateChannelCommand, createCreateChannelHandler(adapter))
 		.register(CloseThreadCommand, createCloseThreadHandler(adapter))
 		.register(ReopenThreadCommand, createReopenThreadHandler(adapter))
+		.register(AddReactionCommand, createAddReactionHandler(adapter))
+		.register(RemoveReactionCommand, createRemoveReactionHandler(adapter))
 		.register(SetChannelNotifyCommand, createSetChannelNotifyHandler(adapter))
 		.register(SetThreadNotifyCommand, createSetThreadNotifyHandler(adapter));
 }

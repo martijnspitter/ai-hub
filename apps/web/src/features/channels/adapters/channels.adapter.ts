@@ -1,5 +1,6 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
+import type { components } from "@/shared/api/schema.gen";
 import type {
 	Channel,
 	ChannelWithThreads,
@@ -30,6 +31,10 @@ export interface IChannelsAdapter {
 	closeThread(threadId: string, key: string): Promise<void>;
 	/** Opens a closed or archived thread again (`reopen_thread`); it arrives as `thread.reopened`. */
 	reopenThread(threadId: string, key: string): Promise<void>;
+	/** Puts your reaction on a message (`add_reaction`); it arrives as `reaction.added`. */
+	addReaction(messageId: string, emoji: string, key: string): Promise<void>;
+	/** Takes your reaction back (`remove_reaction`); it arrives as `reaction.removed`. */
+	removeReaction(messageId: string, emoji: string, key: string): Promise<void>;
 	/** Mutes, follows or resets a channel for you (`set_channel_notify`); it arrives as `space.notify_set`. */
 	setChannelNotify(channelId: string, mode: NotifyMode, key: string): Promise<void>;
 	/** Mutes, follows or resets a thread for you (`set_thread_notify`); it arrives as `thread.notify_set`. */
@@ -123,6 +128,24 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 			await unwrap(
 				client.POST("/threads/{thread_id}/reopen", {
 					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
+				}),
+			);
+		},
+		async addReaction(messageId, emoji, key) {
+			await unwrap(
+				client.POST("/messages/{message_id}/reactions", {
+					params: { path: { message_id: messageId }, header: { "Idempotency-Key": key } },
+					body: { emoji: emoji as components["schemas"]["ReactionEmoji"] },
+				}),
+			);
+		},
+		async removeReaction(messageId, emoji, key) {
+			await unwrap(
+				client.DELETE("/messages/{message_id}/reactions/{emoji}", {
+					params: {
+						path: { message_id: messageId, emoji },
+						header: { "Idempotency-Key": key },
+					},
 				}),
 			);
 		},

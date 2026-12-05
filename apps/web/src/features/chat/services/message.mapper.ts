@@ -7,6 +7,7 @@ import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
 import { toAuthorViewModel } from "./author.mapper";
 import { toCardViewModels } from "./card.mapper";
+import { toReactionChips, toReactionChoices } from "./reaction.mapper";
 
 /** context: who is looking and an answer waiting for confirmation, for approval cards (#90). */
 export function toMessageViewModel(message: Message, context?: CardContext): MessageViewModel {
@@ -28,6 +29,8 @@ export function toMessageViewModel(message: Message, context?: CardContext): Mes
 					time: formatDateTime(message.deleted.at),
 				})
 			: null,
+		reactions: toReactionChips(message.reactions, context?.meId ?? null),
+		choices: toReactionChoices(message, context?.meId ?? null),
 	};
 }
 

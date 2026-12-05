@@ -219,3 +219,92 @@ describe("messages slice", () => {
 		expect(selectThreadMessages({ messages: state }, "msg_root")[0]?.cards).toBeUndefined();
 	});
 });
+
+describe("reactions (#359)", () => {
+	const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+	let n = 100;
+	const reaction = (type: string, actor: typeof bob | typeof anna, emoji: string): HubEvent => {
+		n++;
+		return {
+			seq: n,
+			id: `evt_${n}`,
+			type,
+			occurred_at: "2026-12-01T10:06:00Z",
+			actor,
+			subject: "thread:msg_root",
+			payload: { message_id: "msg_1", thread_id: "msg_root", space_id: "spc_dev", emoji },
+		};
+	};
+	const seeded = () =>
+		messagesReducer(undefined, loaded(root, message("msg_1", "2026-12-01T10:05:00Z")));
+	const reactionsOf = (state: ReturnType<typeof messagesReducer>) =>
+		selectThreadMessages({ messages: state }, "msg_root").find((m) => m.id === "msg_1")?.reactions;
+
+	it("adds who reacted with what, in the order each emoji was first used, once per actor", () => {
+		const state = messagesReducer(
+			seeded(),
+			eventsReceived([
+				reaction("reaction.added", bob, "👍"),
+				reaction("reaction.added", anna, "👀"),
+				reaction("reaction.added", anna, "👍"),
+				reaction("reaction.added", anna, "👍"),
+			]),
+		);
+		expect(reactionsOf(state)).toEqual([
+			{ emoji: "👍", actors: [bob, anna] },
+			{ emoji: "👀", actors: [anna] },
+		]);
+	});
+
+	it("takes a reaction back and drops an emoji nobody has any more", () => {
+		const state = messagesReducer(
+			seeded(),
+			eventsReceived([
+				reaction("reaction.added", bob, "👍"),
+				reaction("reaction.added", anna, "👍"),
+				reaction("reaction.removed", bob, "👍"),
+				reaction("reaction.removed", bob, "👍"),
+			]),
+		);
+		expect(reactionsOf(state)).toEqual([{ emoji: "👍", actors: [anna] }]);
+		const none = messagesReducer(state, eventsReceived([reaction("reaction.removed", anna, "👍")]));
+		expect(reactionsOf(none)).toBeUndefined();
+	});
+
+	it("ignores a reaction to a message it doesn't know", () => {
+		const state = messagesReducer(
+			undefined,
+			eventsReceived([reaction("reaction.added", bob, "👍")]),
+		);
+		expect(state.ids).toHaveLength(0);
+	});
+
+	it("keeps the reactions events brought when an older snapshot of the thread lands", () => {
+		const state = messagesReducer(
+			seeded(),
+			eventsReceived([reaction("reaction.added", bob, "👍")]),
+		);
+		const again = messagesReducer(state, loaded(root, message("msg_1", "2026-12-01T10:05:00Z")));
+		expect(reactionsOf(again)).toEqual([{ emoji: "👍", actors: [bob] }]);
+	});
+
+	it("a tombstone has no reactions", () => {
+		const state = messagesReducer(
+			seeded(),
+			eventsReceived([
+				reaction("reaction.added", bob, "👍"),
+				{
+					...reaction("message.deleted", bob, "👍"),
+					payload: {
+						message_id: "msg_1",
+						thread_id: "msg_root",
+						space_id: "spc_dev",
+						author_id: bob.id,
+					},
+				},
+				reaction("reaction.added", anna, "✅"),
+			]),
+		);
+		expect(reactionsOf(state)).toBeUndefined();
+	});
+});

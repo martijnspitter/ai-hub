@@ -26,6 +26,8 @@ describe("JoinChannelCommand handler", () => {
 			setThreadNotify: unused,
 			closeThread: unused,
 			reopenThread: unused,
+			addReaction: unused,
+			removeReaction: unused,
 			getThread: unused,
 			createChannel: unused,
 			joinChannel: async (channel, key) => {

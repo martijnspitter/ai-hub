@@ -18,6 +18,40 @@ export interface MessageViewModel {
 	readonly cards: readonly CardViewModel[];
 	/** For a deleted message, its tombstone instead of a body and cards: "Message deleted by Bob · …"; otherwise null. */
 	readonly deleted: string | null;
+	/** The emoji on it with counts, in the order each was first used (#359); empty when there are none. */
+	readonly reactions: readonly ReactionChipViewModel[];
+	/** The reactions to choose from; empty for a deleted message, which can't be reacted to. */
+	readonly choices: readonly ReactionChoiceViewModel[];
+}
+
+/** One emoji on a message: how many, whether you reacted, and who (the hover text and the screen reader's name). */
+export interface ReactionChipViewModel {
+	readonly emoji: string;
+	readonly count: number;
+	readonly mine: boolean;
+	/** "👍 2: You, Bob": the button's accessible name. */
+	readonly label: string;
+	/** "You and Bob reacted with 👍"-style text shown on hover and focus. */
+	readonly who: string;
+}
+
+/** One reaction in the picker; `mine` says choosing it takes your reaction back. */
+export interface ReactionChoiceViewModel {
+	readonly emoji: string;
+	readonly mine: boolean;
+	/** "👍 ok". */
+	readonly label: string;
+}
+
+/** What a message's reactions can do (the thread's handlers; the timeline shows none). */
+export interface ReactionHandlers {
+	/** Choosing or clicking an emoji: adds your reaction, or takes it back when `mine`. */
+	readonly onReact: (messageId: string, emoji: string, mine: boolean) => void;
+	/** `r` or the "React" button: opens the picker on that message. */
+	readonly onPick: (messageId: string) => void;
+	readonly onClosePicker: () => void;
+	/** The pointer or focus is on a message: it is the one `r` reacts to. */
+	readonly onFocusMessage: (messageId: string) => void;
 }
 
 /** A message on its way, or one the hub refused (with its problem: what went wrong and how to fix it). */

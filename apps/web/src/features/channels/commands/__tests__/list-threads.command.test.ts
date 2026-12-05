@@ -30,6 +30,8 @@ function run(
 		setThreadNotify: unused,
 		closeThread: unused,
 		reopenThread: unused,
+		addReaction: unused,
+		removeReaction: unused,
 		getThread: unused,
 	};
 	const result = createListThreadsHandler(adapter)(command, {

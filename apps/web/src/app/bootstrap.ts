@@ -57,9 +57,11 @@ import {
 	channelActions,
 	channelEventTypes,
 	notifyActions,
+	reactionActions,
 	registerChannelsFeature,
 	threadStateActions,
 } from "@/features/channels";
+
 import {
 	channelListActions,
 	chatEventTypes,
@@ -146,6 +148,7 @@ export function bootstrapApp() {
 		...threadActions,
 		...channelListActions,
 		...threadStateActions,
+		...reactionActions,
 		...notifyActions,
 		...listActions,
 		...askActions,

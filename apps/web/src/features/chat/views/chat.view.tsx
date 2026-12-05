@@ -76,6 +76,7 @@ export function ChatView({
 					onToggleList={handlers.onToggleThreadList}
 					onClose={handlers.onCloseThread}
 					onReopen={handlers.onReopenThread}
+					reactions={handlers}
 					onToggleMute={handlers.onToggleThreadMute}
 					onToggleFollow={handlers.onToggleThreadFollow}
 				/>

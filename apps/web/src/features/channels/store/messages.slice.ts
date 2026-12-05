@@ -8,6 +8,7 @@ import type {
 	MessageDeletedPayload,
 	MessageEditedPayload,
 	MessagePostedPayload,
+	ReactionChangedPayload,
 } from "../types/channel.types";
 import {
 	cardUpdated,
@@ -18,6 +19,9 @@ import {
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
+	REACTION_ADDED,
+	REACTION_REMOVED,
+	reacted,
 	tombstone,
 } from "./channel-events";
 import { threadLoaded } from "./snapshots";
@@ -60,6 +64,17 @@ const messagesSlice = createSlice({
 						const known = state.entities[event.payload.message_id];
 						if (known) {
 							messages.setOne(state, tombstone(known, event));
+						}
+					} else if (
+						isEventOfType<ReactionChangedPayload>(event, REACTION_ADDED) ||
+						isEventOfType<ReactionChangedPayload>(event, REACTION_REMOVED)
+					) {
+						const known = state.entities[event.payload.message_id];
+						if (known) {
+							messages.setOne(
+								state,
+								reacted(known, event.actor, event.payload.emoji, event.type === REACTION_ADDED),
+							);
 						}
 					}
 				}
