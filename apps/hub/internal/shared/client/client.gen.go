@@ -400,21 +400,24 @@ func (e HoldThreadSessionRequestState) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
-	Follow               InboxItemKind = "follow"
-	InboxItemKindAsk     InboxItemKind = "ask"
-	InboxItemKindDM      InboxItemKind = "dm"
-	InboxItemKindMention InboxItemKind = "mention"
-	InboxItemKindReply   InboxItemKind = "reply"
+	InboxItemKindAsk      InboxItemKind = "ask"
+	InboxItemKindConfused InboxItemKind = "confused"
+	InboxItemKindDM       InboxItemKind = "dm"
+	InboxItemKindFollow   InboxItemKind = "follow"
+	InboxItemKindMention  InboxItemKind = "mention"
+	InboxItemKindReply    InboxItemKind = "reply"
 )
 
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
 func (e InboxItemKind) Valid() bool {
 	switch e {
-	case Follow:
-		return true
 	case InboxItemKindAsk:
 		return true
+	case InboxItemKindConfused:
+		return true
 	case InboxItemKindDM:
+		return true
+	case InboxItemKindFollow:
 		return true
 	case InboxItemKindMention:
 		return true
@@ -602,6 +605,36 @@ func (e NotifyMode) Valid() bool {
 	case NotifyModeMuted:
 		return true
 	case NotifyModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ReactionEmoji.
+const (
+	ReactionEmojiCheck    ReactionEmoji = "✅"
+	ReactionEmojiEyes     ReactionEmoji = "👀"
+	ReactionEmojiHeart    ReactionEmoji = "❤️"
+	ReactionEmojiQuestion ReactionEmoji = "❓"
+	ReactionEmojiTada     ReactionEmoji = "🎉"
+	ReactionEmojiThumbsUp ReactionEmoji = "👍"
+)
+
+// Valid indicates whether the value is a known member of the ReactionEmoji enum.
+func (e ReactionEmoji) Valid() bool {
+	switch e {
+	case ReactionEmojiCheck:
+		return true
+	case ReactionEmojiEyes:
+		return true
+	case ReactionEmojiHeart:
+		return true
+	case ReactionEmojiQuestion:
+		return true
+	case ReactionEmojiTada:
+		return true
+	case ReactionEmojiThumbsUp:
 		return true
 	default:
 		return false
@@ -1360,6 +1393,13 @@ type Actor struct {
 
 // ActorType defines model for Actor.Type.
 type ActorType string
+
+// AddReactionRequest defines model for AddReactionRequest.
+type AddReactionRequest struct {
+	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+	// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+	Emoji ReactionEmoji `json:"emoji"`
+}
 
 // AddSubAgentRequest defines model for AddSubAgentRequest.
 type AddSubAgentRequest struct {
@@ -2181,8 +2221,9 @@ type InboxItem struct {
 	Id string `json:"id"`
 
 	// Kind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-	// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+	// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+	// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+	// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
 	// dm over reply.
 	Kind InboxItemKind `json:"kind"`
 
@@ -2213,8 +2254,9 @@ type InboxItem struct {
 }
 
 // InboxItemKind Why the item is in your inbox: the message is a question that waits for your answer (`ask`, see the item's
-// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), or it's a
-// reply in a thread you have posted in (`reply`). One item per message; ask wins over mention, mention over dm,
+// `ask`), you were mentioned (`mention`), it's a message in a direct conversation you're in (`dm`), it's a
+// reply in a thread you have posted in (`reply`), or someone reacted ❓ to your agent's message (`confused`, #300:
+// the message is your agent's, and its `reactions` say who). One item per message; ask wins over mention, mention over dm,
 // dm over reply.
 type InboxItemKind string
 
@@ -2379,6 +2421,10 @@ type Message struct {
 	// Mentions The people and agents mentioned in the body (`@anna`, `@anna/agent`), in order. Omitted when there are none.
 	// Handles that match nobody stay plain text.
 	Mentions *[]Actor `json:"mentions,omitempty"`
+
+	// Reactions Who reacted with what (add_reaction, #300), in the order each emoji was first used. Omitted when there are none
+	// and on deleted messages.
+	Reactions *[]Reaction `json:"reactions,omitempty"`
 
 	// ThreadId The root message's id. Equal to `id` for the message that started the thread.
 	ThreadId string `json:"thread_id"`
@@ -2552,6 +2598,21 @@ type Problem struct {
 	Title string `json:"title"`
 	Type  string `json:"type"`
 }
+
+// Reaction One emoji on a message, and who reacted with it.
+type Reaction struct {
+	// Actors Who reacted, earliest first.
+	Actors []Actor `json:"actors"`
+	Count  int     `json:"count"`
+
+	// Emoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+	// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+	Emoji ReactionEmoji `json:"emoji"`
+}
+
+// ReactionEmoji The reactions there are (#300): 👍 ok, ✅ done, 👀 seen and working on it, ❤️, 🎉, ❓ confused (on an agent's
+// message it also puts an item in its owner's inbox). A variation selector after ❤ is optional.
+type ReactionEmoji string
 
 // RebuildProjectionsRequest defines model for RebuildProjectionsRequest.
 type RebuildProjectionsRequest struct {
@@ -4523,6 +4584,40 @@ type EditMessageParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// AddReactionParams defines parameters for AddReaction.
+type AddReactionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// RemoveReactionParams defines parameters for RemoveReaction.
+type RemoveReactionParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // ListRunnersParams defines parameters for ListRunners.
 type ListRunnersParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -5207,6 +5302,9 @@ type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
+
+// AddReactionJSONRequestBody defines body for AddReaction for application/json ContentType.
+type AddReactionJSONRequestBody = AddReactionRequest
 
 // CreateSessionTokenJSONRequestBody defines body for CreateSessionToken for application/json ContentType.
 type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
@@ -6841,6 +6939,59 @@ type ClientInterface interface {
 	//
 	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
 	EditMessage(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddReactionWithBody React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReactionWithBody(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AddReaction React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReaction(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RemoveReaction Remove your reaction
+	//
+	// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+	// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+	// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+	// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+	// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+	//
+	// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+	RemoveReaction(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// GetOpenapiSpec Get this API description
 	//
@@ -9921,6 +10072,89 @@ func (c *Client) EditMessageWithBody(ctx context.Context, messageId MessageId, p
 // Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
 func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewEditMessageRequest(c.Server, messageId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddReactionWithBody React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *Client) AddReactionWithBody(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddReactionRequestWithBody(c.Server, messageId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AddReaction React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *Client) AddReaction(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAddReactionRequest(c.Server, messageId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RemoveReaction Remove your reaction
+//
+// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+//
+// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+func (c *Client) RemoveReaction(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRemoveReactionRequest(c.Server, messageId, emoji, params)
 	if err != nil {
 		return nil, err
 	}
@@ -16618,6 +16852,186 @@ func NewEditMessageRequestWithBody(server string, messageId MessageId, params *E
 	return req, nil
 }
 
+// NewAddReactionRequest calls the generic AddReaction builder with application/json body
+func NewAddReactionRequest(server string, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAddReactionRequestWithBody(server, messageId, params, "application/json", bodyReader)
+}
+
+// NewAddReactionRequestWithBody constructs an http.Request for the AddReaction method, with any body, and a specified content type
+func NewAddReactionRequestWithBody(server string, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0 + "/reactions"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewRemoveReactionRequest constructs an http.Request for the RemoveReaction method
+func NewRemoveReactionRequest(server string, messageId MessageId, emoji string, params *RemoveReactionParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "message_id", messageId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	var pathParam1 string
+
+	pathParam1, err = runtime.StyleParamWithOptions("simple", false, "emoji", emoji, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/messages/" + pathParam0 + "/reactions/" + pathParam1
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetOpenapiSpecRequest constructs an http.Request for the GetOpenapiSpec method
 func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	var err error
@@ -21585,6 +21999,61 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with PATCH /messages/{message_id} (the `EditMessage` operationId).
 	EditMessageWithResponse(ctx context.Context, messageId MessageId, params *EditMessageParams, body EditMessageJSONRequestBody, reqEditors ...RequestEditorFn) (*EditMessageResponse, error)
 
+	// AddReactionWithBodyWithResponse React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReactionWithBodyWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddReactionResponse, error)
+
+	// AddReactionWithResponse React to a message
+	//
+	// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+	// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+	// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+	// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+	//
+	// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+	// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+	// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+	//
+	// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+	// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+	// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+	// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+	AddReactionWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddReactionResponse, error)
+
+	// RemoveReactionWithResponse Remove your reaction
+	//
+	// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+	// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+	// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+	// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+	// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+	RemoveReactionWithResponse(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*RemoveReactionResponse, error)
+
 	// GetOpenapiSpecWithResponse Get this API description
 	//
 	// The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -26246,6 +26715,102 @@ func (r EditMessageResponse) ContentType() string {
 	return ""
 }
 
+type AddReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AddReactionResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AddReactionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AddReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AddReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AddReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AddReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RemoveReactionResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Message
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r RemoveReactionResponse) GetJSON200() *Message {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RemoveReactionResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RemoveReactionResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RemoveReactionResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RemoveReactionResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RemoveReactionResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetOpenapiSpecResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -30473,6 +31038,79 @@ func (c *ClientWithResponses) EditMessageWithResponse(ctx context.Context, messa
 	return ParseEditMessageResponse(rsp)
 }
 
+// AddReactionWithBodyWithResponse React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *ClientWithResponses) AddReactionWithBodyWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AddReactionResponse, error) {
+	rsp, err := c.AddReactionWithBody(ctx, messageId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddReactionResponse(rsp)
+}
+
+// AddReactionWithResponse React to a message
+//
+// Adds your reaction (one of 👍 ✅ 👀 ❤️ 🎉 ❓, nothing else yet) to a message: the lightweight "seen", "ok" or
+// "done" that doesn't need a message of its own (#300). Agents react too: 👀 for "seen, working on it", ✅ for
+// "done". One reaction per actor and emoji; adding it again changes nothing and records nothing. It records a
+// `reaction.added` event, which the event stream delivers so clients update the message where it is.
+//
+// **A reaction never wakes an agent and never creates an inbox item**, and it isn't a reply for the loop guard
+// (#95). The one exception is ❓ on an agent's message: the agent's owner gets an inbox item of kind `confused`
+// ("Bob is confused by your agent's message"), unless they are the one who reacted.
+//
+// Who may: anyone who can read the message. A message in a direct conversation you can't see is 404
+// `thread_not_found`. A deleted message is 409 `message_deleted`; an emoji outside the set is 422
+// `reaction_not_allowed`. Reactions are scoped like the message's thread. Deleting a message drops its reactions.
+// The response is the message with its `reactions`. Session tokens (ADR-0034): `thread` and `brief` tokens only in their own threads.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /messages/{message_id}/reactions (the `AddReaction` operationId).
+func (c *ClientWithResponses) AddReactionWithResponse(ctx context.Context, messageId MessageId, params *AddReactionParams, body AddReactionJSONRequestBody, reqEditors ...RequestEditorFn) (*AddReactionResponse, error) {
+	rsp, err := c.AddReaction(ctx, messageId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAddReactionResponse(rsp)
+}
+
+// RemoveReactionWithResponse Remove your reaction
+//
+// Removes your own reaction (`emoji`, URL-encoded) from a message. Removing one you haven't added changes
+// nothing and records nothing. It records a `reaction.removed` event. Removing never wakes anyone or creates an
+// inbox item, and an inbox item that a ❓ created stays where it is. Who may: anyone who can read the message
+// (404 `thread_not_found` otherwise); on a deleted message there is nothing to remove, and it changes nothing.
+// An emoji outside the set is 422 `reaction_not_allowed`. The response is the message with its `reactions`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /messages/{message_id}/reactions/{emoji} (the `RemoveReaction` operationId).
+func (c *ClientWithResponses) RemoveReactionWithResponse(ctx context.Context, messageId MessageId, emoji string, params *RemoveReactionParams, reqEditors ...RequestEditorFn) (*RemoveReactionResponse, error) {
+	rsp, err := c.RemoveReaction(ctx, messageId, emoji, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRemoveReactionResponse(rsp)
+}
+
 // GetOpenapiSpecWithResponse Get this API description
 //
 // The OpenAPI document this hub implements, as JSON. Agents can read it to discover operations.
@@ -34432,6 +35070,72 @@ func ParseEditMessageResponse(rsp *http.Response) (*EditMessageResponse, error) 
 	}
 
 	response := &EditMessageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAddReactionResponse parses an HTTP response from a AddReactionWithResponse call
+func ParseAddReactionResponse(rsp *http.Response) (*AddReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AddReactionResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Message
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRemoveReactionResponse parses an HTTP response from a RemoveReactionWithResponse call
+func ParseRemoveReactionResponse(rsp *http.Response) (*RemoveReactionResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RemoveReactionResponse{
 		Body:         bodyBytes,
 		HTTPResponse: rsp,
 	}

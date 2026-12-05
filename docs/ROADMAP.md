@@ -181,7 +181,11 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
-- reactions (#300).
+- **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;
+  anyone who can read the message; session tokens only in their own threads), `reaction.added` / `reaction.removed`, counts and
+  who on every message view (`reactions`), `hub react`; reactions never wake an agent or reach an inbox, except ❓ on a personal
+  agent's message (an inbox item of kind `confused` for its owner);
+- reactions, web part (#359): the `r` action, the compact row, who on hover.
 
 ## M1 retro: what we changed
 Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point landed:

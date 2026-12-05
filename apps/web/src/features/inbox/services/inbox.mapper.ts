@@ -11,6 +11,7 @@ const kinds: Record<InboxItemKind, TranslationKey> = {
 	reply: "inbox.kind.reply",
 	ask: "inbox.kind.ask",
 	follow: "inbox.kind.follow",
+	confused: "inbox.kind.confused",
 };
 
 /** How the fixed answers of approve and wake asks read; a choice's options are shown as they are. */

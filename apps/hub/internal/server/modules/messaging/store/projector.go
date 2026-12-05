@@ -175,7 +175,22 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
+		if err := q.DropReactions(ctx, ev.MessageID); err != nil {
+			return err
+		}
 		return q.DeleteMessage(ctx, DeleteMessageParams{ID: ev.MessageID, DeletedAt: e.OccurredAt, DeletedBy: e.ActorID})
+	case domain.TypeReactionAdded:
+		var ev domain.ReactionAdded
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.AddReaction(ctx, AddReactionParams{MessageID: ev.MessageID, Emoji: ev.Emoji, ActorID: e.ActorID, Seq: e.Seq, CreatedAt: e.OccurredAt})
+	case domain.TypeReactionRemoved:
+		var ev domain.ReactionRemoved
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.RemoveReaction(ctx, RemoveReactionParams{MessageID: ev.MessageID, Emoji: ev.Emoji, ActorID: e.ActorID})
 	}
 	return nil
 }
@@ -183,6 +198,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 	_, err := tx.Exec(ctx, `
+		DELETE FROM message_reactions;
 		DELETE FROM space_members;
 		DELETE FROM messages;
 		DELETE FROM threads;

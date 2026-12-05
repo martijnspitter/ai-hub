@@ -21,6 +21,7 @@ const titles: Record<InboxItemKind, TranslationKey> = {
 	reply: "notifications.kind.reply",
 	ask: "notifications.kind.ask",
 	follow: "notifications.kind.follow",
+	confused: "notifications.kind.confused",
 };
 
 /** How much of the message a notification shows. */

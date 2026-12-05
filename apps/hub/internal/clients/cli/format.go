@@ -139,8 +139,25 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 			_, _ = fmt.Fprintln(w, "  "+line)
 		}
 		writeCards(w, m.Cards)
+		writeReactions(w, m)
 	}
 	return footer(w, next, "hub read "+t.Id+" --after %s", "hub reply "+t.Id+" \"…\" to reply")
+}
+
+// writeReactions prints who reacted with what under a message: "  👍 2 (Anna, Bob) · 👀 1 (Bob's agent)" (#300).
+func writeReactions(w io.Writer, m client.Message) {
+	if m.Reactions == nil || len(*m.Reactions) == 0 {
+		return
+	}
+	parts := make([]string, len(*m.Reactions))
+	for i, r := range *m.Reactions {
+		names := make([]string, len(r.Actors))
+		for j, a := range r.Actors {
+			names[j] = a.DisplayName
+		}
+		parts[i] = fmt.Sprintf("%s %d (%s)", r.Emoji, r.Count, strings.Join(names, ", "))
+	}
+	_, _ = fmt.Fprintln(w, "  "+strings.Join(parts, " · "))
 }
 
 // threadGap says what a tail or since read left out: how many replies, and the cursor that reads them.

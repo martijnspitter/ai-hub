@@ -26,10 +26,13 @@ const (
 	KindReply   = "reply"   // a reply in a thread they have posted in
 	KindAsk     = "ask"     // the message is an ask (a question that waits for them to answer, #12)
 	KindFollow  = "follow"  // a message in a thread or channel they follow (#295)
+	// KindConfused: someone reacted ❓ to the recipient's agent's message (#300). The message is the agent's; its
+	// reactions say who. It is the only reaction that reaches an inbox.
+	KindConfused = "confused"
 )
 
 // Kinds are all kinds of item.
-var Kinds = []string{KindMention, KindDM, KindReply, KindAsk, KindFollow}
+var Kinds = []string{KindMention, KindDM, KindReply, KindAsk, KindFollow, KindConfused}
 
 // States of an item. done and dismissed are final.
 const (
@@ -192,6 +195,17 @@ func Recipients(p Posted) []Recipient {
 	return out
 }
 
+// ConfusedRecipient returns who is told that someone reacted ❓ to an agent's message (#300): the agent's owner, or ""
+// for nobody: the message isn't a personal agent's, the owner is the one who reacted (or the agent itself reacted),
+// the owner is deactivated, or an item for this message is still open for them (several ❓ make one item; the item's
+// message lists who).
+func ConfusedRecipient(reactorID, authorID, ownerID string, deactivated, alreadyOpen bool) string {
+	if ownerID == "" || reactorID == ownerID || reactorID == authorID || deactivated || alreadyOpen {
+		return ""
+	}
+	return ownerID
+}
+
 // Item is what decisions need to know about an inbox item.
 type Item struct {
 	Exists         bool
@@ -285,7 +299,7 @@ type ReadItem struct {
 
 // ReadKinds are the kinds of item reading a thread completes (a follow item too: reading what you follow is seeing it). An ask is never one of them: it needs an answer or an
 // explicit dismiss, so seeing it doesn't deal with it.
-var ReadKinds = []string{KindMention, KindDM, KindReply, KindFollow}
+var ReadKinds = []string{KindMention, KindDM, KindReply, KindFollow, KindConfused}
 
 // MarkThreadRead completes the actor's own open items of kind mention, dm, reply and follow for messages in the thread
 // posted at or before upToSeq. Items of other actors (an agent never clears its owner's items, nor the reverse,

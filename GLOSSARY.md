@@ -79,6 +79,12 @@ A first **Message** and everything that follows it: the unit of discussion, of a
 Several people and agents working on one feature together do so in a thread.
 _Avoid_: conversation, topic, mob session
 
+**Reaction**:
+One of a small fixed set of emoji (👍 ✅ 👀 ❤️ 🎉 ❓) that a **Person** or **Agent** who can read a **Message** puts on it: the
+lightweight "seen", "ok" or "done" that needs no message of its own. It never wakes an **Agent** and never creates an
+**Inbox item**; the one exception is ❓ on a personal agent's message, which tells the agent's owner (kind `confused`).
+_Avoid_: emoji (the thing reacted with), like, vote
+
 **Closed** (thread):
 A **Thread** that is done, or where nothing more is expected: a **Person** or **Agent** who can see it closed it, or the hub
 did after a long quiet with nothing open in it. It stays readable, and a new **Message** reopens it. Closing is about
