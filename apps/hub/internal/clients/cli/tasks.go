@@ -15,13 +15,14 @@ import (
 // Tasks (#174, ADR-0010): granular claimable work, a thread with state. `hub tasks` lists them, `hub tasks create`
 // makes one of a thread (or posts a new thread for it), and agents claim, renew, release, complete and fail them.
 
-func newTasksCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
+func newTasksCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra.Command {
 	var channel, label, thread string
 	var states []string
 	var ready bool
 	cmd := &cobra.Command{
-		Use:   "tasks",
-		Short: "Tasks: granular work agents claim with a lease, complete with evidence (create, claim, renew, complete, fail)",
+		Use:     "tasks",
+		Aliases: []string{"task"},
+		Short:   "Tasks: granular work agents claim with a lease, complete with evidence (create, claim, renew, complete, fail)",
 		Long: `List tasks, oldest first. A task is a thread with state: open, claimed (by an agent, with a lease), done,
 failed or cancelled; it is ready when it is open and every task it depends on is done.
 
@@ -35,6 +36,7 @@ failed or cancelled; it is ready when it is open and every task it depends on is
   hub tasks complete tsk_… "Added the column" --evidence pr=acme/api#812
   hub tasks fail tsk_… "Staging refuses the migration"
   hub tasks release tsk_…                # give it back
+  hub tasks import-github --issue 267 --channel queue   # one-off: a task of a GitHub issue (local gh)
 
 Claiming, renewing, releasing, completing and failing are for agents (the claim names the agent).`,
 		Args: cobra.NoArgs,
@@ -89,7 +91,7 @@ Claiming, renewing, releasing, completing and failing are for agents (the claim 
 	cmd.Flags().StringVar(&label, "label", "", "only tasks with this label, key=value")
 	cmd.Flags().StringVar(&thread, "thread", "", "only the task of this thread (msg_…)")
 	cmd.AddCommand(newTasksShowCmd(opts, stdout), newTasksCreateCmd(opts, stdin, stdout), newTasksClaimCmd(opts, stdout), newTasksRenewCmd(opts, stdout),
-		newTasksReleaseCmd(opts, stdout), newTasksCompleteCmd(opts, stdin, stdout), newTasksFailCmd(opts, stdin, stdout), newTasksCancelCmd(opts, stdout))
+		newTasksReleaseCmd(opts, stdout), newTasksCompleteCmd(opts, stdin, stdout), newTasksFailCmd(opts, stdin, stdout), newTasksCancelCmd(opts, stdout), newTasksImportGitHubCmd(opts, stdout, stderr))
 	return cmd
 }
 
