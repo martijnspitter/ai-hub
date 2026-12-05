@@ -170,3 +170,23 @@ SELECT EXISTS (SELECT 1 FROM api_tokens WHERE id = $1 AND runner_id = $2 AND ses
 -- name: TokenByHashAny :one
 -- A token by its hash, live or not (to know whose it is when it signs out).
 SELECT * FROM api_tokens WHERE token_hash = $1;
+
+-- name: OrgSettings :one
+SELECT name, domains, emails, version FROM org_settings;
+
+-- name: LockOrgSettings :one
+-- The Org's settings, locked until the transaction ends: two admins changing them at once see each other's change.
+SELECT name, domains, emails, version FROM org_settings FOR UPDATE;
+
+-- name: SetOrgName :exec
+UPDATE org_settings SET name = $1, version = version + 1;
+
+-- name: SetOrgAllowList :exec
+UPDATE org_settings SET domains = $1, emails = $2, version = version + 1;
+
+-- name: ResetOrgSettings :exec
+UPDATE org_settings SET name = '', domains = '{}', emails = '{}', version = 0;
+
+-- name: ActiveUserEmails :many
+-- The email of every active (not deactivated) person: how many of them an allow-list no longer admits.
+SELECT email FROM users WHERE deactivated_at IS NULL;

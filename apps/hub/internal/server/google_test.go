@@ -22,6 +22,12 @@ import (
 // (also its public URL).
 func startGoogleHub(t *testing.T, dev bool, fake *googletest.Fake) string {
 	t.Helper()
+	return startGoogleHubAllowing(t, dev, fake, []string{"acme.test"})
+}
+
+// startGoogleHubAllowing is startGoogleHub with the environment's allowed domains (none: the database's list decides).
+func startGoogleHubAllowing(t *testing.T, dev bool, fake *googletest.Fake, domains []string) string {
+	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
@@ -39,7 +45,7 @@ func startGoogleHub(t *testing.T, dev bool, fake *googletest.Fake) string {
 			ClientID: googletest.ClientID, ClientSecret: googletest.ClientSecret,
 			DeviceClientID: googletest.DeviceClientID, DeviceClientSecret: googletest.DeviceClientSecret, Issuer: fake.URL,
 		},
-		AllowedDomains: []string{"acme.test"},
+		AllowedDomains: domains,
 	}
 	s, err := server.New(ctx, cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	if err != nil {

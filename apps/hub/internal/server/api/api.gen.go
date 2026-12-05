@@ -844,6 +844,27 @@ func (e SetUserRoleRequestRole) Valid() bool {
 	}
 }
 
+// Defines values for SettingSource.
+const (
+	Database SettingSource = "database"
+	Default  SettingSource = "default"
+	Env      SettingSource = "env"
+)
+
+// Valid indicates whether the value is a known member of the SettingSource enum.
+func (e SettingSource) Valid() bool {
+	switch e {
+	case Database:
+		return true
+	case Default:
+		return true
+	case Env:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for StatusCardV1State.
 const (
 	StatusCardV1StateBlocked StatusCardV1State = "blocked"
@@ -2482,6 +2503,63 @@ type OnboardingItem struct {
 	Required bool `json:"required"`
 }
 
+// Org defines model for Org.
+type Org struct {
+	// Name The Org's name; empty until an admin names it.
+	Name string `json:"name"`
+}
+
+// OrgSettings defines model for OrgSettings.
+type OrgSettings struct {
+	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	AllowListSource SettingSource `json:"allow_list_source"`
+
+	// Domains The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+	Domains []string `json:"domains"`
+
+	// Emails The effective allowed email addresses.
+	Emails []string `json:"emails"`
+	Name   string   `json:"name"`
+
+	// NameSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	NameSource SettingSource `json:"name_source"`
+
+	// UnmatchedPeople How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+	UnmatchedPeople int `json:"unmatched_people"`
+
+	// Version Of the stored settings; the `If-Match` of `set_org`.
+	Version int `json:"version"`
+}
+
+// OrgSettingsChanged defines model for OrgSettingsChanged.
+type OrgSettingsChanged struct {
+	// AllowListSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	AllowListSource SettingSource `json:"allow_list_source"`
+
+	// Domains The effective allowed email domains (the environment's while `allow_list_source` is `env`).
+	Domains []string `json:"domains"`
+
+	// Emails The effective allowed email addresses.
+	Emails []string `json:"emails"`
+	Name   string   `json:"name"`
+
+	// NameSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+	// or `default` (nobody did).
+	NameSource SettingSource `json:"name_source"`
+
+	// Seq Seq of the last event this call wrote; 0 when it changed nothing.
+	Seq int64 `json:"seq"`
+
+	// UnmatchedPeople How many active people the effective list no longer admits. They stay until deactivated; their next sign-in is refused.
+	UnmatchedPeople int `json:"unmatched_people"`
+
+	// Version Of the stored settings; the `If-Match` of `set_org`.
+	Version int `json:"version"`
+}
+
 // PostMessageRequest defines model for PostMessageRequest.
 type PostMessageRequest struct {
 	// Body Markdown. With cards, the summary line that clients without the card type show.
@@ -2912,6 +2990,18 @@ type SetNotifyRequest struct {
 // `following`: every message. Clients must tolerate other values.
 type SetNotifyRequestMode string
 
+// SetOrgRequest defines model for SetOrgRequest.
+type SetOrgRequest struct {
+	// Domains Replaces the allowed email domains (acme.test).
+	Domains *[]string `json:"domains,omitempty"`
+
+	// Emails Replaces the allowed email addresses.
+	Emails *[]string `json:"emails,omitempty"`
+
+	// Name The Org's name, 1 to 60 characters.
+	Name *string `json:"name,omitempty"`
+}
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -2932,6 +3022,10 @@ type SetUserRoleRequest struct {
 
 // SetUserRoleRequestRole `admin` runs the hub; `member` doesn't.
 type SetUserRoleRequestRole string
+
+// SettingSource Where a setting's value comes from: `env` (the server's environment, read-only here), `database` (an admin set it)
+// or `default` (nobody did).
+type SettingSource string
 
 // StartSwarmRequest defines model for StartSwarmRequest.
 type StartSwarmRequest struct {
@@ -3701,6 +3795,27 @@ type ListAuditLogParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// SetOrgParams defines parameters for SetOrg.
+type SetOrgParams struct {
+	// IfMatch The `version` of the resource you read, as an entity tag (`"3"`): the write fails with 412 if it changed
+	// since (optimistic concurrency, ADR-0016).
+	IfMatch IfMatch `json:"If-Match"`
+
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
@@ -5118,6 +5233,9 @@ type GetWorkStatusParams struct {
 	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
+// SetOrgJSONRequestBody defines body for SetOrg for application/json ContentType.
+type SetOrgJSONRequestBody = SetOrgRequest
+
 // RebuildProjectionsJSONRequestBody defines body for RebuildProjections for application/json ContentType.
 type RebuildProjectionsJSONRequestBody = RebuildProjectionsRequest
 
@@ -5599,6 +5717,12 @@ type ServerInterface interface {
 	// ListAuditLog Read the admin audit log
 	// (GET /admin/audit)
 	ListAuditLog(w http.ResponseWriter, r *http.Request, params ListAuditLogParams)
+	// GetOrgSettings Read the Org's settings
+	// (GET /admin/org)
+	GetOrgSettings(w http.ResponseWriter, r *http.Request)
+	// SetOrg Name the Org and change who may join
+	// (PATCH /admin/org)
+	SetOrg(w http.ResponseWriter, r *http.Request, params SetOrgParams)
 	// RebuildProjections Rebuild read models from the event log
 	// (POST /admin/rebuild)
 	RebuildProjections(w http.ResponseWriter, r *http.Request, params RebuildProjectionsParams)
@@ -5821,6 +5945,9 @@ type ServerInterface interface {
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(w http.ResponseWriter, r *http.Request)
+	// GetOrg Name the Org
+	// (GET /org)
+	GetOrg(w http.ResponseWriter, r *http.Request)
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(w http.ResponseWriter, r *http.Request)
@@ -6020,6 +6147,145 @@ func (siw *ServerInterfaceWrapper) ListAuditLog(w http.ResponseWriter, r *http.R
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ListAuditLog(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrgSettings operation middleware
+func (siw *ServerInterfaceWrapper) GetOrgSettings(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrgSettings(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetOrg operation middleware
+func (siw *ServerInterfaceWrapper) SetOrg(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetOrgParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "If-Match" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("If-Match")]; found {
+		var IfMatch IfMatch
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "If-Match", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "If-Match", valueList[0], &IfMatch, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "If-Match", Err: err})
+			return
+		}
+
+		params.IfMatch = IfMatch
+
+	} else {
+		err := fmt.Errorf("Header parameter If-Match is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "If-Match", Err: err})
+		return
+	}
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetOrg(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -11296,6 +11562,20 @@ func (siw *ServerInterfaceWrapper) GetOpenapiSpec(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// GetOrg operation middleware
+func (siw *ServerInterfaceWrapper) GetOrg(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrg(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // CreateSessionToken operation middleware
 func (siw *ServerInterfaceWrapper) CreateSessionToken(w http.ResponseWriter, r *http.Request) {
 
@@ -15440,6 +15720,9 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/swarm-settings", wrapper.SetSwarmSettings)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/me/agent/policy", wrapper.GetAgentPolicy)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/policy", wrapper.SetAgentPolicy)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org", wrapper.GetOrg)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/org", wrapper.GetOrgSettings)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/admin/org", wrapper.SetOrg)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/admin/audit", wrapper.ListAuditLog)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/rebuild", wrapper.RebuildProjections)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/admin/users/{user}/deactivate", wrapper.DeactivateUser)
@@ -15509,6 +15792,84 @@ type ListAuditLogdefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ListAuditLogdefaultApplicationProblemPlusJSONResponse) VisitListAuditLogResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgSettingsRequestObject struct {
+}
+
+type GetOrgSettingsResponseObject interface {
+	VisitGetOrgSettingsResponse(w http.ResponseWriter) error
+}
+
+type GetOrgSettings200JSONResponse OrgSettings
+
+func (response GetOrgSettings200JSONResponse) VisitGetOrgSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgSettingsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOrgSettingsdefaultApplicationProblemPlusJSONResponse) VisitGetOrgSettingsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrgRequestObject struct {
+	Params SetOrgParams
+	Body   *SetOrgJSONRequestBody
+}
+
+type SetOrgResponseObject interface {
+	VisitSetOrgResponse(w http.ResponseWriter) error
+}
+
+type SetOrg200JSONResponse OrgSettingsChanged
+
+func (response SetOrg200JSONResponse) VisitSetOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetOrgdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetOrgdefaultApplicationProblemPlusJSONResponse) VisitSetOrgResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -18597,6 +18958,44 @@ func (response GetOpenapiSpecdefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type GetOrgRequestObject struct {
+}
+
+type GetOrgResponseObject interface {
+	VisitGetOrgResponse(w http.ResponseWriter) error
+}
+
+type GetOrg200JSONResponse Org
+
+func (response GetOrg200JSONResponse) VisitGetOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetOrgdefaultApplicationProblemPlusJSONResponse) VisitGetOrgResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type CreateSessionTokenRequestObject struct {
 	Body *CreateSessionTokenJSONRequestBody
 }
@@ -20482,6 +20881,12 @@ type StrictServerInterface interface {
 	// ListAuditLog Read the admin audit log
 	// (GET /admin/audit)
 	ListAuditLog(ctx context.Context, request ListAuditLogRequestObject) (ListAuditLogResponseObject, error)
+	// GetOrgSettings Read the Org's settings
+	// (GET /admin/org)
+	GetOrgSettings(ctx context.Context, request GetOrgSettingsRequestObject) (GetOrgSettingsResponseObject, error)
+	// SetOrg Name the Org and change who may join
+	// (PATCH /admin/org)
+	SetOrg(ctx context.Context, request SetOrgRequestObject) (SetOrgResponseObject, error)
 	// RebuildProjections Rebuild read models from the event log
 	// (POST /admin/rebuild)
 	RebuildProjections(ctx context.Context, request RebuildProjectionsRequestObject) (RebuildProjectionsResponseObject, error)
@@ -20704,6 +21109,9 @@ type StrictServerInterface interface {
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(ctx context.Context, request GetOpenapiSpecRequestObject) (GetOpenapiSpecResponseObject, error)
+	// GetOrg Name the Org
+	// (GET /org)
+	GetOrg(ctx context.Context, request GetOrgRequestObject) (GetOrgResponseObject, error)
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(ctx context.Context, request CreateSessionTokenRequestObject) (CreateSessionTokenResponseObject, error)
@@ -20905,6 +21313,63 @@ func (sh *strictHandler) ListAuditLog(w http.ResponseWriter, r *http.Request, pa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ListAuditLogResponseObject); ok {
 		if err := validResponse.VisitListAuditLogResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrgSettings operation middleware
+func (sh *strictHandler) GetOrgSettings(w http.ResponseWriter, r *http.Request) {
+	var request GetOrgSettingsRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrgSettings(ctx, request.(GetOrgSettingsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrgSettings")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrgSettingsResponseObject); ok {
+		if err := validResponse.VisitGetOrgSettingsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetOrg operation middleware
+func (sh *strictHandler) SetOrg(w http.ResponseWriter, r *http.Request, params SetOrgParams) {
+	var request SetOrgRequestObject
+
+	request.Params = params
+
+	var body SetOrgJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetOrg(ctx, request.(SetOrgRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetOrg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetOrgResponseObject); ok {
+		if err := validResponse.VisitSetOrgResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -23002,6 +23467,30 @@ func (sh *strictHandler) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOpenapiSpecResponseObject); ok {
 		if err := validResponse.VisitGetOpenapiSpecResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrg operation middleware
+func (sh *strictHandler) GetOrg(w http.ResponseWriter, r *http.Request) {
+	var request GetOrgRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrg(ctx, request.(GetOrgRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrg")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrgResponseObject); ok {
+		if err := validResponse.VisitGetOrgResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

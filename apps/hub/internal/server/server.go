@@ -148,6 +148,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// token) on every request whether it still lives. Both are built after identity, so the check is bound late.
 	var sessions *sessionsapp.Service
 	identity := identityapp.New(events, pool, nil,
+		identityapp.WithDev(cfg.Dev),
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}),
 		identityapp.WithInstanceID(instanceID),
 		identityapp.WithSessionLiveness(func(ctx context.Context, ref auth.SessionRef) (bool, error) { return sessions.TokenLive(ctx, ref) }))
