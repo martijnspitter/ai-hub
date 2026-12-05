@@ -49,17 +49,19 @@ type Config struct {
 	// BeforeSubAgentWorktree, for tests only, runs before a sub-agent's worktree is made: it widens the window in which
 	// a stop arrives while the sub-agent is still starting.
 	BeforeSubAgentWorktree func()
-	SwarmKeySkew           time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
-	SwarmKeyFile           string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
-	MaxParallel            int           // turns that run at once, in different threads (default 2)
-	FreshFor               time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
-	IdleSweep              time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
-	Hold                   time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
-	Poll                   time.Duration // the inbox long-poll (default 30s)
-	StopPoll               time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
-	LeadWakeBackoff        time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
-	MaxAttempts            int           // failed turns for an item before the daemon gives up on it (default 3)
-	Logger                 *slog.Logger
+	// BeforeSubAgentSession, for tests only, runs once a sub-agent is taken and before its session starts.
+	BeforeSubAgentSession func()
+	SwarmKeySkew          time.Duration // clock skew allowed between the hub and this machine when a sub-agent is matched to its lead's turn (default 5s)
+	SwarmKeyFile          string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
+	MaxParallel           int           // turns that run at once, in different threads (default 2)
+	FreshFor              time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
+	IdleSweep             time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
+	Hold                  time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
+	Poll                  time.Duration // the inbox long-poll (default 30s)
+	StopPoll              time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
+	LeadWakeBackoff       time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
+	MaxAttempts           int           // failed turns for an item before the daemon gives up on it (default 3)
+	Logger                *slog.Logger
 	// SessionTokenDir is where a runner's per-session token files live (ADR-0034); default a private temporary directory.
 	SessionTokenDir string
 	TokenRenew      time.Duration // how often a running turn's session token is minted again (default 40m)
