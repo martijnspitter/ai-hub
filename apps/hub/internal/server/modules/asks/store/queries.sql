@@ -116,3 +116,14 @@ WHERE w.agent_id = $1 AND w.thread_id = $2
        OR (w.decision = 'ask_owner' AND a.state = 'answered' AND a.answer IN ('approve', 'approve_talk', 'approve_thread')))
 ORDER BY w.created_at DESC, w.id DESC
 LIMIT 20;
+
+-- name: ApprovedWakesOfItems :many
+-- The agent's approved wake requests for these inbox items of a thread: the hub's record of what a turn that runs
+-- for them was triggered by (ADR-0034): approved as in ApprovedWakesOfThread, newest first, with the wake ask's answer.
+SELECT w.id, w.item_id, w.mode, w.message_id, w.trigger_author_id, a.answer AS ask_answer
+FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
+WHERE w.agent_id = $1 AND w.thread_id = $2 AND w.item_id = ANY(sqlc.arg(item_ids)::text[])
+  AND (w.decision = 'auto'
+       OR (w.decision = 'ask_owner' AND a.state = 'answered' AND a.answer IN ('approve', 'approve_talk', 'approve_thread')))
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT 400;

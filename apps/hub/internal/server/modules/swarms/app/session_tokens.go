@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -23,4 +24,11 @@ func (s *Service) BriefOfThread(ctx context.Context, agentID, threadID string) (
 		return false, false, err
 	}
 	return true, row.State == domain.SubRunning && row.SwarmState == domain.StateWorking, nil
+}
+
+// LeadWakeAllowed says whether the hub's swarm record allows a lead wake for the agent in this thread (ADR-0034
+// decision 2): the swarm is the agent's, is working, was started from this thread, and one of its sub-agents ended since
+// the previous lead-wake mint (nil: never minted). A runner can't claim a wake the records don't show.
+func (s *Service) LeadWakeAllowed(ctx context.Context, agentID, swarmID, threadID string, since *time.Time) (bool, error) {
+	return s.q.LeadWakeAllowed(ctx, store.LeadWakeAllowedParams{ID: swarmID, AgentID: agentID, ThreadID: &threadID, Since: since})
 }

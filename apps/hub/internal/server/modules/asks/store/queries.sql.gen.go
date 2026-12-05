@@ -62,6 +62,60 @@ func (q *Queries) ActiveGrantsOf(ctx context.Context, arg ActiveGrantsOfParams) 
 	return items, nil
 }
 
+const approvedWakesOfItems = `-- name: ApprovedWakesOfItems :many
+SELECT w.id, w.item_id, w.mode, w.message_id, w.trigger_author_id, a.answer AS ask_answer
+FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
+WHERE w.agent_id = $1 AND w.thread_id = $2 AND w.item_id = ANY($3::text[])
+  AND (w.decision = 'auto'
+       OR (w.decision = 'ask_owner' AND a.state = 'answered' AND a.answer IN ('approve', 'approve_talk', 'approve_thread')))
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT 400
+`
+
+type ApprovedWakesOfItemsParams struct {
+	AgentID  string
+	ThreadID string
+	ItemIds  []string
+}
+
+type ApprovedWakesOfItemsRow struct {
+	ID              string
+	ItemID          string
+	Mode            string
+	MessageID       string
+	TriggerAuthorID string
+	AskAnswer       *string
+}
+
+// The agent's approved wake requests for these inbox items of a thread: the hub's record of what a turn that runs
+// for them was triggered by (ADR-0034): approved as in ApprovedWakesOfThread, newest first, with the wake ask's answer.
+func (q *Queries) ApprovedWakesOfItems(ctx context.Context, arg ApprovedWakesOfItemsParams) ([]ApprovedWakesOfItemsRow, error) {
+	rows, err := q.db.Query(ctx, approvedWakesOfItems, arg.AgentID, arg.ThreadID, arg.ItemIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApprovedWakesOfItemsRow
+	for rows.Next() {
+		var i ApprovedWakesOfItemsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.Mode,
+			&i.MessageID,
+			&i.TriggerAuthorID,
+			&i.AskAnswer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const approvedWakesOfThread = `-- name: ApprovedWakesOfThread :many
 SELECT w.id, w.item_id, w.mode, w.message_id, w.trigger_author_id, a.answer AS ask_answer
 FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id

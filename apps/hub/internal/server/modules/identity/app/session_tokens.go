@@ -46,10 +46,14 @@ func (s *Service) IssueSessionToken(ctx context.Context, tx pgx.Tx, spec auth.Se
 		return auth.IssuedSessionToken{}, err
 	}
 	scope, mode := string(spec.Scope), spec.Mode
+	first := ""
+	if len(spec.TriggerIDs) > 0 {
+		first = spec.TriggerIDs[0]
+	}
 	err = q.InsertSessionToken(ctx, store.InsertSessionTokenParams{
 		ID: out.ID, UserID: spec.UserID, AgentID: &spec.AgentID, RunnerID: &spec.RunnerID, TokenHash: hash, Name: spec.Name,
-		ExpiresAt: out.ExpiresAt, Scope: &scope, ThreadID: &spec.ThreadID, TriggerActorID: optional(spec.TriggerID), Mode: &mode,
-		SessionID: &spec.Ref.SessionID,
+		ExpiresAt: out.ExpiresAt, Scope: &scope, ThreadID: &spec.ThreadID, TriggerActorID: optional(first), Mode: &mode,
+		SessionID: &spec.Ref.SessionID, TriggerActorIds: spec.TriggerIDs, SwarmID: optional(spec.SwarmID), CreatedAt: s.clock.Now(),
 	})
 	if err != nil {
 		return auth.IssuedSessionToken{}, fmt.Errorf("store session token: %w", err)
@@ -70,7 +74,7 @@ func (s *Service) LatestSessionToken(ctx context.Context, ref auth.SessionRef) (
 	if !ok {
 		return nil, fmt.Errorf("token %s has an invalid session scope", row.ID)
 	}
-	return &auth.PreviousSessionToken{Scope: scope, ThreadID: deref(row.ThreadID), TriggerID: deref(row.TriggerActorID)}, nil
+	return &auth.PreviousSessionToken{Scope: scope, ThreadID: deref(row.ThreadID), TriggerIDs: triggerActors(row)}, nil
 }
 
 func optional(s string) *string {
@@ -100,4 +104,31 @@ func (s *Service) sessionAlive(ctx context.Context, t store.ApiToken) (bool, err
 		return false, nil
 	}
 	return s.sessionLive(ctx, ref)
+}
+
+// triggerActors are the actors that triggered the turn a token was minted for: the list column, or for a row minted
+// before it existed the one actor it had.
+func triggerActors(t store.ApiToken) []string {
+	if len(t.TriggerActorIds) > 0 {
+		return t.TriggerActorIds
+	}
+	if t.TriggerActorID != nil {
+		return []string{*t.TriggerActorID}
+	}
+	return nil
+}
+
+// LastLeadWakeMint is when a lead wake's token was last minted for the swarm; nil when never.
+func (s *Service) LastLeadWakeMint(ctx context.Context, swarmID string) (*time.Time, error) {
+	at, err := s.q.LastLeadWakeMint(ctx, &swarmID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &at, err
+}
+
+// RevokeRunnersSessionToken ends a session token of a session of the runner, when the runner's turn ends.
+func (s *Service) RevokeRunnersSessionToken(ctx context.Context, runnerID, tokenID string) (bool, error) {
+	n, err := s.q.RevokeRunnersSessionToken(ctx, store.RevokeRunnersSessionTokenParams{ID: tokenID, RunnerID: &runnerID})
+	return n > 0, err
 }

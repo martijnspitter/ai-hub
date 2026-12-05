@@ -81,7 +81,7 @@ func TestMVPDemo(t *testing.T) {
 		t.Fatalf("the reply's provenance: %+v", answer.Via)
 	}
 	first := r.turnsIn(t, thread)
-	if len(first) != 1 || first[0].Resumed || first[0].TokenFile != bobTokenFile || first[0].Dir != bobHome ||
+	if len(first) != 1 || first[0].Resumed || first[0].TokenFile == bobTokenFile || first[0].TokenFile == "" || first[0].Dir != bobHome ||
 		!strings.Contains(first[0].Prompt, "talk mode") { // Anna's message: talk mode, in the home folder
 		t.Fatalf("the first turn: %+v", first)
 	}

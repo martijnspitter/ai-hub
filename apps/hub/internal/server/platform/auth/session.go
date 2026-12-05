@@ -49,11 +49,11 @@ func (s SessionScope) Rank() int {
 
 // Session is what a session token carries, read from the token's own row (never from the request).
 type Session struct {
-	Scope     SessionScope
-	ThreadID  string // the session's thread (a root message id); a brief token's brief thread
-	TriggerID string // who triggered the turn (the author of the waking message, or who handed off): thread tokens only
-	SessionID string // the thread session the token is bound to; empty for a sub-agent's token and for test fixtures
-	Mode      string // the session's mode, copied at mint (talk or work)
+	Scope      SessionScope
+	ThreadID   string   // the session's thread (a root message id); a brief token's brief thread
+	TriggerIDs []string // who triggered the turn's items (the author of each waking message, or who handed off): thread tokens only
+	SessionID  string   // the thread session the token is bound to; empty for a sub-agent's token and for test fixtures
+	Mode       string   // the session's mode, copied at mint (talk or work)
 
 	// Threads are the threads the token may write in and whose inbox items it sees: its own thread, and for a
 	// `thread` token the brief threads of the swarms started from it. The scope check fills it in for each request,
@@ -101,16 +101,17 @@ type SessionLiveness func(ctx context.Context, ref SessionRef) (bool, error)
 
 // SessionTokenSpec is what the hub decided about a session token it mints; the identity module stores it, hashed.
 type SessionTokenSpec struct {
-	UserID    string // the agent's owner
-	AgentID   string
-	RunnerID  string // the runner that minted it: revoking the runner ends the token
-	Ref       SessionRef
-	Scope     SessionScope
-	Mode      string
-	ThreadID  string
-	TriggerID string // thread tokens: who triggered the turn
-	Name      string
-	TTL       time.Duration
+	UserID     string // the agent's owner
+	AgentID    string
+	RunnerID   string // the runner that minted it: revoking the runner ends the token
+	Ref        SessionRef
+	Scope      SessionScope
+	Mode       string
+	ThreadID   string
+	TriggerIDs []string // thread tokens: every distinct actor that triggered the turn's items
+	SwarmID    string   // a lead wake's token: the swarm whose sub-agent ended
+	Name       string
+	TTL        time.Duration
 }
 
 // IssuedSessionToken is a freshly minted token: the secret is shown once and never stored.
@@ -122,9 +123,9 @@ type IssuedSessionToken struct {
 
 // PreviousSessionToken is the latest token minted for a session (alive or not): a re-mint never widens it.
 type PreviousSessionToken struct {
-	Scope     SessionScope
-	ThreadID  string
-	TriggerID string
+	Scope      SessionScope
+	ThreadID   string
+	TriggerIDs []string
 }
 
 // SessionTokens is what the sessions module needs of the identity module's token store (ADR-0015: modules depend on
@@ -134,6 +135,10 @@ type SessionTokens interface {
 	IssueSessionToken(ctx context.Context, tx pgx.Tx, spec SessionTokenSpec) (IssuedSessionToken, error)
 	// LatestSessionToken is the latest token minted for the session, or nil.
 	LatestSessionToken(ctx context.Context, ref SessionRef) (*PreviousSessionToken, error)
+	// LastLeadWakeMint is when a lead wake's token was last minted for the swarm; nil when never.
+	LastLeadWakeMint(ctx context.Context, swarmID string) (*time.Time, error)
+	// RevokeRunnersSessionToken ends a session token of a session of the runner; false when there is none such.
+	RevokeRunnersSessionToken(ctx context.Context, runnerID, tokenID string) (bool, error)
 }
 
 // SessionTrigger is what triggered the agent's latest approved turn in a thread, from the hub's wake and handoff
@@ -142,11 +147,16 @@ type SessionTrigger struct {
 	Found     bool
 	ItemID    string   // the inbox item the wake was for
 	ActorID   string   // who triggered it: the author of the waking message, or who handed off
-	Modes     []string // the modes the wake was approved for: "talk", "work"
+	ActorIDs  []string // for a turn's items: every distinct ActorID among them
+	Modes     []string // the modes the wake was approved for: "talk", "work"; for a turn's items, those every item has
 	HandoffID string   // set when the turn is a handoff's work
 }
 
-// SessionTriggers reads the trigger of a thread's latest approved turn. The asks module implements it.
+// SessionTriggers reads what triggered a thread's turns. The asks module implements it.
 type SessionTriggers interface {
+	// SessionTrigger is the trigger of the thread's latest approved turn: it decides the mode a session may start in.
 	SessionTrigger(ctx context.Context, agentID, threadID string) (SessionTrigger, error)
+	// TurnTrigger is what triggered the turn that runs for these inbox items: Found only when every item is the
+	// agent's, in the thread, and has an approved wake or handoff (ADR-0034 decision 1).
+	TurnTrigger(ctx context.Context, agentID, threadID string, itemIDs []string) (SessionTrigger, error)
 }

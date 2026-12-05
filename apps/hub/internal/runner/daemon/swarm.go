@@ -190,12 +190,27 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 	defer stopSub()
 	stopRenewing := d.renewHold(runCtx, c.session.Id, sub.ThreadId, log, stopSub)
 	label := "sub-agent " + strconv.Itoa(sub.Number)
+	tokenFile := d.cfg.TokenFile
+	var subToken *sessionToken
+	if d.usesSessionTokens() {
+		// A sub-agent's token is `brief`: its brief thread and tasks. It needs no items.
+		tok, terr := d.openSessionToken(runCtx, c.session.Id, nil, "")
+		if terr != nil {
+			stopRenewing()
+			d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
+			log.ErrorContext(ctx, "couldn't mint the sub-agent's session token", "error", terr)
+			return
+		}
+		subToken, tokenFile = tok, tok.file
+	}
 	_, err = d.exec(subCtx, execTurn{
+		tokenFile: tokenFile,
 		sessionID: c.session.ResumeId, threadID: sub.ThreadId, spaceID: sw.ChannelId, trigger: sub.ThreadId, mode: client.WakeModeWork,
 		dir: dir, branch: branch, model: model, label: label, usage: &usage,
 		prompt: d.cfg.Recipe.SubAgentPrompt(label, sub.ThreadId, sw.ChannelId, branch),
 	})
 	stopRenewing()
+	subToken.close()
 	d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
 	switch {
 	case err == nil:

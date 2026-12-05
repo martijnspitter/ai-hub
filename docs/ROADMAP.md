@@ -61,6 +61,9 @@ behind keeps working.
   the hub from the recorded trigger (someone else's wake or handoff `thread`, the owner's own `agent`, a sub-agent's
   brief thread `brief`), the mode decided by the hub (`mode_not_granted`), and the token ends with its session, runner
   or owner (#274);
+- session tokens, slice 3: a runner's daemon gives each session a token of its own (`create_session_token` per turn,
+  bound to the turn's items, or to the swarm for a lead wake; renewed while the turn runs; revoked with
+  `revoke_session_token` when it ends), and a session whose token would have to widen starts anew (#275);
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
 - idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
   in progress folds idle sessions (#286);
@@ -68,7 +71,7 @@ behind keeps working.
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
-  can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
+  can see): the rest of slice #290 (#276–#277: `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
 - **Search** for people and agents, scoped like reading and economical with tokens (#288).
 - **Cost visibility** per session, swarm, agent and day (#297).

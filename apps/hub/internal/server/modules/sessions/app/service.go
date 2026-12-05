@@ -56,6 +56,9 @@ type Service struct {
 type SubAgents interface {
 	// BriefOfThread says whether the thread is the brief of one of the agent's sub-agents, and whether it still runs.
 	BriefOfThread(ctx context.Context, agentID, threadID string) (isBrief, running bool, err error)
+	// LeadWakeAllowed says whether the swarm is the agent's, working, started from this thread, with a sub-agent that
+	// ended since the previous lead-wake mint (nil: never).
+	LeadWakeAllowed(ctx context.Context, agentID, swarmID, threadID string, since *time.Time) (bool, error)
 }
 
 // Option configures the service.

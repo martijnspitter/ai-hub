@@ -34,7 +34,8 @@ var ErrRunnerRefused = errors.New("the hub refused this runner: it was revoked, 
 const refreshBefore = 20 * time.Minute
 
 // RunnerTokens gets the runner's short-lived agent tokens and refreshes them before they expire. Every new token is
-// also written to TokenFile, which woken sessions read through HUB_TOKEN_FILE.
+// also written to TokenFile when there is one, which woken sessions read through HUB_TOKEN_FILE (a daemon that runs as
+// a runner has none: its sessions get tokens of their own, ADR-0034).
 type RunnerTokens struct {
 	key       RunnerKey
 	api       *client.ClientWithResponses // unauthenticated: the assertion is the credential
@@ -83,8 +84,10 @@ func (t *RunnerTokens) refresh(ctx context.Context, now time.Time) error {
 	case resp.JSON201 == nil:
 		return problemError("create_runner_token", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}
-	if err := writePrivate(t.tokenFile, resp.JSON201.Token+"\n"); err != nil {
-		return fmt.Errorf("write the session token file: %w", err)
+	if t.tokenFile != "" { // none for a daemon that mints a token per session: the runner token stays out of reach of sessions
+		if err := writePrivate(t.tokenFile, resp.JSON201.Token+"\n"); err != nil {
+			return fmt.Errorf("write the session token file: %w", err)
+		}
 	}
 	t.token, t.expires = resp.JSON201.Token, resp.JSON201.ExpiresAt
 	return nil

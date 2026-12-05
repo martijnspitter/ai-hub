@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,11 +24,13 @@ type mintWorld struct {
 	runnerID string
 	key      ed25519.PrivateKey
 	runner   *client.ClientWithResponses
+	t        *testing.T
+	threads  map[string]string // session id -> its thread, for the sessions this world started
 }
 
 func newMintWorld(t *testing.T) *mintWorld {
 	t.Helper()
-	w := &mintWorld{scopeWorld: newScopeWorld(t)}
+	w := &mintWorld{scopeWorld: newScopeWorld(t), t: t, threads: map[string]string{}}
 	auto := client.WakeRuleAuto
 	if r, _ := w.anna.SetAgentPolicyWithResponse(context.Background(), &client.SetAgentPolicyParams{IdempotencyKey: key()},
 		client.SetAgentPolicyRequest{WakeTalk: &auto}); r.JSON200 == nil {
@@ -58,6 +61,36 @@ func wakeItem(t *testing.T, c *client.ClientWithResponses, messageID string) cli
 func (w *mintWorld) start(c *client.ClientWithResponses, threadID string, mode *client.WakeMode, repo *string, extra ...client.RequestEditorFn) *client.StartThreadSessionResponse {
 	r, _ := c.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
 		client.StartThreadSessionRequest{ThreadId: threadID, Harness: "pi", ResumeId: "r-" + key(), Mode: mode, Holder: "daemon-1", Repo: repo}, extra...)
+	if r.JSON201 != nil {
+		w.threads[r.JSON201.Id] = threadID
+	}
+	return r
+}
+
+// itemsOf are the ids of the agent's inbox items in the session's thread: what a daemon's turn for them runs for.
+func (w *mintWorld) itemsOf(sessionID string) []string {
+	var ids []string
+	for _, it := range inbox(w.t, w.runner) {
+		if thread, ok := w.threads[sessionID]; ok && it.ThreadId == thread {
+			ids = append(ids, it.Id)
+		}
+	}
+	return ids
+}
+
+// mintItems is a mint for these items (and a swarm, for a lead wake).
+func (w *mintWorld) mintItems(c *client.ClientWithResponses, sessionID string, items []string, swarmID string, extra ...client.RequestEditorFn) *client.CreateSessionTokenResponse {
+	req := client.CreateSessionTokenRequest{SessionId: sessionID}
+	if len(items) > 0 {
+		req.ItemIds = &items
+	}
+	if swarmID != "" {
+		req.SwarmId = &swarmID
+	}
+	r, err := c.CreateSessionTokenWithResponse(context.Background(), req, extra...)
+	if err != nil {
+		panic(err)
+	}
 	return r
 }
 
@@ -71,11 +104,7 @@ func (w *mintWorld) mustStart(t *testing.T, threadID string, mode *client.WakeMo
 }
 
 func (w *mintWorld) mint(c *client.ClientWithResponses, sessionID string, extra ...client.RequestEditorFn) *client.CreateSessionTokenResponse {
-	r, err := c.CreateSessionTokenWithResponse(context.Background(), client.CreateSessionTokenRequest{SessionId: sessionID}, extra...)
-	if err != nil {
-		panic(err)
-	}
-	return r
+	return w.mintItems(c, sessionID, w.itemsOf(sessionID), "", extra...)
 }
 
 func (w *mintWorld) mustMint(t *testing.T, sessionID string) (*client.ClientWithResponses, client.SessionTokenResponse) {
@@ -217,7 +246,7 @@ func TestSessionTokenScopeFollowsTheTrigger(t *testing.T) {
 			t.Fatalf("a mint with spoofed headers: %d %s", r.StatusCode(), r.Body)
 		}
 		// A scope, mode or thread in the body is ignored (the schema has no such fields): the token is still derived.
-		for _, body := range []string{`{"session_id":"` + s.Id + `","scope":"agent"}`, `{"session_id":"` + s.Id + `","mode":"work","thread_id":"` + w.elsewhere.ThreadId + `"}`} {
+		for _, body := range []string{`{"session_id":"` + s.Id + `","item_ids":["` + w.itemsOf(s.Id)[0] + `"],"scope":"agent"}`, `{"session_id":"` + s.Id + `","item_ids":["` + w.itemsOf(s.Id)[0] + `"],"mode":"work","thread_id":"` + w.elsewhere.ThreadId + `"}`} {
 			req, _ := http.NewRequestWithContext(ctx, http.MethodPost, w.base+"/v1/runner/session-tokens", bytes.NewBufferString(body))
 			req.Header.Set("Content-Type", "application/json")
 			req.Header.Set("Authorization", "Bearer "+w.runnerToken(t))
@@ -287,13 +316,14 @@ func (w *mintWorld) runnerToken(t *testing.T) string {
 	return r.JSON201.Token
 }
 
-// A re-mint ends the previous token, and never widens it: a session someone else steered stays narrow when the owner
-// writes in the thread afterwards.
-func TestReMintRevokesTheOldTokenAndNeverWidens(t *testing.T) {
+// A re-mint ends the previous token. A session's token is bound to the items of its turn: Anna's own reply in the
+// thread is another item, and a turn that runs for it too is still `thread` (the narrowest), with both as triggers.
+func TestReMintRevokesTheOldTokenAndBindsToTheTurnsItems(t *testing.T) {
 	ctx := context.Background()
 	w := newMintWorld(t)
 	msg := post(t, w.carol, "dev", "@anna/agent what changed in the importer?")
 	s := w.mustStart(t, msg.ThreadId, nil)
+	carolsItem := w.itemsOf(s.Id)
 	first, tok1 := w.mustMint(t, s.Id)
 	wantWorks(t, "the first token", first)
 	second, tok2 := w.mustMint(t, s.Id)
@@ -303,17 +333,32 @@ func TestReMintRevokesTheOldTokenAndNeverWidens(t *testing.T) {
 		t.Fatalf("a re-mint returned the same token")
 	}
 
-	// Anna answers in the thread, mentioning her agent: the latest trigger is now the owner's own.
+	// Anna answers in the thread, mentioning her agent: her message is a second item.
 	if r, _ := w.anna.ReplyToThreadWithResponse(ctx, msg.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()},
 		client.PostMessageRequest{Body: "@anna/agent go ahead"}); r.JSON201 == nil {
 		t.Fatalf("anna's reply: %s", r.Body)
 	}
-	third, tok3 := w.mustMint(t, s.Id)
-	if tok3.Scope != client.SessionTokenScopeThread || tok3.TriggerActorId == nil || *tok3.TriggerActorId != w.carolMe.User.Id {
-		t.Fatalf("a re-mint widened the scope or lost the trigger: %+v", tok3)
+	both := w.itemsOf(s.Id)
+	if len(both) != 2 {
+		t.Fatalf("items in the thread: %v", both)
+	}
+	r := w.mintItems(w.runner, s.Id, both, "")
+	if r.JSON201 == nil || r.JSON201.Scope != client.SessionTokenScopeThread || r.JSON201.TriggerActorIds == nil {
+		t.Fatalf("a batch with a non-owner item: %d %s", r.StatusCode(), r.Body)
+	}
+	if got := *r.JSON201.TriggerActorIds; len(got) != 2 || !slices.Contains(got, w.carolMe.User.Id) || !slices.Contains(got, w.annaMe.User.Id) {
+		t.Fatalf("a batch's trigger actors: %v", got)
 	}
 	wantDead(t, "the second token", second)
-	wantWorks(t, "the third token", third)
+	// Carol's item alone is just as narrow.
+	third, tok3 := w.mintItems(w.runner, s.Id, carolsItem, ""), client.SessionTokenResponse{}
+	if third.JSON201 == nil {
+		t.Fatalf("carol's item alone: %d %s", third.StatusCode(), third.Body)
+	}
+	tok3 = *third.JSON201
+	if tok3.Scope != client.SessionTokenScopeThread || tok3.TriggerActorId == nil || *tok3.TriggerActorId != w.carolMe.User.Id {
+		t.Fatalf("carol's token: %+v", tok3)
+	}
 }
 
 func TestStartThreadSessionModeComesFromTheHub(t *testing.T) {
@@ -399,7 +444,7 @@ func TestMintChecksTheRunnersRepoInventoryAndATrigger(t *testing.T) {
 	if loose.JSON201 == nil || loose.JSON201.Mode != client.WakeModeTalk {
 		t.Fatalf("a session without a wake takes talk: %d %s", loose.StatusCode(), loose.Body)
 	}
-	if r := w.mint(w.runner, loose.JSON201.Id); r.StatusCode() != http.StatusConflict {
+	if r := w.mintItems(w.runner, loose.JSON201.Id, []string{"inb_unknown"}, ""); r.StatusCode() != http.StatusConflict {
 		t.Fatalf("a mint without a trigger: %d %s", r.StatusCode(), r.Body)
 	}
 }
@@ -491,7 +536,6 @@ func TestARevokedRunnerOrDeactivatedOwnerEndsSessionTokens(t *testing.T) {
 		w := newMintWorld(t)
 		// Bob's agent, Bob's runner, Bob's own message: an agent-scoped token; Anna (admin) deactivates Bob.
 		bobAgent := api(t, w.base, client.Credentials{Token: agentToken(t, w.base, w.bobToken(t))})
-		_ = bobAgent
 		bobRunner, bobKey := registerRunner(t, w.bob, "bob's laptop")
 		bobsRunner := runnerClient(t, w.base, bobRunner.Id, bobKey)
 		msg := post(t, w.bob, "dev", "@bob/agent hello")
@@ -500,7 +544,11 @@ func TestARevokedRunnerOrDeactivatedOwnerEndsSessionTokens(t *testing.T) {
 		if err != nil || s.JSON201 == nil {
 			t.Fatalf("bob's session: %v %s", err, s.Body)
 		}
-		m, _ := bobsRunner.CreateSessionTokenWithResponse(ctx, client.CreateSessionTokenRequest{SessionId: s.JSON201.Id})
+		var bobsItems []string
+		for _, it := range inbox(t, bobAgent) {
+			bobsItems = append(bobsItems, it.Id)
+		}
+		m, _ := bobsRunner.CreateSessionTokenWithResponse(ctx, client.CreateSessionTokenRequest{SessionId: s.JSON201.Id, ItemIds: &bobsItems})
 		if m.JSON201 == nil || m.JSON201.Scope != client.SessionTokenScopeAgent {
 			t.Fatalf("bob's token: %d %s", m.StatusCode(), m.Body)
 		}
@@ -566,7 +614,7 @@ func TestAHandoffsSessionTokenIsThreadScopedWithTheRequesterAsTrigger(t *testing
 	if err != nil || s.JSON201 == nil || s.JSON201.Mode != client.WakeModeTalk {
 		t.Fatalf("start_thread_session: %v %s", err, s.Body)
 	}
-	m, err := f.bobsRunner.CreateSessionTokenWithResponse(ctx, client.CreateSessionTokenRequest{SessionId: s.JSON201.Id})
+	m, err := f.bobsRunner.CreateSessionTokenWithResponse(ctx, client.CreateSessionTokenRequest{SessionId: s.JSON201.Id, ItemIds: &[]string{brief.Id}})
 	if err != nil || m.JSON201 == nil {
 		t.Fatalf("create_session_token: %v %s", err, m.Body)
 	}

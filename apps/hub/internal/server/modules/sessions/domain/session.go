@@ -115,15 +115,18 @@ func (SessionStopRequested) EventType() string { return TypeSessionStopRequested
 // SessionTokenIssued is the audit trail of a minted session token (ADR-0034 decision 10): who it acts for, what it is
 // bound to and how far it reaches, as the hub derived them. Ids only: never the token, never its hash.
 type SessionTokenIssued struct {
-	TokenID   string    `json:"token_id"`
-	AgentID   string    `json:"agent_id"`
-	RunnerID  string    `json:"runner_id"`
-	SessionID string    `json:"session_id"`
-	ThreadID  string    `json:"thread_id"`
-	Scope     string    `json:"scope"`
-	Mode      string    `json:"mode"`
-	TriggerID string    `json:"trigger_actor_id,omitempty"`
-	ExpiresAt time.Time `json:"expires_at"`
+	TokenID   string `json:"token_id"`
+	AgentID   string `json:"agent_id"`
+	RunnerID  string `json:"runner_id"`
+	SessionID string `json:"session_id"`
+	ThreadID  string `json:"thread_id"`
+	Scope     string `json:"scope"`
+	Mode      string `json:"mode"`
+	TriggerID string `json:"trigger_actor_id,omitempty"` // what events before the list carry
+	// TriggerIDs are all the distinct actors that triggered the turn's items; SwarmID is set for a lead wake.
+	TriggerIDs []string  `json:"trigger_actor_ids,omitempty"`
+	SwarmID    string    `json:"swarm_id,omitempty"`
+	ExpiresAt  time.Time `json:"expires_at"`
 }
 
 // EventType implements kernel.Event.
@@ -169,6 +172,10 @@ var (
 		"A session runs in the mode its wake or handoff was approved for (ADR-0034 decision 3): ask for the wake in that mode (request_wake), or leave mode out to take the wake's.")
 	ErrTriggerUnknown = kernel.Conflict("session_trigger_unknown", "the hub has no approved wake or handoff for this session's thread",
 		"A session token's scope comes from what triggered the turn: request the wake for the thread's inbox item (request_wake) and wait for it to be approved.")
+	ErrScopeNarrower = kernel.Conflict("session_scope_narrower", "this session's token is narrower than what the turn's items warrant",
+		"A session never gets a wider token than it started with: end it and start a new session for the thread, then mint again.")
+	ErrTurnRequired = kernel.Invalid("session_turn_required", "name the inbox items (item_ids) or the swarm (swarm_id) this turn is for",
+		"A session's token is bound to the items of its turn: pass the ids of the inbox items the turn runs for, or for a lead wake the swarm whose sub-agent ended. A sub-agent's session needs neither.")
 	errInvalidHarness = kernel.Invalid("invalid_harness", "the harness must be a short lowercase name",
 		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
 	errInvalidResumeID = kernel.Invalid("invalid_resume_id", "the resume id must be 1–200 printable characters",

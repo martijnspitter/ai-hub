@@ -209,6 +209,10 @@ func (t sessionTriggers) SessionTrigger(ctx context.Context, agentID, threadID s
 	return t.svc().SessionTrigger(ctx, agentID, threadID)
 }
 
+func (t sessionTriggers) TurnTrigger(ctx context.Context, agentID, threadID string, itemIDs []string) (auth.SessionTrigger, error) {
+	return t.svc().TurnTrigger(ctx, agentID, threadID, itemIDs)
+}
+
 // sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.
 type sessionModes struct{ svc func() *sessionsapp.Service }
 

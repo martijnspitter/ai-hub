@@ -12,7 +12,7 @@ import (
 var deniedToSessions = []string{
 	"revoke_current_token", "stream_events",
 	"list_thread_sessions", "start_thread_session", "hold_thread_session", "release_thread_session",
-	"list_runners", "report_runner_status", "create_session_token",
+	"list_runners", "report_runner_status", "create_session_token", "revoke_session_token",
 }
 
 // The classification is the spec's: an operation that is neither public, owner-only, classified nor on the denied list
