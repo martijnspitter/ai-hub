@@ -93,7 +93,9 @@ behind keeps working.
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
-- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
+- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298). Tasks have a queue order and a hold
+  state (`move_task`, `hold_task`, `resume_task`; `hub tasks move|hold|resume`; server and CLI built, #328, PR open); the
+  web follows (drag to reorder, hold toggle).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 

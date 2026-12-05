@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -61,8 +62,10 @@ var (
 		"Depend on tasks by id (tsk_…) from hub tasks.")
 	ErrUnknownAssignee = kernel.Invalid("unknown_assignee", "no person or agent has this handle",
 		"Use a handle like bob or bob/agent.")
-	ErrInvalidFilter = kernel.Invalid("invalid_task_filter", "a label filter is key=value and states are open, claimed, done, failed or cancelled",
+	ErrInvalidFilter = kernel.Invalid("invalid_task_filter", "a label filter is key=value and states are open, claimed, held, done, failed or cancelled",
 		"For example label=area=api.")
+	ErrUnknownAnchor = kernel.Invalid("unknown_task_anchor", "the task to move this one before or after doesn't exist",
+		"Name a task by id (tsk_…) from hub tasks.")
 	ErrNoAgentFor = kernel.Invalid("unknown_assignee", "this person has no agent", "Every person gets one when they first sign in.")
 )
 
@@ -188,7 +191,7 @@ type Filter struct {
 	ThreadID string
 }
 
-var allStates = []string{domain.StateOpen, domain.StateClaimed, domain.StateDone, domain.StateFailed, domain.StateCancelled}
+var allStates = []string{domain.StateOpen, domain.StateClaimed, domain.StateHeld, domain.StateDone, domain.StateFailed, domain.StateCancelled}
 
 func splitLabel(label string) (key, value string, err error) {
 	if label == "" {
@@ -313,14 +316,7 @@ func (s *Service) Fail(ctx context.Context, a auth.Actor, idemKey, taskID, reaso
 
 // Cancel cancels a task; only its creator's unit may.
 func (s *Service) Cancel(ctx context.Context, a auth.Actor, idemKey, taskID string) (View, error) {
-	existing, err := s.q.TaskByID(ctx, taskID)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return View{}, domain.ErrTaskNotFound
-	}
-	if err != nil {
-		return View{}, err
-	}
-	unit, err := s.directory.Unit(ctx, existing.CreatedBy) // who forms the creator's unit never changes
+	unit, err := s.creatorsUnit(ctx, taskID)
 	if err != nil {
 		return View{}, err
 	}
@@ -329,8 +325,67 @@ func (s *Service) Cancel(ctx context.Context, a auth.Actor, idemKey, taskID stri
 	})
 }
 
+// creatorsUnit is who forms the unit of the task's creator (it never changes), or the not-found error.
+func (s *Service) creatorsUnit(ctx context.Context, taskID string) ([]string, error) {
+	existing, err := s.q.TaskByID(ctx, taskID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, domain.ErrTaskNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return s.directory.Unit(ctx, existing.CreatedBy)
+}
+
+// Hold puts an open task on hold: claim-ready skips it until it is resumed. Its creator's unit may.
+func (s *Service) Hold(ctx context.Context, a auth.Actor, idemKey, taskID string) (View, error) {
+	unit, err := s.creatorsUnit(ctx, taskID)
+	if err != nil {
+		return View{}, err
+	}
+	return s.change(ctx, a, "hold_task", idemKey, taskID, eventstore.HashRequest(taskID), func(t domain.Task) ([]kernel.Event, error) {
+		return domain.Hold(t, domain.Manager{ActorID: a.ID, Unit: unit})
+	})
+}
+
+// Resume opens a held task again. Its creator's unit may.
+func (s *Service) Resume(ctx context.Context, a auth.Actor, idemKey, taskID string) (View, error) {
+	unit, err := s.creatorsUnit(ctx, taskID)
+	if err != nil {
+		return View{}, err
+	}
+	return s.change(ctx, a, "resume_task", idemKey, taskID, eventstore.HashRequest(taskID), func(t domain.Task) ([]kernel.Event, error) {
+		return domain.Resume(t, domain.Manager{ActorID: a.ID, Unit: unit})
+	})
+}
+
+// Move puts a task right before or after another one in the queue. Its creator's unit may.
+func (s *Service) Move(ctx context.Context, a auth.Actor, idemKey, taskID, beforeID, afterID string) (View, error) {
+	unit, err := s.creatorsUnit(ctx, taskID)
+	if err != nil {
+		return View{}, err
+	}
+	return s.changeChecked(ctx, a, "move_task", idemKey, taskID, eventstore.HashRequest(taskID, beforeID, afterID), func(ctx context.Context, q *store.Queries, t domain.Task) ([]kernel.Event, error) {
+		events, err := domain.Move(t, domain.Manager{ActorID: a.ID, Unit: unit}, beforeID, afterID)
+		if err != nil {
+			return nil, err
+		}
+		if _, err := q.TaskByID(ctx, cmp.Or(beforeID, afterID)); errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrUnknownAnchor
+		} else if err != nil {
+			return nil, err
+		}
+		return events, nil
+	})
+}
+
 // change locks the task, lets the domain decide and returns the task as it is afterwards.
 func (s *Service) change(ctx context.Context, a auth.Actor, operation, idemKey, taskID, hash string, decide func(domain.Task) ([]kernel.Event, error)) (View, error) {
+	return s.changeChecked(ctx, a, operation, idemKey, taskID, hash, func(_ context.Context, _ *store.Queries, t domain.Task) ([]kernel.Event, error) { return decide(t) })
+}
+
+// changeChecked is change for a decision that needs to read more of the read models.
+func (s *Service) changeChecked(ctx context.Context, a auth.Actor, operation, idemKey, taskID, hash string, decide func(context.Context, *store.Queries, domain.Task) ([]kernel.Event, error)) (View, error) {
 	_, err := eventstore.Execute(ctx, s.events, a.Command(operation, idemKey, hash), func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		q := store.New(tx)
 		if _, err := q.LockTask(ctx, taskID); errors.Is(err, pgx.ErrNoRows) {
@@ -342,7 +397,7 @@ func (s *Service) change(ctx context.Context, a auth.Actor, operation, idemKey, 
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
-		events, err := decide(t)
+		events, err := decide(ctx, q, t)
 		if err != nil {
 			return eventstore.Decision[string]{}, err
 		}
@@ -445,6 +500,12 @@ func taskIDOf(e kernel.Event) string {
 	case domain.TaskFailed:
 		return ev.TaskID
 	case domain.TaskCancelled:
+		return ev.TaskID
+	case domain.TaskHeld:
+		return ev.TaskID
+	case domain.TaskResumed:
+		return ev.TaskID
+	case domain.TaskMoved:
 		return ev.TaskID
 	}
 	return ""

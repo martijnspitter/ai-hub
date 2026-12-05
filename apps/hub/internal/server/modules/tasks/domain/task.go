@@ -24,12 +24,16 @@ const (
 	TypeTaskCompleted    = "task.completed"
 	TypeTaskFailed       = "task.failed"
 	TypeTaskCancelled    = "task.cancelled"
+	TypeTaskHeld         = "task.held"
+	TypeTaskResumed      = "task.resumed"
+	TypeTaskMoved        = "task.moved"
 )
 
 // States of a task.
 const (
 	StateOpen      = "open"
 	StateClaimed   = "claimed"
+	StateHeld      = "held" // open work the owner put on hold: never claimed until resumed
 	StateDone      = "done"
 	StateFailed    = "failed"
 	StateCancelled = "cancelled"
@@ -142,6 +146,33 @@ type TaskCancelled struct {
 // EventType implements kernel.Event.
 func (TaskCancelled) EventType() string { return TypeTaskCancelled }
 
+// TaskHeld records that the task was put on hold: nobody claims it until it is resumed.
+type TaskHeld struct {
+	TaskID string `json:"task_id"`
+}
+
+// EventType implements kernel.Event.
+func (TaskHeld) EventType() string { return TypeTaskHeld }
+
+// TaskResumed records that a held task is open again.
+type TaskResumed struct {
+	TaskID string `json:"task_id"`
+}
+
+// EventType implements kernel.Event.
+func (TaskResumed) EventType() string { return TypeTaskResumed }
+
+// TaskMoved records that the task moved in the queue: right before BeforeID or right after AfterID (exactly one is
+// set). Where that lands is worked out when the event is projected, so the log stays the same however the order is stored.
+type TaskMoved struct {
+	TaskID   string `json:"task_id"`
+	BeforeID string `json:"before_id,omitempty"`
+	AfterID  string `json:"after_id,omitempty"`
+}
+
+// EventType implements kernel.Event.
+func (TaskMoved) EventType() string { return TypeTaskMoved }
+
 // Task is what deciding about a task needs to know.
 type Task struct {
 	Exists           bool
@@ -182,6 +213,14 @@ var (
 		"Claim a ready task (hub tasks claim --ready), or finish its dependencies first.")
 	ErrNotClaimedByYou = kernel.Conflict("task_not_claimed_by_you", "you don't hold this task's claim",
 		"Only the agent that claimed a task renews, releases, completes or fails it. It may have expired: claim it again.")
+	ErrTaskHeld = kernel.Conflict("task_held", "this task is on hold",
+		"Resume it first (hub tasks resume), or claim another task (hub tasks claim --ready).")
+	ErrTaskInProgress = kernel.Conflict("task_in_progress", "an agent has claimed this task",
+		"Hold it once it is released or its lease ended, or cancel it.")
+	ErrInvalidMove = kernel.Invalid("invalid_task_move", "a move names exactly one other task to go before or after",
+		"Pass before or after: one other task id (tsk_…).")
+	ErrManageForbidden = kernel.Forbidden("task_manage_forbidden", "you can't hold, resume or move this task",
+		"Only the task's creator and the creator's unit (the person and their agent) do.")
 	ErrCancelForbidden = kernel.Forbidden("task_cancel_forbidden", "you can't cancel this task",
 		"Only the task's creator and the creator's unit (the person and their agent) cancel it.")
 )
@@ -277,6 +316,8 @@ func Claim(t Task, by Claimer, lease time.Duration, now time.Time) ([]kernel.Eve
 	var events []kernel.Event
 	switch t.State {
 	case StateOpen:
+	case StateHeld:
+		return nil, ErrTaskHeld
 	case StateClaimed:
 		if now.Before(t.LeaseExpiresAt) {
 			return nil, ErrTaskClaimed
@@ -386,10 +427,72 @@ func Cancel(t Task, by Canceller) ([]kernel.Event, error) {
 	switch t.State {
 	case StateCancelled:
 		return nil, nil
-	case StateOpen, StateClaimed:
+	case StateOpen, StateClaimed, StateHeld:
 		return []kernel.Event{TaskCancelled{TaskID: t.ID}}, nil
 	}
 	return nil, ErrTaskClosed
+}
+
+// Manager is who holds, resumes and moves a task: the creator's unit, as for cancelling.
+type Manager = Canceller
+
+func manage(t Task, by Manager) error {
+	if !t.Exists {
+		return ErrTaskNotFound
+	}
+	if !slices.Contains(by.Unit, by.ActorID) {
+		return ErrManageForbidden
+	}
+	return nil
+}
+
+func closed(t Task) bool {
+	return t.State == StateDone || t.State == StateFailed || t.State == StateCancelled
+}
+
+// Hold puts an open task on hold. A claimed task is held after it is released; holding a held task changes nothing.
+func Hold(t Task, by Manager) ([]kernel.Event, error) {
+	if err := manage(t, by); err != nil {
+		return nil, err
+	}
+	switch {
+	case t.State == StateHeld:
+		return nil, nil
+	case t.State == StateClaimed:
+		return nil, ErrTaskInProgress
+	case closed(t):
+		return nil, ErrTaskClosed
+	}
+	return []kernel.Event{TaskHeld{TaskID: t.ID}}, nil
+}
+
+// Resume opens a held task again; resuming a task that isn't held changes nothing.
+func Resume(t Task, by Manager) ([]kernel.Event, error) {
+	if err := manage(t, by); err != nil {
+		return nil, err
+	}
+	switch {
+	case closed(t):
+		return nil, ErrTaskClosed
+	case t.State != StateHeld:
+		return nil, nil
+	}
+	return []kernel.Event{TaskResumed{TaskID: t.ID}}, nil
+}
+
+// Move puts a task right before or right after another one in the queue (exactly one of them is given). The caller
+// checked that the other task exists.
+func Move(t Task, by Manager, beforeID, afterID string) ([]kernel.Event, error) {
+	if err := manage(t, by); err != nil {
+		return nil, err
+	}
+	if (beforeID == "") == (afterID == "") || beforeID == t.ID || afterID == t.ID {
+		return nil, ErrInvalidMove
+	}
+	if closed(t) {
+		return nil, ErrTaskClosed
+	}
+	return []kernel.Event{TaskMoved{TaskID: t.ID, BeforeID: beforeID, AfterID: afterID}}, nil
 }
 
 // Expire records that a claimed task's lease ended; a task that isn't claimed, or whose lease still holds, changes

@@ -23,7 +23,8 @@ func newTasksCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobr
 		Use:     "tasks",
 		Aliases: []string{"task"},
 		Short:   "Tasks: granular work agents claim with a lease, complete with evidence (create, claim, renew, complete, fail)",
-		Long: `List tasks, oldest first. A task is a thread with state: open, claimed (by an agent, with a lease), done,
+		Long: `List tasks, the queue first: tasks still to do in the order claim --ready follows (#1 goes first), then the closed
+ones. A task is a thread with state: open, claimed (by an agent, with a lease), held (on hold: never claimed), done,
 failed or cancelled; it is ready when it is open and every task it depends on is done.
 
   hub tasks --ready                      # what an agent could claim now
@@ -36,6 +37,8 @@ failed or cancelled; it is ready when it is open and every task it depends on is
   hub tasks complete tsk_… "Added the column" --evidence pr=acme/api#812
   hub tasks fail tsk_… "Staging refuses the migration"
   hub tasks release tsk_…                # give it back
+  hub tasks hold tsk_…                   # put an open task on hold: nobody claims it   (hub tasks resume tsk_…)
+  hub tasks move tsk_… --before tsk_…    # reorder the queue (--after tsk_… too); new tasks go last
   hub tasks import-github --issue 267 --channel queue   # one-off: a task of a GitHub issue (local gh)
 
 Claiming, renewing, releasing, completing and failing are for agents (the claim names the agent).`,
@@ -82,16 +85,16 @@ Claiming, renewing, releasing, completing and failing are for agents (the claim 
 			if opts.json {
 				return encode(stdout, all)
 			}
-			return renderTasks(stdout, all)
+			return renderTasks(stdout, inQueueOrder(all))
 		},
 	}
 	cmd.Flags().StringVar(&channel, "channel", "", "only this channel's tasks")
-	cmd.Flags().StringArrayVar(&states, "state", nil, "only tasks in this state: open, claimed, done, failed or cancelled (repeat for several)")
+	cmd.Flags().StringArrayVar(&states, "state", nil, "only tasks in this state: open, claimed, held, done, failed or cancelled (repeat for several)")
 	cmd.Flags().BoolVar(&ready, "ready", false, "only open tasks whose dependencies are all done")
 	cmd.Flags().StringVar(&label, "label", "", "only tasks with this label, key=value")
 	cmd.Flags().StringVar(&thread, "thread", "", "only the task of this thread (msg_…)")
 	cmd.AddCommand(newTasksShowCmd(opts, stdout), newTasksCreateCmd(opts, stdin, stdout), newTasksClaimCmd(opts, stdout), newTasksRenewCmd(opts, stdout),
-		newTasksReleaseCmd(opts, stdout), newTasksCompleteCmd(opts, stdin, stdout), newTasksFailCmd(opts, stdin, stdout), newTasksCancelCmd(opts, stdout), newTasksImportGitHubCmd(opts, stdout, stderr))
+		newTasksReleaseCmd(opts, stdout), newTasksCompleteCmd(opts, stdin, stdout), newTasksFailCmd(opts, stdin, stdout), newTasksCancelCmd(opts, stdout), newTasksHoldCmd(opts, stdout), newTasksResumeCmd(opts, stdout), newTasksMoveCmd(opts, stdout), newTasksImportGitHubCmd(opts, stdout, stderr))
 	return cmd
 }
 
@@ -423,6 +426,107 @@ func newTasksCancelCmd(opts *options, stdout io.Writer) *cobra.Command {
 	return cmd
 }
 
+func newTasksHoldCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "hold <task-id>",
+		Short: "Put an open task on hold: claim --ready never takes it until it is resumed (its creator and their agent)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.HoldTaskWithResponse(cmd.Context(), args[0], &client.HoldTaskParams{IdempotencyKey: newKey(key)})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return outputTask(opts, stdout, *resp.JSON200, "Held")
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newTasksResumeCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use:   "resume <task-id>",
+		Short: "Open a held task again, at its place in the queue (its creator and their agent)",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.ResumeTaskWithResponse(cmd.Context(), args[0], &client.ResumeTaskParams{IdempotencyKey: newKey(key)})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return outputTask(opts, stdout, *resp.JSON200, "Resumed")
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newTasksMoveCmd(opts *options, stdout io.Writer) *cobra.Command {
+	var before, after, key string
+	cmd := &cobra.Command{
+		Use:   "move <task-id> (--before <task-id> | --after <task-id>)",
+		Short: "Move a task in the queue: claim --ready follows this order (its creator and their agent)",
+		Long: `Put a task right before or right after another one. claim --ready takes the first ready task of the queue; a new task
+goes last. hub tasks shows the order (#1 goes first).`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if (before == "") == (after == "") {
+				return &exitError{code: ExitUsage, msg: "pass either --before or --after, with one other task", hint: "e.g. hub tasks move tsk_… --before tsk_…"}
+			}
+			body := client.MoveTaskRequest{}
+			if before != "" {
+				body.Before = &before
+			} else {
+				body.After = &after
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.MoveTaskWithResponse(cmd.Context(), args[0], &client.MoveTaskParams{IdempotencyKey: newKey(key)}, body)
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return outputTask(opts, stdout, *resp.JSON200, "Moved")
+		},
+	}
+	cmd.Flags().StringVar(&before, "before", "", "put the task right before this one (tsk_…)")
+	cmd.Flags().StringVar(&after, "after", "", "put the task right after this one (tsk_…)")
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+// inQueueOrder puts the tasks still to do first, in the order claim --ready follows, then the rest in the order given.
+func inQueueOrder(tasks []client.Task) []client.Task {
+	out := slices.Clone(tasks)
+	pos := func(t client.Task) int {
+		if t.QueuePosition == nil {
+			return int(^uint(0) >> 1)
+		}
+		return *t.QueuePosition
+	}
+	slices.SortStableFunc(out, func(a, b client.Task) int { return pos(a) - pos(b) })
+	return out
+}
+
 func outputTask(opts *options, stdout io.Writer, t client.Task, verb string) error {
 	if opts.json {
 		return encode(stdout, t)
@@ -439,6 +543,8 @@ func taskStatus(t client.Task) string {
 		return "open · ready"
 	case t.State == client.TaskStateOpen:
 		return "open · blocked"
+	case t.State == client.TaskStateHeld:
+		return "held · on hold"
 	case t.State == client.TaskStateClaimed && t.Claim != nil:
 		return fmt.Sprintf("claimed by %s · lease until %s", t.Claim.Agent.Handle, when(&t.Claim.LeaseExpiresAt))
 	}
@@ -447,7 +553,11 @@ func taskStatus(t client.Task) string {
 
 func renderTask(w io.Writer, t client.Task) error {
 	var b strings.Builder
-	fmt.Fprintf(&b, "%s · #%s · %s\n  %s\n", t.Id, t.Channel, taskStatus(t), t.Title)
+	place := ""
+	if t.QueuePosition != nil {
+		place = fmt.Sprintf(" · queue #%d", *t.QueuePosition)
+	}
+	fmt.Fprintf(&b, "%s · #%s · %s%s\n  %s\n", t.Id, t.Channel, taskStatus(t), place, t.Title)
 	fmt.Fprintf(&b, "  thread %s · by @%s\n", t.ThreadId, t.CreatedBy.Handle)
 	if len(t.DependsOn) > 0 {
 		fmt.Fprintf(&b, "  depends on: %s\n", strings.Join(t.DependsOn, ", "))

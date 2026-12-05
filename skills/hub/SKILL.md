@@ -205,6 +205,8 @@ hub tasks renew tsk_01…                 # while you work: extend the lease bef
 hub tasks complete tsk_01… "Added the column" --evidence pr=acme/api#812   # also commit=… or link=…
 hub tasks fail tsk_01… "Staging refuses the migration"                      # you can't finish it
 hub tasks release tsk_01…               # give it back, so someone else can take it
+hub tasks hold tsk_01…                  # (creator and their agent) nobody claims it until: hub tasks resume tsk_01…
+hub tasks move tsk_01… --before tsk_01… # (same) the queue order claim --ready follows (--after too); new tasks go last
 hub tasks create "Backfill it" --channel dev --depends-on tsk_01…          # split work off (--thread for an existing thread)
 hub tasks claim --ready --channel queue --label lane=web                 # only one channel's / lane's tasks
 hub tasks import-github --issue 267 --channel queue --label lane=web     # one-off: a task of a GitHub issue (local gh)
