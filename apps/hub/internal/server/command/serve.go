@@ -33,7 +33,10 @@ func newServeCmd(stderr io.Writer) *cobra.Command {
 
 Configuration precedence: defaults < --config file < HUB_* environment < flags.
 Environment: HUB_DEV, HUB_DEV_ALLOW_NON_LOCAL, HUB_HTTP_ADDR, HUB_PUBLIC_URL,
-HUB_DATABASE_URL, HUB_LOG_LEVEL, HUB_LOG_FORMAT.
+HUB_DATABASE_URL, HUB_LOG_LEVEL, HUB_LOG_FORMAT, HUB_METRICS_ADDR.
+
+Metrics (#294): with HUB_METRICS_ADDR=127.0.0.1:9090 an internal listener serves GET /metrics (Prometheus text). Unset: no
+metrics, and never on the public port.
 
 Sign-in (ADR-0011): dev login in dev mode only. Google sign-in with HUB_GOOGLE_CLIENT_ID and
 HUB_GOOGLE_CLIENT_SECRET (web app; redirect URI <public URL>/v1/auth/google/callback) and

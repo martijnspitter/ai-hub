@@ -21,9 +21,13 @@ type Server struct {
 	mux    *http.ServeMux
 	logger *slog.Logger
 
-	mu     sync.RWMutex
-	checks map[string]Check
+	mu       sync.RWMutex
+	checks   map[string]Check
+	observer func(Request)
 }
+
+// Observe calls fn after every request, with what the access log line says (metrics). Set it before serving.
+func (s *Server) Observe(fn func(Request)) { s.observer = fn }
 
 // New creates a server with /healthz and /readyz registered.
 func New(logger *slog.Logger) *Server {
@@ -47,7 +51,7 @@ func (s *Server) Handle(pattern string, h http.Handler) {
 
 // Handler returns the mux wrapped in the standard middleware chain.
 func (s *Server) Handler() http.Handler {
-	return requestID(requestHost(accessLog(s.logger, recoverer(s.logger, s.mux))))
+	return requestID(requestHost(accessLog(s.logger, s.observer, recoverer(s.logger, s.mux))))
 }
 
 type stoppingKey struct{}

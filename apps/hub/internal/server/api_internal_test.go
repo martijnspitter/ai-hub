@@ -20,12 +20,16 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	}
 	rules := operationRulesOf(doc)
 	want := []string{
-		"AnswerAsk", "CreateAgentToken", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetOnboarding", "GoAheadHandoff", "ListTokens", "ListUserTokens", "ListWakeGrants",
+		"AnswerAsk", "CreateAgentToken", "DeactivateUser", "DismissOnboarding", "GetAgentPolicy", "GetOnboarding", "GoAheadHandoff", "ListAuditLog", "ListTokens", "ListUserTokens", "ListWakeGrants",
 		"ReactivateUser", "RebuildProjections", "RegisterRunner", "RevokeRunner", "RevokeToken", "RevokeUserToken", "RevokeUserTokens",
 		"RevokeWakeGrant", "SetAgentPolicy", "SetAgentProfile", "SetSwarmSettings", "SetUserRole", "StopThreadSession",
 	}
 	if got := slices.Sorted(maps.Keys(rules.personOnly)); !slices.Equal(got, want) {
 		t.Fatalf("person-only operations: %v, want %v", got, want)
+	}
+	// The audit log (#294) is for admins' person tokens: no session token reaches it.
+	if scope, ok := rules.sessionScope["ListAuditLog"]; ok {
+		t.Fatalf("list_audit_log declares x-session-scope %v", scope)
 	}
 	for _, op := range []string{"GetServerInfo", "CreateDevToken", "PollDeviceLogin", "CreateRunnerToken"} {
 		if !rules.public[op] {
