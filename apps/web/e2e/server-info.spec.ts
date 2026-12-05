@@ -60,3 +60,16 @@ test("there is no Refresh button: the version keeps itself current", async ({ pa
 	await expect(serverInfo(page)).toContainText("Hub 0.1.0");
 	await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
 });
+
+test("the dev badge is in the main sidebar in dev mode only", async ({ page }) => {
+	await mockServerInfo(page, serverInfoExample);
+	await page.goto("/");
+	await expect(page.getByRole("complementary").getByText("dev mode")).toBeVisible();
+});
+
+test("no dev badge in the main sidebar in production", async ({ page }) => {
+	await mockServerInfo(page, { ...serverInfoExample, dev: false });
+	await page.goto("/");
+	await expect(page.getByRole("complementary").getByText("Inbox").first()).toBeVisible();
+	await expect(page.getByText("dev mode")).toHaveCount(0);
+});

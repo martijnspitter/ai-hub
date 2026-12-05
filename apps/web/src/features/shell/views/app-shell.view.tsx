@@ -6,7 +6,7 @@ import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
-import { VersionNoticeView } from "@/features/server-info";
+import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
 import { SwarmsNavView } from "@/features/work";
@@ -54,7 +54,10 @@ export function AppShellView() {
 				) : (
 					<>
 						<header className="flex items-center justify-between gap-2 px-2">
-							<Logo name={translate("app.name")} />
+							<span className="flex items-center gap-2">
+								<Logo name={translate("app.name")} />
+								<DevBadgeView />
+							</span>
 							<Badge
 								role="status"
 								tone={viewModel.connection.tone}
