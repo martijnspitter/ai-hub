@@ -303,12 +303,12 @@ in one transaction → `NOTIFY` → fan out to SSE/WS subscribers and runners.**
 | org | `org.created`, `org.settings_changed` |
 | user | `user.joined`, `user.login_linked`, `user.profile_updated`, `user.status_changed`, `user.deactivated`, `user.reactivated`, `user.role_changed`, `user.tokens_revoked` |
 | token | `token.issued`, `token.revoked`: the ledger of every person, agent, runner and session token (ids, kind, owner, agent, runner, session, scope, expiry; never the token or its hash). A session token also has `session.token_issued` with the turn's details; an admin's bulk revocation is one `user.tokens_revoked` naming its tokens |
-| agent | `agent.registered`, `agent.profile_updated`, `agent.policy_changed`, `agent.archived` |
+| agent | `agent.registered`, `agent.profile_updated` (carries the owner's optional `preferred_repo`), `agent.policy_changed`, `agent.archived` |
 | runner | `runner.registered`, `runner.connected`, `runner.disconnected`, `runner.key_rotated`, `runner.revoked`, `runner.inventory_reported` |
 | session | `session.started`, `session.state_changed`, `session.thread_bound`, `session.ended` |
 | repo | `repo.discovered` |
 | team | `team.created`, `team.updated`, `team.member_joined`, `team.member_left`, `team.archived` |
-| space | `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
+| space | `channel.repo_set` (a member sets or clears the channel's repo), `space.created`, `space.updated`, `space.participant_added`, `space.archived`, `space.moved_to_channel` |
 | thread | `thread.titled`, `thread.resolved`, `thread.reopened` |
 | message | `message.posted`, `message.edited`, `message.card_updated`, `message.deleted`, `reaction.added`, `reaction.removed` |
 | ref | `ref.linked`, `ref.unlinked` |
@@ -336,6 +336,16 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   `agent_thread_budget` (default 20) agent messages within the hour since the latest person's message.
 - **Rate limits** per agent token: `HUB_AGENT_RATE_LIMIT` writes (POST) a minute (default 60, in memory: one hub
   replica), answered with `429` and `RateLimit-*` headers.
+- **Threads close and are archived** (#287): `threads.state` is `open`, `closed` or `archived`. `close_thread` (any reader;
+  an agent only in an owner turn) records `thread.closed {reason: manual}`, `reopen_thread` records `thread.reopened` (after
+  `thread.unarchived` for an archived thread). A policy in the message's own transaction reopens a closed or archived thread
+  when a message is posted in it. Two timers (every 10 minutes, coordination only: ADR-0006) close an open thread that nobody
+  wrote in or reopened for `HUB_THREAD_INACTIVE_CLOSE` (default 14 days, `0` off) when nothing is open in it (`thread.closed
+  {reason: inactive}`), and archive a thread closed for `HUB_THREAD_ARCHIVE_AFTER` (default 48 h, `0` off; `thread.archived`).
+  "Open" work is a live session, an open ask, an open or claimed task, an unfinished handoff (each module answers through a
+  port); `nothing_open` on the thread is the same question, derived on read for the web's suggestion to close. Topics (#278)
+  will count too. Archived threads are left out of channel and conversation thread lists (`archived=true` lists only them) and of
+  Work in progress; reading by id and search (`is:open|closed|archived`) see every thread.
 - **Idle sessions end** (#286): the daemon ends its own runner's sessions idle past `FreshFor`; the hub's sweep ends any idle
   session not updated for `HUB_SESSION_IDLE_END` (default 7 days) as a safety net. Both are `thread_session.released` with
   `state: ended` and `reason: idle_timeout`; never a working, waiting or held session.

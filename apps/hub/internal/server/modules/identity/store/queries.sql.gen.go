@@ -104,7 +104,7 @@ func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUser
 }
 
 const agentByID = `-- name: AgentByID :one
-SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags FROM agents WHERE id = $1
+SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo FROM agents WHERE id = $1
 `
 
 func (q *Queries) AgentByID(ctx context.Context, id string) (Agent, error) {
@@ -121,6 +121,7 @@ func (q *Queries) AgentByID(ctx context.Context, id string) (Agent, error) {
 		&i.Description,
 		&i.Expertise,
 		&i.Tags,
+		&i.PreferredRepo,
 	)
 	return i, err
 }
@@ -576,7 +577,7 @@ func (q *Queries) LockActiveAdmins(ctx context.Context) ([]string, error) {
 }
 
 const personalAgentOf = `-- name: PersonalAgentOf :one
-SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
+SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
 `
 
 func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Agent, error) {
@@ -593,6 +594,7 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 		&i.Description,
 		&i.Expertise,
 		&i.Tags,
+		&i.PreferredRepo,
 	)
 	return i, err
 }

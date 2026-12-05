@@ -53,6 +53,12 @@ WHERE agent_id = sqlc.arg(agent_id)::text AND state <> 'ended' AND runner_id IS 
   AND runner_id <> sqlc.arg(runner_id)::text
 ORDER BY thread_id;
 
+-- name: ThreadsWithOpenSession :many
+-- Which of these threads have an open session of the agent, by any runner (or none): routing by repo (#291) only
+-- decides where a thread with none starts.
+SELECT DISTINCT thread_id FROM thread_sessions
+WHERE agent_id = sqlc.arg(agent_id)::text AND state <> 'ended' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
+
 -- name: InsertUsage :exec
 INSERT INTO session_usage (seq, session_id, agent_id, thread_id, harness, swarm_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
@@ -97,3 +103,8 @@ FROM session_usage
 WHERE agent_id = sqlc.arg(agent_id)::text AND swarm_id IS NOT NULL AND at >= sqlc.arg(since)::timestamptz AND at < sqlc.arg(until)::timestamptz
   AND (sqlc.narg(swarm_id)::text IS NULL OR swarm_id = sqlc.narg(swarm_id)::text)
 GROUP BY swarm_id ORDER BY last_seq DESC LIMIT 200;
+
+-- name: ThreadsWithLiveSession :many
+-- Which of these threads have a session that isn't ended, of any agent (#287): a live session keeps a thread from
+-- closing by itself.
+SELECT DISTINCT thread_id FROM thread_sessions WHERE state <> 'ended' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);

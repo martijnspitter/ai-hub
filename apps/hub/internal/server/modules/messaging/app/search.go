@@ -41,7 +41,7 @@ type SearchHit struct {
 	SpaceKind      string // channel, direct or swarm
 	SpaceName      string // channels only
 	Title          string // the root's first line
-	State          string // open (threads don't close yet: #287)
+	State          string // open, closed or archived (#287)
 	LastActivityAt time.Time
 	ReplyCount     int
 	MatchCount     int    // messages in the thread that match
@@ -68,9 +68,6 @@ func (s *Service) Search(ctx context.Context, a auth.Actor, q, after string, lim
 	if err != nil {
 		return SearchPage{}, err
 	}
-	if parsed.Is == "closed" || parsed.Is == "archived" {
-		return SearchPage{}, nil // no thread is closed or archived yet (#287)
-	}
 	codes := likePatterns(parsed.Codes)
 	for len(codes) < searchMaxCodes {
 		codes = append(codes, "%")
@@ -82,6 +79,7 @@ func (s *Service) Search(ctx context.Context, a auth.Actor, q, after string, lim
 	}
 	params.Code1, params.Code2, params.Code3 = codes[0], codes[1], codes[2]
 	params.Tsq = parsed.Text
+	params.State = parsed.Is                // every state when empty (#287)
 	if len(parsed.Codes) > searchMaxCodes { // the rest are searched as words
 		params.Tsq = strings.TrimSpace(params.Tsq + " " + strings.Join(parsed.Codes[searchMaxCodes:], " "))
 	}
@@ -135,7 +133,7 @@ func (s *Service) Search(ctx context.Context, a auth.Actor, q, after string, lim
 	for i, r := range rows {
 		page.Hits[i] = SearchHit{
 			ThreadID: r.ThreadID, SpaceID: r.SpaceID, SpaceKind: r.SpaceKind, SpaceName: deref(r.SpaceName),
-			Title: titleOf(r.RootBody), State: "open", LastActivityAt: r.LastActivityAt, ReplyCount: int(r.ReplyCount),
+			Title: titleOf(r.RootBody), State: r.State, LastActivityAt: r.LastActivityAt, ReplyCount: int(r.ReplyCount),
 			MatchCount: int(r.Matches), MessageID: r.BestID, Snippet: domain.Snippet(best[r.BestID], parsed.Terms),
 		}
 	}

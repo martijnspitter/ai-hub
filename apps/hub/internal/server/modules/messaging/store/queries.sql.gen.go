@@ -24,6 +24,21 @@ func (q *Queries) ArchiveSpace(ctx context.Context, arg ArchiveSpaceParams) erro
 	return err
 }
 
+const archiveThread = `-- name: ArchiveThread :exec
+UPDATE threads SET state = 'archived', archived_at = $1::timestamptz WHERE id = $2::text
+`
+
+type ArchiveThreadParams struct {
+	ArchivedAt time.Time
+	ID         string
+}
+
+// Projected from thread.archived.
+func (q *Queries) ArchiveThread(ctx context.Context, arg ArchiveThreadParams) error {
+	_, err := q.db.Exec(ctx, archiveThread, arg.ArchivedAt, arg.ID)
+	return err
+}
+
 const bumpThread = `-- name: BumpThread :exec
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1
 `
@@ -40,7 +55,7 @@ func (q *Queries) BumpThread(ctx context.Context, arg BumpThreadParams) error {
 }
 
 const channelByName = `-- name: ChannelByName :one
-SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at FROM spaces WHERE kind = 'channel' AND name = $1
+SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at, repo FROM spaces WHERE kind = 'channel' AND name = $1
 `
 
 func (q *Queries) ChannelByName(ctx context.Context, name *string) (Space, error) {
@@ -56,12 +71,13 @@ func (q *Queries) ChannelByName(ctx context.Context, name *string) (Space, error
 		&i.LastActivityAt,
 		&i.LastSeq,
 		&i.ArchivedAt,
+		&i.Repo,
 	)
 	return i, err
 }
 
 const channelView = `-- name: ChannelView :one
-SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at,
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at, s.repo,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
        EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = $1::text) AS is_member
 FROM spaces s WHERE s.id = $2::text
@@ -91,10 +107,28 @@ func (q *Queries) ChannelView(ctx context.Context, arg ChannelViewParams) (Chann
 		&i.Space.LastActivityAt,
 		&i.Space.LastSeq,
 		&i.Space.ArchivedAt,
+		&i.Space.Repo,
 		&i.MemberCount,
 		&i.IsMember,
 	)
 	return i, err
+}
+
+const closeThread = `-- name: CloseThread :exec
+UPDATE threads SET state = 'closed', close_reason = $1::text, closed_at = $2::timestamptz, archived_at = NULL
+WHERE id = $3::text
+`
+
+type CloseThreadParams struct {
+	Reason   string
+	ClosedAt time.Time
+	ID       string
+}
+
+// Projected from thread.closed (#287).
+func (q *Queries) CloseThread(ctx context.Context, arg CloseThreadParams) error {
+	_, err := q.db.Exec(ctx, closeThread, arg.Reason, arg.ClosedAt, arg.ID)
+	return err
 }
 
 const countRepliesInThread = `-- name: CountRepliesInThread :one
@@ -247,7 +281,7 @@ func (q *Queries) InsertMessage(ctx context.Context, arg InsertMessageParams) er
 }
 
 const insertSpace = `-- name: InsertSpace :exec
-INSERT INTO spaces (id, kind, name, topic, created_by, created_at, last_seq) VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO spaces (id, kind, name, topic, created_by, created_at, last_seq, repo) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 `
 
 type InsertSpaceParams struct {
@@ -258,6 +292,7 @@ type InsertSpaceParams struct {
 	CreatedBy string
 	CreatedAt time.Time
 	LastSeq   int64
+	Repo      string
 }
 
 func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error {
@@ -269,12 +304,13 @@ func (q *Queries) InsertSpace(ctx context.Context, arg InsertSpaceParams) error 
 		arg.CreatedBy,
 		arg.CreatedAt,
 		arg.LastSeq,
+		arg.Repo,
 	)
 	return err
 }
 
 const insertThread = `-- name: InsertThread :exec
-INSERT INTO threads (id, space_id, last_activity_at, last_seq) VALUES ($1, $2, $3, $4)
+INSERT INTO threads (id, space_id, last_activity_at, last_seq, repo) VALUES ($1, $2, $3, $4, $5)
 `
 
 type InsertThreadParams struct {
@@ -282,6 +318,7 @@ type InsertThreadParams struct {
 	SpaceID        string
 	LastActivityAt time.Time
 	LastSeq        int64
+	Repo           string
 }
 
 func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) error {
@@ -290,6 +327,7 @@ func (q *Queries) InsertThread(ctx context.Context, arg InsertThreadParams) erro
 		arg.SpaceID,
 		arg.LastActivityAt,
 		arg.LastSeq,
+		arg.Repo,
 	)
 	return err
 }
@@ -392,7 +430,7 @@ func (q *Queries) LatestStatusCards(ctx context.Context, threadIds []string) ([]
 }
 
 const listChannels = `-- name: ListChannels :many
-SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at,
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at, s.repo,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count,
        EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = $1::text) AS is_member
 FROM spaces s
@@ -432,6 +470,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 			&i.Space.LastActivityAt,
 			&i.Space.LastSeq,
 			&i.Space.ArchivedAt,
+			&i.Space.Repo,
 			&i.MemberCount,
 			&i.IsMember,
 		); err != nil {
@@ -446,7 +485,7 @@ func (q *Queries) ListChannels(ctx context.Context, arg ListChannelsParams) ([]L
 }
 
 const listDirect = `-- name: ListDirect :many
-SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at FROM spaces s
+SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at, repo FROM spaces s
 WHERE s.kind = 'direct' AND s.last_seq < $1::bigint
   AND EXISTS (SELECT 1 FROM space_members m WHERE m.space_id = s.id AND m.actor_id = ANY($2::text[]))
 ORDER BY s.last_seq DESC
@@ -479,6 +518,7 @@ func (q *Queries) ListDirect(ctx context.Context, arg ListDirectParams) ([]Space
 			&i.LastActivityAt,
 			&i.LastSeq,
 			&i.ArchivedAt,
+			&i.Repo,
 		); err != nil {
 			return nil, err
 		}
@@ -491,7 +531,7 @@ func (q *Queries) ListDirect(ctx context.Context, arg ListDirectParams) ([]Space
 }
 
 const listMemberChannels = `-- name: ListMemberChannels :many
-SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at,
+SELECT s.id, s.kind, s.name, s.topic, s.created_by, s.created_at, s.last_activity_at, s.last_seq, s.archived_at, s.repo,
        (SELECT count(*) FROM space_members m WHERE m.space_id = s.id)::int AS member_count
 FROM spaces s JOIN space_members me ON me.space_id = s.id AND me.actor_id = $1::text
 WHERE s.kind = 'channel'
@@ -522,6 +562,7 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 			&i.Space.LastActivityAt,
 			&i.Space.LastSeq,
 			&i.Space.ArchivedAt,
+			&i.Space.Repo,
 			&i.MemberCount,
 		); err != nil {
 			return nil, err
@@ -535,16 +576,19 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 }
 
 const listThreads = `-- name: ListThreads :many
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.space_id = $1::text AND t.last_seq < $2::bigint
+  -- archived threads are hidden unless asked for (#287); asked for, only they are listed
+  AND (t.state = 'archived') = $3::bool
 ORDER BY t.last_seq DESC
-LIMIT $3
+LIMIT $4
 `
 
 type ListThreadsParams struct {
 	SpaceID   string
 	BeforeSeq int64
+	Archived  bool
 	MaxRows   int32
 }
 
@@ -555,7 +599,12 @@ type ListThreadsRow struct {
 }
 
 func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]ListThreadsRow, error) {
-	rows, err := q.db.Query(ctx, listThreads, arg.SpaceID, arg.BeforeSeq, arg.MaxRows)
+	rows, err := q.db.Query(ctx, listThreads,
+		arg.SpaceID,
+		arg.BeforeSeq,
+		arg.Archived,
+		arg.MaxRows,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -569,6 +618,12 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Thread.ReplyCount,
 			&i.Thread.LastActivityAt,
 			&i.Thread.LastSeq,
+			&i.Thread.Repo,
+			&i.Thread.State,
+			&i.Thread.CloseReason,
+			&i.Thread.ClosedAt,
+			&i.Thread.ArchivedAt,
+			&i.Thread.ReopenedAt,
 			&i.Message.ID,
 			&i.Message.ThreadID,
 			&i.Message.SpaceID,
@@ -806,6 +861,41 @@ func (q *Queries) Participants(ctx context.Context, spaceIds []string) ([]Partic
 	return items, nil
 }
 
+const quietThreads = `-- name: QuietThreads :many
+SELECT id FROM threads
+WHERE state = 'open' AND last_activity_at < $1::timestamptz
+  AND coalesce(reopened_at, '-infinity'::timestamptz) < $1::timestamptz
+ORDER BY last_activity_at
+LIMIT $2
+`
+
+type QuietThreadsParams struct {
+	Cutoff  time.Time
+	MaxRows int32
+}
+
+// Open threads nobody wrote in or reopened since the cutoff, quietest first: candidates for the quiet rule (#287).
+// Only candidates: the rule decides again on the locked thread, and asks the other modules what is open in it.
+func (q *Queries) QuietThreads(ctx context.Context, arg QuietThreadsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, quietThreads, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recentAgentMessagesInThread = `-- name: RecentAgentMessagesInThread :one
 SELECT count(*)::int FROM messages m
 WHERE m.thread_id = $1::text AND m.author_id LIKE 'agt\_%' AND m.created_at > $2::timestamptz
@@ -823,6 +913,22 @@ func (q *Queries) RecentAgentMessagesInThread(ctx context.Context, arg RecentAge
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const reopenThread = `-- name: ReopenThread :exec
+UPDATE threads SET state = 'open', close_reason = '', closed_at = NULL, archived_at = NULL, reopened_at = $1::timestamptz
+WHERE id = $2::text
+`
+
+type ReopenThreadParams struct {
+	ReopenedAt time.Time
+	ID         string
+}
+
+// Projected from thread.reopened: open again; the quiet counts from reopened_at.
+func (q *Queries) ReopenThread(ctx context.Context, arg ReopenThreadParams) error {
+	_, err := q.db.Exec(ctx, reopenThread, arg.ReopenedAt, arg.ID)
+	return err
 }
 
 const repliesInThreadBefore = `-- name: RepliesInThreadBefore :many
@@ -931,46 +1037,46 @@ const searchThreads = `-- name: SearchThreads :many
 WITH visible AS MATERIALIZED (
     SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
     FROM spaces s
-    WHERE $5::bool
-      AND (s.kind = 'channel'
-           OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY($6::text[])))
-           OR (s.kind = 'swarm' AND s.created_by = ANY($6::text[])))
+    WHERE $6::bool
       AND (s.kind = 'channel'
            OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY($7::text[])))
            OR (s.kind = 'swarm' AND s.created_by = ANY($7::text[])))
+      AND (s.kind = 'channel'
+           OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY($8::text[])))
+           OR (s.kind = 'swarm' AND s.created_by = ANY($8::text[])))
       -- a token bound to several triggers (a batch with several authors, ADR-0034) needs every one of them to see it:
       -- each further trigger's unit is a comma-joined list of actor ids
-      AND NOT EXISTS (SELECT 1 FROM unnest($8::text[]) AS u(ids)
+      AND NOT EXISTS (SELECT 1 FROM unnest($9::text[]) AS u(ids)
                       WHERE s.kind <> 'channel'
                         AND NOT ((s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY(string_to_array(u.ids, ','))))
                                  OR (s.kind = 'swarm' AND s.created_by = ANY(string_to_array(u.ids, ',')))))
 ), narrowed AS MATERIALIZED (
     SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
     FROM spaces s
-    WHERE $9::text <> '' AND (s.name = $9::text OR s.id = $9::text)
+    WHERE $10::text <> '' AND (s.name = $10::text OR s.id = $10::text)
 ), candidates AS (
     -- Only the latest matches count: a word that is in half of all messages is ranked over its most recent ones, which
     -- keeps every search fast whatever it asks. The visibility rule is part of this scan, so the cap never counts a hidden message.
     SELECT m.id, m.thread_id, m.seq, m.search
     FROM messages m
     WHERE m.deleted_at IS NULL
-      AND (m.thread_id = ANY($10::text[]) OR m.space_id = ANY((SELECT ids FROM visible)::text[]))
-      AND ($9::text = '' OR m.space_id = ANY((SELECT ids FROM narrowed)::text[]))
-      AND ($11::text = '' OR m.search @@ websearch_to_tsquery('hub_search', $11::text))
+      AND (m.thread_id = ANY($11::text[]) OR m.space_id = ANY((SELECT ids FROM visible)::text[]))
+      AND ($10::text = '' OR m.space_id = ANY((SELECT ids FROM narrowed)::text[]))
+      AND ($12::text = '' OR m.search @@ websearch_to_tsquery('hub_search', $12::text))
       -- codes and ids as written, through the trigram index; an unused slot is '%'
-      AND ($12::text = '%' OR m.body ILIKE $12::text)
       AND ($13::text = '%' OR m.body ILIKE $13::text)
       AND ($14::text = '%' OR m.body ILIKE $14::text)
-      AND (NOT $15::bool OR m.author_id = ANY($16::text[]))
-      AND ($17::timestamptz IS NULL OR m.created_at >= $17::timestamptz)
-      AND ($18::timestamptz IS NULL OR m.created_at < $18::timestamptz)
-      AND (NOT $19::bool OR jsonb_array_length(m.cards) > 0)
+      AND ($15::text = '%' OR m.body ILIKE $15::text)
+      AND (NOT $16::bool OR m.author_id = ANY($17::text[]))
+      AND ($18::timestamptz IS NULL OR m.created_at >= $18::timestamptz)
+      AND ($19::timestamptz IS NULL OR m.created_at < $19::timestamptz)
+      AND (NOT $20::bool OR jsonb_array_length(m.cards) > 0)
     ORDER BY m.seq DESC
-    LIMIT $20
+    LIMIT $21
 ), hits AS (
     SELECT c.id, c.thread_id, c.seq,
-           (CASE WHEN $11::text = '' THEN 0
-                 ELSE ts_rank_cd(c.search, websearch_to_tsquery('hub_search', $11::text)) END)::float4 AS rank
+           (CASE WHEN $12::text = '' THEN 0
+                 ELSE ts_rank_cd(c.search, websearch_to_tsquery('hub_search', $12::text)) END)::float4 AS rank
     FROM candidates c
 ), found AS (
     SELECT thread_id, count(*)::int AS matches, max(rank)::float4 AS score,
@@ -979,17 +1085,19 @@ WITH visible AS MATERIALIZED (
 )
 SELECT f.thread_id::text AS thread_id, f.matches, f.score, f.best_id::text AS best_id,
        t.space_id::text AS space_id, t.last_activity_at, t.last_seq, t.reply_count,
-       s.kind::text AS space_kind, s.name AS space_name, left(root.body, 400)::text AS root_body
+       t.state::text AS state, s.kind::text AS space_kind, s.name AS space_name, left(root.body, 400)::text AS root_body
 FROM found f
 JOIN threads t ON t.id = f.thread_id
 JOIN spaces s ON s.id = t.space_id
 JOIN messages root ON root.id = t.id
-WHERE NOT $1::bool OR (f.score, t.last_seq) < ($2::float4, $3::bigint)
+WHERE ($1::text = '' OR t.state = $1::text)
+  AND (NOT $2::bool OR (f.score, t.last_seq) < ($3::float4, $4::bigint))
 ORDER BY f.score DESC, t.last_seq DESC
-LIMIT $4
+LIMIT $5
 `
 
 type SearchThreadsParams struct {
+	State       string
 	HasCursor   bool
 	CursorScore float32
 	CursorSeq   int64
@@ -1021,6 +1129,7 @@ type SearchThreadsRow struct {
 	LastActivityAt time.Time
 	LastSeq        int64
 	ReplyCount     int32
+	State          string
 	SpaceKind      string
 	SpaceName      *string
 	RootBody       string
@@ -1038,6 +1147,7 @@ type SearchThreadsRow struct {
 // filter that Postgres can walk newest first. A deleted message has no body, cards or search text, and is left out anyway.
 func (q *Queries) SearchThreads(ctx context.Context, arg SearchThreadsParams) ([]SearchThreadsRow, error) {
 	rows, err := q.db.Query(ctx, searchThreads,
+		arg.State,
 		arg.HasCursor,
 		arg.CursorScore,
 		arg.CursorSeq,
@@ -1075,6 +1185,7 @@ func (q *Queries) SearchThreads(ctx context.Context, arg SearchThreadsParams) ([
 			&i.LastActivityAt,
 			&i.LastSeq,
 			&i.ReplyCount,
+			&i.State,
 			&i.SpaceKind,
 			&i.SpaceName,
 			&i.RootBody,
@@ -1089,8 +1200,22 @@ func (q *Queries) SearchThreads(ctx context.Context, arg SearchThreadsParams) ([
 	return items, nil
 }
 
+const setSpaceRepo = `-- name: SetSpaceRepo :exec
+UPDATE spaces SET repo = $2 WHERE id = $1
+`
+
+type SetSpaceRepoParams struct {
+	ID   string
+	Repo string
+}
+
+func (q *Queries) SetSpaceRepo(ctx context.Context, arg SetSpaceRepoParams) error {
+	_, err := q.db.Exec(ctx, setSpaceRepo, arg.ID, arg.Repo)
+	return err
+}
+
 const spaceByID = `-- name: SpaceByID :one
-SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at FROM spaces WHERE id = $1
+SELECT id, kind, name, topic, created_by, created_at, last_activity_at, last_seq, archived_at, repo FROM spaces WHERE id = $1
 `
 
 func (q *Queries) SpaceByID(ctx context.Context, id string) (Space, error) {
@@ -1106,6 +1231,7 @@ func (q *Queries) SpaceByID(ctx context.Context, id string) (Space, error) {
 		&i.LastActivityAt,
 		&i.LastSeq,
 		&i.ArchivedAt,
+		&i.Repo,
 	)
 	return i, err
 }
@@ -1135,8 +1261,65 @@ func (q *Queries) ThreadAuthors(ctx context.Context, threadID string) ([]string,
 	return items, nil
 }
 
+const threadRepos = `-- name: ThreadRepos :many
+SELECT t.id AS thread_id, t.repo AS thread_repo, s.repo AS channel_repo
+FROM threads t JOIN spaces s ON s.id = t.space_id
+WHERE t.id = ANY($1::text[])
+`
+
+type ThreadReposRow struct {
+	ThreadID    string
+	ThreadRepo  string
+	ChannelRepo string
+}
+
+// The repo of each thread and of the channel it is in (#291): ” for none. Only what the thread's own space holds;
+// who may see it is the caller's to check.
+func (q *Queries) ThreadRepos(ctx context.Context, threadIds []string) ([]ThreadReposRow, error) {
+	rows, err := q.db.Query(ctx, threadRepos, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ThreadReposRow
+	for rows.Next() {
+		var i ThreadReposRow
+		if err := rows.Scan(&i.ThreadID, &i.ThreadRepo, &i.ChannelRepo); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadState = `-- name: ThreadState :one
+SELECT id, space_id, reply_count, last_activity_at, last_seq, repo, state, close_reason, closed_at, archived_at, reopened_at FROM threads WHERE id = $1
+`
+
+func (q *Queries) ThreadState(ctx context.Context, id string) (Thread, error) {
+	row := q.db.QueryRow(ctx, threadState, id)
+	var i Thread
+	err := row.Scan(
+		&i.ID,
+		&i.SpaceID,
+		&i.ReplyCount,
+		&i.LastActivityAt,
+		&i.LastSeq,
+		&i.Repo,
+		&i.State,
+		&i.CloseReason,
+		&i.ClosedAt,
+		&i.ArchivedAt,
+		&i.ReopenedAt,
+	)
+	return i, err
+}
+
 const threadSummaries = `-- name: ThreadSummaries :many
-SELECT t.id AS thread_id, m.body, m.deleted_at, s.id AS space_id, s.kind, s.name
+SELECT t.id AS thread_id, t.state, m.body, m.deleted_at, s.id AS space_id, s.kind, s.name
 FROM threads t
 JOIN messages m ON m.id = t.id
 JOIN spaces s ON s.id = t.space_id
@@ -1145,6 +1328,7 @@ WHERE t.id = ANY($1::text[])
 
 type ThreadSummariesRow struct {
 	ThreadID  string
+	State     string
 	Body      string
 	DeletedAt *time.Time
 	SpaceID   string
@@ -1164,6 +1348,7 @@ func (q *Queries) ThreadSummaries(ctx context.Context, threadIds []string) ([]Th
 		var i ThreadSummariesRow
 		if err := rows.Scan(
 			&i.ThreadID,
+			&i.State,
 			&i.Body,
 			&i.DeletedAt,
 			&i.SpaceID,
@@ -1181,7 +1366,7 @@ func (q *Queries) ThreadSummaries(ctx context.Context, threadIds []string) ([]Th
 }
 
 const threadView = `-- name: ThreadView :one
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, t.repo, t.state, t.close_reason, t.closed_at, t.archived_at, t.reopened_at, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.id = $1
 `
@@ -1201,6 +1386,12 @@ func (q *Queries) ThreadView(ctx context.Context, id string) (ThreadViewRow, err
 		&i.Thread.ReplyCount,
 		&i.Thread.LastActivityAt,
 		&i.Thread.LastSeq,
+		&i.Thread.Repo,
+		&i.Thread.State,
+		&i.Thread.CloseReason,
+		&i.Thread.ClosedAt,
+		&i.Thread.ArchivedAt,
+		&i.Thread.ReopenedAt,
 		&i.Message.ID,
 		&i.Message.ThreadID,
 		&i.Message.SpaceID,
@@ -1222,6 +1413,39 @@ func (q *Queries) ThreadView(ctx context.Context, id string) (ThreadViewRow, err
 	return i, err
 }
 
+const threadsClosedBefore = `-- name: ThreadsClosedBefore :many
+SELECT id FROM threads
+WHERE state = 'closed' AND closed_at < $1::timestamptz
+ORDER BY closed_at
+LIMIT $2
+`
+
+type ThreadsClosedBeforeParams struct {
+	Cutoff  time.Time
+	MaxRows int32
+}
+
+// Threads closed before the cutoff and not archived yet, longest closed first: candidates for the archive timer (#287).
+func (q *Queries) ThreadsClosedBefore(ctx context.Context, arg ThreadsClosedBeforeParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsClosedBefore, arg.Cutoff, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const touchSpace = `-- name: TouchSpace :exec
 UPDATE spaces SET last_activity_at = $2, last_seq = $3 WHERE id = $1
 `
@@ -1234,6 +1458,16 @@ type TouchSpaceParams struct {
 
 func (q *Queries) TouchSpace(ctx context.Context, arg TouchSpaceParams) error {
 	_, err := q.db.Exec(ctx, touchSpace, arg.ID, arg.LastActivityAt, arg.LastSeq)
+	return err
+}
+
+const unarchiveThread = `-- name: UnarchiveThread :exec
+UPDATE threads SET state = 'closed', archived_at = NULL WHERE id = $1::text
+`
+
+// Projected from thread.unarchived: closed again, and reopened by the event that follows.
+func (q *Queries) UnarchiveThread(ctx context.Context, id string) error {
+	_, err := q.db.Exec(ctx, unarchiveThread, id)
 	return err
 }
 

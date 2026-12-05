@@ -174,7 +174,7 @@ func TestAReplyInAnotherThreadDoesNotAnswer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := h.messaging.PostDirect(ctx, bob, "k2", mustSpace(t, h, ask), "Something else.", nil, "")
+	other, err := h.messaging.PostDirect(ctx, bob, "k2", mustSpace(t, h, ask), "Something else.", nil, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}

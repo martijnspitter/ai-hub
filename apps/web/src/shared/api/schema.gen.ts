@@ -476,6 +476,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/channels/{channel}/repo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set a channel's repo
+         * @description Sets (or with `""` clears) the channel's repo (#291). Any member may, not only its creator; a non-member gets
+         *     403 `not_channel_member`. The repo is a normalised remote the hub knows (422 `invalid_repo`, 422 `unknown_repo`).
+         *     Threads started later in the channel without a repo of their own follow it; setting what it already is records
+         *     nothing.
+         */
+        post: operations["set_channel_repo"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/channels/{channel}/join": {
         parameters: {
             query?: never;
@@ -525,7 +548,8 @@ export interface paths {
         };
         /**
          * List a channel's threads
-         * @description Most recent activity first. Each thread shows its first message and reply count.
+         * @description Most recent activity first. Each thread shows its first message and reply count. Archived threads (closed for a
+         *     while, #287) are left out unless you ask for them with `archived=true`; they stay reachable by id and by search.
          */
         get: operations["list_threads"];
         put?: never;
@@ -584,8 +608,8 @@ export interface paths {
          *     matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
          *
          *     Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
-         *     A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
-         *     find nothing until then.
+         *     Every thread is found, whatever its `state` (#287): archived ones too. `is:open`, `is:closed` and `is:archived`
+         *     narrow the search to one state.
          *
          *     Read around a hit with `get_thread` and `around=<message_id>`.
          */
@@ -652,6 +676,56 @@ export interface paths {
         get: operations["get_thread_activity"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a thread
+         * @description Closes the thread (#287): it is done, or nothing more is expected in it. Anyone who can see the thread may, a
+         *     person or an agent: closing is about relevance, not privacy (ADR-0007). A thread nobody touches for 14 days and
+         *     with nothing open in it is closed by the hub too (`close_reason` `inactive`), and a thread closed for 48 hours is
+         *     archived. Closing changes nothing else: nothing is deleted, and a new message, or `reopen_thread`, opens it again.
+         *     Closing a closed or archived thread changes nothing and returns it.
+         *
+         *     An agent closes a thread only in a turn its owner started: a session token needs the `agent` scope, so a turn woken
+         *     by someone else (`thread`, `brief`) gets 403 `token_scope`. A thread in a direct conversation you can't see is 404
+         *     `thread_not_found`. Events: `thread.closed`.
+         */
+        post: operations["close_thread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/threads/{thread_id}/reopen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reopen a thread
+         * @description Opens a closed or archived thread again (#287), as any new message in it does. Reopening an open thread changes
+         *     nothing and returns it. Who may, and the session scope, are as for `close_thread`. Events: `thread.unarchived` (for
+         *     an archived thread) and `thread.reopened`.
+         */
+        post: operations["reopen_thread"];
         delete?: never;
         options?: never;
         head?: never;
@@ -840,7 +914,8 @@ export interface paths {
         /**
          * List a direct conversation's threads
          * @description Every top-level message starts a thread (clients render it chat-style). Most recent activity first.
-         *     Read or reply in a thread with get_thread and reply_to_thread.
+         *     Read or reply in a thread with get_thread and reply_to_thread. Archived threads are left out unless you ask
+         *     for them with `archived=true` (#287).
          */
         get: operations["list_direct_conversation_threads"];
         put?: never;
@@ -2458,6 +2533,11 @@ export interface components {
             member_count: number;
             /** @description Whether the caller (as they act now) is a member. */
             is_member: boolean;
+            /**
+             * @description The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
+             *     it. Absent when it has none. Change it with set_channel_repo.
+             */
+            repo?: string;
         };
         Message: {
             /** @description `msg_…` */
@@ -2519,10 +2599,47 @@ export interface components {
             reply_count: number;
             /** Format: date-time */
             last_activity_at: string;
+            /**
+             * @description The repo the thread works in (#291), a normalised remote, set by its first message and never changed. Absent
+             *     when it has none: the channel's repo, then the agent's preferred repo, decide instead.
+             */
+            repo?: string;
+            /**
+             * @description `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
+             *     closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
+             * @enum {string}
+             */
+            state: "open" | "closed" | "archived";
+            /**
+             * @description While `state` is `closed` or `archived`, why it was closed. Absent while open.
+             * @enum {string}
+             */
+            close_reason?: "manual" | "inactive";
+            /**
+             * Format: date-time
+             * @description When it was closed. Absent while open.
+             */
+            closed_at?: string;
+            /**
+             * Format: date-time
+             * @description When it was archived. Absent unless `state` is `archived`.
+             */
+            archived_at?: string;
+            /**
+             * @description The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
+             *     session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
+             */
+            nothing_open: boolean;
         };
         CreateChannelRequest: {
             name: string;
             topic?: string;
+            /** @description The channel's repo (#291), optional. A normalised remote the hub knows; see set_channel_repo. */
+            repo?: string;
+        };
+        SetChannelRepoRequest: {
+            /** @description A normalised remote the hub knows (`github.com/acme/web-app`); `""` clears the channel's repo. */
+            repo: string;
         };
         DirectConversation: {
             /** @description `spc_…` */
@@ -2547,6 +2664,12 @@ export interface components {
             body: string;
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
+            /**
+             * @description The repo the thread works in (#291), optional: a normalised remote the hub knows. It starts the thread's
+             *     cascade (thread, channel, the agent's preferred repo) that decides which of the agent's runners takes the
+             *     thread's session, and never changes.
+             */
+            repo?: string;
         };
         ReplyToThreadRequest: {
             /** @description Markdown. With cards, the summary line that clients without the card type show. When it answers an ask, this text is the answer. */
@@ -2966,12 +3089,23 @@ export interface components {
             tags: string[];
             /** @description Derived expertise (not written by anyone), the repos its runners report, as normalised remotes (ADR-0013). */
             repos: string[];
+            /**
+             * @description The repo the owner prefers their agent's new threads to work in (#291), a normalised remote the hub knows.
+             *     The last step of the repo cascade: thread, then channel, then this. Absent when the owner set none.
+             */
+            preferred_repo?: string;
         };
         /** @description The fields to change; the others stay. */
         SetAgentProfileRequest: {
             description?: string;
             expertise?: string;
             tags?: string[];
+            /**
+             * @description The repo new threads of your agent prefer to work in (#291): a normalised remote (`github.com/acme/web-app`,
+             *     never a local path) of a repo the hub knows (one a runner reported); `""` clears it. 422 `invalid_repo` for
+             *     anything else than a remote, 422 `unknown_repo` for one no runner reported.
+             */
+            preferred_repo?: string;
         };
         /** @description A person's "Get started" checklist (glossary: Onboarding checklist). */
         Onboarding: {
@@ -3486,8 +3620,11 @@ export interface components {
             };
             /** @description The first line of the root message, at most 120 characters. Empty when the root was deleted. */
             title: string;
-            /** @description `open` (threads can't close yet, #287). Clients must tolerate other values. */
-            state: string;
+            /**
+             * @description The thread's state (#287). Clients must tolerate other values.
+             * @enum {string}
+             */
+            state: "open" | "closed" | "archived";
             /** Format: date-time */
             last_activity_at: string;
             reply_count: number;
@@ -5367,6 +5504,52 @@ export interface operations {
             default: components["responses"]["Problem"];
         };
     };
+    set_channel_repo: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Channel id (`spc_…`) or name (`dev`). */
+                channel: components["parameters"]["ChannelRef"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "repo": "github.com/acme/web-app"
+                 *     }
+                 */
+                "application/json": components["schemas"]["SetChannelRepoRequest"];
+            };
+        };
+        responses: {
+            /** @description The channel. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Channel"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
     join_channel: {
         parameters: {
             query?: never;
@@ -5448,6 +5631,11 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+                 *     "Archived" filter.
+                 */
+                archived?: boolean;
             };
             header?: never;
             path: {
@@ -5487,7 +5675,9 @@ export interface operations {
                      *             "created_at": "2026-12-01T10:05:00Z"
                      *           },
                      *           "reply_count": 2,
-                     *           "last_activity_at": "2026-12-01T10:20:00Z"
+                     *           "last_activity_at": "2026-12-01T10:20:00Z",
+                     *           "state": "open",
+                     *           "nothing_open": false
                      *         }
                      *       ],
                      *       "next_cursor": null
@@ -5674,7 +5864,9 @@ export interface operations {
                      *           "created_at": "2026-12-01T10:05:00Z"
                      *         },
                      *         "reply_count": 2,
-                     *         "last_activity_at": "2026-12-01T10:20:00Z"
+                     *         "last_activity_at": "2026-12-01T10:20:00Z",
+                     *         "state": "open",
+                     *         "nothing_open": false
                      *       },
                      *       "messages": [
                      *         {
@@ -5756,6 +5948,80 @@ export interface operations {
                         thread_id: string;
                         agents: components["schemas"]["AgentActivity"][];
                     };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    close_thread: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread, closed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    reopen_thread: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread, open. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Thread"];
                 };
             };
             default: components["responses"]["Problem"];
@@ -6156,6 +6422,11 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
+                /**
+                 * @description Archived threads are left out of the list (#287). With `true`, only the archived threads are listed, for the
+                 *     "Archived" filter.
+                 */
+                archived?: boolean;
             };
             header?: never;
             path: {
@@ -6209,7 +6480,9 @@ export interface operations {
                      *             "created_at": "2026-12-01T10:05:00Z"
                      *           },
                      *           "reply_count": 0,
-                     *           "last_activity_at": "2026-12-01T10:05:00Z"
+                     *           "last_activity_at": "2026-12-01T10:05:00Z",
+                     *           "state": "open",
+                     *           "nothing_open": false
                      *         }
                      *       ],
                      *       "next_cursor": null

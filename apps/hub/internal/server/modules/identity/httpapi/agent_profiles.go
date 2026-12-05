@@ -53,7 +53,7 @@ func (h *Identity) SetAgentProfile(ctx context.Context, req api.SetAgentProfileR
 		return nil, err
 	}
 	p, err := h.svc.UpdateAgentProfile(ctx, a, req.Params.IdempotencyKey,
-		app.ProfileChange{Description: req.Body.Description, Expertise: req.Body.Expertise, Tags: req.Body.Tags})
+		app.ProfileChange{Description: req.Body.Description, Expertise: req.Body.Expertise, Tags: req.Body.Tags, PreferredRepo: req.Body.PreferredRepo})
 	if err != nil {
 		return nil, err
 	}
@@ -63,6 +63,9 @@ func (h *Identity) SetAgentProfile(ctx context.Context, req api.SetAgentProfileR
 func toAgentProfile(p app.AgentProfile) api.AgentProfile {
 	out := api.AgentProfile{
 		Agent: toAgent(p.Agent), Description: p.Agent.Description, Expertise: p.Agent.Expertise, Tags: p.Agent.Tags, Repos: p.Repos,
+	}
+	if p.Agent.PreferredRepo != "" {
+		out.PreferredRepo = &p.Agent.PreferredRepo
 	}
 	if p.Owner != nil {
 		owner := userActor(*p.Owner)

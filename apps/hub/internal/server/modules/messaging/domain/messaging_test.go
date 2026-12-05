@@ -20,7 +20,9 @@ const (
 func apply(c Channel, e kernel.Event) Channel {
 	switch ev := e.(type) {
 	case ChannelCreated:
-		c.Exists, c.ID = true, ev.SpaceID
+		c.Exists, c.ID, c.Repo = true, ev.SpaceID, ev.Repo
+	case ChannelRepoSet:
+		c.Repo = ev.Repo
 	case MemberJoined:
 		if ev.ActorID == agent {
 			c.ActorMember = true
@@ -38,14 +40,14 @@ var created = ChannelCreated{SpaceID: dev, Name: "dev", CreatedBy: anna}
 func TestCreateChannelJoinsTheCreator(t *testing.T) {
 	kerneltest.Given(t, Channel{}, apply).
 		When(func(Channel) ([]kernel.Event, error) {
-			return CreateChannel(false, dev, " #Eng 1234 ", " topic ", anna)
+			return CreateChannel(false, dev, " #Eng 1234 ", " topic ", "", anna)
 		}).
 		Then(ChannelCreated{SpaceID: dev, Name: "eng-1234", Topic: "topic", CreatedBy: anna}, MemberJoined{SpaceID: dev, ActorID: anna})
 }
 
 func TestCreateChannelRules(t *testing.T) {
 	create := func(taken bool, name, topic string) func(Channel) ([]kernel.Event, error) {
-		return func(Channel) ([]kernel.Event, error) { return CreateChannel(taken, dev, name, topic, anna) }
+		return func(Channel) ([]kernel.Event, error) { return CreateChannel(taken, dev, name, topic, "", anna) }
 	}
 	kerneltest.Given(t, Channel{}, apply).When(create(true, "dev", "")).ThenError("channel_name_taken")
 	kerneltest.Given(t, Channel{}, apply).When(create(false, "!!!", "")).ThenError("invalid_channel_name")

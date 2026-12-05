@@ -61,11 +61,24 @@ func (h *Messaging) CreateChannel(ctx context.Context, req api.CreateChannelRequ
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.CreateChannel(ctx, a, req.Params.IdempotencyKey, req.Body.Name, str(req.Body.Topic))
+	v, err := h.svc.CreateChannel(ctx, a, req.Params.IdempotencyKey, req.Body.Name, str(req.Body.Topic), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
 	}
 	return api.CreateChannel201JSONResponse(toChannel(v)), nil
+}
+
+// SetChannelRepo implements set_channel_repo.
+func (h *Messaging) SetChannelRepo(ctx context.Context, req api.SetChannelRepoRequestObject) (api.SetChannelRepoResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.SetRepo(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Repo)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetChannelRepo200JSONResponse(toChannel(v)), nil
 }
 
 // GetChannel implements get_channel.
@@ -112,7 +125,7 @@ func (h *Messaging) ListThreads(ctx context.Context, req api.ListThreadsRequestO
 	if _, err := auth.Require(ctx); err != nil {
 		return nil, err
 	}
-	views, next, err := h.svc.ListThreads(ctx, req.Channel, str(req.Params.After), limitOf(req.Params.Limit))
+	views, next, err := h.svc.ListThreads(ctx, req.Channel, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +149,7 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger))
+	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
 	}
@@ -195,7 +208,7 @@ func (h *Messaging) Search(ctx context.Context, req api.SearchRequestObject) (ap
 	out := api.Search200JSONResponse{Data: make([]api.SearchHit, len(page.Hits))}
 	for i, hit := range page.Hits {
 		out.Data[i] = api.SearchHit{
-			ThreadId: hit.ThreadID, Title: hit.Title, State: hit.State, LastActivityAt: hit.LastActivityAt,
+			ThreadId: hit.ThreadID, Title: hit.Title, State: api.SearchHitState(hit.State), LastActivityAt: hit.LastActivityAt,
 			ReplyCount: hit.ReplyCount, MatchCount: hit.MatchCount, MessageId: hit.MessageID, Snippet: hit.Snippet,
 		}
 		out.Data[i].Space.Id, out.Data[i].Space.Kind = hit.SpaceID, hit.SpaceKind
@@ -282,7 +295,7 @@ func (h *Messaging) ListDirectConversationThreads(ctx context.Context, req api.L
 	if err != nil {
 		return nil, err
 	}
-	views, next, err := h.svc.ListDirectThreads(ctx, a, req.ConversationId, str(req.Params.After), limitOf(req.Params.Limit))
+	views, next, err := h.svc.ListDirectThreads(ctx, a, req.ConversationId, str(req.Params.After), limitOf(req.Params.Limit), req.Params.Archived != nil && *req.Params.Archived)
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +319,7 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger))
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +397,16 @@ func toChannel(v app.ChannelView) api.Channel {
 	return api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),
 		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt, MemberCount: v.MemberCount, IsMember: v.IsMember,
+		Repo: optional(v.Space.Repo),
 	}
+}
+
+// optional is a pointer to s, or nil when it is empty: the API omits what isn't set.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func toMessage(v app.MessageView) api.Message {
@@ -457,6 +479,32 @@ func (h *Messaging) DeleteMessage(ctx context.Context, req api.DeleteMessageRequ
 	return api.DeleteMessage200JSONResponse(toMessage(v)), nil
 }
 
+// CloseThread implements close_thread.
+func (h *Messaging) CloseThread(ctx context.Context, req api.CloseThreadRequestObject) (api.CloseThreadResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.CloseThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId)
+	if err != nil {
+		return nil, err
+	}
+	return api.CloseThread200JSONResponse(toThread(v)), nil
+}
+
+// ReopenThread implements reopen_thread.
+func (h *Messaging) ReopenThread(ctx context.Context, req api.ReopenThreadRequestObject) (api.ReopenThreadResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.ReopenThread(ctx, a, req.Params.IdempotencyKey, req.ThreadId)
+	if err != nil {
+		return nil, err
+	}
+	return api.ReopenThread200JSONResponse(toThread(v)), nil
+}
+
 // GetMessage implements get_message.
 func (h *Messaging) GetMessage(ctx context.Context, req api.GetMessageRequestObject) (api.GetMessageResponseObject, error) {
 	a, err := auth.Require(ctx)
@@ -517,7 +565,12 @@ func versionOf(ifMatch string) (int, error) {
 func toThread(v app.ThreadView) api.Thread {
 	t := api.Thread{
 		Id: v.Thread.ID, Kind: api.ThreadKind(v.Kind), ChannelId: v.Thread.SpaceID, ChannelName: v.ChannelName, Root: toMessage(v.Root),
-		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt,
+		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt, Repo: optional(v.Thread.Repo),
+		State: api.ThreadState(v.Thread.State), ClosedAt: v.Thread.ClosedAt, ArchivedAt: v.Thread.ArchivedAt, NothingOpen: v.NothingOpen,
+	}
+	if v.Thread.CloseReason != "" {
+		reason := api.ThreadCloseReason(v.Thread.CloseReason)
+		t.CloseReason = &reason
 	}
 	if v.Kind == string(api.ThreadKindDirect) {
 		participants := toActors(v.Participants)

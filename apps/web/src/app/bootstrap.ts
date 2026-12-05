@@ -15,6 +15,7 @@ import {
 	SidebarPrefsAdapterToken,
 } from "@/core/adapters/sidebar-prefs.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import { createWindowAdapter } from "@/core/adapters/window.adapter";
 import { ChangePickerCommand, changePickerHandler } from "@/core/commands/change-picker.command";
 import {
 	ChangeSelectionCommand,
@@ -24,6 +25,7 @@ import { CommandBus, CommandBusToken, type Middleware } from "@/core/commands/co
 import { CopyTextCommand, createCopyTextHandler } from "@/core/commands/copy-text.command";
 import { EndViewScopeCommand, endViewScopeHandler } from "@/core/commands/end-view-scope.command";
 import { createNavigateHandler, NavigateCommand } from "@/core/commands/navigate.command";
+import { createOpenLinkHandler, OpenLinkCommand } from "@/core/commands/open-link.command";
 import {
 	PublishActionContextCommand,
 	publishActionContextHandler,
@@ -69,7 +71,12 @@ import {
 	onboardingEventTypes,
 	registerOnboardingFeature,
 } from "@/features/onboarding";
-import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
+import {
+	agentsActions,
+	profileActions,
+	profilesEventTypes,
+	registerProfilesFeature,
+} from "@/features/profiles";
 import { registerSearchFeature, searchActions } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
@@ -77,11 +84,17 @@ import { registerSettingsFeature, settingsActions } from "@/features/settings";
 import {
 	appActions,
 	clipboardActions,
+	linkActions,
 	listActions,
 	navigationActions,
 	sidebarActions,
 } from "@/features/shell";
-import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
+import {
+	registerSwarmsFeature,
+	swarmSettingsActions,
+	swarmsEventTypes,
+	swarmTabActions,
+} from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
 import { registerUsageFeature, usageEventTypes } from "@/features/usage";
@@ -105,12 +118,15 @@ export function bootstrapApp() {
 		...navigationActions,
 		...sidebarActions,
 		...clipboardActions,
+		...linkActions,
 		...channelActions,
 		...messageActions,
 		...handoffActions,
 		...searchActions,
 		...profileActions,
+		...agentsActions,
 		...swarmSettingsActions,
+		...swarmTabActions,
 		...grantActions,
 		...workSessionActions,
 		...notificationsActions,
@@ -193,6 +209,7 @@ export function bootstrapApp() {
 			createToggleSectionHandler(container.resolve(SidebarPrefsAdapterToken)),
 		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
+		.register(OpenLinkCommand, createOpenLinkHandler(createWindowAdapter()))
 		.register(ReloadAppCommand, createReloadAppHandler(createReloadAdapter()))
 		.register(
 			NavigateCommand,

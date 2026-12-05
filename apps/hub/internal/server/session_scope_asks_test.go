@@ -378,18 +378,36 @@ func TestScopeGrantsDieOnReleaseAndRunnerRevoke(t *testing.T) {
 		t.Errorf("live grants after the sweep: %d %v", live, err)
 	}
 
-	// A runner revoke ends its sessions' tokens, and what their grants allowed.
+	// A runner revoke ends its sessions' tokens, and every grant of the agent: a turn grant and a 24-hour one alike
+	// (a lost or compromised machine must not leave a grant that a later session could use).
 	w2 := newMintWorld(t)
 	s2 := w2.carolSession(t)
 	asked2 := requestScope(s2.token, "read_thread", w2.annaBobRoot.Id, "")
 	if asked2.JSON201 == nil || answerScope(w2.anna, asked2.JSON201.Id, client.ScopeAnswerTurn).JSON200 == nil {
 		t.Fatalf("ask and grant: %d %s", asked2.StatusCode(), asked2.Body)
 	}
+	asked24 := requestScope(s2.token, "post_in_channel", "ops", "thread_24h")
+	if asked24.JSON201 == nil || answerScope(w2.anna, asked24.JSON201.Id, client.ScopeAnswerThread24h).JSON200 == nil {
+		t.Fatalf("ask and grant for 24 h: %d %s", asked24.StatusCode(), asked24.Body)
+	}
+	if got := scopeState(t, w2.anna, asked24.JSON201.Id); got != client.ScopeStateGranted {
+		t.Fatalf("the 24 h grant before the revoke: %s", got)
+	}
 	if r, _ := w2.anna.RevokeRunnerWithResponse(ctx, w2.runnerID); r.StatusCode() != http.StatusNoContent {
 		t.Fatalf("revoke_runner: %d %s", r.StatusCode(), r.Body)
 	}
 	if r, _ := s2.token.GetThreadWithResponse(ctx, w2.annaBobRoot.ThreadId, &client.GetThreadParams{}); r.StatusCode() != http.StatusUnauthorized {
 		t.Errorf("after the runner was revoked: %d", r.StatusCode())
+	}
+	// No sweep needed: the revoke itself ended the grants.
+	for _, id := range []string{asked2.JSON201.Id, asked24.JSON201.Id} {
+		if got := scopeState(t, w2.anna, id); got != client.ScopeStateExpired {
+			t.Errorf("grant %s after the runner was revoked: %s", id, got)
+		}
+	}
+	pool2 := openPool(t, w2.databaseURL)
+	if err := pool2.QueryRow(ctx, `SELECT count(*) FROM scope_grants WHERE revoked_at IS NULL`).Scan(&live); err != nil || live != 0 {
+		t.Errorf("live grants after the runner was revoked: %d %v", live, err)
 	}
 }
 

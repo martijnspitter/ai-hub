@@ -32,6 +32,7 @@ type Service struct {
 	wake      *eventstore.Listener
 	clock     kernel.Clock
 	routed    ThreadsOfOtherRunners
+	byRepo    ThreadsForOtherRunners
 	threads   ThreadReads
 	waiters   func(delta int)
 }
@@ -47,6 +48,15 @@ type ThreadReads struct {
 // ThreadsOfOtherRunners lists the agent's threads that belong to another connected runner than runnerID: their
 // open session runs on its machine. The sessions module implements it (routing between runners, #139).
 type ThreadsOfOtherRunners func(ctx context.Context, agentID, runnerID string) ([]string, error)
+
+// ThreadsForOtherRunners lists, of the threads, those that another connected runner of the agent should take than
+// runnerID, because it has their repo and runnerID doesn't (#291). The sessions module implements it.
+type ThreadsForOtherRunners func(ctx context.Context, agentID, runnerID string, threadIDs []string) ([]string, error)
+
+// WithThreadsForOtherRunners lets Next route new threads between an agent's runners by their repo.
+func WithThreadsForOtherRunners(routed ThreadsForOtherRunners) Option {
+	return func(s *Service) { s.byRepo = routed }
+}
 
 // Option configures the service.
 type Option func(*Service)
@@ -232,14 +242,32 @@ func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Du
 // otherRunnersThreads are the threads a runner's Next skips: those of the agent's other connected runners (#139).
 // Requests with other tokens skip none.
 func (s *Service) otherRunnersThreads(ctx context.Context, a auth.Actor) ([]string, error) {
-	if a.RunnerID == "" || s.routed == nil {
+	if a.RunnerID == "" || (s.routed == nil && s.byRepo == nil) {
 		return []string{}, nil
 	}
-	threads, err := s.routed(ctx, a.ID, a.RunnerID)
+	var threads []string
+	if s.routed != nil {
+		var err error
+		if threads, err = s.routed(ctx, a.ID, a.RunnerID); err != nil {
+			return []string{}, err
+		}
+	}
+	if s.byRepo != nil {
+		pending, err := s.q.DeliverableThreads(ctx, store.DeliverableThreadsParams{RecipientID: a.ID, Now: s.clock.Now()})
+		if err != nil {
+			return []string{}, err
+		}
+		pending = slices.DeleteFunc(pending, func(id string) bool { return slices.Contains(threads, id) })
+		more, err := s.byRepo(ctx, a.ID, a.RunnerID, pending)
+		if err != nil {
+			return []string{}, err
+		}
+		threads = append(threads, more...)
+	}
 	if threads == nil {
 		threads = []string{}
 	}
-	return threads, err
+	return threads, nil
 }
 
 // deliverNext marks the oldest matching deliverable item not in skip delivered and returns its id, or "" when there

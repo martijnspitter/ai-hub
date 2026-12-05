@@ -37,6 +37,7 @@ type Space struct {
 	LastActivityAt *time.Time
 	LastSeq        int64
 	ArchivedAt     *time.Time
+	Repo           string
 }
 
 type Thread struct {
@@ -45,4 +46,10 @@ type Thread struct {
 	ReplyCount     int32
 	LastActivityAt time.Time
 	LastSeq        int64
+	Repo           string
+	State          string
+	CloseReason    string
+	ClosedAt       *time.Time
+	ArchivedAt     *time.Time
+	ReopenedAt     *time.Time
 }

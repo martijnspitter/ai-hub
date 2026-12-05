@@ -26,13 +26,17 @@ import (
 type Service struct {
 	events     *eventstore.Store
 	q          *store.Queries
+	db         store.DBTX
 	directory  auth.Directory
 	admins     Admins
 	limits     Limits // agents' loop guard limits; nil: the defaults
 	copies     ContentCopies
-	sessions   SessionModes    // nil: no write has a known session mode
+	sessions   SessionModes // nil: no write has a known session mode
+	repos      KnownRepos
 	askReplies AskReplies      // nil: replies never touch asks
 	seenOf     func() SeenSeqs // nil: `since=me` only counts the actor's own replies
+	openWork   []OpenWork      // nil: nothing is ever open in a thread but its messages
+	clock      kernel.Clock
 }
 
 // SeenSeqs tells how far an actor has taken in a thread through their inbox (#285). The inbox module implements it.
@@ -80,6 +84,31 @@ type SessionModes interface {
 // WithSessionModes records the mode of the session an agent replies from in the message's provenance (via.mode).
 func WithSessionModes(m SessionModes) Option { return func(s *Service) { s.sessions = m } }
 
+// KnownRepos tells whether the hub knows a repo (a normalised remote some runner reported, ADR-0013). The identity
+// module implements it (identityapp.TxRepos); it is read in the command's transaction.
+type KnownRepos interface {
+	KnownRepo(ctx context.Context, tx pgx.Tx, repo string) (bool, error)
+}
+
+// WithKnownRepos makes channels and threads accept only repos the hub knows; without it only the form is checked.
+func WithKnownRepos(r KnownRepos) Option { return func(s *Service) { s.repos = r } }
+
+// checkRepo is domain.CheckRepo, and the repo must be one the hub knows (#291): 422 unknown_repo otherwise.
+func (s *Service) checkRepo(ctx context.Context, tx pgx.Tx, repo string) (string, error) {
+	repo, err := domain.CheckRepo(repo)
+	if err != nil || repo == "" || s.repos == nil {
+		return repo, err
+	}
+	known, err := s.repos.KnownRepo(ctx, tx, repo)
+	if err != nil {
+		return "", err
+	}
+	if !known {
+		return "", domain.ErrUnknownRepo
+	}
+	return repo, nil
+}
+
 // withSession adds the agent's session and its mode to a command's provenance, when the hub knows one for ref's thread.
 func (s *Service) withSession(ctx context.Context, a auth.Actor, ref string, cmd eventstore.Command) eventstore.Command {
 	if s.sessions == nil || a.Session != nil { // a session token already carries its session's provenance
@@ -97,7 +126,7 @@ type Admins interface {
 // New creates the service. directory resolves authors, mentions and units, admins tells admins apart (both
 // implemented by the identity module); copies are other modules' copies of message content (nil: none).
 func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, admins Admins, copies ContentCopies, opts ...Option) *Service {
-	s := &Service{events: events, q: store.New(pool), directory: directory, admins: admins, copies: copies}
+	s := &Service{events: events, q: store.New(pool), db: pool, directory: directory, admins: admins, copies: copies, clock: kernel.SystemClock{}}
 	for _, o := range opts {
 		o(s)
 	}
@@ -129,6 +158,8 @@ type ThreadView struct {
 	ChannelName  string
 	Participants []auth.Profile // direct conversations only
 	Root         MessageView
+	// NothingOpen is the derived suggestion to close (#287): the thread is open and nothing is open in it (domain.NothingOpen).
+	NothingOpen bool
 }
 
 // DirectView is a direct conversation with its participants resolved.
@@ -173,7 +204,7 @@ func resolveChannel(ctx context.Context, q *store.Queries, ref string) (store.Sp
 
 func channelState(ctx context.Context, q *store.Queries, sp store.Space, actorID string) (domain.Channel, error) {
 	member, err := q.IsMember(ctx, store.IsMemberParams{SpaceID: sp.ID, ActorID: actorID})
-	return domain.Channel{Exists: true, ID: sp.ID, ActorMember: member}, err
+	return domain.Channel{Exists: true, ID: sp.ID, ActorMember: member, Repo: sp.Repo}, err
 }
 
 // resolveDirect finds a direct conversation by id.
@@ -218,6 +249,8 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 			subject = "space:" + ev.SpaceID
 		case domain.MemberLeft:
 			subject = "space:" + ev.SpaceID
+		case domain.ChannelRepoSet:
+			subject = "space:" + ev.SpaceID
 		case domain.DirectConversationCreated:
 			subject = "space:" + ev.SpaceID
 		case domain.ParticipantAdded:
@@ -226,6 +259,14 @@ func toEvents(scope string, events []kernel.Event) []eventstore.NewEvent {
 			subject = "space:" + ev.SpaceID
 		case domain.SwarmChannelArchived:
 			subject = "space:" + ev.SpaceID
+		case domain.ThreadClosed:
+			subject = "thread:" + ev.ThreadID
+		case domain.ThreadReopened:
+			subject = "thread:" + ev.ThreadID
+		case domain.ThreadArchived:
+			subject = "thread:" + ev.ThreadID
+		case domain.ThreadUnarchived:
+			subject = "thread:" + ev.ThreadID
 		case domain.MessagePosted:
 			subject = "thread:" + ev.ThreadID
 		case domain.MessageDeleted:
@@ -271,11 +312,15 @@ func (s *Service) Mentions(ctx context.Context, body string) ([]string, error) {
 }
 
 // CreateChannel creates a channel and joins the actor to it.
-func (s *Service) CreateChannel(ctx context.Context, a auth.Actor, idemKey, name, topic string) (ChannelView, error) {
+func (s *Service) CreateChannel(ctx context.Context, a auth.Actor, idemKey, name, topic, repo string) (ChannelView, error) {
 	id := kernel.NewID("spc")
-	cmd := a.Command("create_channel", idemKey, eventstore.HashRequest(name, topic))
+	cmd := a.Command("create_channel", idemKey, eventstore.HashRequest(name, topic, repo))
 	out, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 		q := store.New(tx)
+		repo, err := s.checkRepo(ctx, tx, repo)
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
 		taken := false
 		if norm, nerr := domain.NormalizeChannelName(name); nerr == nil {
 			_, err := q.ChannelByName(ctx, &norm)
@@ -284,7 +329,7 @@ func (s *Service) CreateChannel(ctx context.Context, a auth.Actor, idemKey, name
 			}
 			taken = err == nil
 		}
-		events, err := domain.CreateChannel(taken, id, name, topic, a.ID)
+		events, err := domain.CreateChannel(taken, id, name, topic, repo, a.ID)
 		return decision(orgScope, events, err, id)
 	})
 	if db.IsUniqueViolation(err) {
@@ -294,6 +339,53 @@ func (s *Service) CreateChannel(ctx context.Context, a auth.Actor, idemKey, name
 		return ChannelView{}, err
 	}
 	return s.Channel(ctx, a, out.Result)
+}
+
+// SetRepo sets the repo of a channel (or with "" clears it, #291). Any member may.
+func (s *Service) SetRepo(ctx context.Context, a auth.Actor, idemKey, ref, repo string) (ChannelView, error) {
+	out, err := eventstore.Execute(ctx, s.events, a.Command("set_channel_repo", idemKey, eventstore.HashRequest(ref, repo)),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			q := store.New(tx)
+			sp, err := resolveChannel(ctx, q, ref)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			c, err := channelState(ctx, q, sp, a.ID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			if c.ActorMember { // a non-member is refused by the domain before the repo is looked at
+				if repo, err = s.checkRepo(ctx, tx, repo); err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+			}
+			events, err := domain.SetChannelRepo(c, a.ID, repo)
+			return decision(orgScope, events, err, sp.ID)
+		})
+	if err != nil {
+		return ChannelView{}, err
+	}
+	return s.Channel(ctx, a, out.Result)
+}
+
+// ThreadRepos gives, for each of the threads, the repo the thread or else its channel has (#291), a normalised remote;
+// a thread with neither is left out. It reads no more than the repos: who may see the threads is the caller's to check
+// (the sessions routing asks for the threads in the agent's own inbox).
+func (s *Service) ThreadRepos(ctx context.Context, threadIDs []string) (map[string]string, error) {
+	rows, err := s.q.ThreadRepos(ctx, threadIDs)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		switch {
+		case r.ThreadRepo != "":
+			out[r.ThreadID] = r.ThreadRepo
+		case r.ChannelRepo != "":
+			out[r.ThreadID] = r.ChannelRepo
+		}
+	}
+	return out, nil
 }
 
 // Join adds the actor to the channel.
@@ -327,6 +419,15 @@ func (s *Service) membership(ctx context.Context, a auth.Actor, op, idemKey, ref
 	return s.Channel(ctx, a, out.Result)
 }
 
+// repoExtra is a thread's repo as the extra part of its request's hash: nothing without one, so the hash is what it was
+// before repos existed.
+func repoExtra(repo string) []string {
+	if repo == "" {
+		return nil
+	}
+	return []string{"repo:" + repo}
+}
+
 // requestHash identifies a message write for idempotency; without cards it is what it was before cards existed.
 func requestHash(ref, body string, attached []cards.Card, extra ...string) string {
 	switch {
@@ -340,7 +441,7 @@ func requestHash(ref, body string, attached []cards.Card, extra ...string) strin
 
 // Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
 // an agent reacts to (Hub-Trigger, "" for none): the loop guard counts from it (#95).
-func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger string) (MessageView, error) {
+func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -350,9 +451,13 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, requestHash(ref, body, attached)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("post_message", idemKey, requestHash(ref, body, attached, repoExtra(repo)...)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
+			repo, err := s.checkRepo(ctx, tx, repo)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
 			if sw, ok, err := swarmByRef(ctx, q, ref); err != nil || ok {
 				if err != nil {
 					return eventstore.Decision[string]{}, err
@@ -362,6 +467,9 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 					return eventstore.Decision[string]{}, err
 				}
 				events, err := domain.PostSwarm(sw, unit, a.ID, id, body, attached, hop)
+				if err == nil {
+					events, err = domain.StartedIn(events, id, repo)
+				}
 				return decision(swarmScope(sw), events, err, id)
 			}
 			sp, err := resolveChannel(ctx, q, ref)
@@ -377,6 +485,9 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 				return eventstore.Decision[string]{}, err
 			}
 			events, err := domain.Post(c, a.ID, id, body, attached, mentions, hop)
+			if err == nil {
+				events, err = domain.StartedIn(events, id, repo)
+			}
 			return decision(orgScope, events, err, id)
 		})
 	if err != nil {
@@ -493,25 +604,26 @@ func (s *Service) channelViews(ctx context.Context, rows []store.ListChannelsRow
 	return out, nil
 }
 
-// ListThreads returns a channel's threads, most recent activity first. The cursor is an activity seq.
-func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int) ([]ThreadView, string, error) {
+// ListThreads returns a channel's threads, most recent activity first. The cursor is an activity seq. Archived threads
+// are left out (#287); with archived, only they are listed.
+func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	sp, err := resolveChannel(ctx, s.q, ref)
 	if err != nil {
 		return nil, "", err
 	}
-	return s.threads(ctx, sp, nil, after, limit)
+	return s.threads(ctx, sp, nil, after, limit, archived)
 }
 
 // ListDirectThreads returns a direct conversation's threads, like ListThreads, if the actor can see it.
-func (s *Service) ListDirectThreads(ctx context.Context, a auth.Actor, id, after string, limit int) ([]ThreadView, string, error) {
+func (s *Service) ListDirectThreads(ctx context.Context, a auth.Actor, id, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	v, err := s.Direct(ctx, a, id)
 	if err != nil {
 		return nil, "", err
 	}
-	return s.threads(ctx, v.Space, v.Participants, after, limit)
+	return s.threads(ctx, v.Space, v.Participants, after, limit, archived)
 }
 
-func (s *Service) threads(ctx context.Context, sp store.Space, participants []auth.Profile, after string, limit int) ([]ThreadView, string, error) {
+func (s *Service) threads(ctx context.Context, sp store.Space, participants []auth.Profile, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	before := int64(math.MaxInt64)
 	if after != "" {
 		var err error
@@ -519,7 +631,7 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 			return nil, "", errInvalidCursor
 		}
 	}
-	rows, err := s.q.ListThreads(ctx, store.ListThreadsParams{SpaceID: sp.ID, BeforeSeq: before, MaxRows: int32(limit + 1)})
+	rows, err := s.q.ListThreads(ctx, store.ListThreadsParams{SpaceID: sp.ID, BeforeSeq: before, Archived: archived, MaxRows: int32(limit + 1)})
 	if err != nil {
 		return nil, "", err
 	}
@@ -539,6 +651,9 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 	out := make([]ThreadView, len(rows))
 	for i, r := range rows {
 		out[i] = ThreadView{Thread: r.Thread, Kind: sp.Kind, ChannelName: deref(r.ChannelName), Participants: participants, Root: roots[i]}
+	}
+	if err := s.markNothingOpen(ctx, out); err != nil {
+		return nil, "", err
 	}
 	return out, next, nil
 }
@@ -714,6 +829,11 @@ func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd T
 	}
 	page.Thread = ThreadView{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}
 	page.Messages = views[1:]
+	one := []ThreadView{page.Thread}
+	if err := s.markNothingOpen(ctx, one); err != nil {
+		return ThreadPage{}, err
+	}
+	page.Thread = one[0]
 	return page, nil
 }
 
@@ -825,7 +945,7 @@ func (s *Service) StartDirect(ctx context.Context, a auth.Actor, idemKey string,
 
 // PostDirect starts a thread in a direct conversation the actor can see. Mentioning someone who isn't a
 // participant adds them (ADR-0007).
-func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger string) (MessageView, error) {
+func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, conversationID, body string, attached []cards.Card, trigger, repo string) (MessageView, error) {
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -835,9 +955,13 @@ func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, convers
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, a.Command("post_direct_message", idemKey, requestHash(conversationID, body, attached)),
+	out, err := eventstore.Execute(ctx, s.events, a.Command("post_direct_message", idemKey, requestHash(conversationID, body, attached, repoExtra(repo)...)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			q := store.New(tx)
+			repo, err := s.checkRepo(ctx, tx, repo)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
 			sp, err := resolveDirect(ctx, q, conversationID)
 			if err != nil {
 				return eventstore.Decision[string]{}, err
@@ -851,6 +975,9 @@ func (s *Service) PostDirect(ctx context.Context, a auth.Actor, idemKey, convers
 				return eventstore.Decision[string]{}, err
 			}
 			events, err := domain.PostDirect(d, unit, a.ID, id, body, attached, mentions, hop)
+			if err == nil {
+				events, err = domain.StartedIn(events, id, repo)
+			}
 			return decision(scopeOf(sp), events, err, id)
 		})
 	if err != nil {

@@ -257,6 +257,47 @@ func (q *Queries) LiveScopeGrants(ctx context.Context, arg LiveScopeGrantsParams
 	return items, nil
 }
 
+const liveScopeGrantsOfAgent = `-- name: LiveScopeGrantsOfAgent :many
+SELECT id, request_id, agent_id, owner_id, session_id, runner_id, thread_id, hold_seq, kind, target, duration, created_at, expires_at, revoked_at, seq FROM scope_grants WHERE agent_id = $1 AND revoked_at IS NULL ORDER BY seq
+`
+
+// Every grant of an agent that has not ended (a runner revoke ends them all, whatever they were granted for).
+func (q *Queries) LiveScopeGrantsOfAgent(ctx context.Context, agentID string) ([]ScopeGrant, error) {
+	rows, err := q.db.Query(ctx, liveScopeGrantsOfAgent, agentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScopeGrant
+	for rows.Next() {
+		var i ScopeGrant
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequestID,
+			&i.AgentID,
+			&i.OwnerID,
+			&i.SessionID,
+			&i.RunnerID,
+			&i.ThreadID,
+			&i.HoldSeq,
+			&i.Kind,
+			&i.Target,
+			&i.Duration,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.RevokedAt,
+			&i.Seq,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lockScopeRequest = `-- name: LockScopeRequest :one
 SELECT id, agent_id, owner_id, session_id, runner_id, thread_id, hold_seq, kind, target, duration, trigger_actor_ids, state, granted_duration, ask_id, created_at, updated_at, seq FROM scope_requests WHERE id = $1 FOR UPDATE
 `

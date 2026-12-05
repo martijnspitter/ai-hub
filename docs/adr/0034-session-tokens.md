@@ -241,5 +241,6 @@ Where the slice made a choice the text above left open:
   target, this session's turn or this thread). `Search` takes the threads granted for reading into its own-threads
   filter, so reading and search widen together or not at all. Nothing else is widened (no edit, delete, ask or admin).
 - **Expiry.** The state of a request (`open`, `granted`, `denied`, `expired`) is worked out when it is read, so it never
-  waits for a sweep; the hub's ask expiry loop then writes `scope.expired` and closes the card. A runner revoke or a
-  release ends the session's token, and with it what its turn grants allowed.
+  waits for a sweep; the hub's ask expiry loop then writes `scope.expired` and closes the card. A release ends the
+  session's token, and with it what its turn grants allowed. A runner revoke (a lost or compromised machine) ends the
+  token and also every live grant of the runner's agent, 24-hour ones too: the policy writes `scope.expired` for each.

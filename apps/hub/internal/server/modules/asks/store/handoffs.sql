@@ -35,3 +35,7 @@ SELECT * FROM handoffs
 WHERE (requester_id = ANY(sqlc.arg(actor_ids)::text[]) OR agent_id = ANY(sqlc.arg(actor_ids)::text[]) OR owner_id = ANY(sqlc.arg(actor_ids)::text[]))
   AND seq < sqlc.arg(before_seq)
 ORDER BY seq DESC LIMIT sqlc.arg(max_rows);
+
+-- name: ThreadsWithOpenHandoff :many
+-- Which of these threads have a handoff that isn't finished (#287): requested, accepted or working.
+SELECT DISTINCT thread_id FROM handoffs WHERE state IN ('requested', 'accepted', 'working') AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);

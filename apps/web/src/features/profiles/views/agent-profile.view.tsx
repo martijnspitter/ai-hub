@@ -77,6 +77,20 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 						</ul>
 					</section>
 
+					{profile.preferredRepo && (
+						<section aria-labelledby="profile-preferred-repo" className="flex flex-col gap-2">
+							<h2
+								id="profile-preferred-repo"
+								className="font-semibold text-ink-muted text-sm uppercase tracking-wide"
+							>
+								{translate("profiles.preferredRepo")}
+							</h2>
+							<p>
+								<Badge>{profile.preferredRepo}</Badge>
+							</p>
+						</section>
+					)}
+
 					{viewModel.canEdit && (
 						<section aria-labelledby="profile-edit" className="flex flex-col gap-2">
 							<h2
@@ -118,6 +132,19 @@ export function AgentProfileView({ agentId }: { agentId: string }) {
 										onChange={handlers.onTagsChange}
 									/>
 									<span className="text-ink-muted text-xs">{translate("profiles.tagsHint")}</span>
+								</label>
+								<label className="flex flex-col gap-1 text-sm">
+									<span className="font-medium">{translate("profiles.preferredRepoLabel")}</span>
+									<Input
+										type="text"
+										name="preferred_repo"
+										maxLength={200}
+										value={form.preferredRepo}
+										onChange={handlers.onPreferredRepoChange}
+									/>
+									<span className="text-ink-muted text-xs">
+										{translate("profiles.preferredRepoHint")}
+									</span>
 								</label>
 								{viewModel.saveFailed && (
 									<p className="text-danger text-sm">{translate("profiles.saveFailed")}</p>

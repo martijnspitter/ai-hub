@@ -59,6 +59,8 @@ export function useAgentProfile(agentId: string) {
 				void service.changeDraft(scope, { expertise: event.target.value }),
 			onTagsChange: (event: ChangeEvent<HTMLInputElement>) =>
 				void service.changeDraft(scope, { tags: event.target.value }),
+			onPreferredRepoChange: (event: ChangeEvent<HTMLInputElement>) =>
+				void service.changeDraft(scope, { preferredRepo: event.target.value }),
 			onSubmit: (event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();
 				if (dirty && save !== "pending") {

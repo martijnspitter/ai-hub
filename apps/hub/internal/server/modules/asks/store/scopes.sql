@@ -50,6 +50,10 @@ ORDER BY seq DESC LIMIT sqlc.arg(max_rows);
 -- name: ScopeGrantOfRequest :one
 SELECT * FROM scope_grants WHERE request_id = $1;
 
+-- name: LiveScopeGrantsOfAgent :many
+-- Every grant of an agent that has not ended (a runner revoke ends them all, whatever they were granted for).
+SELECT * FROM scope_grants WHERE agent_id = $1 AND revoked_at IS NULL ORDER BY seq;
+
 -- name: LiveScopeGrants :many
 -- The grants that could allow a session's call: not revoked, not past their end, for this agent and kind (and target when
 -- one is named, '' for all of them), for the session's own turn or for the thread. The caller checks a turn grant's hold.

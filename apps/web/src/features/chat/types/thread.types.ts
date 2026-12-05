@@ -28,13 +28,19 @@ export interface OpenThreadViewModel {
 	readonly id: string;
 	/** The first line of its first message; empty until that has loaded. */
 	readonly title: string;
+	/** The repo the thread works in; empty when it has none. */
+	readonly repo: string;
 	/** "Back to #dev": the back control below `lg`, where the thread takes the whole screen. */
 	readonly backLabel: string;
 	readonly status: "loading" | "ready" | "failed";
 	/** The person hid the list with `[`. */
 	readonly listHidden: boolean;
-	/** Where closing the thread goes: its space. */
+	/** Where closing the thread (`Esc`) goes: its space, or the thread itself while its details panel is open. */
 	readonly closePath: string;
+	/** `?panel=thread` is in the URL: the details panel shows below `xl` too (as a sheet). */
+	readonly panelOpen: boolean;
+	/** The thread with its details panel shown, or without it while it is shown. */
+	readonly panelPath: string;
 	/** The message the thread opens at (`?message=`, a search result), empty when it opens at its newest. */
 	readonly focusedMessageId: string;
 	/** The view scope the list is hidden by (the toggle action's payload). */

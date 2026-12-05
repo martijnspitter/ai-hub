@@ -18,11 +18,14 @@ import (
 const (
 	typeMessageDeleted = "message.deleted"
 	typeItemCreated    = "inbox.item_created"
+	typeRunnerRevoked  = "runner.revoked"
 )
 
 // Policy reacts to other modules' events in the same transaction:
 //   - it cancels an open ask when its question is deleted (#117): nobody can answer a question that is gone, and
 //     for a wake ask the waiting runner reads cancelled as deny;
+//   - it ends every live scope grant of an agent whose runner is revoked (#277): a lost or compromised machine must not
+//     leave a grant, not even a 24-hour one, that a later session of the agent could use;
 //   - it decides whether an agent may wake up in talk mode as an item lands in the agent's inbox (#155), so the
 //     owner's wake ask is there at once, even while the agent's runner is offline (ADR-0008).
 type Policy struct {
@@ -54,6 +57,8 @@ func (p Policy) React(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]
 		return cancelDeleted(ctx, tx, e)
 	case typeItemCreated:
 		return p.decideWake(ctx, tx, e)
+	case typeRunnerRevoked:
+		return endGrantsOfRevokedRunner(ctx, tx, e)
 	}
 	return nil, nil
 }
@@ -167,4 +172,23 @@ func (TxAsks) CompleteByReply(ctx context.Context, tx pgx.Tx, actorID, threadID 
 		return nil, err
 	}
 	return inboxapp.CompleteAskItems(ctx, tx, row.MessageID, actorID)
+}
+
+// endGrantsOfRevokedRunner writes scope.expired for every live grant of the agent whose runner was revoked.
+func endGrantsOfRevokedRunner(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eventstore.NewEvent, error) {
+	var r struct {
+		AgentID string `json:"agent_id"`
+	}
+	if err := e.Decode(&r); err != nil {
+		return nil, err
+	}
+	grants, err := store.New(tx).LiveScopeGrantsOfAgent(ctx, r.AgentID)
+	if err != nil {
+		return nil, err
+	}
+	var out []eventstore.NewEvent
+	for _, g := range grants {
+		out = append(out, scopeEvent(g.RequestID, g.AgentID, domain.ScopeExpiredEvent{RequestID: g.RequestID, GrantID: g.ID}))
+	}
+	return out, nil
 }
