@@ -20,6 +20,7 @@ import {
 	onboardingOf,
 	starSpaces,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type Swarm = components["schemas"]["Swarm"];
 type AgentProfile = components["schemas"]["AgentProfile"];
@@ -261,7 +262,7 @@ test("the sidebar's links reach their places by mouse", async ({ page }) => {
 	await expect(page.getByRole("list", { name: "Agents" }).getByRole("link")).toHaveText([
 		/Bob's agent/,
 	]);
-	await page.screenshot({ path: "../../docs/screenshots/232-agents-directory.png" });
+	await page.screenshot({ path: screenshotPath("232-agents-directory.png") });
 });
 
 test("the agents directory passes ?expertise= and ?repo= to the hub", async ({ page }) => {
@@ -302,9 +303,9 @@ test("unread bubbles a channel up without a star", async ({ page }) => {
 	const release = conversations(page).getByRole("link", { name: "#release" });
 	await expect(release.getByLabel("1 unread")).toBeVisible();
 	await expect(conversations(page).getByRole("link", { name: "#dev" })).toHaveCount(0);
-	await page.screenshot({ path: "../../docs/screenshots/232-sidebar-light.png" });
+	await page.screenshot({ path: screenshotPath("232-sidebar-light.png") });
 	await page.evaluate(() => {
 		document.documentElement.dataset.theme = "dark";
 	});
-	await page.screenshot({ path: "../../docs/screenshots/232-sidebar-dark.png" });
+	await page.screenshot({ path: screenshotPath("232-sidebar-dark.png") });
 });

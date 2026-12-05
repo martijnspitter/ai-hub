@@ -1,8 +1,5 @@
 // The logo (#247): the Seat mark in the sidebar, on the login page and in the workshop, in light, dark and high contrast
-// (screenshots in docs/screenshots/247-*.png with DESIGN_SCREENSHOTS=1), and the favicon set the page links to.
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+// (screenshots in apps/web/screenshots/247-*.png with DESIGN_SCREENSHOTS=1), and the favicon set the page links to.
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import {
 	devLoginProvider,
@@ -11,14 +8,13 @@ import {
 	mockServerInfo,
 	mockSession,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 const themes = ["light", "dark", "high-contrast"] as const;
-const docs = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "docs", "screenshots");
 
 async function shoot(target: Locator, name: string) {
 	if (process.env.DESIGN_SCREENSHOTS) {
-		mkdirSync(docs, { recursive: true });
-		await target.screenshot({ path: join(docs, name), animations: "disabled" });
+		await target.screenshot({ path: screenshotPath(name), animations: "disabled" });
 	}
 }
 

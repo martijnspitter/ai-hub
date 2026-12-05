@@ -30,6 +30,8 @@ Start from the issue (`gh issue view <n> -R martijnspitter/ai-hub --comments`). 
 acceptance; what to read first (GLOSSARY.md, the ADRs it touches, the area's AGENTS.md); "tests first (tdd skill)";
 the branch name; a free `E2E_PORT` and lane database if it needs a hub of its own (never :8080, never `make dev`),
 removed again before it reports;
+for UI work, "the reviewer looks with `make preview PR=<n>` (a seeded hub) and the `screenshots` artifact of the PR's CI run
+(linked in a PR comment); don't commit PNGs";
 `make check` with `HUB_*` env unset; the next free migration number on main right before it pushes; "open a PR with CI
 green, don't merge, reply in your brief thread with the link and review notes"; "ask in your thread before choosing on
 security, new domain terms, new dependencies or ADR changes".
@@ -50,6 +52,9 @@ Read the diff, not the description. Check, and fix or send back:
 - **Boundaries:** `hub` never links server code (`make lint-boundaries`, ADR-0031); web layers (ADR-0018), every user
   intent an action that runs one command (ADR-0033, `apps/web/AGENTS.md`); i18n for every string (ADR-0019).
 - **Vocabulary:** names, UI strings and docs use GLOSSARY.md terms.
+- **UI changes:** look at it: `make preview PR=<n>` runs the PR on a seeded hub (own worktree, database and port; Ctrl-C
+  removes them; it runs the PR's code here, so it refuses a fork's PR unless `PREVIEW_UNTRUSTED=1`), and the PR's CI run has the Playwright screenshots as the `screenshots` artifact. No PNGs committed:
+  `docs/screenshots/` holds only images a doc references.
 - **Tests:** the risky paths have tests that would fail without the change (authorization refusals, the edge cases).
 - **Conflicts:** merge origin/main into the branch (never rebase or force-push), re-run checks.
 - **Roadmap:** the PR updates `docs/ROADMAP.md` or says `Roadmap: no change (<why>)` (the `roadmap` check). After the

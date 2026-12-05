@@ -3,15 +3,14 @@
 // The component workshop (#214): every shared component in every state, in light, dark and high contrast. Each theme
 // is checked for what is on the page and screenshotted: against the committed baseline of this platform
 // (`-darwin` from a Mac, `-linux` from CI's ubuntu runner), and into
-// docs/screenshots/214-workshop-*.png with DESIGN_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
+// docs/screenshots/214-workshop-*.png with DOC_SCREENSHOTS=1 (UPDATE_WORKSHOP_BASELINES=1 records baselines).
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { dirname } from "node:path";
 import { expect, type Locator, type Page, type TestInfo, test } from "@playwright/test";
 import { mockEventStream, mockServerInfo, mockSession } from "./hub-mocks";
+import { docScreenshotPath } from "./screenshots";
 
 const themes = ["light", "dark", "high-contrast"] as const;
-const docs = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "docs", "screenshots");
 
 const sections = [
 	"Button",
@@ -42,9 +41,8 @@ async function open(page: Page, theme: (typeof themes)[number]) {
 async function shoot(target: Locator, name: string, info: TestInfo, docName?: string) {
 	const body = await target.screenshot({ animations: "disabled" });
 	await info.attach(name, { body, contentType: "image/png" });
-	if (process.env.DESIGN_SCREENSHOTS && docName) {
-		mkdirSync(docs, { recursive: true });
-		await target.screenshot({ path: join(docs, docName), animations: "disabled" });
+	if (process.env.DOC_SCREENSHOTS && docName) {
+		await target.screenshot({ path: docScreenshotPath(docName), animations: "disabled" });
 	}
 	if (process.env.UPDATE_WORKSHOP_BASELINES) {
 		// `UPDATE_WORKSHOP_BASELINES=1 make e2e` records this platform's baselines. Linux ones: run CI once with that env on

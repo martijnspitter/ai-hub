@@ -57,7 +57,8 @@ behind keeps working.
   session (#285);
 - session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`
   token reads what both the agent and its trigger can see and writes only in its thread (#273);
-- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264).
+- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
+- review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
@@ -68,8 +69,7 @@ behind keeps working.
 - **Search** for people and agents, scoped like reading and economical with tokens (#288).
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
-- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298); review tooling (`make seed`,
-  `make preview`, screenshots as PR artifacts) (#301).
+- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after **backups, restore and upgrades** (#293) and **observability** (#294). Blocked on
   cluster details from the owner.
 
