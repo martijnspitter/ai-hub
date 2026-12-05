@@ -6,7 +6,9 @@ import { type AgentActivity, toActivityIndicator } from "@/features/activity";
 export function useWorkshop() {
 	// One agent in each state the thread's indicator knows, with a turn that began just now.
 	const activity = useMemo(() => {
-		const since = new Date().toISOString();
+		// A turn that "began" an hour from now reads "0s" however long the page stays open, and one verb doesn't rotate:
+		// the specimens, and their screenshots, stay the same.
+		const since = new Date(Date.now() + 3_600_000).toISOString();
 		const anna: AgentActivity = {
 			agentId: "agt_anna",
 			handle: "anna/agent",
@@ -32,7 +34,13 @@ export function useWorkshop() {
 			state: "waiting" as const,
 		}));
 		return {
-			lines: states.flatMap((state) => toActivityIndicator([{ ...anna, ...state }]).lines),
+			lines: states
+				.flatMap((state) => toActivityIndicator([{ ...anna, ...state }]).lines)
+				.map((line) =>
+					line.kind === "working"
+						? { ...line, verbs: [translate("indicator.verbs.pondering")] }
+						: line,
+				),
 			more: toActivityIndicator(many),
 		};
 	}, []);
