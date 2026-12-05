@@ -1,6 +1,6 @@
 # ADR-0011: Authentication: Google login behind a provider interface, plus dev mode
 
-- **Status:** Accepted
+- **Status:** Accepted (amendment proposed: [ADR-0036](0036-invite-links-and-the-join-page.md))
 - **Date:** 2026-12-01
 - **Design ids:** D13, D21
 

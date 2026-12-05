@@ -39,3 +39,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0032](0032-versions-releases-and-compatibility.md) | Versioned releases and a compatibility window between clients and the server | — |
 | [0033](0033-design-system-foundations.md) | Design system foundations: Linear-like, Base UI, generated themes, keyboard first (amends 0018) | — |
 | [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006); amended: a `thread` session reads what its trigger can see | — |
+| [0036](0036-invite-links-and-the-join-page.md) | Invite links and the join page: hashed, shown-once bearer secret, admin-only (amends 0011 and 0012; **proposed**, #262) | — |

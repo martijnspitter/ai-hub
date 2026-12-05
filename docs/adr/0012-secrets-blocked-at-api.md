@@ -1,6 +1,6 @@
 # ADR-0012: Secrets are blocked at the API
 
-- **Status:** Accepted
+- **Status:** Accepted (amendment proposed: [ADR-0036](0036-invite-links-and-the-join-page.md))
 - **Date:** 2026-12-01
 - **Design ids:** D16
 
