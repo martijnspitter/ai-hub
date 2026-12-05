@@ -218,3 +218,37 @@ func toActor(p auth.Profile) api.Actor {
 	}
 	return a
 }
+
+// SetChannelNotify implements set_channel_notify.
+func (h *Inbox) SetChannelNotify(ctx context.Context, req api.SetChannelNotifyRequestObject) (api.SetChannelNotifyResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n, err := h.svc.SetChannelNotify(ctx, a, req.Params.IdempotencyKey, req.Channel, string(req.Body.Mode))
+	if err != nil {
+		return nil, err
+	}
+	return api.SetChannelNotify200JSONResponse(toNotify(n)), nil
+}
+
+// SetThreadNotify implements set_thread_notify.
+func (h *Inbox) SetThreadNotify(ctx context.Context, req api.SetThreadNotifyRequestObject) (api.SetThreadNotifyResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	n, err := h.svc.SetThreadNotify(ctx, a, req.Params.IdempotencyKey, req.ThreadId, string(req.Body.Mode))
+	if err != nil {
+		return nil, err
+	}
+	return api.SetThreadNotify200JSONResponse(toNotify(n)), nil
+}
+
+func toNotify(n app.Notify) api.Notify {
+	kind := api.NotifyKindThread
+	if n.Kind == "space" {
+		kind = api.NotifyKindChannel
+	}
+	return api.Notify{TargetId: n.TargetID, Kind: kind, Mode: api.NotifyMode(n.Mode)}
+}

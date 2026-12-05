@@ -25,10 +25,11 @@ const (
 	KindDM      = "dm"      // a message in a direct conversation they take part in
 	KindReply   = "reply"   // a reply in a thread they have posted in
 	KindAsk     = "ask"     // the message is an ask (a question that waits for them to answer, #12)
+	KindFollow  = "follow"  // a message in a thread or channel they follow (#295)
 )
 
 // Kinds are all kinds of item.
-var Kinds = []string{KindMention, KindDM, KindReply, KindAsk}
+var Kinds = []string{KindMention, KindDM, KindReply, KindAsk, KindFollow}
 
 // States of an item. done and dismissed are final.
 const (
@@ -120,13 +121,15 @@ func (ItemDismissed) EventType() string { return TypeItemDismissed }
 // Posted is what the inbox needs to know about a posted message to decide whose attention it needs.
 type Posted struct {
 	AuthorID      string
-	Notice        bool            // written by the hub itself (e.g. "the wake-up was declined"): reaches only whom it mentions
-	Asked         []string        // the people the message asks, when it is an ask's question
-	Mentions      []string        // mentioned actor ids, in order
-	Direct        bool            // whether the message is in a direct conversation
-	Participants  []string        // the direct conversation's participants
-	ThreadAuthors []string        // everyone who has posted in the thread, this message included
-	Deactivated   map[string]bool // deactivated people and agents among them (#97): they get nothing
+	Notice        bool              // written by the hub itself (e.g. "the wake-up was declined"): reaches only whom it mentions
+	Asked         []string          // the people the message asks, when it is an ask's question
+	Mentions      []string          // mentioned actor ids, in order
+	Direct        bool              // whether the message is in a direct conversation
+	Participants  []string          // the direct conversation's participants
+	ThreadAuthors []string          // everyone who has posted in the thread, this message included
+	Deactivated   map[string]bool   // deactivated people and agents among them (#97): they get nothing
+	ThreadModes   map[string]string // each actor's own mode for the thread (#295); missing is normal
+	SpaceModes    map[string]string // each actor's own mode for the channel (#295)
 }
 
 // Recipient is who gets an item, and why.
@@ -141,7 +144,11 @@ type Recipient struct {
 //   - mention: every mentioned actor;
 //   - dm: every participant of a direct conversation except the author, so a person and their own agent ping each
 //     other (talking to your agent is a direct conversation with it);
-//   - reply: everyone who has already posted in the thread, so an answer reaches whoever asked.
+//   - reply: everyone who has already posted in the thread, so an answer reaches whoever asked;
+//   - follow: everyone who follows the thread or its channel (#295), for every message in it.
+//
+// Muting (#295) takes away dm, reply and follow, never ask and mention: whoever is asked or mentioned is needed. A
+// thread's own mode wins over its channel's (domain.Effective).
 //
 // Only the actor addressed gets an item: a message to a person never pings their agent, nor the other way round
 // (silent participant, ADR-0008). That holds because every rule names exact actor ids and never expands to units.
@@ -164,13 +171,23 @@ func Recipients(p Posted) []Recipient {
 	if p.Notice {
 		return out
 	}
+	unmuted := func(id, kind string) {
+		if Effective(p.ThreadModes, p.SpaceModes, id) != ModeMuted {
+			add(id, kind)
+		}
+	}
 	if p.Direct {
 		for _, id := range p.Participants {
-			add(id, KindDM)
+			unmuted(id, KindDM)
 		}
 	}
 	for _, id := range p.ThreadAuthors {
-		add(id, KindReply)
+		unmuted(id, KindReply)
+	}
+	for _, id := range Followers(p.ThreadModes, p.SpaceModes) {
+		if Effective(p.ThreadModes, p.SpaceModes, id) == ModeFollowing {
+			add(id, KindFollow)
+		}
 	}
 	return out
 }
@@ -266,11 +283,11 @@ type ReadItem struct {
 	MessageSeq int64
 }
 
-// ReadKinds are the kinds of item reading a thread completes. An ask is never one of them: it needs an answer or an
+// ReadKinds are the kinds of item reading a thread completes (a follow item too: reading what you follow is seeing it). An ask is never one of them: it needs an answer or an
 // explicit dismiss, so seeing it doesn't deal with it.
-var ReadKinds = []string{KindMention, KindDM, KindReply}
+var ReadKinds = []string{KindMention, KindDM, KindReply, KindFollow}
 
-// MarkThreadRead completes the actor's own open items of kind mention, dm and reply for messages in the thread
+// MarkThreadRead completes the actor's own open items of kind mention, dm, reply and follow for messages in the thread
 // posted at or before upToSeq. Items of other actors (an agent never clears its owner's items, nor the reverse,
 // ADR-0027), of other threads, of asks, of later messages and the ones that are done or dismissed stay as they are.
 func MarkThreadRead(items []ReadItem, actorID, threadID string, upToSeq int64) []kernel.Event {
@@ -283,4 +300,19 @@ func MarkThreadRead(items []ReadItem, actorID, threadID string, upToSeq int64) [
 		out = append(out, ItemDone{ItemID: it.ID, RecipientID: it.RecipientID})
 	}
 	return out
+}
+
+// Followers are the actors that have a following setting for the thread or its channel, sorted, so items come in a
+// stable order. Whether one still follows (a thread's mute wins over a channel's follow) is Effective's call.
+func Followers(thread, space map[string]string) []string {
+	var ids []string
+	for _, m := range []map[string]string{thread, space} {
+		for id, mode := range m {
+			if mode == ModeFollowing && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	slices.Sort(ids)
+	return ids
 }

@@ -14,6 +14,7 @@ import { KeyCaps } from "@/shared/ui/key-caps";
 import { List, ListHeading, ListRow, ListRowContent } from "@/shared/ui/list";
 import { Logo } from "@/shared/ui/logo";
 import { Menu } from "@/shared/ui/menu";
+import { NavSection } from "@/shared/ui/nav-section";
 import { Popover } from "@/shared/ui/popover";
 import { Select } from "@/shared/ui/select";
 import { SidePanel, SidePanelSection } from "@/shared/ui/side-panel";
@@ -402,6 +403,43 @@ export function WorkshopView() {
 							))}
 						</List>
 					</div>
+				</Section>
+
+				<Section id="ws-nav-section" title={translate("workshop.navSection")}>
+					<Specimen label={translate("workshop.state.default")}>
+						<div className="w-60 rounded-panel border border-line bg-panel p-2">
+							<NavSection
+								title={translate("workshop.sample.navTitle")}
+								foldLabel={translate("workshop.sample.navFold")}
+								folded={false}
+								onToggle={nothing}
+								action={
+									<Button variant="ghost" className="px-1.5 py-0.5 text-xs" onClick={nothing}>
+										{translate("workshop.sample.navAction")}
+									</Button>
+								}
+							>
+								<ul className="flex flex-col gap-0.5 px-2 text-sm">
+									<li>{translate("workshop.sample.navRowOne")}</li>
+									<li>{translate("workshop.sample.navRowTwo")}</li>
+								</ul>
+							</NavSection>
+						</div>
+					</Specimen>
+					<Specimen label={translate("workshop.state.folded")}>
+						<div className="w-60 rounded-panel border border-line bg-panel p-2">
+							<NavSection
+								title={translate("workshop.sample.navTitleFolded")}
+								foldLabel={translate("workshop.sample.navFoldFolded")}
+								folded
+								onToggle={nothing}
+							>
+								<ul className="px-2 text-sm">
+									<li>{translate("workshop.sample.navRowOne")}</li>
+								</ul>
+							</NavSection>
+						</div>
+					</Specimen>
 				</Section>
 
 				<Section id="ws-activity" title={translate("workshop.activity")}>

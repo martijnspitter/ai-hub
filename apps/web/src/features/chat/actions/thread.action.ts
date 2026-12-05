@@ -3,10 +3,10 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 import { ToggleThreadListCommand } from "../commands/toggle-thread-list.command";
 
 /**
- * While a thread is open: the chat publishes `closePath` (its space), `listScope` (its view scope) and where moving
- * through the thread list goes (`previousPath`, `nextPath`, `firstPath`, `lastPath`; absent at the ends), and its `threadId`
- * and `threadState` (`open`, `closed`, `archived`) for closing and reopening it (#287). Leaving a thread (`Esc`) is not
- * closing it: closing is the thread's state, and the hub decides who may.
+ * While a thread is open: the chat publishes `closePath` (its space, or the thread itself while its details panel is
+ * open, so `Esc` leaves the panel first), `panelPath` (the panel toggled), `listScope` (its view scope) and where moving
+ * through the thread list goes (`previousPath`, `nextPath`, `firstPath`, `lastPath`; absent at the ends). Leaving a
+ * thread (`Esc`) is not closing it: closing is the thread's state (#287, `thread.close` in the channels feature).
  */
 export const threadActions = [
 	defineAction({
@@ -44,6 +44,14 @@ export const threadActions = [
 		where: "thread",
 		keybinding: "shift+g",
 		command: ({ data }) => (data.lastPath ? NavigateCommand({ path: data.lastPath }) : null),
+	}),
+	// `panelPath` is the open thread with its details panel shown, or without it while it is shown (`?panel=thread`).
+	defineAction({
+		id: "thread.panel",
+		label: "actions.thread.panel",
+		where: "thread",
+		keybinding: "]",
+		command: ({ data }) => (data.panelPath ? NavigateCommand({ path: data.panelPath }) : null),
 	}),
 	defineAction({
 		id: "thread.toggleList",

@@ -4,7 +4,8 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 
 /**
  * While a list is on screen (#222): the list publishes `listScope` (the view scope that owns its selection), `listIds`
- * (its items in the order shown, comma separated) and, with an item selected, `openPath` (where `enter` goes). The
+ * (its items in the order shown, comma separated) and, with an item selected, `openPath` (where `enter` goes) and
+ * `previewPath` (where `space` goes: the item's details in the side panel, #232). The
  * item's own actions (`inbox.done`, `subAgent.stop`) apply to the selected item through their own contexts.
  */
 function move(how: "next" | "previous" | "first" | "last") {
@@ -53,5 +54,13 @@ export const listActions = [
 		where: "list",
 		keybinding: "enter",
 		command: ({ data }) => (data.openPath ? NavigateCommand({ path: data.openPath }) : null),
+	}),
+	// Only a list whose items have a side panel publishes `previewPath` (the agents directory).
+	defineAction({
+		id: "list.preview",
+		label: "actions.list.preview",
+		where: "list",
+		keybinding: "space",
+		command: ({ data }) => (data.previewPath ? NavigateCommand({ path: data.previewPath }) : null),
 	}),
 ];

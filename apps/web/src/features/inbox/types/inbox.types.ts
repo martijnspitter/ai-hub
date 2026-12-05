@@ -1,6 +1,6 @@
 import type { Message } from "@/features/channels";
 
-export type InboxItemKind = "mention" | "dm" | "reply" | "ask";
+export type InboxItemKind = "mention" | "dm" | "reply" | "ask" | "follow";
 export type AskKind = "text" | "choice" | "approve" | "wake";
 export type AskState = "open" | "answered" | "expired" | "cancelled";
 

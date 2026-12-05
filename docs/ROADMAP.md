@@ -149,10 +149,10 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   - "My agent" is your conversation with your agent, with **Sessions** nested under it (#281, done: `/sessions`, `/agent` redirects);
   - the sidebar holds direct conversations and channels, with no "All" pages (#282, done: the last 10 direct conversations and every channel you are in, "New" and "+" pickers, `/direct` and `/channels` redirect home);
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
-- **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
+- **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
-- **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).
+- **Mute and follow** channels and threads: server and CLI done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; the web part is #355); **accessibility checks** (#296); changing keybindings (#215).
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
 
@@ -176,7 +176,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   "Nothing open here · Close" line from `nothing_open`, the channel's "Archived" filter (`?archived=true`, the `channel.toggleArchived`
   action; `list_threads` with `archived=true`); archived threads leave channel lists, the thread list and the command centre's places,
   and Work in progress reads again on `thread.*` events (the server leaves them out);
-- pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links once threads and channels have a repo, #291);
+- pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
 - reactions (#300).

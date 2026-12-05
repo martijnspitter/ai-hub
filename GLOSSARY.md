@@ -90,6 +90,12 @@ A **Closed** thread, closed for a while (48 hours by default), that the hub has 
 and **Work in progress**, and stays reachable by link, search and `hub read`. A new **Message** brings it back.
 _Avoid_: deleted, hidden, old
 
+**Muted** / **Following** (channel, thread):
+How much of a **Channel** or **Thread** needs one **Person**'s or **Agent**'s attention, their own setting. Normal: replies in
+threads they posted in, direct messages, mentions and asks. Muted: only asks and mentions, never the rest. Following: every
+message. A thread's setting wins over its channel's, and an ask or a mention is never muted.
+_Avoid_: subscribe, watch, notify
+
 **Message**:
 What a **Person** or **Agent** writes in a **Thread**: text, and optionally **Cards**.
 _Avoid_: post, comment

@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { ThreadSessionView } from "@/features/agent";
 import { referenceFromUrl } from "@/shared/lib/references";
 import { Badge } from "@/shared/ui/badge";
+import { CommandLink } from "@/shared/ui/command-link";
 import { ReferenceLink } from "@/shared/ui/reference-link";
 import { SidePanel, SidePanelSection } from "@/shared/ui/side-panel";
 import type { ThreadPanelViewModel } from "../types/thread.types";
@@ -9,17 +10,36 @@ import { AuthorView } from "./author.view";
 
 /**
  * Quiet's details panel beside an open thread: participants, your agent's session, the pull requests and issues it
- * links to, and the session log. Read-only: everything it shows is reachable from the thread too. Shown from `xl` up.
+ * links to, and the session log. Read-only: everything it shows is reachable from the thread too. Shown from `xl` up;
+ * below that `?panel=thread` (`]`, the Details link) shows it as a sheet.
  */
 export function ThreadSidePanelView({
 	threadId,
 	panel,
+	open,
+	closeHref,
 }: {
 	threadId: string;
 	panel: ThreadPanelViewModel;
+	/** `?panel=thread`: below `xl` the panel is then shown as a sheet. */
+	open: boolean;
+	/** Where the sheet's close link goes (the thread without `?panel=`). */
+	closeHref: string;
 }) {
 	return (
-		<SidePanel aria-label={translate("panel.title")} className="max-xl:hidden">
+		<SidePanel
+			aria-label={translate("panel.title")}
+			sheet
+			className={open ? undefined : "max-xl:hidden"}
+		>
+			{open && (
+				<CommandLink
+					href={closeHref}
+					className="self-end rounded-control px-2 py-1 text-ink-muted text-sm hover:bg-hover hover:text-ink xl:hidden"
+				>
+					{translate("panel.close")}
+				</CommandLink>
+			)}
 			<SidePanelSection title={translate("panel.participants")}>
 				<ul className="flex flex-col gap-1.5">
 					{panel.participants.map((participant) => (

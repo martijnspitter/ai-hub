@@ -9,8 +9,9 @@ import { useUnreadThreadsRepository } from "@/features/inbox";
 import type { ThreadMoves } from "../types/thread.types";
 
 /**
- * An open thread tells the action system it is on screen (`Esc` closes it, `[` hides the list, `j`/`k`/`g g`/`G` move
- * through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287), where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
+ * An open thread tells the action system it is on screen (`Esc` leaves it, `[` hides the list, `]` shows the details panel,
+ * `j`/`k`/`g g`/`G` move through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287),
+ * where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
  * thread.
  *
  * An open thread also counts as read (#238) while you are looking at the app: your open mention, dm and reply items
@@ -21,6 +22,7 @@ import type { ThreadMoves } from "../types/thread.types";
 export function useThreadActions(
 	threadId: string,
 	closePath: string,
+	panelPath: string,
 	listScope: string,
 	moves: ThreadMoves,
 	state: string,
@@ -38,6 +40,7 @@ export function useThreadActions(
 			threadId,
 			threadState: state,
 			closePath,
+			panelPath,
 			listScope,
 			previousPath,
 			nextPath,
@@ -50,6 +53,7 @@ export function useThreadActions(
 		threadId,
 		state,
 		closePath,
+		panelPath,
 		listScope,
 		previousPath,
 		nextPath,

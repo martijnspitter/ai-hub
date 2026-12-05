@@ -128,3 +128,33 @@ test("the side panel lists the items a thread mentions, once each and never from
 	await expect(panel.getByText("Pull request", { exact: true })).toBeVisible();
 	await expect(panel.getByText("Pull request or issue", { exact: true })).toBeVisible();
 });
+
+test("a bare #12 links when the thread has a repo and stays text when it has none", async ({
+	page,
+}) => {
+	const root = message(
+		"msg_root",
+		"msg_root",
+		annasAgent,
+		"Fixed in #12, see also post in #dev.",
+		"2026-12-01T10:00:00Z",
+	);
+	const withRepo = { ...thread(root, 0, root.created_at), repo: "github.com/acme/web-app" };
+	await mockChannelThreads(page, dev, [withRepo]);
+	await mockThread(page, withRepo, [root]);
+	await mockThreadSessions(page, []);
+	await page.goto("/channels/dev/threads/msg_root");
+	const messages = page.getByRole("list", { name: "Messages" }).last();
+	await expect(messages.getByRole("link", { name: "acme/web-app#12" })).toHaveAttribute(
+		"href",
+		"https://github.com/acme/web-app/issues/12",
+	);
+	await expect(messages.getByRole("link", { name: "#12", exact: true })).toHaveCount(0);
+
+	// Without a repo: text, and #dev is still no item link.
+	const bare = thread(root, 0, root.created_at);
+	await mockThread(page, bare, [root]);
+	await page.goto("/channels/dev/threads/msg_root");
+	await expect(messages).toContainText("Fixed in #12, see also post in #dev.");
+	await expect(messages.getByRole("link", { name: /#12/ })).toHaveCount(0);
+});
