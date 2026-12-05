@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { eventsReceived, type HubEvent } from "@/core/store/events";
-import { signedOut } from "@/core/store/session";
+import { bootstrapReceived, type HubBootstrap, signedOut } from "@/core/store/session";
 import type { Message, ThreadSummary } from "../../types/channel.types";
 import {
 	archivedThreadsLoaded,
@@ -374,6 +374,80 @@ describe("threads slice", () => {
 			);
 
 			expect(selectArchivedThreadsInChannel({ threads: state }, "spc_dev")).toHaveLength(1);
+		});
+	});
+
+	describe("mute and follow (#295)", () => {
+		const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+		const asAnna = bootstrapReceived({
+			me: { acting_as: anna },
+			channels: [],
+			seq: 1,
+			inbox_pending: 0,
+		} as unknown as HubBootstrap);
+		const notifySet = (actorId: string, threadId: string, mode: string): HubEvent => {
+			seq++;
+			return {
+				seq,
+				id: `evt_${seq}`,
+				type: "thread.notify_set",
+				occurred_at: "2026-12-01T11:00:00Z",
+				actor: anna,
+				subject: `thread:${threadId}`,
+				payload: { actor_id: actorId, thread_id: threadId, mode },
+			};
+		};
+		const start = () => {
+			let state = threadsReducer(undefined, asAnna);
+			state = threadsReducer(state, loaded(summary("msg_1", 0, "2026-12-01T10:00:00Z")));
+			return state;
+		};
+
+		it("a thread follows what its own notify event says", () => {
+			let state = threadsReducer(
+				start(),
+				eventsReceived([notifySet("usr_anna", "msg_1", "following")]),
+			);
+			expect(selectThread({ threads: state }, "msg_1")?.notify).toBe("following");
+
+			state = threadsReducer(state, eventsReceived([notifySet("usr_anna", "msg_1", "muted")]));
+			expect(selectThread({ threads: state }, "msg_1")?.notify).toBe("muted");
+
+			state = threadsReducer(state, eventsReceived([notifySet("usr_anna", "msg_1", "normal")]));
+			expect(selectThread({ threads: state }, "msg_1")?.notify).toBe("normal");
+		});
+
+		it("your agent's setting is its own and changes nothing here", () => {
+			const state = threadsReducer(
+				start(),
+				eventsReceived([notifySet("agt_anna", "msg_1", "muted")]),
+			);
+			expect(selectThread({ threads: state }, "msg_1")?.notify).toBeUndefined();
+		});
+
+		it("a thread that is closed keeps its setting", () => {
+			let state = threadsReducer(
+				start(),
+				eventsReceived([notifySet("usr_anna", "msg_1", "muted")]),
+			);
+			state = threadsReducer(
+				state,
+				eventsReceived([
+					{
+						seq: 900,
+						id: "evt_900",
+						type: "thread.closed",
+						occurred_at: "2026-12-01T12:00:00Z",
+						actor: anna,
+						subject: "thread:msg_1",
+						payload: { thread_id: "msg_1", space_id: "spc_dev", reason: "manual" },
+					},
+				]),
+			);
+			expect(selectThread({ threads: state }, "msg_1")).toMatchObject({
+				state: "closed",
+				notify: "muted",
+			});
 		});
 	});
 });

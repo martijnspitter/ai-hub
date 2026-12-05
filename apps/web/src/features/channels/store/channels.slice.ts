@@ -1,13 +1,21 @@
 import { createEntityAdapter, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
-import type {
-	Channel,
-	ChannelCreatedPayload,
-	ChannelRepoSetPayload,
-	MemberChangedPayload,
+import {
+	type Channel,
+	type ChannelCreatedPayload,
+	type ChannelRepoSetPayload,
+	type MemberChangedPayload,
+	type SpaceNotifySetPayload,
+	toNotifyMode,
 } from "../types/channel.types";
-import { CHANNEL_CREATED, CHANNEL_REPO_SET, MEMBER_JOINED, MEMBER_LEFT } from "./channel-events";
+import {
+	CHANNEL_CREATED,
+	CHANNEL_REPO_SET,
+	MEMBER_JOINED,
+	MEMBER_LEFT,
+	SPACE_NOTIFY_SET,
+} from "./channel-events";
 import { channelsLoaded, channelThreadsLoaded } from "./snapshots";
 
 const channels = createEntityAdapter<Channel>({
@@ -26,13 +34,14 @@ const channelsSlice = createSlice({
 				state.meId = action.payload.me.acting_as.id;
 				channels.upsertMany(
 					state,
-					action.payload.channels.map(({ id, name, topic, member_count, repo }) => ({
+					action.payload.channels.map(({ id, name, topic, member_count, repo, notify }) => ({
 						id,
 						name,
 						topic,
 						isMember: true,
 						memberCount: member_count,
 						...(repo ? { repo } : {}),
+						...(notify ? { notify: toNotifyMode(notify) } : {}),
 					})),
 				);
 			})
@@ -63,6 +72,15 @@ const channelsSlice = createSlice({
 							channels.setOne(state, {
 								...rest,
 								...(event.payload.repo ? { repo: event.payload.repo } : {}),
+							});
+						}
+					} else if (isEventOfType<SpaceNotifySetPayload>(event, SPACE_NOTIFY_SET)) {
+						// Your own setting only: the stream may carry your agent's, which is separate (ADR-0027).
+						const { space_id, actor_id, mode } = event.payload;
+						if (actor_id === state.meId && state.entities[space_id]) {
+							channels.updateOne(state, {
+								id: space_id,
+								changes: { notify: toNotifyMode(mode) },
 							});
 						}
 					} else if (

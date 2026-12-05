@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { channelNavEntries, directNavEntries } from "../nav-entries.mapper";
+import { channelNavEntries, directNavEntries, unreadMarker } from "../nav-entries.mapper";
 
 const conversations = (count: number, unread: Record<string, number> = {}) =>
 	Array.from({ length: count }, (_, index) => ({
@@ -44,5 +44,15 @@ describe("channelNavEntries", () => {
 
 		expect(ids(channelNavEntries(entries, []))).toEqual(["a", "b", "c"]);
 		expect(ids(channelNavEntries(entries, ["c"]))).toEqual(["c", "a", "b"]);
+	});
+});
+
+describe("unreadMarker", () => {
+	it("shows the count of a channel that is not muted", () => {
+		expect(unreadMarker(3, false, true)).toEqual({ count: 3, dot: false });
+	});
+	it("shows no count for a muted channel, only a dot while something needs you", () => {
+		expect(unreadMarker(3, true, false)).toEqual({ count: 0, dot: false });
+		expect(unreadMarker(3, true, true)).toEqual({ count: 0, dot: true });
 	});
 });

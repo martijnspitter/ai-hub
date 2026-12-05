@@ -42,3 +42,16 @@ export function channelNavEntries<T extends NavCandidate>(
 ): T[] {
 	return starredFirst(entries, starred);
 }
+
+/**
+ * What a sidebar row shows for its open inbox items (#295): the count, or for a muted channel no count at all and a dot
+ * while something there needs you (a mention or an ask; the hub never mutes those). Items that arrived before it was
+ * muted stay in the inbox but add no count.
+ */
+export function unreadMarker(
+	unread: number,
+	muted: boolean,
+	needsYou: boolean,
+): { readonly count: number; readonly dot: boolean } {
+	return muted ? { count: 0, dot: needsYou } : { count: unread, dot: false };
+}

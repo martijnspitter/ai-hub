@@ -202,4 +202,24 @@ describe("channels slice", () => {
 		state = channelsReducer(state, eventsReceived([repoSet()]));
 		expect(selectChannelByName({ channels: state }, "web")?.repo).toBeUndefined();
 	});
+
+	it("a channel's mute and follow setting comes with the bootstrap and changes with your own events", () => {
+		const notify = (actorId: string, mode: string) =>
+			event("space.notify_set", { actor_id: actorId, space_id: "spc_dev", mode });
+		const seeded = channelsReducer(
+			undefined,
+			bootstrapReceived({
+				...bootstrap,
+				channels: [{ ...bootstrap.channels[0], notify: "muted" }] as HubBootstrap["channels"],
+			}),
+		);
+		expect(selectChannels({ channels: seeded })[0]?.notify).toBe("muted");
+
+		const followed = channelsReducer(seeded, eventsReceived([notify("usr_anna", "following")]));
+		expect(selectChannels({ channels: followed })[0]?.notify).toBe("following");
+
+		// Your agent's setting is separate (ADR-0027).
+		const agents = channelsReducer(followed, eventsReceived([notify("agt_anna", "muted")]));
+		expect(selectChannels({ channels: agents })[0]?.notify).toBe("following");
+	});
 });

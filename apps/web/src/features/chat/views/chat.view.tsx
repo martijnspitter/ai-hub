@@ -11,6 +11,7 @@ import { useChat } from "../use-cases/use-chat.use-case";
 import { ChannelActionsView } from "./channel-actions.view";
 import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
+import { NotifyMenuView } from "./notify-menu.view";
 import { PendingMessageView } from "./pending-message.view";
 import { SpaceLinkView } from "./space-link.view";
 import { SpaceStarView } from "./space-star.view";
@@ -51,6 +52,7 @@ export function ChatView({
 					listScope={viewModel.thread.listScope}
 					moves={viewModel.thread.moves}
 					state={viewModel.thread.state}
+					notify={viewModel.thread.notify.mode}
 				/>
 				{!viewModel.thread.listHidden && (
 					<ThreadListView
@@ -74,6 +76,8 @@ export function ChatView({
 					onToggleList={handlers.onToggleThreadList}
 					onClose={handlers.onCloseThread}
 					onReopen={handlers.onReopenThread}
+					onToggleMute={handlers.onToggleThreadMute}
+					onToggleFollow={handlers.onToggleThreadFollow}
 				/>
 				<ThreadSidePanelView
 					threadId={viewModel.thread.id}
@@ -92,6 +96,13 @@ export function ChatView({
 					{space.kind !== "self" && viewModel.spaceId && (
 						<SpaceStarView spaceId={viewModel.spaceId} label={viewModel.title} />
 					)}
+					{viewModel.channelNotify && (
+						<NotifyMenuView
+							notify={viewModel.channelNotify}
+							onToggleMute={handlers.onToggleChannelMute}
+							onToggleFollow={handlers.onToggleChannelFollow}
+						/>
+					)}
 					{viewModel.agents.map((agent) => (
 						<AgentPresenceView key={agent.id} agentId={agent.id} name={agent.name} />
 					))}
@@ -99,7 +110,12 @@ export function ChatView({
 				{viewModel.subtitle && <p className="text-ink-muted text-sm">{viewModel.subtitle}</p>}
 				{space.kind === "channel" && (
 					<div className="flex items-center gap-4">
-						<ChannelActionsView channel={space.channel} archived={viewModel.archived} />
+						<ChannelActionsView
+							channel={space.channel}
+							archived={viewModel.archived}
+							channelId={viewModel.channelId}
+							channelNotify={viewModel.channelNotifyMode}
+						/>
 						<CommandLink
 							href={paths.channelTasks(space.channel)}
 							className="text-accent-strong text-sm hover:underline"

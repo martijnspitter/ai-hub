@@ -4,6 +4,7 @@ import { Badge } from "@/shared/ui/badge";
 import { Icon } from "@/shared/ui/icon";
 import { NavSection } from "@/shared/ui/nav-section";
 import { type NavEntryViewModel, useChatNav } from "../use-cases/use-chat-nav.use-case";
+import { NotifyMenuView } from "./notify-menu.view";
 import { SpaceLinkView } from "./space-link.view";
 
 const entryClass =
@@ -12,21 +13,33 @@ const active = "bg-selected font-medium text-ink";
 const actionClass =
 	"rounded-control px-1 font-medium text-accent-strong text-sm hover:underline focus-visible:outline-2 focus-visible:outline-focus";
 
-const labelClass = (unread: number) =>
-	unread > 0 ? "truncate font-semibold text-ink" : "truncate";
+const labelClass = (entry: NavEntryViewModel) =>
+	entry.unread > 0 ? "truncate font-semibold text-ink" : "truncate";
 
 function Row({
 	entry,
 	children,
 	onToggleStar,
+	onToggleMute,
+	onToggleFollow,
 }: {
 	entry: NavEntryViewModel;
 	children: ReactNode;
 	onToggleStar: (spaceId: string) => void;
+	onToggleMute?: (spaceId: string, notify: string) => void;
+	onToggleFollow?: (spaceId: string, notify: string) => void;
 }) {
 	return (
 		<li className="group flex items-center">
 			{children}
+			{entry.notify && onToggleMute && onToggleFollow && (
+				<NotifyMenuView
+					notify={entry.notify}
+					onToggleMute={() => onToggleMute(entry.spaceId, entry.notifyMode)}
+					onToggleFollow={() => onToggleFollow(entry.spaceId, entry.notifyMode)}
+					revealOnHover={!entry.notifyMark}
+				/>
+			)}
 			<button
 				type="button"
 				aria-label={entry.starLabel}
@@ -44,7 +57,17 @@ function Row({
 	);
 }
 
-function Unread({ count }: { count: number }) {
+function Unread({ count, dot }: { count: number; dot: boolean }) {
+	if (dot) {
+		return (
+			<span
+				role="img"
+				aria-label={translate("chat.mentioned")}
+				title={translate("chat.mentioned")}
+				className="size-2 shrink-0 rounded-full bg-accent"
+			/>
+		);
+	}
 	return count > 0 ? (
 		<Badge tone="accent" aria-label={translate("chat.unread", { count })}>
 			{count}
@@ -85,8 +108,8 @@ export function ChatNavView() {
 								className={entryClass}
 								activeClassName={active}
 							>
-								<span className={labelClass(conversation.unread)}>{conversation.label}</span>
-								<Unread count={conversation.unread} />
+								<span className={labelClass(conversation)}>{conversation.label}</span>
+								<Unread count={conversation.unread} dot={conversation.dot} />
 							</SpaceLinkView>
 						</Row>
 					))}
@@ -110,14 +133,20 @@ export function ChatNavView() {
 			>
 				<ul className="flex flex-col gap-0.5">
 					{viewModel.channels.entries.map((channel) => (
-						<Row key={channel.spaceId} entry={channel} onToggleStar={handlers.onToggleStar}>
+						<Row
+							key={channel.spaceId}
+							entry={channel}
+							onToggleStar={handlers.onToggleStar}
+							onToggleMute={handlers.onToggleMute}
+							onToggleFollow={handlers.onToggleFollow}
+						>
 							<SpaceLinkView
 								link={{ kind: "channel", channel: channel.name }}
 								className={entryClass}
 								activeClassName={active}
 							>
-								<span className={labelClass(channel.unread)}>{channel.label}</span>
-								<Unread count={channel.unread} />
+								<span className={labelClass(channel)}>{channel.label}</span>
+								<Unread count={channel.unread} dot={channel.dot} />
 							</SpaceLinkView>
 						</Row>
 					))}
