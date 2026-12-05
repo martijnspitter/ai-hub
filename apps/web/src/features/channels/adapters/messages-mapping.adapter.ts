@@ -7,7 +7,13 @@ type ApiThread = components["schemas"]["Thread"];
 type ApiMessage = components["schemas"]["Message"];
 
 export function toChannel(channel: ApiChannel): Channel {
-	return { id: channel.id, name: channel.name, topic: channel.topic };
+	return {
+		id: channel.id,
+		name: channel.name,
+		topic: channel.topic,
+		isMember: channel.is_member,
+		memberCount: channel.member_count,
+	};
 }
 
 export function toThread(thread: ApiThread): ThreadSummary {

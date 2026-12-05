@@ -12,7 +12,7 @@ import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
 import { ChatServiceToken } from "../services/chat.service";
 import { conversationLabel } from "../services/conversation-label.mapper";
-import { visibleNavEntries } from "../services/nav-entries.mapper";
+import { channelNavEntries, directNavEntries } from "../services/nav-entries.mapper";
 
 export interface NavEntryViewModel {
 	/** The space id (`spc_…`). */
@@ -26,9 +26,10 @@ export interface NavEntryViewModel {
 }
 
 /**
- * The sidebar's conversations (docs/design/05, variant A with C's rule): your direct conversations and the channels,
- * each showing only what is starred or unread (and the open one), with the rest behind "All …". Stars and folds are
- * kept per browser. Opening one only navigates: items clear when their thread is opened (#238) or by hand.
+ * The sidebar holds your conversations (docs/design/05 §6, #282): the 10 most recent direct conversations (older
+ * unread ones too) and every channel you are a member of, starred ones pinned first in each. "New" and "+" open the
+ * pickers. Stars and folds are kept per browser. Opening one only navigates: items clear when their thread is opened
+ * (#238) or by hand.
  */
 export function useChatNav() {
 	const service = useInjected(ChatServiceToken);
@@ -39,7 +40,7 @@ export function useChatNav() {
 	const channels = useChatChannelsRepository();
 	const unread = useUnreadRepository();
 	const prefs = useSidebarPrefsRepository();
-	const { channel: openChannel, conversationId } = useParams({ strict: false });
+	const { conversationId } = useParams({ strict: false });
 
 	useEffect(() => {
 		void service.loadChannels();
@@ -70,27 +71,28 @@ export function useChatNav() {
 	const direct = conversations
 		.filter((conversation) => conversation.id !== self?.id)
 		.map((conversation) => entry(conversation.id, conversationLabel(conversation, actors, me)));
-	const channelEntries = channels.map((channel) => ({
-		...entry(channel.id, translate("channels.name", { name: channel.name })),
-		name: channel.name,
-	}));
-	const openChannelId = channels.find((channel) => channel.name === openChannel)?.id ?? null;
+	const channelEntries = channels
+		.filter((channel) => channel.isMember)
+		.map((channel) => ({
+			...entry(channel.id, translate("channels.name", { name: channel.name })),
+			name: channel.name,
+		}));
 	return {
 		viewModel: {
 			direct: {
-				entries: visibleNavEntries(direct, prefs.starred, conversationId ?? null),
-				total: direct.length,
+				entries: directNavEntries(direct, prefs.starred, conversationId ?? null),
 				folded: prefs.folded.includes("direct"),
 			},
 			channels: {
-				entries: visibleNavEntries(channelEntries, prefs.starred, openChannelId),
-				total: channelEntries.length,
+				entries: channelNavEntries(channelEntries, prefs.starred),
 				folded: prefs.folded.includes("channels"),
 			},
 		},
 		handlers: {
 			onToggleStar: (spaceId: string) =>
 				void actions.runById("sidebar.toggleStar", contextOf({ spaceId })),
+			onOpenDirectPicker: () => void actions.runById("picker.direct", contextOf({})),
+			onOpenChannelsPicker: () => void actions.runById("picker.channels", contextOf({})),
 			onToggleSection: (section: string) =>
 				void actions.runById("sidebar.toggleSection", contextOf({ section })),
 		},

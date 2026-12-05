@@ -21,7 +21,7 @@ export function hitPath(hit: SearchHit, selfId: string | null): string {
 		case "channel":
 			return space.name
 				? paths.atMessage(paths.channelThread(space.name, threadId), messageId)
-				: paths.channels;
+				: paths.work;
 		case "direct":
 			return paths.atMessage(
 				space.id === selfId

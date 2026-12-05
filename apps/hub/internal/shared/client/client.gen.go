@@ -5201,9 +5201,10 @@ type ClientInterface interface {
 	//
 	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
-	// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
-	// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
-	// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
 	//
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -7138,9 +7139,10 @@ type ClientInterface interface {
 //
 // Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 // (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
-// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
-// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
-// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
 //
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 // `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -18768,9 +18770,10 @@ type ClientWithResponsesInterface interface {
 	//
 	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
-	// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
-	// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
-	// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+	// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+	// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+	// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+	// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
 	//
 	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
@@ -26504,9 +26507,10 @@ func (r GetWorkStatusResponse) ContentType() string {
 //
 // Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
 // (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
-// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
-// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
-// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+// `token.issued` and `token.revoked` (every person, agent, runner and session token minted or ended: ids, kind,
+// owner, agent, runner, session, scope and expiry, never the token; runner and session tokens are short-lived,
+// so they are frequent), `session.token_issued` (the turn's details for a session token), `wake.grant_created`
+// and `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`.
 //
 // Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
 // `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.

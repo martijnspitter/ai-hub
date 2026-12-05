@@ -49,7 +49,7 @@ func TestAdminAudit(t *testing.T) {
 	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
 		t.Fatalf("login: %s", errOut)
 	}
-	if code, out, _ := run(t, "admin", "audit"); code != ExitOK || strings.TrimSpace(out) != "No audit entries." {
+	if code, out, _ := run(t, "admin", "audit", "--type", "user.role_changed"); code != ExitOK || strings.TrimSpace(out) != "No audit entries." {
 		t.Fatalf("an empty audit log: %d %q", code, out)
 	}
 	if code, _, errOut := run(t, "login", "--email", "bob@acme.test", "--name", "Bob"); code != ExitOK {
@@ -62,7 +62,11 @@ func TestAdminAudit(t *testing.T) {
 		t.Fatalf("admin role: %s", errOut)
 	}
 
-	code, out, errOut := run(t, "admin", "audit")
+	// Signing in mints tokens (#334): `hub admin audit --type token.issued` lists them.
+	if code, out, _ := run(t, "admin", "audit", "--type", "token.issued"); code != ExitOK || strings.Count(out, "token.issued") < 2 || strings.Contains(out, "hubt_") {
+		t.Fatalf("hub admin audit --type token.issued: %d %q", code, out)
+	}
+	code, out, errOut := run(t, "admin", "audit", "--type", "user.role_changed")
 	lines := strings.Split(strings.TrimSpace(out), "\n")
 	if code != ExitOK || len(lines) != 2 || !strings.HasPrefix(lines[0], "WHEN") ||
 		!strings.Contains(lines[1], "user.role_changed") || !strings.Contains(lines[1], "@anna") || !strings.Contains(lines[1], "role=admin") {

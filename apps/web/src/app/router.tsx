@@ -3,8 +3,7 @@ import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/
 import { lazy } from "react";
 import { CodeCopyProvider, NavigationProvider } from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
-import { ChannelListView } from "@/features/channels";
-import { ChatView, NewConversationView } from "@/features/chat";
+import { ChatView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
@@ -54,11 +53,13 @@ const meThreadRoute = createRoute({
 	},
 });
 
-// Start a direct conversation.
+// The sidebar holds the direct conversations and "New" opens a picker (#282): there is no list page, the path leads home.
 const directRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/direct",
-	component: NewConversationView,
+	beforeLoad: () => {
+		throw redirect({ href: "/", replace: true });
+	},
 });
 
 const conversationRoute = createRoute({
@@ -90,10 +91,13 @@ const conversationThreadRoute = createRoute({
 	},
 });
 
+// Same for channels: the sidebar lists yours and "+" browses, joins and creates (#282); the old list leads home.
 const channelsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/channels",
-	component: ChannelListView,
+	beforeLoad: () => {
+		throw redirect({ href: "/", replace: true });
+	},
 });
 
 const channelRoute = createRoute({

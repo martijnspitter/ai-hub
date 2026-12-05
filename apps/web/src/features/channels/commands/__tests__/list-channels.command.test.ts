@@ -12,6 +12,8 @@ function run(listChannels: IChannelsAdapter["listChannels"]) {
 	const adapter: IChannelsAdapter = {
 		listChannels,
 		listThreads: unused,
+		joinChannel: unused,
+		createChannel: unused,
 		listOlderThreads: unused,
 		getThread: unused,
 	};
@@ -27,7 +29,7 @@ describe("ListChannelsCommand handler", () => {
 	});
 
 	it("dispatches the channels exactly once", async () => {
-		const channels = [{ id: "spc_dev", name: "dev", topic: "" }];
+		const channels = [{ id: "spc_dev", name: "dev", topic: "", isMember: true, memberCount: 1 }];
 		const { result, dispatched } = run(async () => channels);
 
 		await result;

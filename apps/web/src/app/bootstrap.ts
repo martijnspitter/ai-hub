@@ -15,6 +15,7 @@ import {
 	SidebarPrefsAdapterToken,
 } from "@/core/adapters/sidebar-prefs.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import { ChangePickerCommand, changePickerHandler } from "@/core/commands/change-picker.command";
 import {
 	ChangeSelectionCommand,
 	changeSelectionHandler,
@@ -177,6 +178,7 @@ export function bootstrapApp() {
 		.register(EndViewScopeCommand, endViewScopeHandler)
 		.register(PublishActionContextCommand, publishActionContextHandler)
 		.register(ChangeSelectionCommand, changeSelectionHandler)
+		.register(ChangePickerCommand, changePickerHandler)
 		.register(
 			LoadSidebarPrefsCommand,
 			createLoadSidebarPrefsHandler(container.resolve(SidebarPrefsAdapterToken)),

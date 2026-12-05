@@ -40,7 +40,7 @@ const thread = (id: string, channelId: string, body: string): ThreadSummary => (
 
 describe("toPlaces", () => {
 	const places = toPlaces({
-		channels: [{ id: "chn_dev", name: "dev", topic: "Building" }],
+		channels: [{ id: "chn_dev", name: "dev", topic: "Building", isMember: true, memberCount: 1 }],
 		conversations: [self, withBob],
 		self,
 		actors: { usr_anna: anna, agt_anna: annaAgent, usr_bob: bob },

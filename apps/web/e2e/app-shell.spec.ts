@@ -38,17 +38,8 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 
 test("navigating between levels", async ({ page }) => {
 	await page.goto("/me");
-	const conversations = page.getByRole("navigation", { name: "Conversations" });
-
-	await conversations.getByRole("link", { name: "New conversation" }).click();
-	await expect(page).toHaveURL(/\/direct$/);
-	await expect(page.getByRole("heading", { level: 1, name: "Direct conversations" })).toBeVisible();
-
 	await page.goto("/teams");
 	await expect(page.getByText("This level arrives in a later slice.")).toBeVisible();
-
-	await conversations.getByRole("link", { name: /All channels/ }).click();
-	await expect(page.getByRole("heading", { level: 1, name: "Channels" })).toBeVisible();
 
 	await page.getByRole("link", { name: "Inbox" }).click();
 	await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();

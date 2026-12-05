@@ -28,14 +28,14 @@ test("without a session the app asks to sign in, and dev login opens it", async 
 	});
 	const streamRequest = page.waitForRequest("**/v1/events*");
 
-	await page.goto("/channels");
+	await page.goto("/inbox");
 	await expect(loginForm(page)).toContainText("sign in with any email, no password needed");
 	await loginForm(page).getByLabel("Email").fill("anna@acme.test");
 	await loginForm(page).getByLabel("Display name").fill("Anna");
 	await loginForm(page).getByRole("button", { name: "Sign in" }).click();
 
-	await expect(page.getByRole("heading", { level: 1, name: "Channels" })).toBeVisible();
-	await expect(page).toHaveURL(/\/channels$/);
+	await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+	await expect(page).toHaveURL(/\/inbox$/);
 	const account = page.getByRole("region", { name: "Account" });
 	await expect(account).toContainText("Anna");
 	await expect(account).toContainText("@anna");
