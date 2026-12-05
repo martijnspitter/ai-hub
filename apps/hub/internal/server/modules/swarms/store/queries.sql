@@ -51,3 +51,9 @@ SELECT * FROM swarm_settings WHERE agent_id = $1 FOR UPDATE;
 SELECT s.thread_id FROM swarm_sub_agents s JOIN swarms w ON w.id = s.swarm_id
 WHERE w.agent_id = $1 AND w.thread_id = $2
 ORDER BY s.created_at;
+
+-- name: SubAgentOfThread :one
+-- The sub-agent of an agent's swarm whose brief is this thread, if any (ADR-0034: a session on a brief thread is a sub-agent's).
+SELECT s.swarm_id, s.number, s.state, s.runner_id, w.state AS swarm_state
+FROM swarm_sub_agents s JOIN swarms w ON w.id = s.swarm_id
+WHERE w.agent_id = $1 AND s.thread_id = $2;

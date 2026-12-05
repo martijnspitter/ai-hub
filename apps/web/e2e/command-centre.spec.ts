@@ -88,7 +88,8 @@ test("the command centre finds places: a channel, a thread, an agent", async ({ 
 	await page.keyboard.type("ops");
 	await expect(palette(page).getByRole("option", { name: /#ops/ })).toBeVisible();
 	await page.screenshot({ path: screenshotPath("213-command-centre-search.png") });
-	await page.keyboard.press("Enter");
+	// "Open settings" fuzzy-matches "ops" too, so pick the channel instead of running the best match.
+	await palette(page).getByRole("option", { name: /#ops/ }).click();
 	await expect(page).toHaveURL(/\/channels\/ops$/);
 });
 

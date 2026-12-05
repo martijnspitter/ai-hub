@@ -1,8 +1,12 @@
 package auth
 
 import (
+	"context"
 	"fmt"
 	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
@@ -48,6 +52,8 @@ type Session struct {
 	Scope     SessionScope
 	ThreadID  string // the session's thread (a root message id); a brief token's brief thread
 	TriggerID string // who triggered the turn (the author of the waking message, or who handed off): thread tokens only
+	SessionID string // the thread session the token is bound to; empty for a sub-agent's token and for test fixtures
+	Mode      string // the session's mode, copied at mint (talk or work)
 
 	// Threads are the threads the token may write in and whose inbox items it sees: its own thread, and for a
 	// `thread` token the brief threads of the swarms started from it. The scope check fills it in for each request,
@@ -79,4 +85,68 @@ func ErrTokenScope(s *Session, what string) error {
 		hint = fmt.Sprintf("This session token is limited to thread %s (and what that thread started). Ask your owner to do this, or hand it off through your thread.", s.ThreadID)
 	}
 	return kernel.Forbidden("token_scope", "this session token can't "+what, hint)
+}
+
+// SessionRef names what a session token is bound to, and so what keeps it alive: a held thread session (and for a
+// sub-agent's, a sub-agent that still runs).
+type SessionRef struct {
+	AgentID   string
+	SessionID string
+}
+
+// SessionLiveness says whether what a session token is bound to still exists: a thread session someone holds (and, for
+// a sub-agent's, a sub-agent that runs). The sessions and swarms modules implement it (ADR-0034 decision 8); the identity module asks it
+// on every request with such a token, so release, stop, an expired hold and the end of a sub-agent end the token.
+type SessionLiveness func(ctx context.Context, ref SessionRef) (bool, error)
+
+// SessionTokenSpec is what the hub decided about a session token it mints; the identity module stores it, hashed.
+type SessionTokenSpec struct {
+	UserID    string // the agent's owner
+	AgentID   string
+	RunnerID  string // the runner that minted it: revoking the runner ends the token
+	Ref       SessionRef
+	Scope     SessionScope
+	Mode      string
+	ThreadID  string
+	TriggerID string // thread tokens: who triggered the turn
+	Name      string
+	TTL       time.Duration
+}
+
+// IssuedSessionToken is a freshly minted token: the secret is shown once and never stored.
+type IssuedSessionToken struct {
+	Token     string
+	ID        string
+	ExpiresAt time.Time
+}
+
+// PreviousSessionToken is the latest token minted for a session (alive or not): a re-mint never widens it.
+type PreviousSessionToken struct {
+	Scope     SessionScope
+	ThreadID  string
+	TriggerID string
+}
+
+// SessionTokens is what the sessions module needs of the identity module's token store (ADR-0015: modules depend on
+// interfaces, not on each other's tables).
+type SessionTokens interface {
+	// IssueSessionToken ends the tokens the session already has and stores a new one, in the command's transaction.
+	IssueSessionToken(ctx context.Context, tx pgx.Tx, spec SessionTokenSpec) (IssuedSessionToken, error)
+	// LatestSessionToken is the latest token minted for the session, or nil.
+	LatestSessionToken(ctx context.Context, ref SessionRef) (*PreviousSessionToken, error)
+}
+
+// SessionTrigger is what triggered the agent's latest approved turn in a thread, from the hub's wake and handoff
+// records (ADR-0034 decision 1).
+type SessionTrigger struct {
+	Found     bool
+	ItemID    string   // the inbox item the wake was for
+	ActorID   string   // who triggered it: the author of the waking message, or who handed off
+	Modes     []string // the modes the wake was approved for: "talk", "work"
+	HandoffID string   // set when the turn is a handoff's work
+}
+
+// SessionTriggers reads the trigger of a thread's latest approved turn. The asks module implements it.
+type SessionTriggers interface {
+	SessionTrigger(ctx context.Context, agentID, threadID string) (SessionTrigger, error)
 }

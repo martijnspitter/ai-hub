@@ -9,6 +9,7 @@ import {
 	EventStreamAdapterToken,
 } from "@/core/adapters/event-stream.adapter";
 import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
+import { createReloadAdapter } from "@/core/adapters/reload.adapter";
 import {
 	createSidebarPrefsAdapter,
 	SidebarPrefsAdapterToken,
@@ -26,6 +27,7 @@ import {
 	PublishActionContextCommand,
 	publishActionContextHandler,
 } from "@/core/commands/publish-action-context.command";
+import { createReloadAppHandler, ReloadAppCommand } from "@/core/commands/reload-app.command";
 import { SettleRequestCommand, settleRequestHandler } from "@/core/commands/settle-request.command";
 import {
 	createLoadSidebarPrefsHandler,
@@ -67,7 +69,14 @@ import {
 import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
-import { clipboardActions, listActions, navigationActions, sidebarActions } from "@/features/shell";
+import { registerSettingsFeature, settingsActions } from "@/features/settings";
+import {
+	appActions,
+	clipboardActions,
+	listActions,
+	navigationActions,
+	sidebarActions,
+} from "@/features/shell";
 import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
@@ -87,6 +96,7 @@ export function bootstrapApp() {
 	startAppViewAdapter(store.dispatch);
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
+		...appActions,
 		...navigationActions,
 		...sidebarActions,
 		...clipboardActions,
@@ -100,6 +110,7 @@ export function bootstrapApp() {
 		...notificationsActions,
 		...themeActions,
 		...accountActions,
+		...settingsActions,
 		...noticeActions,
 		...inboxActions,
 		...commandCentreActions,
@@ -173,6 +184,7 @@ export function bootstrapApp() {
 			createToggleSectionHandler(container.resolve(SidebarPrefsAdapterToken)),
 		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
+		.register(ReloadAppCommand, createReloadAppHandler(createReloadAdapter()))
 		.register(
 			NavigateCommand,
 			createNavigateHandler((path) => void router.navigate({ href: path })),
@@ -193,6 +205,11 @@ export function bootstrapApp() {
 	registerWorkFeature(container, bus);
 	registerOnboardingFeature(container, bus);
 	registerThemeFeature(container, bus);
+	registerSettingsFeature(
+		bus,
+		(path) => void router.navigate({ href: path }),
+		() => router.state.location.href,
+	);
 	registerCommandCentreFeature(container, bus, registry);
 	// A clicked notification opens its thread like any link does: through the nav.open action.
 	const actions = container.resolve(ActionServiceToken);

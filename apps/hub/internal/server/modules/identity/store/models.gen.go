@@ -36,6 +36,8 @@ type ApiToken struct {
 	Scope          *string
 	ThreadID       *string
 	TriggerActorID *string
+	SessionID      *string
+	Mode           *string
 }
 
 type DeviceLogin struct {

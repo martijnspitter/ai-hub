@@ -62,6 +62,59 @@ func (q *Queries) ActiveGrantsOf(ctx context.Context, arg ActiveGrantsOfParams) 
 	return items, nil
 }
 
+const approvedWakesOfThread = `-- name: ApprovedWakesOfThread :many
+SELECT w.id, w.item_id, w.mode, w.message_id, w.trigger_author_id, a.answer AS ask_answer
+FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
+WHERE w.agent_id = $1 AND w.thread_id = $2
+  AND (w.decision = 'auto'
+       OR (w.decision = 'ask_owner' AND a.state = 'answered' AND a.answer IN ('approve', 'approve_talk', 'approve_thread')))
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT 20
+`
+
+type ApprovedWakesOfThreadParams struct {
+	AgentID  string
+	ThreadID string
+}
+
+type ApprovedWakesOfThreadRow struct {
+	ID              string
+	ItemID          string
+	Mode            string
+	MessageID       string
+	TriggerAuthorID string
+	AskAnswer       *string
+}
+
+// The agent's wake requests in a thread that came to "approved" (WakeStateOf: auto, or a wake ask the owner approved),
+// newest first, with the wake ask's answer: the hub's own record of what triggered the agent's turns there (ADR-0034).
+func (q *Queries) ApprovedWakesOfThread(ctx context.Context, arg ApprovedWakesOfThreadParams) ([]ApprovedWakesOfThreadRow, error) {
+	rows, err := q.db.Query(ctx, approvedWakesOfThread, arg.AgentID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ApprovedWakesOfThreadRow
+	for rows.Next() {
+		var i ApprovedWakesOfThreadRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ItemID,
+			&i.Mode,
+			&i.MessageID,
+			&i.TriggerAuthorID,
+			&i.AskAnswer,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const askByID = `-- name: AskByID :one
 SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE id = $1
 `

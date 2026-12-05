@@ -2,3 +2,4 @@
 export { registerServerInfoFeature } from "./server-info.feature";
 export { type ServerInfoRootState, serverInfoReducer } from "./store/server-info.slice";
 export { ServerInfoView } from "./views/server-info.view";
+export { VersionNoticeView } from "./views/version-notice.view";

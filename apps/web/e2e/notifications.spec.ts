@@ -82,6 +82,17 @@ async function fakeNotifications(page: Page, initial: Permission, fake: FakeNoti
 
 const shown = (page: Page) => page.evaluate("globalThis.shown");
 const toggle = (page: Page) => page.getByRole("region", { name: "Notifications" });
+// The opt-in lives in Settings → Notifications (#283): `g n` opens it, `Esc` goes back to the page you were on.
+const openSettings = async (page: Page) => {
+	await expect(page.getByRole("navigation", { name: "Levels" })).toBeVisible();
+	await page.keyboard.press("g");
+	await page.keyboard.press("n");
+	await expect(page).toHaveURL(/\/settings\/notifications$/);
+};
+const backToApp = async (page: Page) => {
+	await page.keyboard.press("Escape");
+	await expect(page).not.toHaveURL(/\/settings\//);
+};
 
 /** Bob replies in Anna's thread: the message and the inbox item it creates for her. */
 function bobReplies(seq: number, id: string, body: string) {
@@ -114,14 +125,18 @@ test("off by default; turned on, a reply in the background notifies and clicking
 	await fakeNotifications(page, "default", { answer: "granted", inView: false });
 	const stream = await mockLiveEventStream(page);
 	await page.goto("/inbox");
+	await openSettings(page);
 	await expect(toggle(page)).toContainText("Off.");
+	await backToApp(page);
 
 	stream.publish(...bobReplies(1, "msg_r1", "Before you opted in."));
 	await expect(page.getByRole("link", { name: /Inbox/ })).toContainText("1");
 	expect(await shown(page)).toEqual([]);
 
+	await openSettings(page);
 	await toggle(page).getByRole("button", { name: "Turn on" }).click();
 	await expect(toggle(page)).toContainText("On in this browser");
+	await backToApp(page);
 
 	stream.publish(...bobReplies(3, "msg_r2", "PR is up:\n\nhttps://example.test/pull/1"));
 	await expect
@@ -143,6 +158,7 @@ test("the opt-in is remembered in this browser, and turning off stops notificati
 	await fakeNotifications(page, "default", { answer: "granted", inView: false });
 	const stream = await mockLiveEventStream(page);
 	await page.goto("/inbox");
+	await openSettings(page);
 	await toggle(page).getByRole("button", { name: "Turn on" }).click();
 	await expect(toggle(page)).toContainText("On in this browser");
 
@@ -151,6 +167,7 @@ test("the opt-in is remembered in this browser, and turning off stops notificati
 
 	await toggle(page).getByRole("button", { name: "Turn off" }).click();
 	await expect(toggle(page)).toContainText("Off.");
+	await backToApp(page);
 	stream.publish(...bobReplies(1, "msg_r1", "Nobody hears this."));
 	await expect(page.getByRole("link", { name: /Inbox/ })).toContainText("1");
 	expect(await shown(page)).toEqual([]);
@@ -160,8 +177,10 @@ test("no notification while you are looking at the app", async ({ page }) => {
 	await fakeNotifications(page, "granted", { answer: "granted", inView: true });
 	const stream = await mockLiveEventStream(page);
 	await page.goto("/inbox");
+	await openSettings(page);
 	await toggle(page).getByRole("button", { name: "Turn on" }).click();
 	await expect(toggle(page)).toContainText("On in this browser");
+	await backToApp(page);
 
 	stream.publish(...bobReplies(1, "msg_r1", "You see this in the app."));
 	await expect(page.getByRole("link", { name: /Inbox/ })).toContainText("1");
@@ -172,6 +191,7 @@ test("a browser that blocks notifications says how to allow them", async ({ page
 	await fakeNotifications(page, "denied", { answer: "denied", inView: false });
 	await mockLiveEventStream(page);
 	await page.goto("/inbox");
+	await openSettings(page);
 
 	await expect(toggle(page)).toContainText("Blocked in this browser.");
 	await expect(toggle(page).getByRole("button")).toHaveCount(0);
@@ -199,8 +219,10 @@ test("reading the thread closes its notification that is still on screen (#238)"
 	const stream = await mockLiveEventStream(page);
 	const reads = await mockMarkThreadRead(page);
 	await page.goto("/inbox");
+	await openSettings(page);
 	await toggle(page).getByRole("button", { name: "Turn on" }).click();
 	await expect(toggle(page)).toContainText("On in this browser");
+	await backToApp(page);
 	stream.publish(...bobReplies(1, "msg_r1", "PR is up."));
 	await expect.poll(() => shown(page)).toHaveLength(1);
 

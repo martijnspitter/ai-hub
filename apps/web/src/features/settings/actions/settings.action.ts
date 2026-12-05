@@ -1,0 +1,62 @@
+import { defineAction } from "@/core/actions/action";
+import { NavigateCommand } from "@/core/commands/navigate.command";
+import { OpenSettingsCommand } from "../commands/open-settings.command";
+
+/**
+ * Settings are their own place (#283): `⌘,` and `g s` open them, each section has a chord, and `Esc` (no field focused)
+ * or "Back to app" returns to where you were. Hub sections are shown to admins only; the page itself says no to others.
+ */
+export const settingsActions = [
+	defineAction({
+		id: "settings.profile",
+		label: "actions.settings.profile",
+		where: "global",
+		keybinding: "g s",
+		command: () => OpenSettingsCommand({ section: "profile" }),
+	}),
+	// What the profile menu runs.
+	defineAction({
+		id: "settings.open",
+		label: "actions.settings.open",
+		where: "global",
+		keybinding: "mod+,",
+		whileTyping: true,
+		command: () => OpenSettingsCommand({ section: "profile" }),
+	}),
+	defineAction({
+		id: "settings.appearance",
+		label: "actions.settings.appearance",
+		where: "global",
+		keybinding: "g l",
+		command: () => OpenSettingsCommand({ section: "appearance" }),
+	}),
+	defineAction({
+		id: "settings.notifications",
+		label: "actions.settings.notifications",
+		where: "global",
+		keybinding: "g n",
+		command: () => OpenSettingsCommand({ section: "notifications" }),
+	}),
+	defineAction({
+		id: "settings.agent",
+		label: "actions.settings.agent",
+		where: "global",
+		keybinding: "g e",
+		command: () => OpenSettingsCommand({ section: "agent" }),
+	}),
+	defineAction({
+		id: "settings.about",
+		label: "actions.settings.about",
+		where: "global",
+		keybinding: "g o",
+		command: () => OpenSettingsCommand({ section: "about" }),
+	}),
+	// `returnTo` is published by the settings sidebar, so the key only exists while Settings is on screen.
+	defineAction({
+		id: "settings.back",
+		label: "actions.settings.back",
+		where: "settings",
+		keybinding: "escape",
+		command: ({ data }) => NavigateCommand({ path: data.returnTo || "/" }),
+	}),
+];

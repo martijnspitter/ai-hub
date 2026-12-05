@@ -2,7 +2,12 @@
 
 Layered clean architecture ([ADR-0018](../../docs/adr/0018-web-layered-clean-architecture.md)), i18n from day one
 ([ADR-0019](../../docs/adr/0019-i18n-from-day-one.md)), our own design system ([ADR-0003](../../docs/adr/0003-independent-of-any-company-codebase.md)).
-`features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter);
+`features/server-info` is the reference feature (View → Use case → Service → Command → Handler → Adapter); it also notices a new hub
+version (#284): `useVersionNotice` reads `get_server_info` quietly (`withQuietFailure`: no notice on failure) when the page opens, when
+the event stream reconnects (`streamReconnected`, `sync.reconnects`) and after a long absence (`appView.longAbsences`), keeps the first
+read as `loaded`, and `versionChange` (ADR-0032's window) decides: nothing, a Reload toast (leading the notices stack) or a blocking
+dialog. `app.reload` is the only way to reload, never automatic; composers keep their text per tab (`draft-storage.adapter`, session
+storage) so a reload brings it back;
 `features/channels` is the reference event projection.
 `features/channels` projects threads and messages of every space (channels and direct conversations; a
 `message.edited` changes a message in place and a `message.deleted` turns it into a tombstone, and an older snapshot

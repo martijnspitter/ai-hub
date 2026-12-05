@@ -64,7 +64,7 @@ func (d *Daemon) start(ctx context.Context, threadID string, mode client.WakeMod
 	hold := int(d.cfg.Hold.Seconds())
 	resp, err := d.cfg.API.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: uuid.NewString()},
 		client.StartThreadSessionRequest{
-			ThreadId: threadID, Harness: d.cfg.Recipe.Harness, ResumeId: uuid.NewString(), Mode: mode,
+			ThreadId: threadID, Harness: d.cfg.Recipe.Harness, ResumeId: uuid.NewString(), Mode: &mode,
 			Holder: d.cfg.Holder, HoldSeconds: &hold, Repo: optional(d.cfg.Repo),
 		})
 	if err != nil {

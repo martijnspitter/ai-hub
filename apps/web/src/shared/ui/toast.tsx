@@ -20,16 +20,25 @@ export interface ToastProps {
 	readonly title: string;
 	readonly hint?: string | null;
 	readonly tone?: ToastTone;
-	/** The dismiss control's label. */
-	readonly dismissLabel: string;
-	readonly onDismiss: () => void;
+	/** The dismiss control's label; omit both for a toast that stays until what it says is resolved. */
+	readonly dismissLabel?: string;
+	readonly onDismiss?: () => void;
+	/** The one thing to do about it (e.g. Reload). */
+	readonly action?: { readonly label: string; readonly onAction: () => void };
 }
 
 /**
- * One notice (a toast): what happened in words, the hint, and a dismiss control. Errors stay until dismissed. The
+ * One notice (a toast): what happened in words, the hint, an optional action and an optional dismiss control. Errors stay until dismissed. The
  * title carries the meaning; the tone only adds to it.
  */
-export function Toast({ title, hint, tone = "neutral", dismissLabel, onDismiss }: ToastProps) {
+export function Toast({
+	title,
+	hint,
+	tone = "neutral",
+	dismissLabel,
+	onDismiss,
+	action,
+}: ToastProps) {
 	return (
 		<div
 			role={tone === "danger" ? "alert" : "status"}
@@ -42,9 +51,16 @@ export function Toast({ title, hint, tone = "neutral", dismissLabel, onDismiss }
 				<span className={cx("font-medium", titleTones[tone])}>{title}</span>
 				{hint && <span className="text-ink-muted">{hint}</span>}
 			</div>
-			<Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={onDismiss}>
-				{dismissLabel}
-			</Button>
+			{action && (
+				<Button variant="secondary" className="px-2 py-0.5 text-xs" onClick={action.onAction}>
+					{action.label}
+				</Button>
+			)}
+			{onDismiss && dismissLabel && (
+				<Button variant="ghost" className="px-2 py-0.5 text-xs" onClick={onDismiss}>
+					{dismissLabel}
+				</Button>
+			)}
 		</div>
 	);
 }

@@ -34,13 +34,14 @@ export function browserAppViewPage(): AppViewPage {
 export function startAppViewAdapter(
 	dispatch: (action: UnknownAction) => void,
 	page: AppViewPage = browserAppViewPage(),
+	now: () => number = Date.now,
 ): () => void {
 	let last: boolean | null = null;
 	const report = () => {
 		const inView = page.visibilityState === "visible" && page.hasFocus();
 		if (inView !== last) {
 			last = inView;
-			dispatch(appViewChanged(inView));
+			dispatch(appViewChanged({ inView, at: now() }));
 		}
 	};
 	report();

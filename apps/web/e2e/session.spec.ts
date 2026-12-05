@@ -106,10 +106,8 @@ test("signing out ends the session and returns to the login screen", async ({ pa
 	const signOuts = await mockSignOut(page);
 
 	await page.goto("/me");
-	await page
-		.getByRole("region", { name: "Account" })
-		.getByRole("button", { name: "Sign out" })
-		.click();
+	await page.getByRole("button", { name: "Account menu" }).click();
+	await page.getByRole("menuitem", { name: "Sign out" }).click();
 
 	await expect(loginForm(page)).toBeVisible();
 	expect(signOuts).toHaveLength(1);

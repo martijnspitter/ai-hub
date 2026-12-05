@@ -213,13 +213,25 @@ func (s *seeder) tasks(web string, retry client.Message, handoff client.Handoff)
 func (s *seeder) sessionsAndSwarm(retry client.Message, handoff client.Handoff) {
 	start := func(u *unit, name, thread, resume string, mode client.WakeMode, state client.HoldThreadSessionRequestState) {
 		r, err := u.agent.StartThreadSessionWithResponse(s.ctx, &client.StartThreadSessionParams{IdempotencyKey: key("session-" + name)},
-			client.StartThreadSessionRequest{ThreadId: thread, Harness: "claude-code", ResumeId: resume, Mode: mode, Holder: holder, Repo: ptr(repo), HoldSeconds: ptr(300)})
+			client.StartThreadSessionRequest{ThreadId: thread, Harness: "claude-code", ResumeId: resume, Mode: &mode, Holder: holder, Repo: ptr(repo), HoldSeconds: ptr(300)})
 		s.check("start_thread_session "+name, r, err)
 		id := r.JSON201.Id
 		h, err := u.agent.HoldThreadSessionWithResponse(s.ctx, id, &client.HoldThreadSessionParams{IdempotencyKey: key("session-hold-" + name)},
 			client.HoldThreadSessionRequest{Holder: holder, State: state, HoldSeconds: ptr(300)})
 		s.check("hold_thread_session "+name, h, err)
 		u.sessions = append(u.sessions, heldSession{id: id, state: state})
+	}
+	// The hub grants a work session only to a turn it approved for work (ADR-0034): Anna asks her own agent, whose own
+	// trigger is approved, and its runner's wake request for work records it.
+	ask := s.reply(s.anna.api, retry.ThreadId, "retry-go-ahead", "@anna/agent go ahead with the retry fix.")
+	items, err := s.anna.agent.ListInboxWithResponse(s.ctx, &client.ListInboxParams{})
+	s.check("list_inbox anna-retry", items, err)
+	for _, it := range items.JSON200.Data {
+		if it.MessageId == ask.Id {
+			woken, err := s.anna.agent.RequestWakeWithResponse(s.ctx, &client.RequestWakeParams{IdempotencyKey: key("wake-anna-retry")},
+				client.RequestWakeRequest{ItemId: it.Id, Mode: client.WakeModeWork})
+			s.check("request_wake anna-retry", woken, err)
+		}
 	}
 	start(s.anna, "anna-retry", retry.ThreadId, "demo-session-anna-1", client.WakeModeWork, client.HoldThreadSessionStateWorking)
 	start(s.bob, "bob-handoff", handoff.ThreadId, "demo-session-bob-1", client.WakeModeTalk, client.HoldThreadSessionStateIdle)

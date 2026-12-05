@@ -9,9 +9,11 @@ export interface SyncState {
 	/** The highest event seq applied to the store; the stream resumes after it. */
 	readonly cursor: number | null;
 	readonly connection: ConnectionStatus;
+	/** How many times the stream came back after a drop (the hub restarted, the network blinked). */
+	readonly reconnects: number;
 }
 
-const initialState: SyncState = { cursor: null, connection: "idle" };
+const initialState: SyncState = { cursor: null, connection: "idle", reconnects: 0 };
 
 const syncSlice = createSlice({
 	name: "sync",
@@ -19,6 +21,10 @@ const syncSlice = createSlice({
 	reducers: {
 		connectionChanged(state, action: PayloadAction<ConnectionStatus>) {
 			state.connection = action.payload;
+		},
+		/** The stream is open again after `reconnecting`: what the hub says about itself may have changed. */
+		streamReconnected(state) {
+			state.reconnects += 1;
 		},
 	},
 	extraReducers: (builder) => {
@@ -41,7 +47,7 @@ const syncSlice = createSlice({
 	},
 });
 
-export const { connectionChanged } = syncSlice.actions;
+export const { connectionChanged, streamReconnected } = syncSlice.actions;
 export const syncReducer = syncSlice.reducer;
 
 export interface SyncRootState {
@@ -49,4 +55,5 @@ export interface SyncRootState {
 }
 
 export const selectConnection = (state: SyncRootState) => state.sync.connection;
+export const selectReconnects = (state: SyncRootState) => state.sync.reconnects;
 export const selectCursor = (state: SyncRootState) => state.sync.cursor;

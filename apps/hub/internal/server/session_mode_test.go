@@ -66,9 +66,14 @@ func TestMessagesSayTheModeOfTheSessionTheyAreWrittenFrom(t *testing.T) {
 		t.Fatalf("a reply from an idle session has via.mode %q", got)
 	}
 
-	// A work session says work.
+	// A work session says work: the hub grants it once the wake for work is approved (the owner's own message: auto).
+	for _, it := range inbox(t, annasAgent) {
+		if it.MessageId == thread.Id {
+			requestWake(t, annasAgent, it.Id, client.WakeModeWork)
+		}
+	}
 	r, err := annasAgent.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
-		client.StartThreadSessionRequest{ThreadId: thread.Id, Harness: "claude-code", ResumeId: "r2", Mode: client.WakeModeWork, Holder: "daemon-1"})
+		client.StartThreadSessionRequest{ThreadId: thread.Id, Harness: "claude-code", ResumeId: "r2", Mode: ptr(client.WakeModeWork), Holder: "daemon-1"})
 	if err != nil || r.JSON201 == nil {
 		t.Fatalf("start_thread_session: %v %s", err, r.Body)
 	}

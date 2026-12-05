@@ -38,7 +38,8 @@ type Service struct {
 	clock  kernel.Clock
 	allow  domain.AllowList
 
-	instanceID string // the audience of runner assertions (WithInstanceID)
+	instanceID  string               // the audience of runner assertions (WithInstanceID)
+	sessionLive auth.SessionLiveness // whether a session token's session still lives (WithSessionLiveness)
 }
 
 // Option configures the service.
@@ -258,6 +259,13 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo 
 	if err != nil {
 		return auth.Actor{}, err
 	}
+	if t.Scope != nil { // a session token dies with its session (ADR-0034 decision 8): the same 401 as a revoked token
+		if alive, err := s.sessionAlive(ctx, t); err != nil {
+			return auth.Actor{}, err
+		} else if !alive {
+			return auth.Actor{}, ErrInvalidToken
+		}
+	}
 	if err := s.q.TouchToken(ctx, t.ID); err != nil {
 		return auth.Actor{}, err
 	}
@@ -281,7 +289,7 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo 
 		if !ok || a.Credential != auth.CredentialAgent {
 			return auth.Actor{}, fmt.Errorf("token %s has an invalid session scope %q", t.ID, *t.Scope)
 		}
-		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerID: deref(t.TriggerActorID)}
+		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerID: deref(t.TriggerActorID), SessionID: deref(t.SessionID), Mode: deref(t.Mode)}
 	}
 	return a, nil
 }

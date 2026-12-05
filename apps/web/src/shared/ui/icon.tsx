@@ -2,6 +2,7 @@
 // bundled; add one by importing it here and naming it, never import `lucide-react` anywhere else.
 import {
 	Activity,
+	ArrowLeft,
 	Check,
 	ChevronDown,
 	ChevronRight,
@@ -33,6 +34,7 @@ const icons = {
 	star: Star,
 	chevronDown: ChevronDown,
 	chevronRight: ChevronRight,
+	back: ArrowLeft,
 } as const;
 
 export type IconName = keyof typeof icons;
