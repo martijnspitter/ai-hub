@@ -183,3 +183,14 @@ func TestAReleaseMayNameWhySessionEnded(t *testing.T) {
 		}
 	}
 }
+
+// A runner says a turn failed with turn_failed, on a session it leaves idle or ended (#279).
+func TestAReleaseMayNameAFailedTurn(t *testing.T) {
+	working := Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateWorking, UpdatedAt: now}
+	for _, state := range []string{StateIdle, StateEnded} {
+		got, err := Release(working, daemon, state, ReasonTurnFailed, now)
+		if err != nil || len(got) != 1 || got[0].(SessionReleased).Reason != ReasonTurnFailed {
+			t.Fatalf("Release(%s, turn_failed) = %v, %v", state, got, err)
+		}
+	}
+}

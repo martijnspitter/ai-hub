@@ -61,6 +61,36 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for AgentActivityState.
+const (
+	AgentActivityStateFailed        AgentActivityState = "failed"
+	AgentActivityStateNeedsApproval AgentActivityState = "needs_approval"
+	AgentActivityStateQueued        AgentActivityState = "queued"
+	AgentActivityStateStarting      AgentActivityState = "starting"
+	AgentActivityStateWaiting       AgentActivityState = "waiting"
+	AgentActivityStateWorking       AgentActivityState = "working"
+)
+
+// Valid indicates whether the value is a known member of the AgentActivityState enum.
+func (e AgentActivityState) Valid() bool {
+	switch e {
+	case AgentActivityStateFailed:
+		return true
+	case AgentActivityStateNeedsApproval:
+		return true
+	case AgentActivityStateQueued:
+		return true
+	case AgentActivityStateStarting:
+		return true
+	case AgentActivityStateWaiting:
+		return true
+	case AgentActivityStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -766,12 +796,15 @@ func (e ThreadKind) Valid() bool {
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
+	ThreadSessionEndReasonTurnFailed  ThreadSessionEndReason = "turn_failed"
 )
 
 // Valid indicates whether the value is a known member of the ThreadSessionEndReason enum.
 func (e ThreadSessionEndReason) Valid() bool {
 	switch e {
 	case ThreadSessionEndReasonIdleTimeout:
+		return true
+	case ThreadSessionEndReasonTurnFailed:
 		return true
 	default:
 		return false
@@ -1071,6 +1104,29 @@ type Agent struct {
 
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
+
+// AgentActivity What one agent is doing in a thread (#279).
+type AgentActivity struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId With `needs_approval`, the wake ask the owner answers.
+	AskId *string `json:"ask_id,omitempty"`
+
+	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
+	RunnerOffline bool `json:"runner_offline"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+	// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+	State AgentActivityState `json:"state"`
+}
+
+// AgentActivityState `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+type AgentActivityState string
 
 // AgentPolicy An agent's wake policy (ADR-0008).
 type AgentPolicy struct {
@@ -2098,9 +2154,11 @@ type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder *ThreadSessionHolder `json:"holder,omitempty"`
 
-	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	Reason *ThreadSessionEndReason `json:"reason,omitempty"`
 
@@ -2614,9 +2672,11 @@ type ThreadSession struct {
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 
@@ -2665,9 +2725,11 @@ type ThreadSession struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+// the thread is told the agent couldn't finish. The daemon ends
 // its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 // restarted, stopped) have no reason.
 type ThreadSessionEndReason string
 
@@ -2827,9 +2889,11 @@ type WorkItem struct {
 	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
 
-	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 	Harness   *string                 `json:"harness"`
@@ -4923,6 +4987,9 @@ type ServerInterface interface {
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadParams)
+	// GetThreadActivity What agents are doing in a thread
+	// (GET /threads/{thread_id}/activity)
+	GetThreadActivity(w http.ResponseWriter, r *http.Request, threadId ThreadId)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
@@ -12341,6 +12408,32 @@ func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Requ
 	handler.ServeHTTP(w, r)
 }
 
+// GetThreadActivity operation middleware
+func (siw *ServerInterfaceWrapper) GetThreadActivity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetThreadActivity(w, r, threadId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkThreadRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http.Request) {
 
@@ -12939,6 +13032,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/messages", wrapper.PostMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
@@ -17175,6 +17269,50 @@ func (response GetThreaddefaultApplicationProblemPlusJSONResponse) VisitGetThrea
 	return err
 }
 
+type GetThreadActivityRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+}
+
+type GetThreadActivityResponseObject interface {
+	VisitGetThreadActivityResponse(w http.ResponseWriter) error
+}
+
+type GetThreadActivity200JSONResponse struct {
+	Agents []AgentActivity `json:"agents"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+}
+
+func (response GetThreadActivity200JSONResponse) VisitGetThreadActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetThreadActivitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetThreadActivitydefaultApplicationProblemPlusJSONResponse) VisitGetThreadActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkThreadReadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   MarkThreadReadParams
@@ -17682,6 +17820,9 @@ type StrictServerInterface interface {
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(ctx context.Context, request GetThreadRequestObject) (GetThreadResponseObject, error)
+	// GetThreadActivity What agents are doing in a thread
+	// (GET /threads/{thread_id}/activity)
+	GetThreadActivity(ctx context.Context, request GetThreadActivityRequestObject) (GetThreadActivityResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
@@ -20613,6 +20754,32 @@ func (sh *strictHandler) GetThread(w http.ResponseWriter, r *http.Request, threa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetThreadResponseObject); ok {
 		if err := validResponse.VisitGetThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetThreadActivity operation middleware
+func (sh *strictHandler) GetThreadActivity(w http.ResponseWriter, r *http.Request, threadId ThreadId) {
+	var request GetThreadActivityRequestObject
+
+	request.ThreadId = threadId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetThreadActivity(ctx, request.(GetThreadActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetThreadActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetThreadActivityResponseObject); ok {
+		if err := validResponse.VisitGetThreadActivityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

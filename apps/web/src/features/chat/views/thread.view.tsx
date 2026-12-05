@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { ThreadActivityView } from "@/features/activity";
 import { HandoffRequestView } from "@/features/handoffs";
 import { ThreadTaskView } from "@/features/tasks";
 import { Button } from "@/shared/ui/button";
@@ -23,6 +24,7 @@ export function ThreadView({
 	spaceId,
 	approval,
 	onRetry,
+	onTryAgain,
 	onRetrySend,
 	onDiscard,
 	onToggleList,
@@ -33,6 +35,7 @@ export function ThreadView({
 	spaceId: string | null;
 	approval: ApprovalHandlers;
 	onRetry: () => void;
+	onTryAgain: (agentHandle: string) => void;
 	onRetrySend: (clientId: string) => void;
 	onDiscard: (clientId: string) => void;
 	onToggleList: () => void;
@@ -105,6 +108,7 @@ export function ThreadView({
 						</li>
 					))}
 				</ol>
+				<ThreadActivityView threadId={thread.id} onTryAgain={onTryAgain} />
 			</FollowScroll>
 			<div className="border-line border-t px-4 py-3 lg:px-6">
 				<ComposerView

@@ -127,6 +127,12 @@ func (d *Daemon) release(id string, state client.ReleaseThreadSessionRequestStat
 	d.releaseWithReason(id, state, nil)
 }
 
+// turnFailedReason is how a failed turn's release says so (#279): the thread's readers are told the agent couldn't finish.
+func turnFailedReason() *client.ThreadSessionEndReason {
+	reason := client.ThreadSessionEndReasonTurnFailed
+	return &reason
+}
+
 // releaseWithReason is release that also says why the session ended on its own (#286).
 func (d *Daemon) releaseWithReason(id string, state client.ReleaseThreadSessionRequestState, reason *client.ThreadSessionEndReason) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -157,7 +163,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	dir, branch := d.cfg.Home, ""
 	if mode == client.WakeModeWork {
 		if dir, branch, err = d.worktree(ctx, threadID); err != nil {
-			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
+			d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
 			return turnFailed, err
 		}
 	}
@@ -209,9 +215,9 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 		d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 		return turnDone, nil
 	case c.resume:
-		d.release(s.Id, client.ReleaseThreadSessionStateIdle)
+		d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
 	default:
-		d.release(s.Id, client.ReleaseThreadSessionStateEnded)
+		d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateEnded, turnFailedReason())
 	}
 	return turnFailed, err
 }

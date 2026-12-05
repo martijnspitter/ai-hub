@@ -21,6 +21,7 @@ type ThreadSession = components["schemas"]["ThreadSession"];
 type WakeGrant = components["schemas"]["WakeGrant"];
 type Onboarding = components["schemas"]["Onboarding"];
 type OnboardingItem = components["schemas"]["OnboardingItem"];
+type AgentActivity = components["schemas"]["AgentActivity"];
 
 /** The `get_server_info` example from packages/api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -861,4 +862,37 @@ export async function starSpaces(page: Page, ...spaceIds: string[]) {
 			localStorage.setItem("ai-hub:sidebar", JSON.stringify({ starred, folded: [] }));
 		}
 	}, spaceIds);
+}
+
+/** Answers `GET /v1/threads/{id}/activity` (get_thread_activity) with what `agents()` says now. */
+export async function mockThreadActivity(
+	page: Page,
+	threadId: string,
+	agents: () => readonly AgentActivity[] = () => [],
+) {
+	await page.route(
+		(url) => url.pathname === `/v1/threads/${threadId}/activity`,
+		(route) => route.fulfill({ json: { thread_id: threadId, agents: agents() } }),
+	);
+}
+
+/** The `thread.agent_activity_changed` event: what an agent is doing in a thread now (#279). */
+export function activityChanged(
+	seq: number,
+	threadId: string,
+	agent: Actor,
+	state: string,
+	since: string,
+	extra: { runner_offline?: boolean; ask_id?: string } = {},
+): HubEvent {
+	return hubEvent(seq, "thread.agent_activity_changed", `thread:${threadId}`, {
+		thread_id: threadId,
+		agent_id: agent.id,
+		agent_handle: agent.handle,
+		agent_name: agent.display_name,
+		owner_name: agent.on_behalf_of?.display_name,
+		state,
+		since,
+		...extra,
+	});
 }

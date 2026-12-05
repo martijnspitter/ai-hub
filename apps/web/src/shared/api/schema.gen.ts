@@ -628,6 +628,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What agents are doing in a thread
+         * @description Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+         *     a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+         *     the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+         *
+         *     States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+         *     `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+         *     (for an answer) and `failed` (the turn failed). `since` is when the state began.
+         *
+         *     This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+         *     plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+         *     for `get_thread`. Not for session tokens.
+         */
+        get: operations["get_thread_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/replies": {
         parameters: {
             query?: never;
@@ -3133,6 +3163,25 @@ export interface components {
             /** @description Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna". */
             on_behalf_of?: components["schemas"]["Actor"];
         };
+        /** @description What one agent is doing in a thread (#279). */
+        AgentActivity: {
+            agent: components["schemas"]["Actor"];
+            /**
+             * @description `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+             *     wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+             * @enum {string}
+             */
+            state: "queued" | "needs_approval" | "starting" | "working" | "waiting" | "failed";
+            /** @description With `queued`, none of the agent's runners was connected when the hub decided. */
+            runner_offline: boolean;
+            /** @description With `needs_approval`, the wake ask the owner answers. */
+            ask_id?: string;
+            /**
+             * Format: date-time
+             * @description When the state began.
+             */
+            since: string;
+        };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
         NextCursor: string | null;
         /** @description A thread that matches a search, with its best matching message as a snippet. */
@@ -3615,13 +3664,15 @@ export interface components {
             reason?: components["schemas"]["ThreadSessionEndReason"];
         };
         /**
-         * @description Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+         * @description Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+         *     the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+         *     the thread is told the agent couldn't finish. The daemon ends
          *     its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-         *     (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+         *     (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
          *     restarted, stopped) have no reason.
          * @enum {string}
          */
-        ThreadSessionEndReason: "idle_timeout";
+        ThreadSessionEndReason: "idle_timeout" | "turn_failed";
         /** @description Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder. */
         ThreadSessionHolder: string;
         /**
@@ -5277,6 +5328,58 @@ export interface operations {
                         skipped?: number;
                         /** @description With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first. */
                         skipped_after?: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_thread_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agents active in the thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "agents": [
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent",
+                     *             "on_behalf_of": {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *               "handle": "anna",
+                     *               "display_name": "Anna"
+                     *             }
+                     *           },
+                     *           "state": "working",
+                     *           "runner_offline": false,
+                     *           "since": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description The thread's id (its root message). */
+                        thread_id: string;
+                        agents: components["schemas"]["AgentActivity"][];
                     };
                 };
             };

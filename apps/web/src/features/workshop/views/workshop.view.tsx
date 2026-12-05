@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { ActivityLineView } from "@/features/activity";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -393,6 +394,28 @@ export function WorkshopView() {
 							))}
 						</List>
 					</div>
+				</Section>
+
+				<Section id="ws-activity" title={translate("workshop.activity")}>
+					<Specimen label={translate("workshop.activity.states")}>
+						<ul className="flex flex-col gap-2" data-specimen="activity-states">
+							{viewModel.activity.lines.map((line) => (
+								<ActivityLineView
+									key={`${line.kind}-${line.text}-${line.note}`}
+									line={line}
+									onTryAgain={() => undefined}
+								/>
+							))}
+						</ul>
+					</Specimen>
+					<Specimen label={translate("workshop.activity.more")}>
+						<ul className="flex flex-col gap-2">
+							{viewModel.activity.more.lines.map((line) => (
+								<ActivityLineView key={line.id} line={line} onTryAgain={() => undefined} />
+							))}
+							<li className="text-ink-muted text-sm">{viewModel.activity.more.more}</li>
+						</ul>
+					</Specimen>
 				</Section>
 
 				<Section id="ws-panel" title={translate("workshop.panel")}>

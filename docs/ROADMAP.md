@@ -149,9 +149,8 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - S4: the `/setup` wizard (#263).
 
 ### D4 · The thread
-- **Done:** replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+- **Done:** the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
 - pull requests, issues and comments become links (#267);
-- the agent visibly responding (#279);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
 - closing and archiving threads (#287);

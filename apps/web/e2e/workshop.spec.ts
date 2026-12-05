@@ -22,6 +22,7 @@ const sections = [
 	"Marks",
 	"List",
 	"Side panel",
+	"Working indicator",
 ];
 
 async function open(page: Page, theme: (typeof themes)[number]) {

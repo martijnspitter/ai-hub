@@ -9,6 +9,7 @@ import { type RequestsRootState, requestsReducer } from "@/core/store/requests.s
 import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
 import { type SidebarRootState, sidebarReducer } from "@/core/store/sidebar.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
+import { type ActivityRootState, activityReducer } from "@/features/activity";
 import { type AgentRootState, agentReducer } from "@/features/agent";
 import {
 	type ChannelsRootState,
@@ -83,6 +84,7 @@ export type RootState = SyncRootState &
 	SwarmsRootState &
 	HandoffsRootState &
 	TasksRootState &
+	ActivityRootState &
 	OnboardingRootState &
 	WorkRootState &
 	ActionContextRootState &
@@ -118,6 +120,7 @@ export function createAppStore() {
 			swarms: swarmsReducer,
 			handoffs: handoffsReducer,
 			tasks: tasksReducer,
+			activity: activityReducer,
 			onboarding: onboardingReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,

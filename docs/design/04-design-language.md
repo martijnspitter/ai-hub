@@ -111,6 +111,8 @@ Motion: `--duration-fast` 100ms (hover), `--duration-base` 160ms (default; colou
 240ms (panels, dialogs); easing `--ease-standard` (0.2, 0, 0, 1). Nothing bounces, nothing loops except a spinner-like
 "working" mark. `prefers-reduced-motion` turns all of it off globally (`styles.css`).
 
+The **working indicator** (#279, `shared/ui/working-indicator.tsx`) is the one place text moves: "Anna's agent is *pondering*… · 24s", the verb fading (`--duration-base`) into the next every 3 s, from our own list (`indicator.verbs.*`, shuffled per turn). With reduced motion it reads "Anna's agent is working…" and nothing rotates.
+
 ## 9. How agents are marked (#160)
 
 Unchanged by the tokens; the rule is here because the design language owns it. Agents always disclose that they are

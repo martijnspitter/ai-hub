@@ -118,6 +118,11 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 			return nil, "", err
 		}
 		r.NoRunner = !hasRunner
+		online, err := w.actors.HasOnlineRunner(ctx, tx, agentID)
+		if err != nil {
+			return nil, "", err
+		}
+		r.RunnerOffline = !online
 	}
 	if r.Trigger, err = w.trigger(ctx, tx, itemID); err != nil {
 		return nil, "", err
