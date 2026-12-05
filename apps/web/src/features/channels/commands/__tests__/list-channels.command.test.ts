@@ -18,6 +18,8 @@ function run(listChannels: IChannelsAdapter["listChannels"]) {
 		listArchivedThreads: unused,
 		closeThread: unused,
 		reopenThread: unused,
+		addReaction: unused,
+		removeReaction: unused,
 		getThread: unused,
 	};
 	const result = createListChannelsHandler(adapter)(ListChannelsCommand(), {

@@ -2,16 +2,19 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { useAppInViewRepository } from "@/core/repositories/use-app-in-view.repository";
+import { useSelectionRepository } from "@/core/repositories/use-selection.repository";
 import { useSyncCursorRepository } from "@/core/repositories/use-sync-cursor.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useUnreadThreadsRepository } from "@/features/inbox";
+import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
 import type { ThreadMoves } from "../types/thread.types";
 
 /**
  * An open thread tells the action system it is on screen (`Esc` leaves it, `[` hides the list, `]` shows the details panel,
  * `j`/`k`/`g g`/`G` move through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287),
- * where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
+ * the message the pointer or focus is on (`messageId`, so `r` reacts to it, #359) and where the picker is kept
+ * (`reactScope`), where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
  * thread.
  *
  * An open thread also counts as read (#238) while you are looking at the app: your open mention, dm and reply items
@@ -33,12 +36,16 @@ export function useThreadActions(
 	const inView = useAppInViewRepository();
 	const cursor = useSyncCursorRepository();
 	const unread = useUnreadThreadsRepository()[threadId] ?? 0;
+	const reactScope = messageReactScope(threadId);
+	const messageId = useSelectionRepository(messageFocusScope(threadId)) ?? "";
 	const { previousPath, nextPath, firstPath, lastPath } = moves;
 
 	useEffect(() => {
 		void actions.publish(scope, ["thread"], {
 			threadId,
 			threadState: state,
+			messageId,
+			reactScope,
 			closePath,
 			panelPath,
 			listScope,
@@ -52,6 +59,8 @@ export function useThreadActions(
 		scope,
 		threadId,
 		state,
+		messageId,
+		reactScope,
 		closePath,
 		panelPath,
 		listScope,
@@ -60,7 +69,14 @@ export function useThreadActions(
 		firstPath,
 		lastPath,
 	]);
-	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
+	useEffect(
+		() => () => {
+			void scopes.end(scope);
+			void scopes.end(messageFocusScope(threadId));
+			void scopes.end(reactScope);
+		},
+		[scopes, scope, threadId, reactScope],
+	);
 	useEffect(() => {
 		if (!inView || unread === 0 || cursor === null) {
 			return;

@@ -46,6 +46,26 @@ export interface Message {
 	readonly editedAt?: string;
 	/** Set when the message was deleted: it is a tombstone, and `body` is empty (#99). */
 	readonly deleted?: MessageDeletion;
+	/** Who reacted with what (#300), in the order each emoji was first used; omitted when there are none. */
+	readonly reactions?: readonly Reaction[];
+}
+
+/** The reactions there are (add_reaction), in the order the web offers them. */
+export const reactionEmojis = ["👍", "✅", "👀", "❤️", "🎉", "❓"] as const;
+export type ReactionEmoji = (typeof reactionEmojis)[number];
+
+/** One emoji on a message and who reacted with it, earliest first. */
+export interface Reaction {
+	readonly emoji: string;
+	readonly actors: readonly Actor[];
+}
+
+/** Payload of the `reaction.added` and `reaction.removed` events (messaging/domain.ReactionAdded, ReactionRemoved): the event's actor reacted. */
+export interface ReactionChangedPayload {
+	readonly message_id: string;
+	readonly thread_id: string;
+	readonly space_id: string;
+	readonly emoji: string;
 }
 
 /** Who deleted a message, and when. */

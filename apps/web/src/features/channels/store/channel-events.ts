@@ -6,6 +6,7 @@ import type {
 	MessageDeletion,
 	MessageEditedPayload,
 	MessagePostedPayload,
+	Reaction,
 } from "../types/channel.types";
 
 export const CHANNEL_CREATED = "channel.created";
@@ -16,6 +17,8 @@ export const MESSAGE_POSTED = "message.posted";
 export const MESSAGE_DELETED = "message.deleted";
 export const MESSAGE_EDITED = "message.edited";
 export const MESSAGE_CARD_UPDATED = "message.card_updated";
+export const REACTION_ADDED = "reaction.added";
+export const REACTION_REMOVED = "reaction.removed";
 export const THREAD_CLOSED = "thread.closed";
 export const THREAD_REOPENED = "thread.reopened";
 export const THREAD_ARCHIVED = "thread.archived";
@@ -31,6 +34,8 @@ export const channelEventTypes = [
 	MESSAGE_EDITED,
 	MESSAGE_CARD_UPDATED,
 	MESSAGE_DELETED,
+	REACTION_ADDED,
+	REACTION_REMOVED,
 	THREAD_CLOSED,
 	THREAD_REOPENED,
 	THREAD_ARCHIVED,
@@ -108,7 +113,7 @@ export function tombstone(
 	event: HubEvent & { readonly payload: MessageDeletedPayload },
 ): Message {
 	const deleted: MessageDeletion = { at: event.occurred_at, by: event.actor };
-	const { cards: _cards, ...rest } = message;
+	const { cards: _cards, reactions: _reactions, ...rest } = message;
 	return { ...rest, body: "", deleted };
 }
 
@@ -120,5 +125,44 @@ export function keepNewer(known: Message | undefined, snapshot: Message): Messag
 	if (!known || snapshot.deleted) {
 		return snapshot;
 	}
-	return known.deleted || known.version > snapshot.version ? known : snapshot;
+	if (known.deleted || known.version > snapshot.version) {
+		return known;
+	}
+	// Reactions don't change a message's version: what its events brought is at least as new as a snapshot's.
+	const { reactions: _reactions, ...rest } = snapshot;
+	return known.reactions ? { ...rest, reactions: known.reactions } : snapshot;
+}
+
+/**
+ * The message after a `reaction.added` (`present`) or `reaction.removed` event: the event's actor now has, or no longer
+ * has, that emoji on it. Both are idempotent (an actor counts once per emoji), an emoji keeps its place among the
+ * others while anyone has it, and a tombstone has no reactions.
+ */
+export function reacted(
+	message: Message,
+	actor: Message["author"],
+	emoji: string,
+	present: boolean,
+): Message {
+	if (message.deleted) {
+		return message;
+	}
+	const current = message.reactions ?? [];
+	const known = current.find((reaction) => reaction.emoji === emoji);
+	const has = known?.actors.some((a) => a.id === actor.id) ?? false;
+	if (has === present) {
+		return message;
+	}
+	let next: readonly Reaction[];
+	if (present) {
+		next = known
+			? current.map((r) => (r === known ? { emoji, actors: [...r.actors, actor] } : r))
+			: [...current, { emoji, actors: [actor] }];
+	} else {
+		next = current
+			.map((r) => (r === known ? { emoji, actors: r.actors.filter((a) => a.id !== actor.id) } : r))
+			.filter((r) => r.actors.length > 0);
+	}
+	const { reactions: _reactions, ...rest } = message;
+	return next.length > 0 ? { ...rest, reactions: next } : rest;
 }

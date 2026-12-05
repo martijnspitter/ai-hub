@@ -51,6 +51,8 @@ export interface OpenThreadViewModel {
 	readonly panelPath: string;
 	/** The message the thread opens at (`?message=`, a search result), empty when it opens at its newest. */
 	readonly focusedMessageId: string;
+	/** The message whose reaction picker is open (`r`); empty when none is. */
+	readonly reactingMessageId: string;
 	/** The view scope the list is hidden by (the toggle action's payload). */
 	readonly listScope: string;
 	/** Where `j`, `k`, `g g` and `G` go through the list. */

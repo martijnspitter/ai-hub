@@ -18,6 +18,9 @@ link, with the values its command needs; it appears in the command centre only w
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `channel.join` | Join a channel |  | `join_channel` |
 | `channel.create` | Create a channel |  | `create_channel` |
+| `reaction.close` | Close the reaction picker |  | `change_selection` |
+| `reaction.add` | Add your reaction to a message |  | `add_reaction` |
+| `reaction.remove` | Take your reaction back |  | `remove_reaction` |
 | `message.send` | Send the message | `mod+enter` | `reply_to_thread` |
 | `message.discard` | Discard a message that wasn't sent |  | `discard_pending_message` |
 | `conversation.start` | Start a direct conversation with these people |  | `create_direct_conversation` |
@@ -75,6 +78,7 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
+| `reaction.pick` | React to the message | `r` | `change_selection` |
 | `thread.close` | Close the thread (it is done) | `x` |  |
 | `thread.reopen` | Reopen the thread | `shift+r` |  |
 | `thread.leave` | Leave the thread | `escape` | `navigate` |

@@ -32,6 +32,8 @@ const message = (
 	body: "",
 	cards,
 	deleted,
+	reactions: [],
+	choices: [],
 });
 
 const link = (url: string, label: string): CardViewModel => ({

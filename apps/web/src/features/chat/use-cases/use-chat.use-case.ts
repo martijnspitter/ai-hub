@@ -8,7 +8,9 @@ import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
 } from "@/core/repositories/use-request-status.repository";
+import { useSelectionRepository } from "@/core/repositories/use-selection.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
+import { SelectionServiceToken } from "@/core/services/selection.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	InboxServiceToken,
@@ -38,6 +40,7 @@ import {
 } from "../services/chat.service";
 import { conversationLabel, participantHandles } from "../services/conversation-label.mapper";
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
+import { messageFocusScope, messageReactScope } from "../services/message-scope.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
 import {
@@ -73,7 +76,9 @@ export function useChat(
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
+	const selection = useInjected(SelectionServiceToken);
 	const scope = useId();
+	const reacting = useSelectionRepository(messageReactScope(threadId ?? ""));
 	const me = useChatMeRepository();
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
@@ -209,6 +214,7 @@ export function useChat(
 				closePath: panelOpen ? threadPath : spacePath(link),
 				panelOpen,
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
+				reactingMessageId: reacting ?? "",
 				listScope: scope,
 				moves: toThreadMoves(
 					link,
@@ -313,6 +319,26 @@ export function useChat(
 	const reopenThread = () =>
 		threadId && void actions.runById("thread.reopen", contextOf({ threadId, threadState }));
 
+	// Reactions (#359): the pointer or focus on a message makes it the one `r` reacts to; its picker is open or closed.
+	const reactScope = threadId ? messageReactScope(threadId) : "";
+	const onFocusMessage = (id: string) =>
+		threadId && void selection.changeSelection(messageFocusScope(threadId), "set", [id], id);
+	const closePicker = () =>
+		reactScope && void actions.runById("reaction.close", contextOf({ reactScope }));
+	const reactions = {
+		onFocusMessage,
+		onClosePicker: closePicker,
+		onPick: (id: string) =>
+			reactScope && void actions.runById("reaction.pick", contextOf({ messageId: id, reactScope })),
+		onReact: (id: string, emoji: string, mine: boolean) => {
+			void actions.runById(
+				mine ? "reaction.remove" : "reaction.add",
+				contextOf({ messageId: id, emoji }),
+			);
+			closePicker();
+		},
+	};
+
 	const toggleThreadList = () =>
 		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
 
@@ -347,6 +373,7 @@ export function useChat(
 		},
 		handlers: {
 			...list.handlers,
+			...reactions,
 			onRetryLoad: loadSpace,
 			onLoadOlder: loadOlder,
 			onRetryThread: loadThread,

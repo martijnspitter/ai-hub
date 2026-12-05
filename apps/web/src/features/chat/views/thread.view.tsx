@@ -9,6 +9,7 @@ import { CommandLink } from "@/shared/ui/command-link";
 import { FollowScroll } from "@/shared/ui/follow-scroll";
 import type { ApprovalHandlers } from "../types/card.types";
 import type { SpaceLink } from "../types/chat.types";
+import type { ReactionHandlers } from "../types/message.types";
 import type { OpenThreadViewModel } from "../types/thread.types";
 import type { ComposerProps } from "../use-cases/use-composer.use-case";
 import { ComposerView } from "./composer.view";
@@ -33,6 +34,7 @@ export function ThreadView({
 	onToggleList,
 	onClose,
 	onReopen,
+	reactions,
 }: {
 	thread: OpenThreadViewModel;
 	link: SpaceLink;
@@ -46,6 +48,7 @@ export function ThreadView({
 	onToggleList: () => void;
 	onClose: () => void;
 	onReopen: () => void;
+	reactions: ReactionHandlers;
 }) {
 	return (
 		<section
@@ -147,13 +150,21 @@ export function ThreadView({
 							key={message.id}
 							data-focus-id={message.id}
 							data-focused={message.id === thread.focusedMessageId}
+							onMouseEnter={() => reactions.onFocusMessage(message.id)}
+							onFocus={() => reactions.onFocusMessage(message.id)}
 							className={cx(
 								"data-[focused=true]:rounded-control data-[focused=true]:bg-selected data-[focused=true]:outline-2 data-[focused=true]:outline-focus data-[focused=true]:outline-offset-4",
 								!message.continued &&
 									"mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0",
 							)}
 						>
-							<MessageView message={message} approval={approval} repo={thread.repo} />
+							<MessageView
+								message={message}
+								approval={approval}
+								repo={thread.repo}
+								reactions={reactions}
+								reacting={message.id === thread.reactingMessageId}
+							/>
 						</li>
 					))}
 					{thread.pending.map((message) => (

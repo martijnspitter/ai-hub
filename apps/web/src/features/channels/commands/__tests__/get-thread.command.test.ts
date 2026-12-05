@@ -30,6 +30,8 @@ function run(getThread: IChannelsAdapter["getThread"]) {
 		listArchivedThreads: unused,
 		closeThread: unused,
 		reopenThread: unused,
+		addReaction: unused,
+		removeReaction: unused,
 		getThread,
 	};
 	const result = createGetThreadHandler(adapter)(GetThreadCommand({ threadId: "msg_1" }), {

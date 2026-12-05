@@ -56,6 +56,7 @@ import { registerAuditFeature } from "@/features/audit";
 import {
 	channelActions,
 	channelEventTypes,
+	reactionActions,
 	registerChannelsFeature,
 	threadStateActions,
 } from "@/features/channels";
@@ -145,6 +146,7 @@ export function bootstrapApp() {
 		...threadActions,
 		...channelListActions,
 		...threadStateActions,
+		...reactionActions,
 		...listActions,
 		...askActions,
 		...onboardingActions,

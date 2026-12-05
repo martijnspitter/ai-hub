@@ -74,6 +74,7 @@ export function ChatView({
 					onToggleList={handlers.onToggleThreadList}
 					onClose={handlers.onCloseThread}
 					onReopen={handlers.onReopenThread}
+					reactions={handlers}
 				/>
 				<ThreadSidePanelView
 					threadId={viewModel.thread.id}

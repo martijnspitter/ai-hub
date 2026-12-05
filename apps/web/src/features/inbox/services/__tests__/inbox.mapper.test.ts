@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
+import type { InboxRecord } from "../../types/inbox.types";
 import type { InboxItemViewModel } from "../../types/inbox-item.types";
-import { toAskSelection, toItemSelection } from "../inbox.mapper";
+import { toAskSelection, toInboxItemViewModel, toItemSelection } from "../inbox.mapper";
 
 const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItemViewModel => ({
 	id: "inb_1",
@@ -57,5 +58,52 @@ describe("toItemSelection", () => {
 			itemId: "inb_1",
 			path: "/channels/dev/threads/msg_1",
 		});
+	});
+});
+
+describe("a confused item (#359)", () => {
+	const bob = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" } as const;
+	const record = (
+		reactions: readonly { emoji: string; actors: (typeof bob)[] }[],
+	): InboxRecord => ({
+		channelName: "dev",
+		item: {
+			id: "inb_1",
+			kind: "confused",
+			state: "pending",
+			messageId: "msg_1",
+			threadId: "msg_1",
+			spaceId: "spc_dev",
+			createdAt: "2026-12-01T10:00:00Z",
+			ask: null,
+			message: {
+				id: "msg_1",
+				threadId: "msg_1",
+				channelId: "spc_dev",
+				author: {
+					type: "agent",
+					id: "agt_anna",
+					handle: "anna/agent",
+					display_name: "Anna's agent",
+				},
+				body: "Done.",
+				via: null,
+				createdAt: "2026-12-01T10:00:00Z",
+				version: 1,
+				reactions,
+			},
+		},
+	});
+
+	it("says who is confused by your agent's message", () => {
+		expect(toInboxItemViewModel(record([{ emoji: "❓", actors: [bob] }]), null).why).toBe(
+			"Bob is confused by your agent's message",
+		);
+	});
+
+	it("says someone when the message doesn't say who", () => {
+		expect(toInboxItemViewModel(record([]), null).why).toBe(
+			"Someone is confused by your agent's message",
+		);
 	});
 });

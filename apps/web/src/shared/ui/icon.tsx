@@ -13,6 +13,7 @@ import {
 	LayoutGrid,
 	Minus,
 	Search,
+	SmilePlus,
 	Star,
 	Users,
 	X,
@@ -35,6 +36,7 @@ const icons = {
 	chevronDown: ChevronDown,
 	chevronRight: ChevronRight,
 	back: ArrowLeft,
+	react: SmilePlus,
 } as const;
 
 export type IconName = keyof typeof icons;
