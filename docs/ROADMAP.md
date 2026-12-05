@@ -57,11 +57,14 @@ behind keeps working.
   session (#285);
 - session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`
   token reads what both the agent and its trigger can see and writes only in its thread (#273);
+- session tokens, slice 2: `create_session_token` (runner token only) mints a session's token, its scope derived by
+  the hub from the recorded trigger (someone else's wake or handoff `thread`, the owner's own `agent`, a sub-agent
+  `brief`), the mode decided by the hub (`mode_not_granted`), and the token ends with its session, runner or owner (#274);
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
-  can see): the rest of slice #290 (#274–#277: minting, the daemon switch, `via` and `whoami`, scope asks). This is the
+  can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
 - **Sessions that come and go well:**
   - idle sessions end on their own (#286).

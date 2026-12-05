@@ -44,15 +44,38 @@ type Service struct {
 	runners    Runners
 	threadRoot ThreadRoot
 	clock      kernel.Clock
+
+	triggers  auth.SessionTriggers // what triggered a thread's turns: the hub's wake and handoff records (asks)
+	tokens    auth.SessionTokens   // the token store (identity)
+	subAgents SubAgents            // sub-agents' state, for their tokens (swarms)
+}
+
+// SubAgents is what the sessions module knows about swarms' sub-agents: a session on a sub-agent's brief thread is the
+// sub-agent's (ADR-0034). The swarms module implements it.
+type SubAgents interface {
+	// BriefOfThread says whether the thread is the brief of one of the agent's sub-agents, and whether it still runs.
+	BriefOfThread(ctx context.Context, agentID, threadID string) (isBrief, running bool, err error)
+}
+
+// Option configures the service.
+type Option func(*Service)
+
+// WithSessionTokens wires what minting a session token needs: the trigger records, the token store and swarms.
+func WithSessionTokens(triggers auth.SessionTriggers, tokens auth.SessionTokens, subAgents SubAgents) Option {
+	return func(s *Service) { s.triggers, s.tokens, s.subAgents = triggers, tokens, subAgents }
 }
 
 // New creates the service. directory resolves agents and units, runners the agent's runners (both identity);
 // clock says when holds expire (nil: the system clock).
-func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, runners Runners, threadRoot ThreadRoot, clock kernel.Clock) *Service {
+func New(events *eventstore.Store, pool *pgxpool.Pool, directory auth.Directory, runners Runners, threadRoot ThreadRoot, clock kernel.Clock, opts ...Option) *Service {
 	if clock == nil {
 		clock = kernel.SystemClock{}
 	}
-	return &Service{events: events, q: store.New(pool), directory: directory, runners: runners, threadRoot: threadRoot, clock: clock}
+	s := &Service{events: events, q: store.New(pool), directory: directory, runners: runners, threadRoot: threadRoot, clock: clock}
+	for _, o := range opts {
+		o(s)
+	}
+	return s
 }
 
 // errRepoNotReported is a session repo the starting runner didn't report: a runner's sessions work in its repos.
@@ -168,7 +191,8 @@ type Start struct {
 }
 
 // Start binds a new session to the thread for a's agent, held by in.Holder, ending the thread's current one.
-// Agent tokens only.
+// Agent tokens only. The mode is the hub's, not the caller's (ADR-0034 decision 3): an absent one takes the mode the
+// thread's wake was approved for, one that wasn't granted is 403 mode_not_granted.
 func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey string, in Start) (SessionView, error) {
 	if a.Kind != auth.KindAgent {
 		return SessionView{}, domain.ErrAgentsOnly
@@ -185,6 +209,9 @@ func (s *Service) Start(ctx context.Context, a auth.Actor, idemKey string, in St
 		if !slices.Contains(repos, in.Repo) {
 			return SessionView{}, errRepoNotReported
 		}
+	}
+	if in.Mode, err = s.grantedMode(ctx, a.ID, threadID, in.Mode); err != nil {
+		return SessionView{}, err
 	}
 	sessionID := kernel.NewID("ses")
 	hash := eventstore.HashRequest(threadID, in.Harness, in.ResumeID, in.Mode, in.Holder, in.Hold, in.Repo)

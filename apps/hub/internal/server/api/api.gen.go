@@ -535,6 +535,27 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for SessionTokenResponseScope.
+const (
+	SessionTokenScopeAgent  SessionTokenResponseScope = "agent"
+	SessionTokenScopeBrief  SessionTokenResponseScope = "brief"
+	SessionTokenScopeThread SessionTokenResponseScope = "thread"
+)
+
+// Valid indicates whether the value is a known member of the SessionTokenResponseScope enum.
+func (e SessionTokenResponseScope) Valid() bool {
+	switch e {
+	case SessionTokenScopeAgent:
+		return true
+	case SessionTokenScopeBrief:
+		return true
+	case SessionTokenScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -1454,6 +1475,12 @@ type CreateHandoffRequest struct {
 	What string `json:"what"`
 }
 
+// CreateSessionTokenRequest Names the session to mint for. Never a scope, a mode or a thread: the hub decides those.
+type CreateSessionTokenRequest struct {
+	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
+	SessionId string `json:"session_id"`
+}
+
 // CreateTaskRequest defines model for CreateTaskRequest.
 type CreateTaskRequest struct {
 	// AssigneeHint A handle (`bob`, `bob/agent`).
@@ -2166,6 +2193,39 @@ type Session struct {
 	Me        Me        `json:"me"`
 }
 
+// SessionTokenResponse defines model for SessionTokenResponse.
+type SessionTokenResponse struct {
+	// ExpiresAt One hour from now; the daemon re-mints before then.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`.
+	Id string `json:"id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// Scope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+	Scope SessionTokenResponseScope `json:"scope"`
+
+	// SessionId The thread session it is bound to.
+	SessionId string `json:"session_id"`
+
+	// ThreadId The session's thread; a sub-agent's brief thread.
+	ThreadId string `json:"thread_id"`
+
+	// Token Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs.
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
+
+	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off.
+	TriggerActorId *string `json:"trigger_actor_id,omitempty"`
+}
+
+// SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+type SessionTokenResponseScope string
+
 // SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
 type SetAgentPolicyRequest struct {
 	AgentThreadBudget *int `json:"agent_thread_budget,omitempty"`
@@ -2220,7 +2280,9 @@ type StartSwarmRequest struct {
 	Title string `json:"title"`
 }
 
-// StartThreadSessionRequest defines model for StartThreadSessionRequest.
+// StartThreadSessionRequest The hub decides the mode (ADR-0034 decision 3): leave `mode` out to take the mode the thread's wake or handoff was
+// approved for (`work` when approved for work, else `talk`). A `work` the hub didn't grant is 403
+// `mode_not_granted`; `talk` is always granted.
 type StartThreadSessionRequest struct {
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
 	Harness string `json:"harness"`
@@ -2232,7 +2294,7 @@ type StartThreadSessionRequest struct {
 	Holder ThreadSessionHolder `json:"holder"`
 
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
-	Mode WakeMode `json:"mode"`
+	Mode *WakeMode `json:"mode,omitempty"`
 
 	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
 	// ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
@@ -4060,6 +4122,9 @@ type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
 
+// CreateSessionTokenJSONRequestBody defines body for CreateSessionToken for application/json ContentType.
+type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
+
 // RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
 type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
 
@@ -4661,6 +4726,9 @@ type ServerInterface interface {
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(w http.ResponseWriter, r *http.Request)
+	// CreateSessionToken Mint the token one session runs with (runner only)
+	// (POST /runner/session-tokens)
+	CreateSessionToken(w http.ResponseWriter, r *http.Request)
 	// ListRunners List my agent's runners
 	// (GET /runners)
 	ListRunners(w http.ResponseWriter, r *http.Request, params ListRunnersParams)
@@ -9559,6 +9627,20 @@ func (siw *ServerInterfaceWrapper) GetOpenapiSpec(w http.ResponseWriter, r *http
 	handler.ServeHTTP(w, r)
 }
 
+// CreateSessionToken operation middleware
+func (siw *ServerInterfaceWrapper) CreateSessionToken(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateSessionToken(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRunners operation middleware
 func (siw *ServerInterfaceWrapper) ListRunners(w http.ResponseWriter, r *http.Request) {
 
@@ -12723,6 +12805,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/stop", wrapper.StopThreadSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runner/session-tokens", wrapper.CreateSessionToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
@@ -15655,6 +15738,45 @@ func (response GetOpenapiSpecdefaultApplicationProblemPlusJSONResponse) VisitGet
 	return err
 }
 
+type CreateSessionTokenRequestObject struct {
+	Body *CreateSessionTokenJSONRequestBody
+}
+
+type CreateSessionTokenResponseObject interface {
+	VisitCreateSessionTokenResponse(w http.ResponseWriter) error
+}
+
+type CreateSessionToken201JSONResponse SessionTokenResponse
+
+func (response CreateSessionToken201JSONResponse) VisitCreateSessionTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateSessionTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response CreateSessionTokendefaultApplicationProblemPlusJSONResponse) VisitCreateSessionTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRunnersRequestObject struct {
 	Params ListRunnersParams
 }
@@ -17230,6 +17352,9 @@ type StrictServerInterface interface {
 	// GetOpenapiSpec Get this API description
 	// (GET /openapi.json)
 	GetOpenapiSpec(ctx context.Context, request GetOpenapiSpecRequestObject) (GetOpenapiSpecResponseObject, error)
+	// CreateSessionToken Mint the token one session runs with (runner only)
+	// (POST /runner/session-tokens)
+	CreateSessionToken(ctx context.Context, request CreateSessionTokenRequestObject) (CreateSessionTokenResponseObject, error)
 	// ListRunners List my agent's runners
 	// (GET /runners)
 	ListRunners(ctx context.Context, request ListRunnersRequestObject) (ListRunnersResponseObject, error)
@@ -19333,6 +19458,37 @@ func (sh *strictHandler) GetOpenapiSpec(w http.ResponseWriter, r *http.Request) 
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetOpenapiSpecResponseObject); ok {
 		if err := validResponse.VisitGetOpenapiSpecResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateSessionToken operation middleware
+func (sh *strictHandler) CreateSessionToken(w http.ResponseWriter, r *http.Request) {
+	var request CreateSessionTokenRequestObject
+
+	var body CreateSessionTokenJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateSessionToken(ctx, request.(CreateSessionTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateSessionToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateSessionTokenResponseObject); ok {
+		if err := validResponse.VisitCreateSessionTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

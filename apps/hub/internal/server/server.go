@@ -121,19 +121,26 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		pool.Close()
 		return nil, err
 	}
+	// A session token dies with its session (ADR-0034 decision 8): identity asks sessions (and swarms, for a sub-agent's
+	// token) on every request whether it still lives. Both are built after identity, so the check is bound late.
+	var sessions *sessionsapp.Service
 	identity := identityapp.New(events, pool, nil,
 		identityapp.WithAllowList(identitydomain.AllowList{Domains: cfg.Auth.AllowedDomains, Emails: cfg.Auth.AllowedEmails}),
-		identityapp.WithInstanceID(instanceID))
+		identityapp.WithInstanceID(instanceID),
+		identityapp.WithSessionLiveness(func(ctx context.Context, ref auth.SessionRef) (bool, error) { return sessions.TokenLive(ctx, ref) }))
 	// Messages say the mode of the session they are written from (#184): messaging asks sessions, built right after it.
-	var sessions *sessionsapp.Service
 	var inbox *inboxapp.Service
+	var asks *asksapp.Service
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}),
 		messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
 		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }))
 	wake := eventstore.NewListener(pool, logger)
-	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
-	memory := memoryapp.New(events, pool, identity)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
+	// The session's mode and the scope of its token come from the hub's wake and handoff records (asks): bound late,
+	// asks is built after the services it reads through.
+	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil,
+		sessionsapp.WithSessionTokens(sessionTriggers{func() *asksapp.Service { return asks }}, identity, swarms))
+	memory := memoryapp.New(events, pool, identity)
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
@@ -150,7 +157,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		return nil, err
 	}
 	// Asks are as visible as the thread they are asked in.
-	asks := asksapp.New(events, pool, asksapp.Deps{
+	asks = asksapp.New(events, pool, asksapp.Deps{
 		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
 		Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Wake: wake,
 		ThreadOf: handoffThreadOf(messaging), Isolation: identity,
@@ -189,6 +196,13 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
 	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, identity: identity, InstanceID: instanceID}, nil
+}
+
+// sessionTriggers gives sessions the asks module's record of what triggered a thread's turns.
+type sessionTriggers struct{ svc func() *asksapp.Service }
+
+func (t sessionTriggers) SessionTrigger(ctx context.Context, agentID, threadID string) (auth.SessionTrigger, error) {
+	return t.svc().SessionTrigger(ctx, agentID, threadID)
 }
 
 // sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.

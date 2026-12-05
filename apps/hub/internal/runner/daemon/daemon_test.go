@@ -549,7 +549,7 @@ func TestTheDaemonNeverResumesASessionHeldElsewhere(t *testing.T) {
 	question := dm(t, r.anna, "anna/agent", "Hello")
 	started, _ := r.agent.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: uuid.NewString()},
 		client.StartThreadSessionRequest{
-			ThreadId: question.ThreadId, Harness: "pi", ResumeId: "desktop", Mode: client.WakeModeTalk,
+			ThreadId: question.ThreadId, Harness: "pi", ResumeId: "desktop", Mode: ptr(client.WakeModeTalk),
 			Holder: "hub-daemon@anna-desktop/1", HoldSeconds: ptr(600),
 		})
 	if started.JSON201 == nil {

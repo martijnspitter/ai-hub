@@ -62,8 +62,12 @@ func (h *Sessions) StartThreadSession(ctx context.Context, req api.StartThreadSe
 		return nil, err
 	}
 	b := req.Body
+	mode := ""
+	if b.Mode != nil {
+		mode = string(*b.Mode)
+	}
 	v, err := h.svc.Start(ctx, a, req.Params.IdempotencyKey, app.Start{
-		ThreadRef: b.ThreadId, Harness: b.Harness, ResumeID: b.ResumeId, Mode: string(b.Mode), Holder: b.Holder, Hold: seconds(b.HoldSeconds),
+		ThreadRef: b.ThreadId, Harness: b.Harness, ResumeID: b.ResumeId, Mode: mode, Holder: b.Holder, Hold: seconds(b.HoldSeconds),
 		Repo: deref(b.Repo),
 	})
 	if err != nil {
@@ -114,6 +118,27 @@ func (h *Sessions) StopThreadSession(ctx context.Context, req api.StopThreadSess
 		return nil, err
 	}
 	return api.StopThreadSession200JSONResponse(toSession(v)), nil
+}
+
+// CreateSessionToken implements create_session_token (x-runner-only: the middleware refuses every token but a runner's).
+func (h *Sessions) CreateSessionToken(ctx context.Context, req api.CreateSessionTokenRequestObject) (api.CreateSessionTokenResponseObject, error) {
+	a, err := auth.RequireRunner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	m, err := h.svc.MintSessionToken(ctx, a, req.Body.SessionId)
+	if err != nil {
+		return nil, err
+	}
+	out := api.CreateSessionToken201JSONResponse{
+		Token: m.Token.Token, TokenType: api.Bearer, Id: m.Token.ID, ExpiresAt: m.Token.ExpiresAt,
+		Scope: api.SessionTokenResponseScope(m.Scope), Mode: api.WakeMode(m.Mode), ThreadId: m.ThreadID,
+	}
+	out.SessionId = m.SessionID
+	if m.TriggerID != "" && m.Scope == auth.ScopeThread {
+		out.TriggerActorId = &m.TriggerID
+	}
+	return out, nil
 }
 
 func seconds(n *int) time.Duration {

@@ -455,7 +455,7 @@ func TestSwarmBriefThreadsAreInScope(t *testing.T) {
 }
 
 // TestEverySpecRunnerOnlyOperationRefusesOtherTokens walks the spec for `x-runner-only`: nothing but a runner's token may
-// call such an operation (ADR-0034 decision 2). Nothing is marked yet (create_session_token comes with slice 2), so the
+// call such an operation (ADR-0034 decision 2). create_session_token (slice 2) is the first operation marked; the
 // middleware is also tested with a synthetic marker in api_internal_test.go.
 func TestEverySpecRunnerOnlyOperationRefusesOtherTokens(t *testing.T) {
 	ctx := context.Background()

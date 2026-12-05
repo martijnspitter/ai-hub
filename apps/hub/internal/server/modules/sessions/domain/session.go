@@ -19,6 +19,8 @@ const (
 	TypeSessionReleased = "thread_session.released"
 	// TypeSessionStopRequested: the owner asked the process that holds a running session to stop its turn (#191).
 	TypeSessionStopRequested = "thread_session.stop_requested"
+	// TypeSessionTokenIssued: the hub minted the token a session runs with (ADR-0034). Ids only, never the token.
+	TypeSessionTokenIssued = "session.token_issued"
 )
 
 // States of a session. ended is final.
@@ -101,6 +103,23 @@ type SessionStopRequested struct {
 // EventType implements kernel.Event.
 func (SessionStopRequested) EventType() string { return TypeSessionStopRequested }
 
+// SessionTokenIssued is the audit trail of a minted session token (ADR-0034 decision 10): who it acts for, what it is
+// bound to and how far it reaches, as the hub derived them. Ids only: never the token, never its hash.
+type SessionTokenIssued struct {
+	TokenID   string    `json:"token_id"`
+	AgentID   string    `json:"agent_id"`
+	RunnerID  string    `json:"runner_id"`
+	SessionID string    `json:"session_id"`
+	ThreadID  string    `json:"thread_id"`
+	Scope     string    `json:"scope"`
+	Mode      string    `json:"mode"`
+	TriggerID string    `json:"trigger_actor_id,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+// EventType implements kernel.Event.
+func (SessionTokenIssued) EventType() string { return TypeSessionTokenIssued }
+
 // Session is what decisions need to know about a thread session.
 type Session struct {
 	Exists    bool
@@ -134,6 +153,12 @@ var (
 		"Start a new session for the thread (POST /v1/thread-sessions); it rereads the thread.")
 	ErrAgentsOnly = kernel.Forbidden("thread_sessions_agents_only", "only an agent's runner starts and holds its sessions",
 		"Call this with your agent's token (hub agent token): it's what hub daemon runs with.")
+	ErrNotHeld = kernel.Conflict("thread_session_not_held", "nobody holds this session",
+		"A session's token is minted for a session the runner holds: take the hold (start or hold_thread_session) first.")
+	ErrModeNotGranted = kernel.Forbidden("mode_not_granted", "the hub didn't grant this session mode for what triggered the turn",
+		"A session runs in the mode its wake or handoff was approved for (ADR-0034 decision 3): ask for the wake in that mode (request_wake), or leave mode out to take the wake's.")
+	ErrTriggerUnknown = kernel.Conflict("session_trigger_unknown", "the hub has no approved wake or handoff for this session's thread",
+		"A session token's scope comes from what triggered the turn: request the wake for the thread's inbox item (request_wake) and wait for it to be approved.")
 	errInvalidHarness = kernel.Invalid("invalid_harness", "the harness must be a short lowercase name",
 		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
 	errInvalidResumeID = kernel.Invalid("invalid_resume_id", "the resume id must be 1–200 printable characters",
