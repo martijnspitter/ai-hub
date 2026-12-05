@@ -44,7 +44,23 @@ func Open(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	return pool, nil
 }
 
-// Migrate applies all pending embedded migrations.
+// SchemaNewerError is returned when the database was migrated by a newer hub than this binary: starting would run
+// old code against a schema it doesn't know, and writes could corrupt data.
+type SchemaNewerError struct {
+	Database int64 // the schema version the database is at
+	Binary   int64 // the newest schema version this binary embeds
+}
+
+func (e *SchemaNewerError) Error() string {
+	return fmt.Sprintf("the database is at schema version %d, newer than this hub-server, which knows up to version %d", e.Database, e.Binary)
+}
+
+// Hint says what to do about it.
+func (e *SchemaNewerError) Hint() string {
+	return "run a hub-server at least as new as the one that last started on this database, or restore a backup taken before that upgrade; nothing was changed"
+}
+
+// Migrate applies all pending embedded migrations. It refuses (SchemaNewerError) a database newer than the binary.
 func Migrate(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error {
 	sqlDB := stdlib.OpenDBFromPool(pool)
 	defer func() { _ = sqlDB.Close() }()
@@ -52,6 +68,16 @@ func Migrate(ctx context.Context, pool *pgxpool.Pool, logger *slog.Logger) error
 	provider, err := goose.NewProvider(goose.DialectPostgres, sqlDB, migrations.FS)
 	if err != nil {
 		return fmt.Errorf("init migrations: %w", err)
+	}
+	sources := provider.ListSources()
+	if len(sources) > 0 {
+		dbVersion, err := provider.GetDBVersion(ctx)
+		if err != nil {
+			return fmt.Errorf("read schema version: %w", err)
+		}
+		if newest := sources[len(sources)-1].Version; dbVersion > newest {
+			return &SchemaNewerError{Database: dbVersion, Binary: newest}
+		}
 	}
 	results, err := provider.Up(ctx)
 	if err != nil {

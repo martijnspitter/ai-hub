@@ -77,7 +77,7 @@ behind keeps working.
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
-- **The shared instance** (#29), after **backups, restore and upgrades** (#293) and **observability** (#294). Blocked on
+- **The shared instance** (#29), after **observability** (#294). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
 **Later (not in M2):** a Claude Code permission relay (#76, blocked on an experimental path).
