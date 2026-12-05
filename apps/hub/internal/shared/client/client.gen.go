@@ -2350,7 +2350,7 @@ type RequestScopeRequest struct {
 	// Duration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
 	Duration *ScopeDuration `json:"duration,omitempty"`
 
-	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 400 `scope_not_needed`).
+	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 422 `scope_not_needed`).
 	Kind string `json:"kind"`
 
 	// Reason Why, in the session's own words. Shown to the owner as untrusted text.
@@ -6446,7 +6446,7 @@ type ClientInterface interface {
 	//
 	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 	// already. Only session tokens ask (403 `session_token_only`).
 	//
 	// Takes any type of body and a specified content type.
@@ -6474,7 +6474,7 @@ type ClientInterface interface {
 	//
 	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 	// already. Only session tokens ask (403 `session_token_only`).
 	//
 	// Takes a body of the `application/json` content type.
@@ -9424,7 +9424,7 @@ func (c *Client) ListScopeRequests(ctx context.Context, params *ListScopeRequest
 //
 // One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 // the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 // already. Only session tokens ask (403 `session_token_only`).
 //
 // Takes any type of body and a specified content type.
@@ -9462,7 +9462,7 @@ func (c *Client) RequestScopeWithBody(ctx context.Context, params *RequestScopeP
 //
 // One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 // the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 // already. Only session tokens ask (403 `session_token_only`).
 //
 // Takes a body of the `application/json` content type.
@@ -20123,7 +20123,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 	// already. Only session tokens ask (403 `session_token_only`).
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -20151,7 +20151,7 @@ type ClientWithResponsesInterface interface {
 	//
 	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 	// already. Only session tokens ask (403 `session_token_only`).
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
@@ -28484,7 +28484,7 @@ func (c *ClientWithResponses) ListScopeRequestsWithResponse(ctx context.Context,
 //
 // One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 // the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 // already. Only session tokens ask (403 `session_token_only`).
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
@@ -28518,7 +28518,7 @@ func (c *ClientWithResponses) RequestScopeWithBodyWithResponse(ctx context.Conte
 //
 // One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
 // the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
 // already. Only session tokens ask (403 `session_token_only`).
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).

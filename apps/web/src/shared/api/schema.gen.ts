@@ -1273,7 +1273,7 @@ export interface paths {
          *
          *     One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
          *     the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
-         *     owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+         *     owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
          *     already. Only session tokens ask (403 `session_token_only`).
          */
         post: operations["request_scope"];
@@ -3105,7 +3105,7 @@ export interface components {
          */
         ScopeDuration: "turn" | "thread_24h";
         RequestScopeRequest: {
-            /** @description `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 400 `scope_not_needed`). */
+            /** @description `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 422 `scope_not_needed`). */
             kind: string;
             /** @description `read_thread`: any message in the thread. `post_in_channel`: the channel's name or id. */
             target: string;

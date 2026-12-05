@@ -2352,7 +2352,7 @@ type RequestScopeRequest struct {
 	// Duration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
 	Duration *ScopeDuration `json:"duration,omitempty"`
 
-	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 400 `scope_not_needed`).
+	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 422 `scope_not_needed`).
 	Kind string `json:"kind"`
 
 	// Reason Why, in the session's own words. Shown to the owner as untrusted text.
