@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -125,6 +126,9 @@ type IssuedSessionToken struct {
 	Token     string
 	ID        string
 	ExpiresAt time.Time
+	// Audit is the token ledger's events (token.issued, and token.revoked for each token this mint replaced): the
+	// caller appends them in the same command (#334).
+	Audit []eventstore.NewEvent
 }
 
 // PreviousSessionToken is the latest token minted for a session (alive or not): a re-mint never widens it.
@@ -144,7 +148,7 @@ type SessionTokens interface {
 	// LastLeadWakeMint is when a lead wake's token was last minted for the swarm; nil when never.
 	LastLeadWakeMint(ctx context.Context, swarmID string) (*time.Time, error)
 	// RevokeRunnersSessionToken ends a session token of a session of the runner; false when there is none such.
-	RevokeRunnersSessionToken(ctx context.Context, runnerID, tokenID string) (bool, error)
+	RevokeRunnersSessionToken(ctx context.Context, a Actor, tokenID string) (bool, error)
 }
 
 // SessionTrigger is what triggered the agent's latest approved turn in a thread, from the hub's wake and handoff

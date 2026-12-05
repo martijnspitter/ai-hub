@@ -8,8 +8,10 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/store"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
@@ -42,8 +44,12 @@ func (s *Service) IssueSessionToken(ctx context.Context, tx pgx.Tx, spec auth.Se
 	}
 	out := auth.IssuedSessionToken{Token: token, ID: kernel.NewID("tok"), ExpiresAt: s.clock.Now().Add(ttl)}
 	q := store.New(tx)
-	if err := q.RevokeSessionTokens(ctx, &spec.Ref.SessionID); err != nil {
+	ended, err := q.RevokeSessionTokens(ctx, &spec.Ref.SessionID)
+	if err != nil {
 		return auth.IssuedSessionToken{}, err
+	}
+	for _, t := range ended {
+		out.Audit = append(out.Audit, tokenEvent(tokenRevokedOf(t, domain.RevokedReplaced)))
 	}
 	scope, mode := string(spec.Scope), spec.Mode
 	first := ""
@@ -58,6 +64,10 @@ func (s *Service) IssueSessionToken(ctx context.Context, tx pgx.Tx, spec auth.Se
 	if err != nil {
 		return auth.IssuedSessionToken{}, fmt.Errorf("store session token: %w", err)
 	}
+	out.Audit = append(out.Audit, tokenEvent(domain.TokenIssued{
+		TokenID: out.ID, Kind: domain.TokenKindSession, UserID: spec.UserID, AgentID: spec.AgentID, RunnerID: spec.RunnerID,
+		SessionID: spec.Ref.SessionID, Name: spec.Name, Scope: scope, Mode: mode, ExpiresAt: out.ExpiresAt,
+	}))
 	return out, nil
 }
 
@@ -128,7 +138,50 @@ func (s *Service) LastLeadWakeMint(ctx context.Context, swarmID string) (*time.T
 }
 
 // RevokeRunnersSessionToken ends a session token of a session of the runner, when the runner's turn ends.
-func (s *Service) RevokeRunnersSessionToken(ctx context.Context, runnerID, tokenID string) (bool, error) {
-	n, err := s.q.RevokeRunnersSessionToken(ctx, store.RevokeRunnersSessionTokenParams{ID: tokenID, RunnerID: &runnerID})
-	return n > 0, err
+// The command is the runner's agent's, and token.revoked is appended unless it ended already.
+func (s *Service) RevokeRunnersSessionToken(ctx context.Context, a auth.Actor, tokenID string) (bool, error) {
+	runnerID := a.RunnerID
+	found, err := s.q.HasRunnersSessionToken(ctx, store.HasRunnersSessionTokenParams{ID: tokenID, RunnerID: &runnerID})
+	if err != nil || !found {
+		return false, err
+	}
+	err = s.revokeToken(ctx, a.Command("revoke_session_token", "", ""), domain.RevokedTurnEnded,
+		func(ctx context.Context, q *store.Queries) (store.ApiToken, error) {
+			return q.RevokeRunnersSessionToken(ctx, store.RevokeRunnersSessionTokenParams{ID: tokenID, RunnerID: &runnerID})
+		})
+	return err == nil, err
+}
+
+// tokenEvent wraps a token event for the log: about the token, scoped to its owner's unit (actor:<user id>: the
+// person and their agent, as for the inbox), so nobody else's stream carries it. The admin audit log reads the
+// events table by type, not by stream scope, so admins still see it there.
+func tokenEvent(e kernel.Event) eventstore.NewEvent {
+	id, owner := "", ""
+	switch ev := e.(type) {
+	case domain.TokenIssued:
+		id, owner = ev.TokenID, ev.UserID
+	case domain.TokenRevoked:
+		id, owner = ev.TokenID, ev.UserID
+	}
+	return eventstore.NewEvent{Subject: "token:" + id, Scope: "actor:" + owner, Data: e}
+}
+
+// tokenKindOf is the ledger kind of a stored token.
+func tokenKindOf(t store.ApiToken) string {
+	switch {
+	case t.SessionID != nil:
+		return domain.TokenKindSession
+	case t.RunnerID != nil:
+		return domain.TokenKindRunner
+	case t.Kind == tokenKindAgent:
+		return domain.TokenKindAgent
+	}
+	return domain.TokenKindPerson
+}
+
+func tokenRevokedOf(t store.ApiToken, reason string) domain.TokenRevoked {
+	return domain.TokenRevoked{
+		TokenID: t.ID, Kind: tokenKindOf(t), UserID: t.UserID, AgentID: deref(t.AgentID), RunnerID: deref(t.RunnerID),
+		SessionID: deref(t.SessionID), Reason: reason,
+	}
 }

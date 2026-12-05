@@ -266,10 +266,22 @@ func (s *Service) IssueRunnerToken(ctx context.Context, assertion string) (Runne
 		Owner: owner,
 	}
 	runnerID := r.ID
-	if err := s.q.InsertRunnerToken(ctx, store.InsertRunnerTokenParams{
-		ID: out.ID, UserID: r.UserID, AgentID: &agent.ID, RunnerID: &runnerID, TokenHash: hash, Name: out.Name, ExpiresAt: out.ExpiresAt,
-	}); err != nil {
-		return RunnerToken{}, fmt.Errorf("store runner token: %w", err)
+	cmd := eventstore.Command{
+		ActorID: agent.ID, Via: eventstore.Via{Credential: string(auth.CredentialAgent), RunnerID: runnerID}, Operation: "create_runner_token",
+	}
+	_, err = eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		if err := store.New(tx).InsertRunnerToken(ctx, store.InsertRunnerTokenParams{
+			ID: out.ID, UserID: r.UserID, AgentID: &agent.ID, RunnerID: &runnerID, TokenHash: hash, Name: out.Name, ExpiresAt: out.ExpiresAt,
+		}); err != nil {
+			return eventstore.Decision[string]{}, fmt.Errorf("store runner token: %w", err)
+		}
+		ev := domain.TokenIssued{
+			TokenID: out.ID, Kind: domain.TokenKindRunner, UserID: r.UserID, AgentID: agent.ID, RunnerID: runnerID, Name: out.Name, ExpiresAt: out.ExpiresAt,
+		}
+		return eventstore.Decision[string]{Events: []eventstore.NewEvent{tokenEvent(ev)}, Result: out.ID}, nil
+	})
+	if err != nil {
+		return RunnerToken{}, err
 	}
 	return out, nil
 }
