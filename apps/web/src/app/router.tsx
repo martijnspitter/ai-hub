@@ -1,7 +1,11 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { lazy } from "react";
-import { CodeCopyProvider, NavigationProvider } from "@/core/adapters/navigation.adapter";
+import {
+	CodeCopyProvider,
+	LinkOpenProvider,
+	NavigationProvider,
+} from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
@@ -19,7 +23,9 @@ const rootRoute = createRootRoute({
 	component: () => (
 		<NavigationProvider>
 			<CodeCopyProvider>
-				<AppShellView />
+				<LinkOpenProvider>
+					<AppShellView />
+				</LinkOpenProvider>
 			</CodeCopyProvider>
 		</NavigationProvider>
 	),

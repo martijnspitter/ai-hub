@@ -1,6 +1,8 @@
 import { translate } from "@/core/i18n/translate";
 import { ThreadSessionView } from "@/features/agent";
+import { referenceFromUrl } from "@/shared/lib/references";
 import { Badge } from "@/shared/ui/badge";
+import { ReferenceLink } from "@/shared/ui/reference-link";
 import { SidePanel, SidePanelSection } from "@/shared/ui/side-panel";
 import type { ThreadPanelViewModel } from "../types/thread.types";
 import { AuthorView } from "./author.view";
@@ -42,14 +44,7 @@ export function ThreadSidePanelView({
 					{panel.linked.map((item) => (
 						<li key={item.key} className="flex flex-col text-sm">
 							<span className="flex items-center gap-2">
-								<a
-									href={item.url}
-									target="_blank"
-									rel="noreferrer noopener"
-									className="truncate text-accent-strong hover:underline"
-								>
-									{item.title}
-								</a>
+								<LinkedItemLink url={item.url} title={item.title} />
 								{item.state && <Badge tone={item.state.tone}>{item.state.label}</Badge>}
 							</span>
 							<span className="text-ink-muted text-xs">
@@ -75,5 +70,20 @@ export function ThreadSidePanelView({
 				</ol>
 			</SidePanelSection>
 		</SidePanel>
+	);
+}
+
+const linkClass = "truncate text-accent-strong hover:underline";
+
+/** A linked item: through the app's link action when it is a pull request, issue or commit, else a plain link. */
+function LinkedItemLink({ url, title }: { url: string; title: string }) {
+	const reference = referenceFromUrl(url);
+	if (reference) {
+		return <ReferenceLink reference={reference} text={title} className={linkClass} />;
+	}
+	return (
+		<a href={url} target="_blank" rel="noreferrer noopener" className={linkClass}>
+			{title}
+		</a>
 	);
 }
