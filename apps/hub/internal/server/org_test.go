@@ -223,7 +223,8 @@ func TestMembersNeverReceiveTheAllowListOnTheStream(t *testing.T) {
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false) // first person: admin
 	bobToken := devToken(t, base, "bob@acme.test", "Bob")
 
-	_, frames := openStream(t, ctx, base, bobToken, "?after=0", "")
+	resp, frames := openStream(t, ctx, base, bobToken, "?after=0", "")
+	defer resp.Body.Close()
 
 	if r := orgChange(anna, `"0"`, client.SetOrgRequest{Emails: &[]string{"carol@partner.test", "anna@acme.test"}}); r.JSON200 == nil {
 		t.Fatalf("allow-list: %d %s", r.StatusCode(), r.Body)
