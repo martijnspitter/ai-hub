@@ -59,6 +59,36 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for AgentActivityState.
+const (
+	AgentActivityStateFailed        AgentActivityState = "failed"
+	AgentActivityStateNeedsApproval AgentActivityState = "needs_approval"
+	AgentActivityStateQueued        AgentActivityState = "queued"
+	AgentActivityStateStarting      AgentActivityState = "starting"
+	AgentActivityStateWaiting       AgentActivityState = "waiting"
+	AgentActivityStateWorking       AgentActivityState = "working"
+)
+
+// Valid indicates whether the value is a known member of the AgentActivityState enum.
+func (e AgentActivityState) Valid() bool {
+	switch e {
+	case AgentActivityStateFailed:
+		return true
+	case AgentActivityStateNeedsApproval:
+		return true
+	case AgentActivityStateQueued:
+		return true
+	case AgentActivityStateStarting:
+		return true
+	case AgentActivityStateWaiting:
+		return true
+	case AgentActivityStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -764,12 +794,15 @@ func (e ThreadKind) Valid() bool {
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
+	ThreadSessionEndReasonTurnFailed  ThreadSessionEndReason = "turn_failed"
 )
 
 // Valid indicates whether the value is a known member of the ThreadSessionEndReason enum.
 func (e ThreadSessionEndReason) Valid() bool {
 	switch e {
 	case ThreadSessionEndReasonIdleTimeout:
+		return true
+	case ThreadSessionEndReasonTurnFailed:
 		return true
 	default:
 		return false
@@ -1069,6 +1102,29 @@ type Agent struct {
 
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
+
+// AgentActivity What one agent is doing in a thread (#279).
+type AgentActivity struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId With `needs_approval`, the wake ask the owner answers.
+	AskId *string `json:"ask_id,omitempty"`
+
+	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
+	RunnerOffline bool `json:"runner_offline"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+	// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+	State AgentActivityState `json:"state"`
+}
+
+// AgentActivityState `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+type AgentActivityState string
 
 // AgentPolicy An agent's wake policy (ADR-0008).
 type AgentPolicy struct {
@@ -2103,9 +2159,11 @@ type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder *ThreadSessionHolder `json:"holder,omitempty"`
 
-	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	Reason *ThreadSessionEndReason `json:"reason,omitempty"`
 
@@ -2127,6 +2185,26 @@ type ReplyToThreadRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
+// ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
+type ReportThreadSessionUsageRequest struct {
+	CacheReadTokens  *int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64 `json:"cache_write_tokens,omitempty"`
+
+	// CostUsd What the harness says the turn cost, in US dollars. Absent when it doesn't say.
+	CostUsd *float64 `json:"cost_usd,omitempty"`
+
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder      ThreadSessionHolder `json:"holder"`
+	InputTokens *int64              `json:"input_tokens,omitempty"`
+
+	// Model The model the harness says it ran on (an identifier, never text).
+	Model        *string `json:"model,omitempty"`
+	OutputTokens *int64  `json:"output_tokens,omitempty"`
+
+	// SwarmId The swarm the turn worked for (`swm_…`), for a sub-agent's turn.
+	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
 // RequestWakeRequest defines model for RequestWakeRequest.
@@ -2622,9 +2700,11 @@ type ThreadSession struct {
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 
@@ -2673,9 +2753,11 @@ type ThreadSession struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+// the thread is told the agent couldn't finish. The daemon ends
 // its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 // restarted, stopped) have no reason.
 type ThreadSessionEndReason string
 
@@ -2703,6 +2785,97 @@ type TokenResponse struct {
 
 // TokenType How to send the token: `Authorization: Bearer <token>`.
 type TokenType string
+
+// Usage defines model for Usage.
+type Usage struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ByDay Per UTC day, newest first.
+	ByDay []UsageDay `json:"by_day"`
+
+	// BySession Per thread session, the most recent first.
+	BySession []UsageSession `json:"by_session"`
+
+	// BySwarm Per swarm (only turns that said which), the most recent first.
+	BySwarm []UsageSwarm `json:"by_swarm"`
+	Since   time.Time    `json:"since"`
+	Total   UsageTotals  `json:"total"`
+	Until   time.Time    `json:"until"`
+}
+
+// UsageDay defines model for UsageDay.
+type UsageDay struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64            `json:"cost_usd"`
+	Day          openapi_types.Date `json:"day"`
+	InputTokens  int64              `json:"input_tokens"`
+	OutputTokens int64              `json:"output_tokens"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageSession defines model for UsageSession.
+type UsageSession struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	Harness      string  `json:"harness"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	SessionId    string  `json:"session_id"`
+	ThreadId     string  `json:"thread_id"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageSwarm defines model for UsageSwarm.
+type UsageSwarm struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	SwarmId      string  `json:"swarm_id"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageTotals defines model for UsageTotals.
+type UsageTotals struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
 
 // User defines model for User.
 type User struct {
@@ -2835,9 +3008,11 @@ type WorkItem struct {
 	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
 
-	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 	Harness   *string                 `json:"harness"`
@@ -4074,6 +4249,23 @@ type StopThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReportThreadSessionUsageParams defines parameters for ReportThreadSessionUsage.
+type ReportThreadSessionUsageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -4137,6 +4329,24 @@ type ReplyToThreadParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// GetUsageParams defines parameters for GetUsage.
+type GetUsageParams struct {
+	// Since Only turns reported at or after this time (RFC 3339). Defaults to seven days ago.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only turns reported before this time (RFC 3339). Defaults to now.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// SwarmId Only the turns of this swarm (`swm_…`).
+	SwarmId *string `form:"swarm_id,omitempty" json:"swarm_id,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -4287,6 +4497,9 @@ type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
 
 // ReleaseThreadSessionJSONRequestBody defines body for ReleaseThreadSession for application/json ContentType.
 type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
+
+// ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
+type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -6311,6 +6524,36 @@ type ClientInterface interface {
 	// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
 	StopThreadSession(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
+	// ReportThreadSessionUsageWithBody Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsageWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsage(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// GetThread Read a thread
 	//
 	// The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -6327,6 +6570,23 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 	GetThread(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetThreadActivity What agents are doing in a thread
+	//
+	// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+	// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+	// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+	//
+	// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+	// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+	// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+	//
+	// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+	// for `get_thread`. Not for session tokens.
+	//
+	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+	GetThreadActivity(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MarkThreadReadWithBody Mark a thread read
 	//
@@ -6407,6 +6667,17 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
 	ReplyToThread(ctx context.Context, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetUsage Usage of my agent's sessions, per day, session and swarm
+	//
+	// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+	// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+	// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+	// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+	// reported one, and `turns_without_cost` counts the others.
+	//
+	// Corresponds with GET /usage (the `GetUsage` operationId).
+	GetUsage(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListUsers List people
 	//
@@ -9456,6 +9727,56 @@ func (c *Client) StopThreadSession(ctx context.Context, sessionId ThreadSessionI
 	return c.Client.Do(req)
 }
 
+// ReportThreadSessionUsageWithBody Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *Client) ReportThreadSessionUsageWithBody(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionUsageRequestWithBody(c.Server, sessionId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *Client) ReportThreadSessionUsage(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewReportThreadSessionUsageRequest(c.Server, sessionId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
 // GetThread Read a thread
 //
 // The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -9473,6 +9794,33 @@ func (c *Client) StopThreadSession(ctx context.Context, sessionId ThreadSessionI
 // Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetThreadRequest(c.Server, threadId, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetThreadActivity What agents are doing in a thread
+//
+// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+//
+// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+//
+// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+// for `get_thread`. Not for session tokens.
+//
+// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+func (c *Client) GetThreadActivity(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetThreadActivityRequest(c.Server, threadId)
 	if err != nil {
 		return nil, err
 	}
@@ -9595,6 +9943,27 @@ func (c *Client) ReplyToThreadWithBody(ctx context.Context, threadId ThreadId, p
 // Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
 func (c *Client) ReplyToThread(ctx context.Context, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewReplyToThreadRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetUsage Usage of my agent's sessions, per day, session and swarm
+//
+// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+// reported one, and `turns_without_cost` counts the others.
+//
+// Corresponds with GET /usage (the `GetUsage` operationId).
+func (c *Client) GetUsage(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetUsageRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -16661,6 +17030,99 @@ func NewStopThreadSessionRequest(server string, sessionId ThreadSessionId, param
 	return req, nil
 }
 
+// NewReportThreadSessionUsageRequest calls the generic ReportThreadSessionUsage builder with application/json body
+func NewReportThreadSessionUsageRequest(server string, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewReportThreadSessionUsageRequestWithBody(server, sessionId, params, "application/json", bodyReader)
+}
+
+// NewReportThreadSessionUsageRequestWithBody constructs an http.Request for the ReportThreadSessionUsage method, with any body, and a specified content type
+func NewReportThreadSessionUsageRequestWithBody(server string, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "session_id", sessionId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/thread-sessions/" + pathParam0 + "/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewGetThreadRequest constructs an http.Request for the GetThread method
 func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadParams) (*http.Request, error) {
 	var err error
@@ -16772,6 +17234,40 @@ func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadPara
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
 		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewGetThreadActivityRequest constructs an http.Request for the GetThreadActivity method
+func NewGetThreadActivityRequest(server string, threadId ThreadId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/activity"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
 	}
 
 	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
@@ -16972,6 +17468,110 @@ func NewReplyToThreadRequestWithBody(server string, threadId ThreadId, params *R
 			}
 
 			req.Header.Set("Hub-Trigger", headerParam4)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetUsageRequest constructs an http.Request for the GetUsage method
+func NewGetUsageRequest(server string, params *GetUsageParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/usage"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Since != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "since", *params.Since, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Until != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "until", *params.Until, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: "date-time"}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.SwarmId != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "swarm_id", *params.SwarmId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+
+		if params.HubHarness != nil {
+			var headerParam0 string
+
+			headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam0)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam1)
 		}
 
 	}
@@ -18960,6 +19560,36 @@ type ClientWithResponsesInterface interface {
 	// Corresponds with POST /thread-sessions/{session_id}/stop (the `StopThreadSession` operationId).
 	StopThreadSessionWithResponse(ctx context.Context, sessionId ThreadSessionId, params *StopThreadSessionParams, reqEditors ...RequestEditorFn) (*StopThreadSessionResponse, error)
 
+	// ReportThreadSessionUsageWithBodyWithResponse Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsageWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error)
+
+	// ReportThreadSessionUsageWithResponse Report what one turn of a session used (numbers only)
+	//
+	// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+	// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+	// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+	ReportThreadSessionUsageWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error)
+
 	// GetThreadWithResponse Read a thread
 	//
 	// The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -18978,6 +19608,25 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /threads/{thread_id} (the `GetThread` operationId).
 	GetThreadWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadParams, reqEditors ...RequestEditorFn) (*GetThreadResponse, error)
+
+	// GetThreadActivityWithResponse What agents are doing in a thread
+	//
+	// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+	// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+	// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+	//
+	// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+	// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+	// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+	//
+	// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+	// for `get_thread`. Not for session tokens.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+	GetThreadActivityWithResponse(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*GetThreadActivityResponse, error)
 
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
@@ -19058,6 +19707,19 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/replies (the `ReplyToThread` operationId).
 	ReplyToThreadWithResponse(ctx context.Context, threadId ThreadId, params *ReplyToThreadParams, body ReplyToThreadJSONRequestBody, reqEditors ...RequestEditorFn) (*ReplyToThreadResponse, error)
+
+	// GetUsageWithResponse Usage of my agent's sessions, per day, session and swarm
+	//
+	// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+	// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+	// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+	// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+	// reported one, and `turns_without_cost` counts the others.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /usage (the `GetUsage` operationId).
+	GetUsageWithResponse(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*GetUsageResponse, error)
 
 	// ListUsersWithResponse List people
 	//
@@ -24057,6 +24719,47 @@ func (r StopThreadSessionResponse) ContentType() string {
 	return ""
 }
 
+type ReportThreadSessionUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ReportThreadSessionUsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ReportThreadSessionUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ReportThreadSessionUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ReportThreadSessionUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ReportThreadSessionUsageResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type GetThreadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -24123,6 +24826,64 @@ func (r GetThreadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r GetThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetThreadActivityResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Agents []AgentActivity `json:"agents"`
+
+		// ThreadId The thread's id (its root message).
+		ThreadId string `json:"thread_id"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetThreadActivityResponse) GetJSON200() *struct {
+	Agents []AgentActivity `json:"agents"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetThreadActivityResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetThreadActivityResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetThreadActivityResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetThreadActivityResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetThreadActivityResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -24219,6 +24980,54 @@ func (r ReplyToThreadResponse) StatusCode() int {
 
 // ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
 func (r ReplyToThreadResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetUsageResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *Usage
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetUsageResponse) GetJSON200() *Usage {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetUsageResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetUsageResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetUsageResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetUsageResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetUsageResponse) ContentType() string {
 	if r.HTTPResponse != nil {
 		return r.HTTPResponse.Header.Get("Content-Type")
 	}
@@ -26939,6 +27748,48 @@ func (c *ClientWithResponses) StopThreadSessionWithResponse(ctx context.Context,
 	return ParseStopThreadSessionResponse(rsp)
 }
 
+// ReportThreadSessionUsageWithBodyWithResponse Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *ClientWithResponses) ReportThreadSessionUsageWithBodyWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error) {
+	rsp, err := c.ReportThreadSessionUsageWithBody(ctx, sessionId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionUsageResponse(rsp)
+}
+
+// ReportThreadSessionUsageWithResponse Report what one turn of a session used (numbers only)
+//
+// The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+// tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+// an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /thread-sessions/{session_id}/usage (the `ReportThreadSessionUsage` operationId).
+func (c *ClientWithResponses) ReportThreadSessionUsageWithResponse(ctx context.Context, sessionId ThreadSessionId, params *ReportThreadSessionUsageParams, body ReportThreadSessionUsageJSONRequestBody, reqEditors ...RequestEditorFn) (*ReportThreadSessionUsageResponse, error) {
+	rsp, err := c.ReportThreadSessionUsage(ctx, sessionId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseReportThreadSessionUsageResponse(rsp)
+}
+
 // GetThreadWithResponse Read a thread
 //
 // The thread and its messages, oldest first, starting with the root. Page with `after`.
@@ -26962,6 +27813,31 @@ func (c *ClientWithResponses) GetThreadWithResponse(ctx context.Context, threadI
 		return nil, err
 	}
 	return ParseGetThreadResponse(rsp)
+}
+
+// GetThreadActivityWithResponse What agents are doing in a thread
+//
+// Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+// a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+// the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+//
+// States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+// (for an answer) and `failed` (the turn failed). `since` is when the state began.
+//
+// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+// for `get_thread`. Not for session tokens.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
+func (c *ClientWithResponses) GetThreadActivityWithResponse(ctx context.Context, threadId ThreadId, reqEditors ...RequestEditorFn) (*GetThreadActivityResponse, error) {
+	rsp, err := c.GetThreadActivity(ctx, threadId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetThreadActivityResponse(rsp)
 }
 
 // MarkThreadReadWithBodyWithResponse Mark a thread read
@@ -27068,6 +27944,25 @@ func (c *ClientWithResponses) ReplyToThreadWithResponse(ctx context.Context, thr
 		return nil, err
 	}
 	return ParseReplyToThreadResponse(rsp)
+}
+
+// GetUsageWithResponse Usage of my agent's sessions, per day, session and swarm
+//
+// What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+// session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+// person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+// cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+// reported one, and `turns_without_cost` counts the others.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /usage (the `GetUsage` operationId).
+func (c *ClientWithResponses) GetUsageWithResponse(ctx context.Context, params *GetUsageParams, reqEditors ...RequestEditorFn) (*GetUsageResponse, error) {
+	rsp, err := c.GetUsage(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetUsageResponse(rsp)
 }
 
 // ListUsersWithResponse List people
@@ -30579,6 +31474,35 @@ func ParseStopThreadSessionResponse(rsp *http.Response) (*StopThreadSessionRespo
 	return response, nil
 }
 
+// ParseReportThreadSessionUsageResponse parses an HTTP response from a ReportThreadSessionUsageWithResponse call
+func ParseReportThreadSessionUsageResponse(rsp *http.Response) (*ReportThreadSessionUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ReportThreadSessionUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
 // ParseGetThreadResponse parses an HTTP response from a GetThreadWithResponse call
 func ParseGetThreadResponse(rsp *http.Response) (*GetThreadResponse, error) {
 	bodyBytes, err := io.ReadAll(rsp.Body)
@@ -30606,6 +31530,44 @@ func ParseGetThreadResponse(rsp *http.Response) (*GetThreadResponse, error) {
 			// SkippedAfter With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first.
 			SkippedAfter *string `json:"skipped_after"`
 			Thread       Thread  `json:"thread"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetThreadActivityResponse parses an HTTP response from a GetThreadActivityWithResponse call
+func ParseGetThreadActivityResponse(rsp *http.Response) (*GetThreadActivityResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetThreadActivityResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Agents []AgentActivity `json:"agents"`
+
+			// ThreadId The thread's id (its root message).
+			ThreadId string `json:"thread_id"`
 		}
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
@@ -30677,6 +31639,39 @@ func ParseReplyToThreadResponse(rsp *http.Response) (*ReplyToThreadResponse, err
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetUsageResponse parses an HTTP response from a GetUsageWithResponse call
+func ParseGetUsageResponse(rsp *http.Response) (*GetUsageResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetUsageResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest Usage
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

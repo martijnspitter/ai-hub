@@ -61,6 +61,36 @@ func (e AgentKind) Valid() bool {
 	}
 }
 
+// Defines values for AgentActivityState.
+const (
+	AgentActivityStateFailed        AgentActivityState = "failed"
+	AgentActivityStateNeedsApproval AgentActivityState = "needs_approval"
+	AgentActivityStateQueued        AgentActivityState = "queued"
+	AgentActivityStateStarting      AgentActivityState = "starting"
+	AgentActivityStateWaiting       AgentActivityState = "waiting"
+	AgentActivityStateWorking       AgentActivityState = "working"
+)
+
+// Valid indicates whether the value is a known member of the AgentActivityState enum.
+func (e AgentActivityState) Valid() bool {
+	switch e {
+	case AgentActivityStateFailed:
+		return true
+	case AgentActivityStateNeedsApproval:
+		return true
+	case AgentActivityStateQueued:
+		return true
+	case AgentActivityStateStarting:
+		return true
+	case AgentActivityStateWaiting:
+		return true
+	case AgentActivityStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -766,12 +796,15 @@ func (e ThreadKind) Valid() bool {
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
+	ThreadSessionEndReasonTurnFailed  ThreadSessionEndReason = "turn_failed"
 )
 
 // Valid indicates whether the value is a known member of the ThreadSessionEndReason enum.
 func (e ThreadSessionEndReason) Valid() bool {
 	switch e {
 	case ThreadSessionEndReasonIdleTimeout:
+		return true
+	case ThreadSessionEndReasonTurnFailed:
 		return true
 	default:
 		return false
@@ -1071,6 +1104,29 @@ type Agent struct {
 
 // AgentKind defines model for Agent.Kind.
 type AgentKind string
+
+// AgentActivity What one agent is doing in a thread (#279).
+type AgentActivity struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// AskId With `needs_approval`, the wake ask the owner answers.
+	AskId *string `json:"ask_id,omitempty"`
+
+	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
+	RunnerOffline bool `json:"runner_offline"`
+
+	// Since When the state began.
+	Since time.Time `json:"since"`
+
+	// State `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+	// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+	State AgentActivityState `json:"state"`
+}
+
+// AgentActivityState `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+// wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+type AgentActivityState string
 
 // AgentPolicy An agent's wake policy (ADR-0008).
 type AgentPolicy struct {
@@ -2105,9 +2161,11 @@ type ReleaseThreadSessionRequest struct {
 	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
 	Holder *ThreadSessionHolder `json:"holder,omitempty"`
 
-	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// Reason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	Reason *ThreadSessionEndReason `json:"reason,omitempty"`
 
@@ -2129,6 +2187,26 @@ type ReplyToThreadRequest struct {
 
 	// Cards Typed cards from the hub's catalog (ADR-0026), shown below the body.
 	Cards *[]CardInput `json:"cards,omitempty"`
+}
+
+// ReportThreadSessionUsageRequest defines model for ReportThreadSessionUsageRequest.
+type ReportThreadSessionUsageRequest struct {
+	CacheReadTokens  *int64 `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64 `json:"cache_write_tokens,omitempty"`
+
+	// CostUsd What the harness says the turn cost, in US dollars. Absent when it doesn't say.
+	CostUsd *float64 `json:"cost_usd,omitempty"`
+
+	// Holder Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder.
+	Holder      ThreadSessionHolder `json:"holder"`
+	InputTokens *int64              `json:"input_tokens,omitempty"`
+
+	// Model The model the harness says it ran on (an identifier, never text).
+	Model        *string `json:"model,omitempty"`
+	OutputTokens *int64  `json:"output_tokens,omitempty"`
+
+	// SwarmId The swarm the turn worked for (`swm_…`), for a sub-agent's turn.
+	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
 // RequestWakeRequest defines model for RequestWakeRequest.
@@ -2624,9 +2702,11 @@ type ThreadSession struct {
 	Agent     Actor     `json:"agent"`
 	CreatedAt time.Time `json:"created_at"`
 
-	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 
@@ -2675,9 +2755,11 @@ type ThreadSession struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+// ThreadSessionEndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+// the thread is told the agent couldn't finish. The daemon ends
 // its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 // restarted, stopped) have no reason.
 type ThreadSessionEndReason string
 
@@ -2705,6 +2787,97 @@ type TokenResponse struct {
 
 // TokenType How to send the token: `Authorization: Bearer <token>`.
 type TokenType string
+
+// Usage defines model for Usage.
+type Usage struct {
+	// Agent Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Agent Actor `json:"agent"`
+
+	// ByDay Per UTC day, newest first.
+	ByDay []UsageDay `json:"by_day"`
+
+	// BySession Per thread session, the most recent first.
+	BySession []UsageSession `json:"by_session"`
+
+	// BySwarm Per swarm (only turns that said which), the most recent first.
+	BySwarm []UsageSwarm `json:"by_swarm"`
+	Since   time.Time    `json:"since"`
+	Total   UsageTotals  `json:"total"`
+	Until   time.Time    `json:"until"`
+}
+
+// UsageDay defines model for UsageDay.
+type UsageDay struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64            `json:"cost_usd"`
+	Day          openapi_types.Date `json:"day"`
+	InputTokens  int64              `json:"input_tokens"`
+	OutputTokens int64              `json:"output_tokens"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageSession defines model for UsageSession.
+type UsageSession struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	Harness      string  `json:"harness"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	SessionId    string  `json:"session_id"`
+	ThreadId     string  `json:"thread_id"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageSwarm defines model for UsageSwarm.
+type UsageSwarm struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+	SwarmId      string  `json:"swarm_id"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
+
+// UsageTotals defines model for UsageTotals.
+type UsageTotals struct {
+	CacheReadTokens  int64 `json:"cache_read_tokens"`
+	CacheWriteTokens int64 `json:"cache_write_tokens"`
+
+	// CostUsd The sum of the costs the harness reported.
+	CostUsd      float64 `json:"cost_usd"`
+	InputTokens  int64   `json:"input_tokens"`
+	OutputTokens int64   `json:"output_tokens"`
+
+	// Turns How many turns were reported.
+	Turns int64 `json:"turns"`
+
+	// TurnsWithoutCost Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+	TurnsWithoutCost int64 `json:"turns_without_cost"`
+}
 
 // User defines model for User.
 type User struct {
@@ -2837,9 +3010,11 @@ type WorkItem struct {
 	// ChannelName Empty for direct conversations.
 	ChannelName string `json:"channel_name"`
 
-	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+	// EndReason Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+	// the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+	// the thread is told the agent couldn't finish. The daemon ends
 	// its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-	// (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+	// (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
 	// restarted, stopped) have no reason.
 	EndReason *ThreadSessionEndReason `json:"end_reason,omitempty"`
 	Harness   *string                 `json:"harness"`
@@ -4076,6 +4251,23 @@ type StopThreadSessionParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// ReportThreadSessionUsageParams defines parameters for ReportThreadSessionUsage.
+type ReportThreadSessionUsageParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // GetThreadParams defines parameters for GetThread.
 type GetThreadParams struct {
 	// After Cursor from a previous page's `next_cursor`.
@@ -4139,6 +4331,24 @@ type ReplyToThreadParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// GetUsageParams defines parameters for GetUsage.
+type GetUsageParams struct {
+	// Since Only turns reported at or after this time (RFC 3339). Defaults to seven days ago.
+	Since *time.Time `form:"since,omitempty" json:"since,omitempty"`
+
+	// Until Only turns reported before this time (RFC 3339). Defaults to now.
+	Until *time.Time `form:"until,omitempty" json:"until,omitempty"`
+
+	// SwarmId Only the turns of this swarm (`swm_…`).
+	SwarmId *string `form:"swarm_id,omitempty" json:"swarm_id,omitempty"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
 }
 
 // ListUsersParams defines parameters for ListUsers.
@@ -4289,6 +4499,9 @@ type HoldThreadSessionJSONRequestBody = HoldThreadSessionRequest
 
 // ReleaseThreadSessionJSONRequestBody defines body for ReleaseThreadSession for application/json ContentType.
 type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
+
+// ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
+type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -4933,15 +5146,24 @@ type ServerInterface interface {
 	// StopThreadSession Stop a session's running turn
 	// (POST /thread-sessions/{session_id}/stop)
 	StopThreadSession(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params StopThreadSessionParams)
+	// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
+	// (POST /thread-sessions/{session_id}/usage)
+	ReportThreadSessionUsage(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionUsageParams)
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadParams)
+	// GetThreadActivity What agents are doing in a thread
+	// (GET /threads/{thread_id}/activity)
+	GetThreadActivity(w http.ResponseWriter, r *http.Request, threadId ThreadId)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
 	// ReplyToThread Reply in a thread
 	// (POST /threads/{thread_id}/replies)
 	ReplyToThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params ReplyToThreadParams)
+	// GetUsage Usage of my agent's sessions, per day, session and swarm
+	// (GET /usage)
+	GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams)
 	// ListUsers List people
 	// (GET /users)
 	ListUsers(w http.ResponseWriter, r *http.Request, params ListUsersParams)
@@ -12273,6 +12495,117 @@ func (siw *ServerInterfaceWrapper) StopThreadSession(w http.ResponseWriter, r *h
 	handler.ServeHTTP(w, r)
 }
 
+// ReportThreadSessionUsage operation middleware
+func (siw *ServerInterfaceWrapper) ReportThreadSessionUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "session_id" -------------
+	var sessionId ThreadSessionId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "session_id", r.PathValue("session_id"), &sessionId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "session_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ReportThreadSessionUsageParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ReportThreadSessionUsage(w, r, sessionId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetThread operation middleware
 func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Request) {
 
@@ -12371,6 +12704,32 @@ func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Requ
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetThread(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetThreadActivity operation middleware
+func (siw *ServerInterfaceWrapper) GetThreadActivity(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetThreadActivity(w, r, threadId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12612,6 +12971,105 @@ func (siw *ServerInterfaceWrapper) ReplyToThread(w http.ResponseWriter, r *http.
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.ReplyToThread(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetUsage operation middleware
+func (siw *ServerInterfaceWrapper) GetUsage(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetUsageParams
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "until" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "until", r.URL.Query(), &params.Until, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "until"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "until", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "swarm_id" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "swarm_id", r.URL.Query(), &params.SwarmId, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "swarm_id"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "swarm_id", Err: err})
+		}
+		return
+	}
+
+	headers := r.Header
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetUsage(w, r, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -12978,6 +13436,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/messages", wrapper.PostMessage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/messages/{message_id}", wrapper.DeleteMessage)
@@ -13040,6 +13499,8 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/hold", wrapper.HoldThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/release", wrapper.ReleaseThreadSession)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/stop", wrapper.StopThreadSession)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/usage", wrapper.ReportThreadSessionUsage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runner/session-tokens", wrapper.CreateSessionToken)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runner/session-tokens/{token_id}", wrapper.RevokeSessionToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
@@ -17196,6 +17657,41 @@ func (response StopThreadSessiondefaultApplicationProblemPlusJSONResponse) Visit
 	return err
 }
 
+type ReportThreadSessionUsageRequestObject struct {
+	SessionId ThreadSessionId `json:"session_id"`
+	Params    ReportThreadSessionUsageParams
+	Body      *ReportThreadSessionUsageJSONRequestBody
+}
+
+type ReportThreadSessionUsageResponseObject interface {
+	VisitReportThreadSessionUsageResponse(w http.ResponseWriter) error
+}
+
+type ReportThreadSessionUsage204Response struct {
+}
+
+func (response ReportThreadSessionUsage204Response) VisitReportThreadSessionUsageResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type ReportThreadSessionUsagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ReportThreadSessionUsagedefaultApplicationProblemPlusJSONResponse) VisitReportThreadSessionUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetThreadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   GetThreadParams
@@ -17237,6 +17733,50 @@ type GetThreaddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response GetThreaddefaultApplicationProblemPlusJSONResponse) VisitGetThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetThreadActivityRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+}
+
+type GetThreadActivityResponseObject interface {
+	VisitGetThreadActivityResponse(w http.ResponseWriter) error
+}
+
+type GetThreadActivity200JSONResponse struct {
+	Agents []AgentActivity `json:"agents"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+}
+
+func (response GetThreadActivity200JSONResponse) VisitGetThreadActivityResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetThreadActivitydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetThreadActivitydefaultApplicationProblemPlusJSONResponse) VisitGetThreadActivityResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -17319,6 +17859,45 @@ type ReplyToThreaddefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response ReplyToThreaddefaultApplicationProblemPlusJSONResponse) VisitReplyToThreadResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUsageRequestObject struct {
+	Params GetUsageParams
+}
+
+type GetUsageResponseObject interface {
+	VisitGetUsageResponse(w http.ResponseWriter) error
+}
+
+type GetUsage200JSONResponse Usage
+
+func (response GetUsage200JSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetUsagedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetUsagedefaultApplicationProblemPlusJSONResponse) VisitGetUsageResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -17755,15 +18334,24 @@ type StrictServerInterface interface {
 	// StopThreadSession Stop a session's running turn
 	// (POST /thread-sessions/{session_id}/stop)
 	StopThreadSession(ctx context.Context, request StopThreadSessionRequestObject) (StopThreadSessionResponseObject, error)
+	// ReportThreadSessionUsage Report what one turn of a session used (numbers only)
+	// (POST /thread-sessions/{session_id}/usage)
+	ReportThreadSessionUsage(ctx context.Context, request ReportThreadSessionUsageRequestObject) (ReportThreadSessionUsageResponseObject, error)
 	// GetThread Read a thread
 	// (GET /threads/{thread_id})
 	GetThread(ctx context.Context, request GetThreadRequestObject) (GetThreadResponseObject, error)
+	// GetThreadActivity What agents are doing in a thread
+	// (GET /threads/{thread_id}/activity)
+	GetThreadActivity(ctx context.Context, request GetThreadActivityRequestObject) (GetThreadActivityResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
 	// ReplyToThread Reply in a thread
 	// (POST /threads/{thread_id}/replies)
 	ReplyToThread(ctx context.Context, request ReplyToThreadRequestObject) (ReplyToThreadResponseObject, error)
+	// GetUsage Usage of my agent's sessions, per day, session and swarm
+	// (GET /usage)
+	GetUsage(ctx context.Context, request GetUsageRequestObject) (GetUsageResponseObject, error)
 	// ListUsers List people
 	// (GET /users)
 	ListUsers(ctx context.Context, request ListUsersRequestObject) (ListUsersResponseObject, error)
@@ -20695,6 +21283,40 @@ func (sh *strictHandler) StopThreadSession(w http.ResponseWriter, r *http.Reques
 	}
 }
 
+// ReportThreadSessionUsage operation middleware
+func (sh *strictHandler) ReportThreadSessionUsage(w http.ResponseWriter, r *http.Request, sessionId ThreadSessionId, params ReportThreadSessionUsageParams) {
+	var request ReportThreadSessionUsageRequestObject
+
+	request.SessionId = sessionId
+	request.Params = params
+
+	var body ReportThreadSessionUsageJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ReportThreadSessionUsage(ctx, request.(ReportThreadSessionUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ReportThreadSessionUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ReportThreadSessionUsageResponseObject); ok {
+		if err := validResponse.VisitReportThreadSessionUsageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetThread operation middleware
 func (sh *strictHandler) GetThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadParams) {
 	var request GetThreadRequestObject
@@ -20715,6 +21337,32 @@ func (sh *strictHandler) GetThread(w http.ResponseWriter, r *http.Request, threa
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetThreadResponseObject); ok {
 		if err := validResponse.VisitGetThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetThreadActivity operation middleware
+func (sh *strictHandler) GetThreadActivity(w http.ResponseWriter, r *http.Request, threadId ThreadId) {
+	var request GetThreadActivityRequestObject
+
+	request.ThreadId = threadId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetThreadActivity(ctx, request.(GetThreadActivityRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetThreadActivity")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetThreadActivityResponseObject); ok {
+		if err := validResponse.VisitGetThreadActivityResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -20783,6 +21431,32 @@ func (sh *strictHandler) ReplyToThread(w http.ResponseWriter, r *http.Request, t
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(ReplyToThreadResponseObject); ok {
 		if err := validResponse.VisitReplyToThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetUsage operation middleware
+func (sh *strictHandler) GetUsage(w http.ResponseWriter, r *http.Request, params GetUsageParams) {
+	var request GetUsageRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetUsage(ctx, request.(GetUsageRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetUsage")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetUsageResponseObject); ok {
+		if err := validResponse.VisitGetUsageResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

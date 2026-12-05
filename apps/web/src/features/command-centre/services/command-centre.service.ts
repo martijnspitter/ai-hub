@@ -10,7 +10,10 @@ import type { CommandCentreChange } from "../types/command-centre.types";
 
 export interface ICommandCentreService {
 	change(change: CommandCentreChange): Promise<CommandResult<void>>;
-	/** Runs a listed item (`action:<id>` or `place:<path>`): closes the command centre, runs it, remembers it. */
+	/**
+	 * Runs a listed item (`action:<id>`, `place:<path>`, `search:<path>` for all results, `result:<path>` for a
+	 * message): closes the command centre, runs it, remembers it (not a search, which is never the same twice).
+	 */
 	run(itemId: string, context: ActionContext): Promise<void>;
 }
 
@@ -36,6 +39,13 @@ export class CommandCentreService implements ICommandCentreService {
 		const target = rest.join(":");
 		// Close first: an action that opens the keyboard help replaces the command centre with it.
 		await this.change({ panel: null });
+		if (kind === "search" || kind === "result") {
+			await this.#actions.runById(
+				kind === "search" ? "search.results" : "search.openResult",
+				contextOf({ path: target }),
+			);
+			return;
+		}
 		if (kind === "place") {
 			await this.#actions.runById("nav.open", contextOf({ path: target }));
 		} else {

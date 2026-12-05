@@ -22,8 +22,17 @@ import { ThreadSidePanelView } from "./thread-side-panel.view";
  * newest right above the composer, each starting a thread. With a thread open (#159): a compact thread list (`[` hides
  * it) and the thread filling the rest (`Esc` closes it); below `lg` the thread takes the whole screen.
  */
-export function ChatView({ space, threadId }: { space: ChatSpace; threadId: string | null }) {
-	const { viewModel, handlers } = useChat(space, threadId);
+export function ChatView({
+	space,
+	threadId,
+	messageId,
+}: {
+	space: ChatSpace;
+	threadId: string | null;
+	/** The message to open the thread at (`?message=`). */
+	messageId?: string;
+}) {
+	const { viewModel, handlers } = useChat(space, threadId, messageId);
 	if (viewModel.thread) {
 		return (
 			<div className="flex h-full min-h-0">
@@ -49,6 +58,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 					spaceId={viewModel.spaceId}
 					approval={handlers}
 					onRetry={handlers.onRetryThread}
+					onTryAgain={handlers.onTryAgain}
 					onRetrySend={handlers.onRetrySend}
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}

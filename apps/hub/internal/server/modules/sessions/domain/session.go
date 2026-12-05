@@ -4,6 +4,7 @@ package domain
 
 import (
 	"fmt"
+	"math"
 	"regexp"
 	"slices"
 	"time"
@@ -21,6 +22,8 @@ const (
 	TypeSessionStopRequested = "thread_session.stop_requested"
 	// TypeSessionTokenIssued: the hub minted the token a session runs with (ADR-0034). Ids only, never the token.
 	TypeSessionTokenIssued = "session.token_issued"
+	// TypeSessionUsageReported: what one turn of a session used, as its holder reported it (#297). Numbers only.
+	TypeSessionUsageReported = "thread_session.usage_reported"
 )
 
 // End reasons: why a session ended on its own, recorded on the release (#286). A session that ends any other way
@@ -29,6 +32,9 @@ const (
 	// ReasonIdleTimeout: the session sat idle until nobody would resume it: the daemon past its FreshFor, or the
 	// hub's safety net after HUB_SESSION_IDLE_END.
 	ReasonIdleTimeout = "idle_timeout"
+	// ReasonTurnFailed: the runner's turn failed (#279), with state idle (a resumed session) or ended. The thread's
+	// readers are told the agent couldn't finish.
+	ReasonTurnFailed = "turn_failed"
 )
 
 // States of a session. ended is final.
@@ -112,6 +118,26 @@ type SessionStopRequested struct {
 // EventType implements kernel.Event.
 func (SessionStopRequested) EventType() string { return TypeSessionStopRequested }
 
+// SessionUsageReported is what one turn used (#297): the tokens and, when the harness says, the cost. Numbers and a
+// model identifier only (ADR-0012): the struct has no room for a prompt, an output or a file name. A nil number was
+// not reported by the harness, which is not zero.
+type SessionUsageReported struct {
+	SessionID        string   `json:"session_id"`
+	AgentID          string   `json:"agent_id"`
+	ThreadID         string   `json:"thread_id"`
+	Harness          string   `json:"harness"`
+	SwarmID          string   `json:"swarm_id,omitempty"`
+	Model            string   `json:"model,omitempty"`
+	InputTokens      *int64   `json:"input_tokens,omitempty"`
+	OutputTokens     *int64   `json:"output_tokens,omitempty"`
+	CacheReadTokens  *int64   `json:"cache_read_tokens,omitempty"`
+	CacheWriteTokens *int64   `json:"cache_write_tokens,omitempty"`
+	CostUSD          *float64 `json:"cost_usd,omitempty"`
+}
+
+// EventType implements kernel.Event.
+func (SessionUsageReported) EventType() string { return TypeSessionUsageReported }
+
 // SessionTokenIssued is the audit trail of a minted session token (ADR-0034 decision 10): who it acts for, what it is
 // bound to and how far it reaches, as the hub derived them. Ids only: never the token, never its hash.
 type SessionTokenIssued struct {
@@ -137,6 +163,8 @@ type Session struct {
 	Exists    bool
 	ID        string
 	AgentID   string
+	ThreadID  string
+	Harness   string
 	State     string
 	Holder    string    // empty when nobody holds it
 	HeldUntil time.Time // when Holder's hold expires
@@ -186,11 +214,64 @@ var (
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a session's repo must be a normalised git remote (host/owner/name)",
 		"Send e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
 	errInvalidReason = kernel.Invalid("invalid_end_reason", "unknown end reason, or one given for a session that doesn't end",
-		"Leave reason out, or send idle_timeout together with state ended.")
+		"Leave reason out, send turn_failed, or send idle_timeout together with state ended.")
 	errInvalidState = kernel.Invalid("invalid_thread_session_state", "this state can't be reported here",
 		"Holding reports starting, working, waiting or idle; releasing leaves idle or ended.")
 	errInvalidHold = kernel.Invalid("invalid_hold_seconds", fmt.Sprintf("a hold lasts %s to %s", MinHold, MaxHold),
 		"Pass hold_seconds between 30 and 3600, and renew the hold while the turn runs.")
+)
+
+var (
+	errInvalidUsage = kernel.Invalid("invalid_usage", "a usage report is numbers: tokens (whole, not negative), a cost, a model identifier and a swarm id",
+		"Send only what the harness reported; the model is e.g. claude-sonnet-4-5 (letters, digits and . _ : / @ + -), never text.")
+	modelName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,99}$`)
+	swarmID   = regexp.MustCompile(`^swm_[a-z0-9]{1,64}$`)
+)
+
+// Usage is what a turn used, as reported (#297): every number optional, a missing one is not zero.
+type Usage struct {
+	SwarmID          string
+	Model            string
+	InputTokens      *int64
+	OutputTokens     *int64
+	CacheReadTokens  *int64
+	CacheWriteTokens *int64
+	CostUSD          *float64
+}
+
+// ReportUsage records what a turn of the session used, from its holder (someone else's unexpired hold refuses it).
+// The session may have ended by then: a failed first turn ends it, and its usage still happened.
+func ReportUsage(s Session, holder string, u Usage, now time.Time) ([]kernel.Event, error) {
+	if !s.Exists {
+		return nil, ErrNotFound
+	}
+	if !printable(holder) {
+		return nil, errInvalidHolder
+	}
+	for _, n := range []*int64{u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens} {
+		if n != nil && (*n < 0 || *n > maxTokens) {
+			return nil, errInvalidUsage
+		}
+	}
+	if c := u.CostUSD; c != nil && (math.IsNaN(*c) || math.IsInf(*c, 0) || *c < 0 || *c > maxCostUSD) {
+		return nil, errInvalidUsage
+	}
+	if (u.Model != "" && !modelName.MatchString(u.Model)) || (u.SwarmID != "" && !swarmID.MatchString(u.SwarmID)) {
+		return nil, errInvalidUsage
+	}
+	if s.heldByOther(holder, now) {
+		return nil, ErrHeld
+	}
+	return []kernel.Event{SessionUsageReported{
+		SessionID: s.ID, AgentID: s.AgentID, ThreadID: s.ThreadID, Harness: s.Harness, SwarmID: u.SwarmID, Model: u.Model,
+		InputTokens: u.InputTokens, OutputTokens: u.OutputTokens, CacheReadTokens: u.CacheReadTokens, CacheWriteTokens: u.CacheWriteTokens, CostUSD: u.CostUSD,
+	}}, nil
+}
+
+// Sanity limits on one turn's numbers: a report beyond them is a bug or an attack, not a turn.
+const (
+	maxTokens  = 1 << 40
+	maxCostUSD = 1_000_000
 )
 
 var harnessName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
@@ -289,7 +370,7 @@ func Hold(s Session, holder, state, note string, hold time.Duration, now time.Ti
 }
 
 // Release ends holder's hold and leaves the session in state (idle or ended), with the reason it ended on its own
-// (empty, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
+// (empty, ReasonTurnFailed, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
 func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.Event, error) {
 	if !s.Exists {
 		return nil, ErrNotFound
@@ -297,7 +378,7 @@ func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.E
 	if !slices.Contains(ReleasedStates, state) {
 		return nil, errInvalidState
 	}
-	if reason != "" && (reason != ReasonIdleTimeout || state != StateEnded) {
+	if reason != "" && reason != ReasonTurnFailed && (reason != ReasonIdleTimeout || state != StateEnded) {
 		return nil, errInvalidReason
 	}
 	if s.State == StateEnded {

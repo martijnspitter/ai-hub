@@ -127,6 +127,12 @@ func (d *Daemon) release(id string, state client.ReleaseThreadSessionRequestStat
 	d.releaseWithReason(id, state, nil)
 }
 
+// turnFailedReason is how a failed turn's release says so (#279): the thread's readers are told the agent couldn't finish.
+func turnFailedReason() *client.ThreadSessionEndReason {
+	reason := client.ThreadSessionEndReasonTurnFailed
+	return &reason
+}
+
 // releaseWithReason is release that also says why the session ended on its own (#286).
 func (d *Daemon) releaseWithReason(id string, state client.ReleaseThreadSessionRequestState, reason *client.ThreadSessionEndReason) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -208,7 +214,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	dir, branch := d.cfg.Home, ""
 	if mode == client.WakeModeWork {
 		if dir, branch, err = d.worktree(ctx, threadID); err != nil {
-			d.release(s.Id, client.ReleaseThreadSessionStateIdle)
+			d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
 			return turnFailed, err
 		}
 	}
@@ -236,11 +242,14 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	} else {
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}
+	var usage Usage
 	denied, err := d.exec(turnCtx, execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 		tokenFile: tokenFile,
+		usage: &usage,
 	})
+	d.reportUsage(s.Id, "", usage, log)
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	tok.close()             // so is the session's token (a nil one, with no runner, does nothing)
 	stopRenewing()
@@ -262,9 +271,9 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 		d.release(s.Id, client.ReleaseThreadSessionStateIdle)
 		return turnDone, nil
 	case c.resume:
-		d.release(s.Id, client.ReleaseThreadSessionStateIdle)
+		d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateIdle, turnFailedReason())
 	default:
-		d.release(s.Id, client.ReleaseThreadSessionStateEnded)
+		d.releaseWithReason(s.Id, client.ReleaseThreadSessionStateEnded, turnFailedReason())
 	}
 	return turnFailed, err
 }
@@ -329,23 +338,32 @@ func (d *Daemon) model(ctx context.Context, subAgent bool) string {
 	return fallback
 }
 
-// Usage is what a harness reports about a run, when it says: Claude Code's JSON output does, pi's doesn't.
+// Usage is what a harness reports about a run, when it says: Claude Code's JSON output and pi's JSON event stream do.
+// Numbers and a model identifier only (ADR-0012): never any text of the run. A nil number was not reported.
 type Usage struct {
-	CostUSD      *float64
-	InputTokens  *int
-	OutputTokens *int
+	Model            string // the model the harness says it ran on ("" when it doesn't say)
+	CostUSD          *float64
+	InputTokens      *int
+	OutputTokens     *int
+	CacheReadTokens  *int
+	CacheWriteTokens *int
 }
 
-// harnessUsage reads the cost and tokens from Claude Code's `--output-format json` result (or the result in an array
-// of messages). Anything else, like pi's output, reports none.
+// harnessUsage reads the cost, tokens and model from Claude Code's `--output-format json` result (or the result in an
+// array of messages). Anything else reports none: pi's stream is read as it goes (usageScanner).
 func harnessUsage(out []byte) Usage {
 	type result struct {
 		Type  string   `json:"type"`
 		Cost  *float64 `json:"total_cost_usd"`
 		Usage *struct {
-			In  *int `json:"input_tokens"`
-			Out *int `json:"output_tokens"`
+			In         *int `json:"input_tokens"`
+			Out        *int `json:"output_tokens"`
+			CacheRead  *int `json:"cache_read_input_tokens"`
+			CacheWrite *int `json:"cache_creation_input_tokens"`
 		} `json:"usage"`
+		ModelUsage map[string]struct {
+			Cost float64 `json:"costUSD"`
+		} `json:"modelUsage"`
 	}
 	var results []result
 	var one result
@@ -360,7 +378,14 @@ func harnessUsage(out []byte) Usage {
 		}
 		u := Usage{CostUSD: r.Cost}
 		if r.Usage != nil {
-			u.InputTokens, u.OutputTokens = r.Usage.In, r.Usage.Out
+			u.InputTokens, u.OutputTokens, u.CacheReadTokens, u.CacheWriteTokens = r.Usage.In, r.Usage.Out, r.Usage.CacheRead, r.Usage.CacheWrite
+		}
+		// Several models ran (a sub-agent of the harness's own): the one that cost most is the model of the turn.
+		best := -1.0
+		for name, m := range r.ModelUsage {
+			if m.Cost > best || (m.Cost == best && name < u.Model) {
+				best, u.Model = m.Cost, name
+			}
 		}
 		return u
 	}
@@ -456,15 +481,18 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	cmd.WaitDelay = 10 * time.Second
 	var out tail
 	var stdout capped
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &stdout), &out
-	if err := cmd.Run(); err != nil {
-		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, err, out.String())
+	var scan usageScanner
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &stdout, &scan), &out
+	runErr := cmd.Run()
+	if t.usage != nil {
+		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
+		*t.usage = scan.usage(harnessUsage(stdout.buf.Bytes()))
+	}
+	if runErr != nil {
+		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
 	}
 	if t.mode == client.WakeModeWork {
 		denied = permissionDenials(stdout.buf.Bytes())
-	}
-	if t.usage != nil {
-		*t.usage = harnessUsage(stdout.buf.Bytes())
 	}
 	return denied, nil
 }

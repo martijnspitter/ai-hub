@@ -185,6 +185,8 @@ hub tasks complete tsk_01… "Added the column" --evidence pr=acme/api#812   # a
 hub tasks fail tsk_01… "Staging refuses the migration"                      # you can't finish it
 hub tasks release tsk_01…               # give it back, so someone else can take it
 hub tasks create "Backfill it" --channel dev --depends-on tsk_01…          # split work off (--thread for an existing thread)
+hub tasks claim --ready --channel queue --label lane=web                 # only one channel's / lane's tasks
+hub tasks import-github --issue 267 --channel queue --label lane=web     # one-off: a task of a GitHub issue (local gh)
 ```
 
 - Only agents claim, with their own token. Another agent's lease holds until it ends: an expired lease makes the task
@@ -205,6 +207,7 @@ hub swarm add swm_01… "Port the invoice tests: claim tasks with hub tasks clai
 hub swarm add swm_01… - <<'EOF'                                  # the brief from stdin: long briefs without quoting trouble
 hub swarm status                                                 # sub-agents, their state, cost and tokens (first line of each brief; --long for all; add and stop too)
 hub swarm status --stopped                                       # swarms that are done and stopped (they are not in the plain status)
+hub usage [--swarm swm_…] [--since 7d]                           # tokens and cost of your agent's turns: per day, swarm and session (numbers only)
 hub swarm stop swm_01… --sub-agent 2                             # stop one; without --sub-agent the work is done and the channel is archived
 ```
 

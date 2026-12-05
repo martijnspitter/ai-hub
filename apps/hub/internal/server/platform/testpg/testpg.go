@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
+	"io"
 	"net/url"
 	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/testcontainers/testcontainers-go"
+	tcexec "github.com/testcontainers/testcontainers-go/exec"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 )
 
@@ -19,6 +21,7 @@ const Image = "postgres:18-alpine"
 
 var shared struct {
 	once sync.Once
+	ctr  *postgres.PostgresContainer
 	url  string
 	err  error
 }
@@ -39,6 +42,7 @@ func Database(t *testing.T) string {
 			shared.err = err
 			return
 		}
+		shared.ctr = ctr
 		shared.url, shared.err = ctr.ConnectionString(context.Background(), "sslmode=disable")
 	})
 	if shared.err != nil {
@@ -73,6 +77,24 @@ func Database(t *testing.T) string {
 	}
 	u.Path = "/" + name
 	return u.String()
+}
+
+// Exec runs a command inside the shared Postgres container (pg_dump, pg_restore, in the container's trusted local
+// socket, so no password is needed) and returns its output. Call Database first. It fails the test on a non-zero exit.
+func Exec(t *testing.T, cmd ...string) string {
+	t.Helper()
+	if shared.ctr == nil {
+		t.Fatal("testpg.Exec needs testpg.Database first")
+	}
+	code, r, err := shared.ctr.Exec(context.Background(), cmd, tcexec.Multiplexed())
+	if err != nil {
+		t.Fatalf("exec %v: %v", cmd, err)
+	}
+	out, _ := io.ReadAll(r)
+	if code != 0 {
+		t.Fatalf("exec %v exited %d: %s", cmd, code, out)
+	}
+	return string(out)
 }
 
 // Start is kept for tests that want their own container. Prefer Database.

@@ -11,7 +11,7 @@ The plan has three layers, and they must say the same thing:
 |---|---|---|
 | `docs/ROADMAP.md` | per milestone: goal, **Done**, **Left**, **Done when**; the design track | every PR that completes an issue (this skill) |
 | GitHub milestones and epics | per issue: milestone, parent epic, labels, dependencies | whoever creates or moves an issue |
-| The work queue (#227, later hub tasks #298) | what a swarm takes next, in order | **the owner** (the lead may add "found by the lead" items) |
+| The work queue (#227 until the owner switches, then tasks in `#queue`: integrator skill) | what a swarm takes next, in order | **the owner** (the lead may add "found by the lead" items) |
 
 Direction comes from `docs/VISION.md`; decisions from `docs/adr/`; words from `GLOSSARY.md`. Plans never contradict an
 ADR: if they must, the plan starts with an ADR amendment for the owner (the domain-modeling skill).

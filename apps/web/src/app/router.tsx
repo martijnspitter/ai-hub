@@ -8,6 +8,7 @@ import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
+import { SearchView } from "@/features/search";
 import { SettingsSectionView } from "@/features/settings";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
 import { SwarmChannelView, SwarmListView } from "@/features/swarms";
@@ -42,9 +43,14 @@ const meRoute = createRoute({
 const meThreadRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/me/threads/$threadId",
+	// Absent stays absent. `?message=` is the message a search result opens the thread at (#314).
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.message === "string" ? { message: search.message } : {}),
+	}),
 	component: function MeThreadRoute() {
 		const { threadId } = meThreadRoute.useParams();
-		return <ChatView space={{ kind: "self" }} threadId={threadId} />;
+		const { message } = meThreadRoute.useSearch();
+		return <ChatView space={{ kind: "self" }} threadId={threadId} messageId={message ?? ""} />;
 	},
 });
 
@@ -67,9 +73,20 @@ const conversationRoute = createRoute({
 const conversationThreadRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/direct/$conversationId/threads/$threadId",
+	// Absent stays absent. `?message=` is the message a search result opens the thread at (#314).
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.message === "string" ? { message: search.message } : {}),
+	}),
 	component: function ConversationThreadRoute() {
 		const { conversationId, threadId } = conversationThreadRoute.useParams();
-		return <ChatView space={{ kind: "direct", conversationId }} threadId={threadId} />;
+		const { message } = conversationThreadRoute.useSearch();
+		return (
+			<ChatView
+				space={{ kind: "direct", conversationId }}
+				threadId={threadId}
+				messageId={message ?? ""}
+			/>
+		);
 	},
 });
 
@@ -91,9 +108,20 @@ const channelRoute = createRoute({
 const threadRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/channels/$channel/threads/$threadId",
+	// Absent stays absent. `?message=` is the message a search result opens the thread at (#314).
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.message === "string" ? { message: search.message } : {}),
+	}),
 	component: function ThreadRoute() {
 		const { channel, threadId } = threadRoute.useParams();
-		return <ChatView space={{ kind: "channel", channel }} threadId={threadId} />;
+		const { message } = threadRoute.useSearch();
+		return (
+			<ChatView
+				space={{ kind: "channel", channel }}
+				threadId={threadId}
+				messageId={message ?? ""}
+			/>
+		);
 	},
 });
 
@@ -212,6 +240,20 @@ const channelTasksRoute = createRoute({
 	},
 });
 
+// Search (#314): the query is `?q=`, so a result page reloads and shares.
+const searchRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/search",
+	// Absent stays absent: the router must not write `?q=` into a plain /search URL.
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(typeof search.q === "string" ? { q: search.q } : {}),
+	}),
+	component: function SearchRoute() {
+		const { q } = searchRoute.useSearch();
+		return <SearchView query={q ?? ""} />;
+	},
+});
+
 // The component workshop (#214): the dev server and the e2e build (VITE_WORKSHOP=1) only. The condition is a build-time
 // constant, so a release has neither the route nor the page's code (it is a lazy chunk the bundler drops).
 const workshopEnabled = import.meta.env.DEV || Boolean(import.meta.env.VITE_WORKSHOP);
@@ -247,6 +289,7 @@ const routeTree = rootRoute.addChildren([
 	agentsRoute,
 	agentProfileRoute,
 	channelTasksRoute,
+	searchRoute,
 	...(workshopEnabled ? [workshopRoute] : []),
 ]);
 

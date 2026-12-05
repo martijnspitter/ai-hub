@@ -10,6 +10,9 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	activityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/app"
+	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
+	activitystore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/store"
 	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
 	asksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/store"
@@ -110,13 +113,15 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...),
+		Projectors: append(append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...), activitystore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
 			inboxapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}, asksapp.TxAsks{}),
 			asksapp.NewPolicy(asksapp.TxDeps{Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{}, Actors: identityapp.TxActors{}}),
+			// Every change of what an agent does in a thread is announced to the thread's own scope (#279).
+			activityapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}),
 		},
 		Upcasters: inboxstore.Upcasters(),
 		Logger:    logger,
@@ -192,7 +197,10 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// Swarms (#175): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
 		Swarms: swarmshttp.New(swarms),
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
-		Work: workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
+		// What agents are doing in a thread (#279): a read model of wake, ask, session and message events, announced
+		// with the thread's own scope.
+		Activity: activityhttp.New(activityapp.New(pool, messaging, identity)),
+		Work:     workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms})
 	h.Handle("/", webApp(webembed.Assets()))

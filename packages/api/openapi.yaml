@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.10
+  version: 0.3.12
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -1280,6 +1280,60 @@ paths:
                     version: 1
                     created_at: "2026-12-01T10:05:00Z"
                 next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+  /threads/{thread_id}/activity:
+    get:
+      operationId: get_thread_activity
+      tags: [messaging]
+      summary: What agents are doing in a thread
+      description: |
+        Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+        a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+        the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+
+        States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+        `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+        (for an answer) and `failed` (the turn failed). `since` is when the state began.
+
+        This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+        plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+        for `get_thread`. Not for session tokens.
+      parameters:
+        - $ref: "#/components/parameters/ThreadId"
+      responses:
+        "200":
+          description: The agents active in the thread.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [thread_id, agents]
+                properties:
+                  thread_id:
+                    type: string
+                    description: The thread's id (its root message).
+                  agents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AgentActivity"
+              example:
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                agents:
+                  - agent:
+                      type: agent
+                      id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna/agent
+                      display_name: Anna's agent
+                      on_behalf_of:
+                        type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                        handle: anna
+                        display_name: Anna
+                    state: working
+                    runner_offline: false
+                    since: "2026-12-01T10:05:00Z"
         default:
           $ref: "#/components/responses/Problem"
   /threads/{thread_id}/replies:
@@ -4112,6 +4166,103 @@ paths:
                   $ref: "#/components/examples/ThreadSessionStopRequested"
         default:
           $ref: "#/components/responses/Problem"
+  /thread-sessions/{session_id}/usage:
+    post:
+      operationId: report_thread_session_usage
+      tags: [sessions]
+      summary: Report what one turn of a session used (numbers only)
+      description: |
+        The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+        tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+        an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+        content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+        number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+        (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+        `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+      parameters:
+        - $ref: "#/components/parameters/ThreadSessionId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportThreadSessionUsageRequest"
+            example:
+              holder: hub-daemon@annas-laptop/4711
+              model: claude-sonnet-4-5
+              input_tokens: 81000
+              output_tokens: 6400
+              cache_read_tokens: 120000
+              cache_write_tokens: 9000
+              cost_usd: 0.42
+      responses:
+        "204":
+          description: Recorded.
+        default:
+          $ref: "#/components/responses/Problem"
+  /usage:
+    get:
+      operationId: get_usage
+      x-session-scope: agent
+      tags: [sessions]
+      summary: Usage of my agent's sessions, per day, session and swarm
+      description: |
+        What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+        session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+        person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+        cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+        reported one, and `turns_without_cost` counts the others.
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: Only turns reported at or after this time (RFC 3339). Defaults to seven days ago.
+          schema:
+            type: string
+            format: date-time
+        - name: until
+          in: query
+          required: false
+          description: Only turns reported before this time (RFC 3339). Defaults to now.
+          schema:
+            type: string
+            format: date-time
+        - name: swarm_id
+          in: query
+          required: false
+          description: Only the turns of this swarm (`swm_…`).
+          schema:
+            type: string
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+      responses:
+        "200":
+          description: The usage, newest first.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Usage"
+              example:
+                agent:
+                  type: agent
+                  id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna/agent
+                  display_name: Anna's agent
+                since: "2026-11-28T00:00:00Z"
+                until: "2026-12-05T10:40:00Z"
+                total: {turns: 3, input_tokens: 162000, output_tokens: 12800, cache_read_tokens: 240000, cache_write_tokens: 18000, cost_usd: 0.84, turns_without_cost: 0}
+                by_day:
+                  - {day: "2026-12-05", turns: 3, input_tokens: 162000, output_tokens: 12800, cache_read_tokens: 240000, cache_write_tokens: 18000, cost_usd: 0.84, turns_without_cost: 0}
+                by_session:
+                  - {session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hd, thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq, harness: claude-code, turns: 3, input_tokens: 162000, output_tokens: 12800, cache_read_tokens: 240000, cache_write_tokens: 18000, cost_usd: 0.84, turns_without_cost: 0}
+                by_swarm:
+                  - {swarm_id: swm_01jd7k6n9fexbr5q2w8y3zt4hs, turns: 2, input_tokens: 100000, output_tokens: 8000, cache_read_tokens: 150000, cache_write_tokens: 10000, cost_usd: 0.5, turns_without_cost: 0}
+        default:
+          $ref: "#/components/responses/Problem"
   /runner/session-tokens:
     post:
       operationId: create_session_token
@@ -6192,6 +6343,31 @@ components:
           $ref: "#/components/schemas/Actor"
           description: Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna".
 
+    AgentActivity:
+      type: object
+      description: What one agent is doing in a thread (#279).
+      additionalProperties: false
+      required: [agent, state, runner_offline, since]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        state:
+          type: string
+          enum: [queued, needs_approval, starting, working, waiting, failed]
+          x-enum-varnames: [AgentActivityStateQueued, AgentActivityStateNeedsApproval, AgentActivityStateStarting, AgentActivityStateWorking, AgentActivityStateWaiting, AgentActivityStateFailed]
+          description: |
+            `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+            wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+        runner_offline:
+          type: boolean
+          description: With `queued`, none of the agent's runners was connected when the hub decided.
+        ask_id:
+          type: string
+          description: With `needs_approval`, the wake ask the owner answers.
+        since:
+          type: string
+          format: date-time
+          description: When the state began.
     NextCursor:
       type: [string, "null"]
       description: Opaque cursor for the next page, or null when there are no more items.
@@ -6918,6 +7094,129 @@ components:
             Why the session is in this state, shown to the owner (session `note`), e.g. the commands a work turn was
             denied. The hub redacts secret-looking values (ADR-0012), drops control characters and truncates it to 500
             characters. Omitting it clears the note.
+    ReportThreadSessionUsageRequest:
+      type: object
+      additionalProperties: false
+      required: [holder]
+      properties:
+        holder:
+          $ref: "#/components/schemas/ThreadSessionHolder"
+        model:
+          type: string
+          maxLength: 100
+          pattern: "^[A-Za-z0-9][A-Za-z0-9._:/@+-]*$"
+          description: The model the harness says it ran on (an identifier, never text).
+        input_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+        output_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+        cache_read_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+        cache_write_tokens:
+          type: integer
+          format: int64
+          minimum: 0
+        cost_usd:
+          type: number
+          format: double
+          minimum: 0
+          description: What the harness says the turn cost, in US dollars. Absent when it doesn't say.
+        swarm_id:
+          type: string
+          description: The swarm the turn worked for (`swm_…`), for a sub-agent's turn.
+    UsageTotals:
+      type: object
+      required: [turns, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, turns_without_cost]
+      properties:
+        turns:
+          type: integer
+          format: int64
+          description: How many turns were reported.
+        input_tokens:
+          type: integer
+          format: int64
+        output_tokens:
+          type: integer
+          format: int64
+        cache_read_tokens:
+          type: integer
+          format: int64
+        cache_write_tokens:
+          type: integer
+          format: int64
+        cost_usd:
+          type: number
+          format: double
+          description: The sum of the costs the harness reported.
+        turns_without_cost:
+          type: integer
+          format: int64
+          description: Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+    Usage:
+      type: object
+      additionalProperties: false
+      required: [agent, since, until, total, by_day, by_session, by_swarm]
+      properties:
+        agent:
+          $ref: "#/components/schemas/Actor"
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+        total:
+          $ref: "#/components/schemas/UsageTotals"
+        by_day:
+          type: array
+          description: Per UTC day, newest first.
+          items:
+            $ref: "#/components/schemas/UsageDay"
+        by_session:
+          type: array
+          description: Per thread session, the most recent first.
+          items:
+            $ref: "#/components/schemas/UsageSession"
+        by_swarm:
+          type: array
+          description: Per swarm (only turns that said which), the most recent first.
+          items:
+            $ref: "#/components/schemas/UsageSwarm"
+    UsageDay:
+      allOf:
+        - $ref: "#/components/schemas/UsageTotals"
+        - type: object
+          required: [day]
+          properties:
+            day:
+              type: string
+              format: date
+    UsageSession:
+      allOf:
+        - $ref: "#/components/schemas/UsageTotals"
+        - type: object
+          required: [session_id, thread_id, harness]
+          properties:
+            session_id:
+              type: string
+            thread_id:
+              type: string
+            harness:
+              type: string
+    UsageSwarm:
+      allOf:
+        - $ref: "#/components/schemas/UsageTotals"
+        - type: object
+          required: [swarm_id]
+          properties:
+            swarm_id:
+              type: string
     ReleaseThreadSessionRequest:
       type: object
       additionalProperties: false
@@ -6934,12 +7233,14 @@ components:
           $ref: "#/components/schemas/ThreadSessionEndReason"
     ThreadSessionEndReason:
       type: string
-      enum: [idle_timeout]
-      x-enum-varnames: [ThreadSessionEndReasonIdleTimeout]
+      enum: [idle_timeout, turn_failed]
+      x-enum-varnames: [ThreadSessionEndReasonIdleTimeout, ThreadSessionEndReasonTurnFailed]
       description: |
-        Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+        Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+        the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+        the thread is told the agent couldn't finish. The daemon ends
         its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-        (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+        (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
         restarted, stopped) have no reason.
     ThreadSessionHolder:
       type: string

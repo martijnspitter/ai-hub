@@ -308,6 +308,19 @@ func (s *Service) Release(ctx context.Context, a auth.Actor, idemKey, id, holder
 		})
 }
 
+// ReportUsage records what a turn of the session used (#297), from its holder. Agent tokens only. Numbers only: the
+// parameters have no room for content, and the domain checks the model is an identifier.
+func (s *Service) ReportUsage(ctx context.Context, a auth.Actor, idemKey, id, holder string, u domain.Usage) error {
+	if a.Kind != auth.KindAgent {
+		return domain.ErrAgentsOnly
+	}
+	_, err := s.change(ctx, a, "report_thread_session_usage", idemKey, eventstore.HashRequest(id, holder, u), id,
+		func(sess domain.Session, now time.Time) ([]kernel.Event, error) {
+			return domain.ReportUsage(sess, holder, u, now)
+		})
+	return err
+}
+
 // Stop is the owner's request to stop a session's running turn (#191): its holder is asked to, a session nobody holds
 // ends at once. Person tokens only (the handler and the spec's x-person-only): the agent never decides this.
 func (s *Service) Stop(ctx context.Context, a auth.Actor, idemKey, id string) (SessionView, error) {
@@ -379,7 +392,7 @@ func (s *Service) views(ctx context.Context, agentID string, rows []store.Thread
 }
 
 func toSession(row store.ThreadSession) domain.Session {
-	sess := domain.Session{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State, UpdatedAt: row.UpdatedAt}
+	sess := domain.Session{Exists: true, ID: row.ID, AgentID: row.AgentID, ThreadID: row.ThreadID, Harness: row.Harness, State: row.State, UpdatedAt: row.UpdatedAt}
 	if row.Holder != nil && row.HeldUntil != nil {
 		sess.Holder, sess.HeldUntil = *row.Holder, *row.HeldUntil
 	}
@@ -399,6 +412,8 @@ func decision(agentID, sessionID string, events []kernel.Event, err error) (even
 		case domain.SessionHeld:
 			subject = ev.SessionID
 		case domain.SessionStopRequested:
+			subject = ev.SessionID
+		case domain.SessionUsageReported:
 			subject = ev.SessionID
 		}
 		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: ActorScope(agentID), Data: e}

@@ -118,6 +118,15 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
 waits and joins the thread's session in the next turn, which covers everything queued so far.
 
+## Usage reporting (#297)
+After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session
+(`report_thread_session_usage`): the model the harness ran, input, output and cache tokens, and the cost when the harness
+says. pi runs with `--mode json`, so its event stream carries the usage of every assistant message; the daemon sums
+them as the lines pass (`usageScanner`) and keeps nothing else of the stream. Claude Code's work-mode JSON result
+carries the cost and tokens (`talk` mode has no JSON output: no usage). A cost pi doesn't know (zero) is left out, never
+sent as zero. **Numbers only** (ADR-0012): the request has no field for text, and the daemon never logs the stream.
+`hub usage` reads it back. A failed or stopped turn reports what the harness said before it ended.
+
 ## Swarms: sub-agents (#175)
 A **swarm** is your agent and the **sub-agents** it runs on your machine ([GLOSSARY](../../../../GLOSSARY.md)). The agent
 starts one with `hub swarm start` and adds sub-agents with `hub swarm add <swarm> "<brief>"`; the hub opens a **swarm
@@ -128,7 +137,7 @@ permission rules, and its own prompt (`Recipe.SubAgentPrompt`: read the brief, c
 thread, never start sub-agents). A sub-agent is a **session of your agent**, not an actor of its own: its messages say
 "Anna's agent › sub-agent 2" (`HUB_SESSION_LABEL`), and nobody can mention, message or wake it, because it has no handle. It
 runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swarm stop` makes the daemon stop the harness
-(`stopped`). Cost and tokens are reported when the harness says (Claude Code's JSON output; pi gives none).
+(`stopped`). Cost and tokens are reported when the harness says (Claude Code's JSON output and pi's JSON event stream, `--mode json`).
 - **Migrations:** sub-agents working in parallel must not pick the same migration number. Take the next free number on
   `origin/main` right before you push (`git fetch`, `ls apps/hub/migrations`), not when you start; `make lint-migrations` fails otherwise.
 - **Screenshots:** a sub-agent can't attach images to a PR. Commit them as `docs/screenshots/<issue>-<what>.png` and reference them in the PR.
@@ -171,7 +180,7 @@ runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swar
 ## Recipes (tested versions)
 | Harness | Start | Resume | Talk mode |
 |---|---|---|---|
-| pi 1.6.0 | `pi -p --session-id <uuid> --no-mcp --no-extensions --tools read,grep,find,ls,bash -- <prompt>` | the same (`--session-id` opens or creates) | read-only tools + `bash`; no MCP tools, no extensions |
+| pi 1.6.0 | `pi -p --mode json --session-id <uuid> --no-mcp --no-extensions --tools read,grep,find,ls,bash -- <prompt>` | the same (`--session-id` opens or creates) | read-only tools + `bash`; no MCP tools, no extensions |
 | Claude Code 2.1.322 | `claude -p <prompt> --session-id <uuid> --permission-mode dontAsk --tools Read,Grep,Glob,Bash --allowedTools "Read,Grep,Glob,Bash(hub *)"` | `--resume <uuid>` instead of `--session-id` | Read, Grep, Glob and `Bash(hub *)`; everything else denied |
 
 Both recipes reach the hub through the `hub` CLI only (ADR-0029). pi can't allow `bash` for one command only, so

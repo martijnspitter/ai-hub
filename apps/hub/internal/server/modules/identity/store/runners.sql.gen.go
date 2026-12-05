@@ -96,6 +96,18 @@ func (q *Queries) ActiveRunnersOfUser(ctx context.Context, userID string) ([]Run
 	return items, nil
 }
 
+const agentHasOnlineRunner = `-- name: AgentHasOnlineRunner :one
+SELECT EXISTS (SELECT 1 FROM runners WHERE agent_id = $1 AND revoked_at IS NULL AND presence <> 'offline')
+`
+
+// Whether the agent has a runner that isn't revoked and isn't offline.
+func (q *Queries) AgentHasOnlineRunner(ctx context.Context, agentID string) (bool, error) {
+	row := q.db.QueryRow(ctx, agentHasOnlineRunner, agentID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const agentHasRunner = `-- name: AgentHasRunner :one
 SELECT EXISTS (SELECT 1 FROM runners WHERE agent_id = $1 AND revoked_at IS NULL)
 `

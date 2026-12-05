@@ -138,6 +138,12 @@ func run() error {
 	if subAgent {
 		sleep = os.Getenv("FAKE_HARNESS_SUB_SLEEP")
 	}
+	if ready := os.Getenv("FAKE_HARNESS_READY"); ready != "" && subAgent {
+		// A sub-agent that is about to sleep says so, so a test can stop a harness that is really running.
+		if err := os.WriteFile(ready, nil, 0o600); err != nil {
+			return err
+		}
+	}
 	if s := sleep; s != "" {
 		d, err := time.ParseDuration(s)
 		if err != nil {

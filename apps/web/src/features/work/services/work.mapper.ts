@@ -108,6 +108,7 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 		resumeNote: item.state === "idle" ? translate("work.idle.resumes") : null,
 		link: link(item),
 		openLabel: translate(item.section === "waiting_for_me" ? "work.answer" : "work.open"),
+		usageSessionId: item.kind === "session" ? item.sessionId : null,
 		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,
 	};
 }

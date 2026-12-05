@@ -4,6 +4,7 @@ import { ServerInfoView } from "@/features/server-info";
 import { ProfileSettingsView } from "@/features/session";
 import { SwarmSettingsView } from "@/features/swarms";
 import { ThemePickerView } from "@/features/theme";
+import { AgentUsageView } from "@/features/usage";
 import { paths } from "@/shared/lib/paths";
 import { CommandLink } from "@/shared/ui/command-link";
 import { useSettingsSection } from "../use-cases/use-settings-section.use-case";
@@ -23,7 +24,10 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 				<NotificationsToggleView />
 			)}
 			{viewModel.status === "ready" && viewModel.section === "agent" && (
-				<SwarmSettingsView embedded />
+				<>
+					<SwarmSettingsView embedded />
+					<AgentUsageView />
+				</>
 			)}
 			{viewModel.status === "ready" && viewModel.section === "about" && (
 				<div className="max-w-md">

@@ -3,7 +3,7 @@
 SQL migrations ([goose](https://github.com/pressly/goose)), embedded in the binary via `migrations.go` and applied in order
 when `hub-server serve` starts. File names: `NNNNN_description.sql`, with `-- +goose Up` / `-- +goose Down` sections.
 
-Migrations are **forward-only and keep existing data** (ADR-0015, ADR-0025):
+Migrations are **forward-only and keep existing data** (a hub-server refuses a database whose schema is newer than its newest migration, #293; backups: `deploy/README.md`) (ADR-0015, ADR-0025):
 - Never edit, rename or delete a migration that is on `main`: it may have been applied. Add a new one.
   `make lint-migrations` (part of `make lint` and CI) fails otherwise.
 - A migration changes the schema around the data that is there: add columns with a default or a backfill, and move

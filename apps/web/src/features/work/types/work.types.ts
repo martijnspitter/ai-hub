@@ -105,6 +105,8 @@ export interface WorkItemViewModel {
 	readonly link: WorkThreadLink;
 	/** What opening it is called: answering for what waits on you. */
 	readonly openLabel: string;
+	/** The session whose usage the row shows (#322); null for an ask or a handoff. */
+	readonly usageSessionId: string | null;
 	/** The session you may stop, when you may. */
 	readonly stopSessionId: string | null;
 }
