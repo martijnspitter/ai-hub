@@ -64,13 +64,16 @@ behind keeps working.
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
 - idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
   in progress folds idle sessions (#286);
-- review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301).
+- review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301);
+- search, server and CLI: `search` over threads (full-text with `unaccent`, `pg_trgm` for codes and ids), scoped by the
+  same intersection as reading inside the query, `hub search`, `hub read --around`, and the "search, then read around"
+  rule in the skill (#288).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
-- **Search** for people and agents, scoped like reading and economical with tokens (#288).
+- **Search in the web app:** `⌘K` server results and `/search` (#314).
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).

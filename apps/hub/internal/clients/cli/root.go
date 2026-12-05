@@ -116,6 +116,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newDeleteCmd(opts, stdout),
 		newEditCmd(opts, stdin, stdout),
 		newReadCmd(opts, stdout),
+		newSearchCmd(opts, stdout),
 		newDMCmd(opts, stdin, stdout),
 		newConversationsCmd(opts, stdout),
 		newWatchCmd(opts, stdout, stderr),

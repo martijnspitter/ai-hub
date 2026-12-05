@@ -36,3 +36,11 @@ One folder per bounded context, each shaped the same ([ADR-0015](../../../../doc
 - Domain: `kerneltest.Given(…).When(…).Then(…)` — fast, no DB.
 - App: real Postgres via `testpg.Database(t)`.
 - API: drive the real server with the generated client (`internal/server/*_test.go`).
+
+## Search (#288)
+`messaging` search has **one visibility predicate in SQL** (`SearchThreads` in `store/queries.sql`) next to the Go one
+(`Service.visibleTo`, `SessionMayRead`). Change a space kind's visibility in both; `TestSearchUsesTheSameIntersection`
+fails when they drift (every kind of caller: a thread is found exactly when `get_thread` reads it). Never filter hits
+after the query: `limit`, counts and snippets would carry what an invisible thread said. The index is a generated
+column on `messages` (`search`, config `hub_search`), so edits, deletes and rebuilds need no projector code.
+`SEARCH_BENCH=1 go test ./internal/server/modules/messaging/app -run TestSearchLatency -v` measures it on generated data.

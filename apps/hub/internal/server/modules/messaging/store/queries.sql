@@ -167,3 +167,73 @@ SELECT DISTINCT ON (thread_id) thread_id, cards
 FROM messages
 WHERE thread_id = ANY(sqlc.arg(thread_ids)::text[]) AND deleted_at IS NULL AND cards @> '[{"type": "status"}]'::jsonb
 ORDER BY thread_id, seq DESC;
+
+-- name: SearchThreads :many
+-- Threads with messages matching a search (#288), best first: relevance, then latest activity. The visibility rule is
+-- part of the query, so limit, match counts and snippets never include a thread the searcher may not read:
+--   a thread of the session's own (own_threads), or a space that every one of the two units may see
+--   (vis(unit_a) AND vis(unit_b); a person or an `agent` token passes their unit twice, a `thread` token the agent's
+--   and the trigger's). `broad` false (a `brief` token) leaves only own_threads. The Go side of the same rule is
+--   Service.visibleTo; a test holds the two together (TestSearchUsesTheSameIntersection).
+-- The spaces the rule lets through are found first (few: channels and conversations), so the scan of messages is a plain
+-- filter that Postgres can walk newest first. A deleted message has no body, cards or search text, and is left out anyway.
+WITH visible AS MATERIALIZED (
+    SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
+    FROM spaces s
+    WHERE sqlc.arg(broad)::bool
+      AND (s.kind = 'channel'
+           OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY(sqlc.arg(unit_a)::text[])))
+           OR (s.kind = 'swarm' AND s.created_by = ANY(sqlc.arg(unit_a)::text[])))
+      AND (s.kind = 'channel'
+           OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY(sqlc.arg(unit_b)::text[])))
+           OR (s.kind = 'swarm' AND s.created_by = ANY(sqlc.arg(unit_b)::text[])))
+), narrowed AS MATERIALIZED (
+    SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
+    FROM spaces s
+    WHERE sqlc.arg(in_space)::text <> '' AND (s.name = sqlc.arg(in_space)::text OR s.id = sqlc.arg(in_space)::text)
+), candidates AS (
+    -- Only the latest matches count: a word that is in half of all messages is ranked over its most recent ones, which
+    -- keeps every search fast whatever it asks. The visibility rule is part of this scan, so the cap never counts a hidden message.
+    SELECT m.id, m.thread_id, m.seq, m.search
+    FROM messages m
+    WHERE m.deleted_at IS NULL
+      AND (m.thread_id = ANY(sqlc.arg(own_threads)::text[]) OR m.space_id = ANY((SELECT ids FROM visible)::text[]))
+      AND (sqlc.arg(in_space)::text = '' OR m.space_id = ANY((SELECT ids FROM narrowed)::text[]))
+      AND (sqlc.arg(tsq)::text = '' OR m.search @@ websearch_to_tsquery('hub_search', sqlc.arg(tsq)::text))
+      -- codes and ids as written, through the trigram index; an unused slot is '%'
+      AND (sqlc.arg(code1)::text = '%' OR m.body ILIKE sqlc.arg(code1)::text)
+      AND (sqlc.arg(code2)::text = '%' OR m.body ILIKE sqlc.arg(code2)::text)
+      AND (sqlc.arg(code3)::text = '%' OR m.body ILIKE sqlc.arg(code3)::text)
+      AND (NOT sqlc.arg(has_authors)::bool OR m.author_id = ANY(sqlc.arg(author_ids)::text[]))
+      AND (sqlc.narg(after_at)::timestamptz IS NULL OR m.created_at >= sqlc.narg(after_at)::timestamptz)
+      AND (sqlc.narg(before_at)::timestamptz IS NULL OR m.created_at < sqlc.narg(before_at)::timestamptz)
+      AND (NOT sqlc.arg(has_card)::bool OR jsonb_array_length(m.cards) > 0)
+    ORDER BY m.seq DESC
+    LIMIT sqlc.arg(candidates)
+), hits AS (
+    SELECT c.id, c.thread_id, c.seq,
+           (CASE WHEN sqlc.arg(tsq)::text = '' THEN 0
+                 ELSE ts_rank_cd(c.search, websearch_to_tsquery('hub_search', sqlc.arg(tsq)::text)) END)::float4 AS rank
+    FROM candidates c
+), found AS (
+    SELECT thread_id, count(*)::int AS matches, max(rank)::float4 AS score,
+           (array_agg(id ORDER BY rank DESC, seq DESC))[1]::text AS best_id
+    FROM hits GROUP BY thread_id
+)
+SELECT f.thread_id::text AS thread_id, f.matches, f.score, f.best_id::text AS best_id,
+       t.space_id::text AS space_id, t.last_activity_at, t.last_seq, t.reply_count,
+       s.kind::text AS space_kind, s.name AS space_name, left(root.body, 400)::text AS root_body
+FROM found f
+JOIN threads t ON t.id = f.thread_id
+JOIN spaces s ON s.id = t.space_id
+JOIN messages root ON root.id = t.id
+WHERE NOT sqlc.arg(has_cursor)::bool OR (f.score, t.last_seq) < (sqlc.arg(cursor_score)::float4, sqlc.arg(cursor_seq)::bigint)
+ORDER BY f.score DESC, t.last_seq DESC
+LIMIT sqlc.arg(max_rows);
+
+-- name: RepliesInThreadBefore :many
+-- The replies (not the root) right before a seq, newest first: the start of a window around a message (#288).
+SELECT * FROM messages
+WHERE thread_id = sqlc.arg(thread_id)::text AND id <> sqlc.arg(thread_id)::text AND seq < sqlc.arg(before_seq)::bigint
+ORDER BY seq DESC
+LIMIT sqlc.arg(max_rows);
