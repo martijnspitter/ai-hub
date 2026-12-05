@@ -25,6 +25,8 @@ describe("ReopenThreadCommand handler", () => {
 			getThread: unused,
 			createChannel: unused,
 			joinChannel: unused,
+			setChannelNotify: unused,
+			setThreadNotify: unused,
 			closeThread: unused,
 			addReaction: unused,
 			removeReaction: unused,

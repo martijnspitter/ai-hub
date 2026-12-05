@@ -6,16 +6,22 @@ import { paths } from "@/shared/lib/paths";
 
 /**
  * A channel's thread list tells the action system it is on screen: `togglePath` is where the "Archived" filter takes
- * you (#287), the archived threads or back to the live ones. It ends with the view.
+ * you (#287), the archived threads or back to the live ones, and the channel with your mute and follow setting for
+ * it (#295). It ends with the view.
  */
-export function useChannelActions(channel: string, archived: boolean) {
+export function useChannelActions(
+	channel: string,
+	archived: boolean,
+	channelId: string,
+	channelNotify: string,
+) {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const togglePath = archived ? paths.channel(channel) : paths.channelArchived(channel);
 
 	useEffect(() => {
-		void actions.publish(scope, ["channel"], { togglePath });
-	}, [actions, scope, togglePath]);
+		void actions.publish(scope, ["channel"], { togglePath, channelId, channelNotify });
+	}, [actions, scope, togglePath, channelId, channelNotify]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 }

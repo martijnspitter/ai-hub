@@ -18,6 +18,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `channel.loadOlderThreads` | Load older threads of a channel |  | `list_threads` |
 | `channel.join` | Join a channel |  | `join_channel` |
 | `channel.create` | Create a channel |  | `create_channel` |
+| `channel.toggleMute` | Mute or unmute the channel |  | `set_channel_notify` |
+| `channel.toggleFollow` | Follow or unfollow the channel |  | `set_channel_notify` |
 | `reaction.close` | Close the reaction picker |  | `change_selection` |
 | `reaction.add` | Add your reaction to a message |  | `add_reaction` |
 | `reaction.remove` | Take your reaction back |  | `remove_reaction` |
@@ -78,6 +80,8 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
+| `thread.toggleMute` | Mute or unmute the thread | `m` | `set_thread_notify` |
+| `thread.toggleFollow` | Follow or unfollow the thread | `f` | `set_thread_notify` |
 | `reaction.pick` | React to the message | `r` | `change_selection` |
 | `thread.close` | Close the thread (it is done) | `x` |  |
 | `thread.reopen` | Reopen the thread | `shift+r` |  |

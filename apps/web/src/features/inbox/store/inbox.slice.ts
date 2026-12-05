@@ -202,6 +202,20 @@ export const selectInboxItemIdsBySpace = createSelector([selectInboxItems], (all
 	return out as Readonly<Record<string, readonly string[]>>;
 });
 
+/**
+ * The spaces where something needs you: an open mention or ask. A muted channel shows a dot for these instead of a
+ * count (#295): the hub never mutes them.
+ */
+export const selectSpacesNeedingYou = createSelector([selectInboxItems], (all) => {
+	const out: Record<string, true> = {};
+	for (const item of all) {
+		if (item.kind === "mention" || item.kind === "ask") {
+			out[item.spaceId] = true;
+		}
+	}
+	return out as Readonly<Record<string, true>>;
+});
+
 /** How many open items each thread has (asks aside, as above), for the unread markers of a space's thread list. */
 export const selectInboxItemCountByThread = createSelector([selectInboxItems], (all) => {
 	const out: Record<string, number> = {};

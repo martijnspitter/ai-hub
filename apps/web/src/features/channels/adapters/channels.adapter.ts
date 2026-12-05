@@ -5,6 +5,7 @@ import type {
 	Channel,
 	ChannelWithThreads,
 	Message,
+	NotifyMode,
 	ThreadSummary,
 	ThreadsPage,
 	ThreadWithMessages,
@@ -34,6 +35,10 @@ export interface IChannelsAdapter {
 	addReaction(messageId: string, emoji: string, key: string): Promise<void>;
 	/** Takes your reaction back (`remove_reaction`); it arrives as `reaction.removed`. */
 	removeReaction(messageId: string, emoji: string, key: string): Promise<void>;
+	/** Mutes, follows or resets a channel for you (`set_channel_notify`); it arrives as `space.notify_set`. */
+	setChannelNotify(channelId: string, mode: NotifyMode, key: string): Promise<void>;
+	/** Mutes, follows or resets a thread for you (`set_thread_notify`); it arrives as `thread.notify_set`. */
+	setThreadNotify(threadId: string, mode: NotifyMode, key: string): Promise<void>;
 }
 
 export const ChannelsAdapterToken = createToken<IChannelsAdapter>("ChannelsAdapter");
@@ -141,6 +146,22 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 						path: { message_id: messageId, emoji },
 						header: { "Idempotency-Key": key },
 					},
+				}),
+			);
+		},
+		async setChannelNotify(channelId, mode, key) {
+			await unwrap(
+				client.POST("/channels/{channel}/notify", {
+					params: { path: { channel: channelId }, header: { "Idempotency-Key": key } },
+					body: { mode },
+				}),
+			);
+		},
+		async setThreadNotify(threadId, mode, key) {
+			await unwrap(
+				client.POST("/threads/{thread_id}/notify", {
+					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
+					body: { mode },
 				}),
 			);
 		},

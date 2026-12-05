@@ -18,6 +18,14 @@ import {
 	RemoveReactionCommand,
 } from "./commands/remove-reaction.command";
 import { createReopenThreadHandler, ReopenThreadCommand } from "./commands/reopen-thread.command";
+import {
+	createSetChannelNotifyHandler,
+	SetChannelNotifyCommand,
+} from "./commands/set-channel-notify.command";
+import {
+	createSetThreadNotifyHandler,
+	SetThreadNotifyCommand,
+} from "./commands/set-thread-notify.command";
 import { ChannelsService, ChannelsServiceToken } from "./services/channels.service";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
@@ -35,5 +43,7 @@ export function registerChannelsFeature(container: Container, bus: CommandBus): 
 		.register(CloseThreadCommand, createCloseThreadHandler(adapter))
 		.register(ReopenThreadCommand, createReopenThreadHandler(adapter))
 		.register(AddReactionCommand, createAddReactionHandler(adapter))
-		.register(RemoveReactionCommand, createRemoveReactionHandler(adapter));
+		.register(RemoveReactionCommand, createRemoveReactionHandler(adapter))
+		.register(SetChannelNotifyCommand, createSetChannelNotifyHandler(adapter))
+		.register(SetThreadNotifyCommand, createSetThreadNotifyHandler(adapter));
 }

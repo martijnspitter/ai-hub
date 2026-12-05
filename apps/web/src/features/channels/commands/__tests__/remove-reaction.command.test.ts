@@ -27,6 +27,8 @@ describe("RemoveReactionCommand handler", () => {
 			joinChannel: unused,
 			reopenThread: unused,
 			closeThread: unused,
+			setChannelNotify: unused,
+			setThreadNotify: unused,
 			addReaction: async (messageId, emoji, key) => {
 				calls.push(`add:${messageId}:${emoji}:${key}`);
 			},

@@ -22,6 +22,8 @@ describe("JoinChannelCommand handler", () => {
 			listThreads: unused,
 			listOlderThreads: unused,
 			listArchivedThreads: unused,
+			setChannelNotify: unused,
+			setThreadNotify: unused,
 			closeThread: unused,
 			reopenThread: unused,
 			addReaction: unused,

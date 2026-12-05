@@ -16,6 +16,8 @@ function run(listChannels: IChannelsAdapter["listChannels"]) {
 		createChannel: unused,
 		listOlderThreads: unused,
 		listArchivedThreads: unused,
+		setChannelNotify: unused,
+		setThreadNotify: unused,
 		closeThread: unused,
 		reopenThread: unused,
 		addReaction: unused,

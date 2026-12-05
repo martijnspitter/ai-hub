@@ -3,6 +3,9 @@
 import {
 	Activity,
 	ArrowLeft,
+	Bell,
+	BellOff,
+	BellRing,
 	Check,
 	ChevronDown,
 	ChevronRight,
@@ -37,6 +40,9 @@ const icons = {
 	chevronRight: ChevronRight,
 	back: ArrowLeft,
 	react: SmilePlus,
+	bell: Bell,
+	bellOff: BellOff,
+	bellRing: BellRing,
 } as const;
 
 export type IconName = keyof typeof icons;

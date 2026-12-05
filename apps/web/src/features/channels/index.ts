@@ -1,7 +1,9 @@
 // Public surface of the channels feature. Other features and the app shell import only from here.
 // Channels own the threads and messages projections of every space; the chat feature shows and posts to them.
 export { channelActions } from "./actions/channel.action";
+export { notifyActions } from "./actions/notify.action";
 export { reactionActions } from "./actions/reaction.action";
+
 export { threadStateActions } from "./actions/thread-state.action";
 export { toMessage, toThread } from "./adapters/messages-mapping.adapter";
 export { registerChannelsFeature } from "./channels.feature";
@@ -44,10 +46,12 @@ export type {
 	MessageDeletedPayload,
 	MessageDeletion,
 	MessagePostedPayload,
+	NotifyMode,
 	Reaction,
 	ReactionEmoji,
 	ThreadState,
 	ThreadSummary,
 	ThreadsPage,
 } from "./types/channel.types";
+
 export { reactionEmojis } from "./types/channel.types";

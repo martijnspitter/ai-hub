@@ -1,6 +1,11 @@
 // API → feature types for channels, threads and messages. Other features' adapters reuse them via the index.
 import type { components } from "@/shared/api/schema.gen";
-import type { Channel, Message, ThreadSummary } from "../types/channel.types";
+import {
+	type Channel,
+	type Message,
+	type ThreadSummary,
+	toNotifyMode,
+} from "../types/channel.types";
 
 type ApiChannel = components["schemas"]["Channel"];
 type ApiThread = components["schemas"]["Thread"];
@@ -14,6 +19,7 @@ export function toChannel(channel: ApiChannel): Channel {
 		isMember: channel.is_member,
 		memberCount: channel.member_count,
 		...(channel.repo ? { repo: channel.repo } : {}),
+		...(channel.notify ? { notify: toNotifyMode(channel.notify) } : {}),
 	};
 }
 
@@ -31,6 +37,7 @@ export function toThread(thread: ApiThread): ThreadSummary {
 		...(thread.closed_at ? { closedAt: thread.closed_at } : {}),
 		...(thread.archived_at ? { archivedAt: thread.archived_at } : {}),
 		nothingOpen: thread.nothing_open,
+		...(thread.notify ? { notify: toNotifyMode(thread.notify) } : {}),
 	};
 }
 
