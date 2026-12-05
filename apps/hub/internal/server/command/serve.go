@@ -1,6 +1,7 @@
 package command
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/config"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/db"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/httpserver"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/logging"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/exitcode"
@@ -60,7 +62,12 @@ Google sign-in and an allow-list.`,
 			}
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
-			return server.Run(ctx, cfg, logger)
+			err = server.Run(ctx, cfg, logger)
+			var newer *db.SchemaNewerError
+			if errors.As(err, &newer) {
+				return &exitError{code: exitcode.Conflict, msg: newer.Error(), hint: newer.Hint()}
+			}
+			return err
 		},
 	}
 	cmd.Flags().StringVar(&file, "config", "", "path to a YAML config file")
