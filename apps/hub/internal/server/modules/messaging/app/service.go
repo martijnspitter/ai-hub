@@ -24,14 +24,15 @@ import (
 
 // Service is the messaging module's application service.
 type Service struct {
-	events    *eventstore.Store
-	q         *store.Queries
-	directory auth.Directory
-	admins    Admins
-	limits    Limits // agents' loop guard limits; nil: the defaults
-	copies    ContentCopies
-	sessions  SessionModes    // nil: no write has a known session mode
-	seenOf    func() SeenSeqs // nil: `since=me` only counts the actor's own replies
+	events     *eventstore.Store
+	q          *store.Queries
+	directory  auth.Directory
+	admins     Admins
+	limits     Limits // agents' loop guard limits; nil: the defaults
+	copies     ContentCopies
+	sessions   SessionModes    // nil: no write has a known session mode
+	askReplies AskReplies      // nil: replies never touch asks
+	seenOf     func() SeenSeqs // nil: `since=me` only counts the actor's own replies
 }
 
 // SeenSeqs tells how far an actor has taken in a thread through their inbox (#285). The inbox module implements it.
@@ -55,6 +56,20 @@ type ContentCopies interface {
 	// refused is the domain error to return, e.g. while it is the question of an open ask.
 	CheckEdit(ctx context.Context, tx pgx.Tx, messageID string) (refused, err error)
 }
+
+// AskReplies are what a person's reply in a thread does to the asks in it (#271). The asks module implements it
+// (asksapp.TxAsks); both run in the reply's transaction and return the events to append with it.
+type AskReplies interface {
+	// AnswerByReply makes the reply (messageID, body) the answer of the open text ask askID, which must be for
+	// actorID and asked in threadID.
+	AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, threadID, body string) ([]eventstore.NewEvent, error)
+	// CompleteByReply marks actorID's inbox item of the newest open choice or approve ask for them in threadID done
+	// (the ask stays open); it does nothing when there is none.
+	CompleteByReply(ctx context.Context, tx pgx.Tx, actorID, threadID string) ([]eventstore.NewEvent, error)
+}
+
+// WithAskReplies lets a person's reply in a thread answer or respond to an ask in it.
+func WithAskReplies(r AskReplies) Option { return func(s *Service) { s.askReplies = r } }
 
 // SessionModes tells which session of the agent runs a turn in a thread, and in which mode (#184). The sessions module
 // implements it. The mode comes from the hub's record of the session, so no client can claim one.
@@ -313,11 +328,14 @@ func (s *Service) membership(ctx context.Context, a auth.Actor, op, idemKey, ref
 }
 
 // requestHash identifies a message write for idempotency; without cards it is what it was before cards existed.
-func requestHash(ref, body string, attached []cards.Card) string {
-	if len(attached) == 0 {
+func requestHash(ref, body string, attached []cards.Card, extra ...string) string {
+	switch {
+	case len(attached) == 0 && len(extra) == 0:
 		return eventstore.HashRequest(ref, body)
+	case len(extra) == 0:
+		return eventstore.HashRequest(ref, body, attached)
 	}
-	return eventstore.HashRequest(ref, body, attached)
+	return eventstore.HashRequest(ref, body, attached, extra)
 }
 
 // Post starts a thread in a channel, with the cards attached (checked against the catalog). trigger is the message
@@ -370,7 +388,11 @@ func (s *Service) Post(ctx context.Context, a auth.Actor, idemKey, ref, body str
 
 // Reply adds a message to the thread that ref (any message in it) belongs to, in a channel or a direct
 // conversation the actor can see.
-func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger string) (MessageView, error) {
+func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body string, attached []cards.Card, trigger, answersAsk string) (MessageView, error) {
+	// Naming an ask to answer is owner-only (ADR-0027): an agent token, session tokens included, never answers one.
+	if answersAsk != "" && a.Credential != auth.CredentialPerson {
+		return MessageView{}, auth.ErrPersonOnly
+	}
 	id := kernel.NewID("msg")
 	mentions, err := s.Mentions(ctx, body)
 	if err != nil {
@@ -380,11 +402,28 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 	if err != nil {
 		return MessageView{}, err
 	}
-	out, err := eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached))),
+	out, err := eventstore.Execute(ctx, s.events, s.withSession(ctx, a, ref, a.Command("reply_to_thread", idemKey, requestHash(ref, body, attached, answersAskOf(answersAsk)...))),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
 			hop := func(threadID string) (int, error) { return s.guard(ctx, tx, a.ID, unit, trigger, threadID) }
 			placed, err := replyAs(ctx, store.New(tx), a.ID, unit, ref, id, body, attached, mentions, hop)
-			return eventstore.Decision[string]{Events: placed.Events, Result: id}, err
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			events := placed.Events
+			if s.askReplies != nil && a.Credential == auth.CredentialPerson {
+				// One write: the reply is the answer (a text ask), or it responds to a choice or approve ask (its item is done).
+				var more []eventstore.NewEvent
+				if answersAsk != "" {
+					more, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body)
+				} else {
+					more, err = s.askReplies.CompleteByReply(ctx, tx, a.ID, placed.ThreadID)
+				}
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				events = append(events, more...)
+			}
+			return eventstore.Decision[string]{Events: events, Result: id}, nil
 		})
 	if err != nil {
 		s.notifyLimit(ctx, a, err, ref, trigger)
@@ -1033,4 +1072,13 @@ func deref(p *string) string {
 		return ""
 	}
 	return *p
+}
+
+// answersAskOf is the part of a reply's request hash that names the ask it answers: nothing without one, so replies
+// without it keep the hash they always had.
+func answersAskOf(id string) []string {
+	if id == "" {
+		return nil
+	}
+	return []string{id}
 }

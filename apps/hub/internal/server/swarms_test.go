@@ -111,7 +111,7 @@ func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
 		problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "swarm_channel_read_only" {
 		t.Fatalf("the owner writes in the swarm channel: %d %s", r.StatusCode(), r.Body)
 	}
-	if r, _ := bob.ReplyToThreadWithResponse(ctx, sub.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "hi"}); r.StatusCode() != 404 {
+	if r, _ := bob.ReplyToThreadWithResponse(ctx, sub.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "hi"}); r.StatusCode() != 404 {
 		t.Fatalf("bob writes in the swarm channel: %d %s", r.StatusCode(), r.Body)
 	}
 	if r, _ := bob.PostMessageWithResponse(ctx, swarm.ChannelId, &client.PostMessageParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "hi"}); r.StatusCode() != 404 {
@@ -164,7 +164,7 @@ func TestASwarmIsTheAgentsAndItsChannelIsPrivateToItsUnit(t *testing.T) {
 		t.Fatalf("stopping again: %d %s", r.StatusCode(), r.Body)
 	}
 	// The channel is archived and the swarm takes no more sub-agents.
-	if r, _ := annasAgent.ReplyToThreadWithResponse(ctx, sub.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "late"}); r.StatusCode() != 409 ||
+	if r, _ := annasAgent.ReplyToThreadWithResponse(ctx, sub.ThreadId, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "late"}); r.StatusCode() != 409 ||
 		problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "swarm_channel_archived" {
 		t.Fatalf("writing in an archived swarm channel: %d %s", r.StatusCode(), r.Body)
 	}

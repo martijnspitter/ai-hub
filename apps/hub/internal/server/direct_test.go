@@ -53,7 +53,7 @@ func TestDirectConversationsAreVisibleToTheParticipantsUnits(t *testing.T) {
 		}
 	}
 	if r, _ := bobsAgent.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "Bob is out, I'll take a look."}); r.JSON201 == nil {
+		client.ReplyToThreadRequest{Body: "Bob is out, I'll take a look."}); r.JSON201 == nil {
 		t.Fatalf("the agent of a participant replies: %d %s", r.StatusCode(), r.Body)
 	}
 	if r, _ := bob.ListDirectConversationsWithResponse(ctx, &client.ListDirectConversationsParams{}); r.JSON200 == nil ||
@@ -76,7 +76,7 @@ func TestDirectConversationsAreVisibleToTheParticipantsUnits(t *testing.T) {
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		}, "thread_not_found"},
 		{"reply_to_thread", func() (int, *client.Problem) {
-			r, _ := carol.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: "hi"})
+			r, _ := carol.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "hi"})
 			return r.StatusCode(), r.ApplicationproblemJSONDefault
 		}, "thread_not_found"},
 		{"get_direct_conversation", func() (int, *client.Problem) {
@@ -108,7 +108,7 @@ func TestDirectConversationsAreVisibleToTheParticipantsUnits(t *testing.T) {
 
 	// Bob mentions Carol (and a handle that matches nobody): Carol is pulled in and sees the whole history.
 	body := "@carol knows the backfill. cc @nobody"
-	mention, _ := bob.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.PostMessageRequest{Body: body})
+	mention, _ := bob.ReplyToThreadWithResponse(ctx, thread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: body})
 	if mention.JSON201 == nil || mention.JSON201.Body != body || mention.JSON201.Mentions == nil ||
 		len(*mention.JSON201.Mentions) != 1 || (*mention.JSON201.Mentions)[0].Handle != "carol" {
 		t.Fatalf("reply with a mention: %d %s", mention.StatusCode(), mention.Body)

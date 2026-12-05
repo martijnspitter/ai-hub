@@ -13,7 +13,7 @@ import (
 func replyWith(t *testing.T, c *client.ClientWithResponses, thread string, headers map[string]string) client.Message {
 	t.Helper()
 	resp, err := c.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "on it"}, func(_ context.Context, req *http.Request) error {
+		client.ReplyToThreadRequest{Body: "on it"}, func(_ context.Context, req *http.Request) error {
 			for k, v := range headers {
 				req.Header.Set(k, v)
 			}

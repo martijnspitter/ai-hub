@@ -36,11 +36,29 @@ describe("ReplyToThreadCommand handler", () => {
 		});
 
 		await expect(result).resolves.toBe("msg_new");
-		expect(calls).toEqual([["msg_root", "Hello **there**", "key-1"]]);
+		expect(calls).toEqual([["msg_root", "Hello **there**", "key-1", undefined]]);
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]).toMatchObject(
 			messageSending({ ...input, clientId: "key-1", createdAt: expect.any(String) }),
 		);
+	});
+
+	it("sends the ask it answers to the adapter (#271)", async () => {
+		const calls: unknown[][] = [];
+		const answering = withIdempotencyKey(
+			ReplyToThreadCommand({ ...input, answersAskId: "ask_1" }),
+			"key-2",
+		);
+		await createReplyToThreadHandler(
+			fakeChatAdapter({
+				replyToThread: async (...args: unknown[]) => {
+					calls.push(args);
+					return "msg_new";
+				},
+			}),
+		)(answering, { dispatch: () => undefined });
+
+		expect(calls).toEqual([["msg_root", "Hello **there**", "key-2", "ask_1"]]);
 	});
 
 	it("dispatches only the optimistic message when the hub refuses it", async () => {

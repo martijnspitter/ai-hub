@@ -11,7 +11,7 @@ import { SuggestionsView } from "./suggestions.view";
 export function ComposerView(props: ComposerProps) {
 	const { viewModel, handlers } = useComposer(props);
 	return (
-		<form onSubmit={handlers.onSubmit} className="relative flex items-end gap-2">
+		<form onSubmit={handlers.onSubmit} className="relative flex flex-wrap items-end gap-2">
 			<SuggestionsView
 				id={viewModel.listboxId}
 				label={translate("chat.suggestions")}
@@ -39,6 +39,14 @@ export function ComposerView(props: ComposerProps) {
 			<Button type="submit" variant="primary" disabled={!viewModel.canSend}>
 				{translate("chat.send")}
 			</Button>
+			{viewModel.answers && (
+				<p className="flex basis-full items-center gap-2 text-ink-muted text-xs">
+					<span>{viewModel.answers.line}</span>
+					<Button type="button" variant="ghost" onClick={handlers.onToggleAnswer}>
+						{viewModel.answers.toggleLabel}
+					</Button>
+				</p>
+			)}
 		</form>
 	);
 }

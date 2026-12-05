@@ -372,7 +372,7 @@ func createConversation(ctx context.Context, api client.ClientWithResponsesInter
 // postReply replies in a thread.
 func postReply(ctx context.Context, api client.ClientWithResponsesInterface, threadID, key, body string) tea.Cmd {
 	return func() tea.Msg {
-		resp, err := api.ReplyToThreadWithResponse(ctx, threadID, &client.ReplyToThreadParams{IdempotencyKey: key}, client.PostMessageRequest{Body: body})
+		resp, err := api.ReplyToThreadWithResponse(ctx, threadID, &client.ReplyToThreadParams{IdempotencyKey: key}, client.ReplyToThreadRequest{Body: body})
 		if err != nil {
 			return sendFailedMsg{unreachable(err)}
 		}

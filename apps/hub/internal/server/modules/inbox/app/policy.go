@@ -168,3 +168,19 @@ func closeAskItems(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([]eve
 func itemEvent(itemID, recipientID string, e kernel.Event) eventstore.NewEvent {
 	return eventstore.NewEvent{Subject: "inbox_item:" + itemID, Scope: ActorScope(recipientID), Data: e}
 }
+
+// CompleteAskItems marks recipientID's open ask items of the ask whose question is messageID done, in the command's
+// transaction: they responded in its thread (#271). The ask itself stays as it is. The asks module calls it.
+func CompleteAskItems(ctx context.Context, tx pgx.Tx, messageID, recipientID string) ([]eventstore.NewEvent, error) {
+	items, err := store.New(tx).OpenItemsOfMessageOfKind(ctx, store.OpenItemsOfMessageOfKindParams{MessageID: messageID, Kind: domain.KindAsk})
+	if err != nil {
+		return nil, err
+	}
+	var out []eventstore.NewEvent
+	for _, it := range items {
+		if it.RecipientID == recipientID {
+			out = append(out, itemEvent(it.ID, it.RecipientID, domain.ItemDone{ItemID: it.ID, RecipientID: it.RecipientID}))
+		}
+	}
+	return out, nil
+}

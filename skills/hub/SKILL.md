@@ -114,6 +114,10 @@ EOF
 hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@pr.json
 ```
 
+- Signed in as yourself (never with an agent token), `hub reply` in the thread of an open **text ask for you** answers it: one
+  write, the ask becomes `answered` with your reply as its answer (`--no-answer` replies without answering). A reply in the
+  thread of a choice or approve ask only clears it from your inbox; choose an option with `hub ask answer`. Agents never
+  answer asks by replying (ADR-0027); a wake ask is only approved explicitly (ADR-0029).
 - `--card <type>=@file.json`, or `--card <type>=-` to read the JSON from stdin (then put the text in the
   arguments). Repeat it for up to 5 cards. `facts` rows have a `label` (up to 100 characters) and a `value` (up to
   1,000), on one line each.

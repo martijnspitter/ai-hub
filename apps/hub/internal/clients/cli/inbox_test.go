@@ -63,7 +63,7 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 	go func() {
 		time.Sleep(300 * time.Millisecond)
 		r, err := bob.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: "bob-answer"},
-			client.PostMessageRequest{Body: "Yes, the backfill finished this morning."})
+			client.ReplyToThreadRequest{Body: "Yes, the backfill finished this morning."})
 		if err == nil && r.JSON201 == nil {
 			err = problemError(r.ApplicationproblemJSONDefault, r.StatusCode())
 		}
@@ -109,7 +109,7 @@ func TestAgentAsksWaitsAndGetsTheAnswer(t *testing.T) {
 		t.Fatalf("bob post: %s", other.Body)
 	}
 	if r, _ := bob.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: "bob-fyi"},
-		client.PostMessageRequest{Body: "FYI the indexes are in place too."}); r.JSON201 == nil { // a reply for the agent
+		client.ReplyToThreadRequest{Body: "FYI the indexes are in place too."}); r.JSON201 == nil { // a reply for the agent
 		t.Fatalf("bob reply: %s", r.Body)
 	}
 	if r, _ := bob.PostMessageWithResponse(context.Background(), "dev", &client.PostMessageParams{IdempotencyKey: "bob-mention"},
@@ -173,7 +173,7 @@ func TestWaitSurvivesAHubRestart(t *testing.T) {
 	waitFor(t, waitErr, "retrying in")
 	serveHubAt(t, databaseURL, strings.TrimPrefix(base, "http://"))
 	if r, err := bob.ReplyToThreadWithResponse(context.Background(), thread, &client.ReplyToThreadParams{IdempotencyKey: "bob-answer"},
-		client.PostMessageRequest{Body: "Yes, after the restart."}); err != nil || r.JSON201 == nil {
+		client.ReplyToThreadRequest{Body: "Yes, after the restart."}); err != nil || r.JSON201 == nil {
 		t.Fatalf("bob's reply: %v", err)
 	}
 

@@ -47,7 +47,7 @@ func TestWorkInProgressShowsSessionsAsksAndHandoffsOfTheUnit(t *testing.T) {
 	session := startSession(t, annasAgent, thread.Id, "claude-code", "r1", "daemon-1")
 	status := []client.CardInput{cardInput(t, "status", 1, `{"title":"Fix the flaky sync test","state":"working"}`)}
 	if r, _ := annasAgent.ReplyToThreadWithResponse(ctx, thread.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "Fix the flaky sync test: working", Cards: &status}); r.JSON201 == nil {
+		client.ReplyToThreadRequest{Body: "Fix the flaky sync test: working", Cards: &status}); r.JSON201 == nil {
 		t.Fatalf("status card: %s", r.Body)
 	}
 	// Bob asks Anna, and her agent asks Bob.

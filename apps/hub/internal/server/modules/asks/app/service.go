@@ -510,7 +510,7 @@ func (s *Service) resolve(ctx context.Context, ids []string) (map[string]auth.Pr
 func toAsk(r store.Ask) domain.Ask {
 	return domain.Ask{
 		Exists: true, ID: r.ID, Kind: r.Kind, State: r.State, Options: r.Options, AskedFor: r.AskedFor, MessageID: r.MessageID,
-		ExpiresAt: r.ExpiresAt,
+		ThreadID: r.ThreadID, ExpiresAt: r.ExpiresAt,
 	}
 }
 
@@ -606,7 +606,9 @@ func (s *Service) RunExpiry(ctx context.Context, interval time.Duration, logger 
 
 // TxAsks answers the inbox policy's question about asks through the command's transaction. It has no state, so it
 // can be wired before the event store exists.
-type TxAsks struct{}
+type TxAsks struct {
+	Clock kernel.Clock // nil: the system clock
+}
 
 var _ inboxapp.Asks = TxAsks{}
 

@@ -676,6 +676,52 @@ func (q *Queries) LockGrant(ctx context.Context, id string) (WakeGrant, error) {
 	return i, err
 }
 
+const newestOpenChoiceAsk = `-- name: NewestOpenChoiceAsk :one
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks
+WHERE thread_id = $1::text AND state = 'open' AND kind IN ('choice', 'approve')
+  AND $2::text = ANY(asked_for)
+ORDER BY seq DESC
+LIMIT 1
+`
+
+type NewestOpenChoiceAskParams struct {
+	ThreadID string
+	ActorID  string
+}
+
+// The newest open choice or approve ask for this person in the thread (wake asks never): a reply there responds to it (#271).
+func (q *Queries) NewestOpenChoiceAsk(ctx context.Context, arg NewestOpenChoiceAskParams) (Ask, error) {
+	row := q.db.QueryRow(ctx, newestOpenChoiceAsk, arg.ThreadID, arg.ActorID)
+	var i Ask
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.State,
+		&i.Question,
+		&i.Options,
+		&i.AskedBy,
+		&i.AskedFor,
+		&i.MessageID,
+		&i.ThreadID,
+		&i.SpaceID,
+		&i.Scope,
+		&i.ExpiresAt,
+		&i.Answer,
+		&i.AnsweredBy,
+		&i.AnsweredAt,
+		&i.WakeAgentID,
+		&i.WakeMode,
+		&i.WakeItemID,
+		&i.WakeThreadID,
+		&i.WakeTriggerAuthorID,
+		&i.CreatedAt,
+		&i.Seq,
+		&i.Consequence,
+		&i.Irreversible,
+	)
+	return i, err
+}
+
 const policyOf = `-- name: PolicyOf :one
 SELECT agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at, max_agent_hops, agent_thread_budget FROM agent_policies WHERE agent_id = $1
 `

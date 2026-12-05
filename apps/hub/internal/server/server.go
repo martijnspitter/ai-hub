@@ -135,7 +135,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	// Messages say the mode of the session they are written from (#184): messaging asks sessions, built right after it.
 	var inbox *inboxapp.Service
 	var asks *asksapp.Service
-	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}),
+	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}),
 		messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
 		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }))
 	wake := eventstore.NewListener(pool, logger)

@@ -62,6 +62,12 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `grant.revoke` | Revoke a thread grant | `shift+x` | `revoke_wake_grant` |
 
+## When a reply answers an ask
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | `mod+alt+a` | `change_draft` |
+
 ## In a thread
 
 | Action | What it does | Keys | Command |
