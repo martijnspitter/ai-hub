@@ -42,6 +42,13 @@ function linkOf(key: string): StepViewModel["link"] {
 	}
 }
 
+/** The action that does a step in the app, when it is one (the channels picker has no route since #282). */
+function actionOf(key: string): StepViewModel["action"] {
+	return key === "channel"
+		? { id: "picker.channels", label: translate("onboarding.action.channel") }
+		: null;
+}
+
 export function commandViewModel(command: OnboardingCommand): CommandViewModel {
 	const label = commandLabels[command.key];
 	return {
@@ -61,6 +68,7 @@ export function stepViewModel(item: OnboardingItem): StepViewModel {
 		status: translate(item.done ? "onboarding.status.done" : "onboarding.status.todo"),
 		commands: item.commands.map(commandViewModel),
 		link: linkOf(item.key),
+		action: actionOf(item.key),
 	};
 }
 

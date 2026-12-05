@@ -1033,3 +1033,65 @@ export async function mockUsage(page: Page, usage: () => Usage | "failed" = () =
 	);
 	return reads;
 }
+
+export type AuditEvent = components["schemas"]["Event"];
+
+/** An audited event, as `list_audit_log` returns it. */
+export function auditEvent(
+	n: number,
+	type: string,
+	payload: Record<string, unknown> = {},
+	actor: Actor = anna,
+): AuditEvent {
+	return {
+		seq: 400 + n,
+		id: `evt_audit${n}`,
+		type,
+		occurred_at: `2026-12-01T10:${String(n).padStart(2, "0")}:00Z`,
+		actor,
+		via: { credential: "person" },
+		subject: `user:usr_bob`,
+		payload,
+	};
+}
+
+/**
+ * Answers `GET /v1/admin/audit`: `pages` is the log newest first; it filters by `type` and pages by `limit` (default 2
+ * here, so paging is easy to see) with the entry's id as cursor. Resolves to the requests it saw.
+ */
+export async function mockAuditLog(
+	page: Page,
+	log: readonly AuditEvent[],
+	options: { pageSize?: number; status?: number } = {},
+) {
+	const requests: URL[] = [];
+	const size = options.pageSize ?? 2;
+	await page.route(
+		(url) => url.pathname === "/v1/admin/audit",
+		(route) => {
+			const url = new URL(route.request().url());
+			requests.push(url);
+			if (options.status) {
+				return route.fulfill({
+					status: options.status,
+					contentType: "application/problem+json",
+					json: {
+						type: "about:blank",
+						title: "no",
+						status: options.status,
+						code: "admin_required",
+					},
+				});
+			}
+			const type = url.searchParams.get("type");
+			const after = url.searchParams.get("after");
+			const matching = log.filter((event) => !type || event.type === type);
+			const start = after ? matching.findIndex((event) => event.id === after) + 1 : 0;
+			const data = matching.slice(start, start + size);
+			const last = data.at(-1);
+			const more = start + size < matching.length;
+			return route.fulfill({ json: { data, next_cursor: more && last ? last.id : null } });
+		},
+	);
+	return requests;
+}
