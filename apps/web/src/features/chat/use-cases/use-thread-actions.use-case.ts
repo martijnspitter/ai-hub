@@ -10,7 +10,8 @@ import type { ThreadMoves } from "../types/thread.types";
 
 /**
  * An open thread tells the action system it is on screen (`Esc` leaves it, `[` hides the list, `]` shows the details panel,
- * `j`/`k`/`g g`/`G` move through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287),
+ * `j`/`k`/`g g`/`G` move through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287) and your mute and follow setting
+ * (`m` and `f`, #295),
  * where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
  * thread.
  *
@@ -26,6 +27,7 @@ export function useThreadActions(
 	listScope: string,
 	moves: ThreadMoves,
 	state: string,
+	notify: string,
 ) {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -39,6 +41,7 @@ export function useThreadActions(
 		void actions.publish(scope, ["thread"], {
 			threadId,
 			threadState: state,
+			threadNotify: notify,
 			closePath,
 			panelPath,
 			listScope,
@@ -52,6 +55,7 @@ export function useThreadActions(
 		scope,
 		threadId,
 		state,
+		notify,
 		closePath,
 		panelPath,
 		listScope,

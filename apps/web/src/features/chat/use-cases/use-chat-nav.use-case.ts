@@ -6,13 +6,16 @@ import { translate } from "@/core/i18n/translate";
 import { useSidebarPrefsRepository } from "@/core/repositories/use-sidebar-prefs.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { SidebarServiceToken } from "@/core/services/sidebar.service";
-import { useUnreadRepository } from "@/features/inbox";
+import type { NotifyMode } from "@/features/channels";
+import { useSpacesNeedingYouRepository, useUnreadRepository } from "@/features/inbox";
 import { useChatChannelsRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useConversationsRepository } from "../repositories/use-conversations.repository";
 import { ChatServiceToken } from "../services/chat.service";
 import { conversationLabel } from "../services/conversation-label.mapper";
-import { channelNavEntries, directNavEntries } from "../services/nav-entries.mapper";
+import { channelNavEntries, directNavEntries, unreadMarker } from "../services/nav-entries.mapper";
+import { toNotifyViewModel } from "../services/notify.mapper";
+import type { NotifyViewModel } from "../types/notify.types";
 
 export interface NavEntryViewModel {
 	/** The space id (`spc_…`). */
@@ -20,9 +23,17 @@ export interface NavEntryViewModel {
 	readonly label: string;
 	/** Open inbox items in it; 0 hides the marker. */
 	readonly unread: number;
+	/** A muted channel has no count: a dot says a mention or ask is waiting (#295). */
+	readonly dot: boolean;
+	/** "Muted" or "Following" next to the label; null while normal. */
+	readonly notifyMark: string | null;
 	readonly starred: boolean;
 	/** "Star #dev" / "Unstar #dev": what the star button says. */
 	readonly starLabel: string;
+	/** The channel's mute and follow menu (#295); null for a direct conversation. */
+	readonly notify: NotifyViewModel | null;
+	/** The channel's setting, carried to its actions. */
+	readonly notifyMode: string;
 }
 
 /**
@@ -39,6 +50,7 @@ export function useChatNav() {
 	const { conversations, self, actors, loaded } = useConversationsRepository();
 	const channels = useChatChannelsRepository();
 	const unread = useUnreadRepository();
+	const needsYou = useSpacesNeedingYouRepository();
 	const prefs = useSidebarPrefsRepository();
 	const { conversationId } = useParams({ strict: false });
 
@@ -58,14 +70,28 @@ export function useChatNav() {
 	}, [service, loaded, unknown]);
 
 	const count = (spaceId: string | undefined) => (spaceId ? (unread[spaceId]?.length ?? 0) : 0);
-	const entry = (spaceId: string, label: string): NavEntryViewModel => {
+	const entry = (
+		spaceId: string,
+		label: string,
+		notify: NotifyMode | null = null,
+	): NavEntryViewModel => {
 		const starred = prefs.starred.includes(spaceId);
+		const marker = unreadMarker(count(spaceId), notify === "muted", needsYou[spaceId] === true);
 		return {
 			spaceId,
 			label,
-			unread: count(spaceId),
+			unread: marker.count,
+			dot: marker.dot,
+			notifyMark:
+				notify === "muted"
+					? translate("chat.muted")
+					: notify === "following"
+						? translate("chat.following")
+						: null,
 			starred,
 			starLabel: translate(starred ? "nav.unstar" : "nav.star", { name: label }),
+			notify: notify === null ? null : toNotifyViewModel(notify, label, null),
+			notifyMode: notify ?? "normal",
 		};
 	};
 	const direct = conversations
@@ -74,7 +100,11 @@ export function useChatNav() {
 	const channelEntries = channels
 		.filter((channel) => channel.isMember)
 		.map((channel) => ({
-			...entry(channel.id, translate("channels.name", { name: channel.name })),
+			...entry(
+				channel.id,
+				translate("channels.name", { name: channel.name }),
+				channel.notify ?? "normal",
+			),
 			name: channel.name,
 		}));
 	return {
@@ -91,6 +121,16 @@ export function useChatNav() {
 		handlers: {
 			onToggleStar: (spaceId: string) =>
 				void actions.runById("sidebar.toggleStar", contextOf({ spaceId })),
+			onToggleMute: (spaceId: string, notify: string) =>
+				void actions.runById(
+					"channel.toggleMute",
+					contextOf({ channelId: spaceId, channelNotify: notify }),
+				),
+			onToggleFollow: (spaceId: string, notify: string) =>
+				void actions.runById(
+					"channel.toggleFollow",
+					contextOf({ channelId: spaceId, channelNotify: notify }),
+				),
 			onOpenDirectPicker: () => void actions.runById("picker.direct", contextOf({})),
 			onOpenChannelsPicker: () => void actions.runById("picker.channels", contextOf({})),
 			onToggleSection: (section: string) =>

@@ -16,6 +16,8 @@ export const MESSAGE_POSTED = "message.posted";
 export const MESSAGE_DELETED = "message.deleted";
 export const MESSAGE_EDITED = "message.edited";
 export const MESSAGE_CARD_UPDATED = "message.card_updated";
+export const SPACE_NOTIFY_SET = "space.notify_set";
+export const THREAD_NOTIFY_SET = "thread.notify_set";
 export const THREAD_CLOSED = "thread.closed";
 export const THREAD_REOPENED = "thread.reopened";
 export const THREAD_ARCHIVED = "thread.archived";
@@ -35,6 +37,8 @@ export const channelEventTypes = [
 	THREAD_REOPENED,
 	THREAD_ARCHIVED,
 	THREAD_UNARCHIVED,
+	SPACE_NOTIFY_SET,
+	THREAD_NOTIFY_SET,
 ] as const;
 
 /** The message a `message.posted` event describes: its actor is the author, its `via` the provenance. */

@@ -1,6 +1,7 @@
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { AuthorViewModel } from "./author.types";
 import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
+import type { NotifyViewModel } from "./notify.types";
 
 /** Where `j`, `k`, `g g` and `G` go from the open thread: paths in the thread list, empty where there is no such thread. */
 export interface ThreadMoves {
@@ -41,6 +42,8 @@ export interface OpenThreadViewModel {
 	/** "Back to #dev": the back control below `lg`, where the thread takes the whole screen. */
 	readonly backLabel: string;
 	readonly status: "loading" | "ready" | "failed";
+	/** The thread's mute and follow menu (#295). */
+	readonly notify: NotifyViewModel;
 	/** The person hid the list with `[`. */
 	readonly listHidden: boolean;
 	/** Where closing the thread (`Esc`) goes: its space, or the thread itself while its details panel is open. */

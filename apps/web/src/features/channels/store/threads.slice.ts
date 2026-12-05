@@ -1,6 +1,6 @@
 import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, type HubEvent, isEventOfType } from "@/core/store/events";
-import { signedOut } from "@/core/store/session";
+import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
 	MessageCardUpdatedPayload,
@@ -8,9 +8,11 @@ import type {
 	MessageEditedPayload,
 	MessagePostedPayload,
 	ThreadClosedPayload,
+	ThreadNotifySetPayload,
 	ThreadStateChangedPayload,
 	ThreadSummary,
 } from "../types/channel.types";
+import { toNotifyMode } from "../types/channel.types";
 import {
 	cardUpdated,
 	edited,
@@ -22,6 +24,7 @@ import {
 	messageFromEvent,
 	THREAD_ARCHIVED,
 	THREAD_CLOSED,
+	THREAD_NOTIFY_SET,
 	THREAD_REOPENED,
 	THREAD_UNARCHIVED,
 	tombstone,
@@ -47,9 +50,11 @@ interface ThreadsState extends ReturnType<typeof threads.getInitialState> {
 	 * list, which new activity doesn't move).
 	 */
 	readonly olderCursor: Record<string, string | null>;
+	/** Who the web acts as: only their own `thread.notify_set` changes a thread's setting. */
+	readonly meId: string;
 }
 
-const initialState: ThreadsState = threads.getInitialState({ olderCursor: {} });
+const initialState: ThreadsState = threads.getInitialState({ olderCursor: {}, meId: "" });
 
 /** Takes a snapshot unless events already brought the thread further (the snapshot is then older). */
 function mergeSnapshot(state: ThreadsState, snapshot: ThreadSummary) {
@@ -68,6 +73,9 @@ const threadsSlice = createSlice({
 	reducers: {},
 	extraReducers: (builder) => {
 		builder
+			.addCase(bootstrapReceived, (state, action) => {
+				state.meId = action.payload.me.acting_as.id;
+			})
 			.addCase(channelThreadsLoaded, (state, action) => {
 				for (const thread of action.payload.threads) {
 					mergeSnapshot(state, thread);
@@ -112,6 +120,17 @@ const threadsSlice = createSlice({
 								...rest
 							} = thread;
 							threads.setOne(state, { ...rest, ...change.changes });
+						}
+						continue;
+					}
+					if (isEventOfType<ThreadNotifySetPayload>(event, THREAD_NOTIFY_SET)) {
+						// Your own setting only (your agent's is separate, ADR-0027).
+						const { thread_id, actor_id, mode } = event.payload;
+						if (actor_id === state.meId && state.entities[thread_id]) {
+							threads.updateOne(state, {
+								id: thread_id,
+								changes: { notify: toNotifyMode(mode) },
+							});
 						}
 						continue;
 					}

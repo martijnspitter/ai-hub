@@ -6,6 +6,17 @@ export type Actor = components["schemas"]["Actor"];
 /** How a message was made (provenance): the agent harness, the repo its session works in, and its label. */
 export type Via = components["schemas"]["Via"];
 
+/**
+ * How much of a channel or thread needs your attention (#295), for you only: `normal`, `muted` (only asks and mentions)
+ * or `following` (every message). A thread's own setting wins over its channel's.
+ */
+export type NotifyMode = "normal" | "muted" | "following";
+
+/** Reads a mode the hub sent; one we don't know (the API says to tolerate them) is `normal`. */
+export function toNotifyMode(mode: string | undefined): NotifyMode {
+	return mode === "muted" || mode === "following" ? mode : "normal";
+}
+
 export interface Channel {
 	readonly id: string;
 	readonly name: string;
@@ -15,6 +26,8 @@ export interface Channel {
 	readonly memberCount: number;
 	/** The channel's repo (a normalised remote): the middle step of the repo cascade; omitted when it has none. */
 	readonly repo?: string;
+	/** Your own setting for it; omitted (read as `normal`) when the hub doesn't say. */
+	readonly notify?: NotifyMode;
 }
 
 /**
@@ -73,6 +86,8 @@ export interface ThreadSummary {
 	readonly archivedAt?: string;
 	/** The hub's suggestion to close it: nothing is open in it (derived by the server, read with the thread). */
 	readonly nothingOpen: boolean;
+	/** Your own setting for the thread; omitted (read as `normal`) when the hub doesn't say. */
+	readonly notify?: NotifyMode;
 }
 
 /** A thread and all its messages, oldest first. */
@@ -176,4 +191,18 @@ export interface ThreadClosedPayload {
 export interface ThreadStateChangedPayload {
 	readonly thread_id: string;
 	readonly space_id: string;
+}
+
+/** Payload of `space.notify_set` (inbox/domain.SpaceNotifySet): visible to your own unit only. */
+export interface SpaceNotifySetPayload {
+	readonly actor_id: string;
+	readonly space_id: string;
+	readonly mode: string;
+}
+
+/** Payload of `thread.notify_set` (inbox/domain.ThreadNotifySet). */
+export interface ThreadNotifySetPayload {
+	readonly actor_id: string;
+	readonly thread_id: string;
+	readonly mode: string;
 }

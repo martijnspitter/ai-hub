@@ -9,6 +9,7 @@ export function ThreadActionsView({
 	listScope,
 	moves,
 	state,
+	notify,
 }: {
 	threadId: string;
 	closePath: string;
@@ -16,7 +17,8 @@ export function ThreadActionsView({
 	listScope: string;
 	moves: ThreadMoves;
 	state: string;
+	notify: string;
 }) {
-	useThreadActions(threadId, closePath, panelPath, listScope, moves, state);
+	useThreadActions(threadId, closePath, panelPath, listScope, moves, state, notify);
 	return null;
 }
