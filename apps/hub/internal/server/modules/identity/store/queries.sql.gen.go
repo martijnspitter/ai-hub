@@ -599,7 +599,7 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 
 const revokeRunnersSessionToken = `-- name: RevokeRunnersSessionToken :one
 UPDATE api_tokens SET revoked_at = now()
-WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
+WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label
 `
 
 type RevokeRunnersSessionTokenParams struct {
@@ -631,12 +631,15 @@ func (q *Queries) RevokeRunnersSessionToken(ctx context.Context, arg RevokeRunne
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }
 
 const revokeSessionTokens = `-- name: RevokeSessionTokens :many
-UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id = $1 RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
+UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id = $1 RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label
 `
 
 // Ends every live token of a session (a re-mint), and returns them.
@@ -668,6 +671,9 @@ func (q *Queries) RevokeSessionTokens(ctx context.Context, sessionID *string) ([
 			&i.Mode,
 			&i.TriggerActorIds,
 			&i.SwarmID,
+			&i.Harness,
+			&i.Repo,
+			&i.Label,
 		); err != nil {
 			return nil, err
 		}
@@ -680,7 +686,7 @@ func (q *Queries) RevokeSessionTokens(ctx context.Context, sessionID *string) ([
 }
 
 const revokeToken = `-- name: RevokeToken :one
-UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
+UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label
 `
 
 // Returns the token it ended; no row when it was revoked already.
@@ -706,12 +712,15 @@ func (q *Queries) RevokeToken(ctx context.Context, id string) (ApiToken, error) 
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }
 
 const revokeTokenByHash = `-- name: RevokeTokenByHash :one
-UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
+UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label
 `
 
 func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
@@ -736,6 +745,9 @@ func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }
@@ -838,7 +850,7 @@ func (q *Queries) TakeWebLogin(ctx context.Context, state string) (WebLogin, err
 }
 
 const tokenByHashAny = `-- name: TokenByHashAny :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens WHERE token_hash = $1
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id, harness, repo, label FROM api_tokens WHERE token_hash = $1
 `
 
 // A token by its hash, live or not (to know whose it is when it signs out).
@@ -864,6 +876,9 @@ func (q *Queries) TokenByHashAny(ctx context.Context, tokenHash string) (ApiToke
 		&i.Mode,
 		&i.TriggerActorIds,
 		&i.SwarmID,
+		&i.Harness,
+		&i.Repo,
+		&i.Label,
 	)
 	return i, err
 }
