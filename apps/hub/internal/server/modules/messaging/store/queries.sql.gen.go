@@ -535,7 +535,7 @@ func (q *Queries) ListMemberChannels(ctx context.Context, actorID string) ([]Lis
 }
 
 const listThreads = `-- name: ListThreads :many
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.space_id = $1::text AND t.last_seq < $2::bigint
 ORDER BY t.last_seq DESC
@@ -584,6 +584,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Message.Version,
 			&i.Message.EditedAt,
 			&i.Message.Hop,
+			&i.Message.Search,
 			&i.ChannelName,
 		); err != nil {
 			return nil, err
@@ -597,7 +598,7 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 }
 
 const lockMessage = `-- name: LockMessage :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = $1 FOR UPDATE
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages WHERE id = $1 FOR UPDATE
 `
 
 // Locks a message for deleting, before the append lock, so two deletes of one message queue up.
@@ -620,12 +621,13 @@ func (q *Queries) LockMessage(ctx context.Context, id string) (Message, error) {
 		&i.Version,
 		&i.EditedAt,
 		&i.Hop,
+		&i.Search,
 	)
 	return i, err
 }
 
 const messageByID = `-- name: MessageByID :one
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = $1
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages WHERE id = $1
 `
 
 func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
@@ -647,6 +649,7 @@ func (q *Queries) MessageByID(ctx context.Context, id string) (Message, error) {
 		&i.Version,
 		&i.EditedAt,
 		&i.Hop,
+		&i.Search,
 	)
 	return i, err
 }
@@ -681,7 +684,7 @@ func (q *Queries) MessageSeqsInThread(ctx context.Context, threadID string) ([]M
 }
 
 const messagesByIDs = `-- name: MessagesByIDs :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages WHERE id = ANY($1::text[])
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages WHERE id = ANY($1::text[])
 `
 
 func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, error) {
@@ -709,6 +712,7 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 			&i.Version,
 			&i.EditedAt,
 			&i.Hop,
+			&i.Search,
 		); err != nil {
 			return nil, err
 		}
@@ -721,7 +725,7 @@ func (q *Queries) MessagesByIDs(ctx context.Context, ids []string) ([]Message, e
 }
 
 const messagesInThread = `-- name: MessagesInThread :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages
 WHERE thread_id = $1::text AND seq > $2::bigint
 ORDER BY seq
 LIMIT $3
@@ -758,6 +762,7 @@ func (q *Queries) MessagesInThread(ctx context.Context, arg MessagesInThreadPara
 			&i.Version,
 			&i.EditedAt,
 			&i.Hop,
+			&i.Search,
 		); err != nil {
 			return nil, err
 		}
@@ -820,8 +825,59 @@ func (q *Queries) RecentAgentMessagesInThread(ctx context.Context, arg RecentAge
 	return column_1, err
 }
 
+const repliesInThreadBefore = `-- name: RepliesInThreadBefore :many
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages
+WHERE thread_id = $1::text AND id <> $1::text AND seq < $2::bigint
+ORDER BY seq DESC
+LIMIT $3
+`
+
+type RepliesInThreadBeforeParams struct {
+	ThreadID  string
+	BeforeSeq int64
+	MaxRows   int32
+}
+
+// The replies (not the root) right before a seq, newest first: the start of a window around a message (#288).
+func (q *Queries) RepliesInThreadBefore(ctx context.Context, arg RepliesInThreadBeforeParams) ([]Message, error) {
+	rows, err := q.db.Query(ctx, repliesInThreadBefore, arg.ThreadID, arg.BeforeSeq, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.AuthorID,
+			&i.Body,
+			&i.Via,
+			&i.CreatedAt,
+			&i.Seq,
+			&i.Mentions,
+			&i.Cards,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.Version,
+			&i.EditedAt,
+			&i.Hop,
+			&i.Search,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const repliesInThreadTail = `-- name: RepliesInThreadTail :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search FROM messages
 WHERE thread_id = $1::text AND id <> $1::text AND seq > $2::bigint
 ORDER BY seq DESC
 LIMIT $3
@@ -859,6 +915,161 @@ func (q *Queries) RepliesInThreadTail(ctx context.Context, arg RepliesInThreadTa
 			&i.Version,
 			&i.EditedAt,
 			&i.Hop,
+			&i.Search,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const searchThreads = `-- name: SearchThreads :many
+WITH visible AS MATERIALIZED (
+    SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
+    FROM spaces s
+    WHERE $5::bool
+      AND (s.kind = 'channel'
+           OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY($6::text[])))
+           OR (s.kind = 'swarm' AND s.created_by = ANY($6::text[])))
+      AND (s.kind = 'channel'
+           OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY($7::text[])))
+           OR (s.kind = 'swarm' AND s.created_by = ANY($7::text[])))
+), narrowed AS MATERIALIZED (
+    SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
+    FROM spaces s
+    WHERE $8::text <> '' AND (s.name = $8::text OR s.id = $8::text)
+), candidates AS (
+    -- Only the latest matches count: a word that is in half of all messages is ranked over its most recent ones, which
+    -- keeps every search fast whatever it asks. The visibility rule is part of this scan, so the cap never counts a hidden message.
+    SELECT m.id, m.thread_id, m.seq, m.search
+    FROM messages m
+    WHERE m.deleted_at IS NULL
+      AND (m.thread_id = ANY($9::text[]) OR m.space_id = ANY((SELECT ids FROM visible)::text[]))
+      AND ($8::text = '' OR m.space_id = ANY((SELECT ids FROM narrowed)::text[]))
+      AND ($10::text = '' OR m.search @@ websearch_to_tsquery('hub_search', $10::text))
+      -- codes and ids as written, through the trigram index; an unused slot is '%'
+      AND ($11::text = '%' OR m.body ILIKE $11::text)
+      AND ($12::text = '%' OR m.body ILIKE $12::text)
+      AND ($13::text = '%' OR m.body ILIKE $13::text)
+      AND (NOT $14::bool OR m.author_id = ANY($15::text[]))
+      AND ($16::timestamptz IS NULL OR m.created_at >= $16::timestamptz)
+      AND ($17::timestamptz IS NULL OR m.created_at < $17::timestamptz)
+      AND (NOT $18::bool OR jsonb_array_length(m.cards) > 0)
+    ORDER BY m.seq DESC
+    LIMIT $19
+), hits AS (
+    SELECT c.id, c.thread_id, c.seq,
+           (CASE WHEN $10::text = '' THEN 0
+                 ELSE ts_rank_cd(c.search, websearch_to_tsquery('hub_search', $10::text)) END)::float4 AS rank
+    FROM candidates c
+), found AS (
+    SELECT thread_id, count(*)::int AS matches, max(rank)::float4 AS score,
+           (array_agg(id ORDER BY rank DESC, seq DESC))[1]::text AS best_id
+    FROM hits GROUP BY thread_id
+)
+SELECT f.thread_id::text AS thread_id, f.matches, f.score, f.best_id::text AS best_id,
+       t.space_id::text AS space_id, t.last_activity_at, t.last_seq, t.reply_count,
+       s.kind::text AS space_kind, s.name AS space_name, left(root.body, 400)::text AS root_body
+FROM found f
+JOIN threads t ON t.id = f.thread_id
+JOIN spaces s ON s.id = t.space_id
+JOIN messages root ON root.id = t.id
+WHERE NOT $1::bool OR (f.score, t.last_seq) < ($2::float4, $3::bigint)
+ORDER BY f.score DESC, t.last_seq DESC
+LIMIT $4
+`
+
+type SearchThreadsParams struct {
+	HasCursor   bool
+	CursorScore float32
+	CursorSeq   int64
+	MaxRows     int32
+	Broad       bool
+	UnitA       []string
+	UnitB       []string
+	InSpace     string
+	OwnThreads  []string
+	Tsq         string
+	Code1       string
+	Code2       string
+	Code3       string
+	HasAuthors  bool
+	AuthorIds   []string
+	AfterAt     *time.Time
+	BeforeAt    *time.Time
+	HasCard     bool
+	Candidates  int32
+}
+
+type SearchThreadsRow struct {
+	ThreadID       string
+	Matches        int32
+	Score          float32
+	BestID         string
+	SpaceID        string
+	LastActivityAt time.Time
+	LastSeq        int64
+	ReplyCount     int32
+	SpaceKind      string
+	SpaceName      *string
+	RootBody       string
+}
+
+// Threads with messages matching a search (#288), best first: relevance, then latest activity. The visibility rule is
+// part of the query, so limit, match counts and snippets never include a thread the searcher may not read:
+//
+//	a thread of the session's own (own_threads), or a space that every one of the two units may see
+//	(vis(unit_a) AND vis(unit_b); a person or an `agent` token passes their unit twice, a `thread` token the agent's
+//	and the trigger's). `broad` false (a `brief` token) leaves only own_threads. The Go side of the same rule is
+//	Service.visibleTo; a test holds the two together (TestSearchUsesTheSameIntersection).
+//
+// The spaces the rule lets through are found first (few: channels and conversations), so the scan of messages is a plain
+// filter that Postgres can walk newest first. A deleted message has no body, cards or search text, and is left out anyway.
+func (q *Queries) SearchThreads(ctx context.Context, arg SearchThreadsParams) ([]SearchThreadsRow, error) {
+	rows, err := q.db.Query(ctx, searchThreads,
+		arg.HasCursor,
+		arg.CursorScore,
+		arg.CursorSeq,
+		arg.MaxRows,
+		arg.Broad,
+		arg.UnitA,
+		arg.UnitB,
+		arg.InSpace,
+		arg.OwnThreads,
+		arg.Tsq,
+		arg.Code1,
+		arg.Code2,
+		arg.Code3,
+		arg.HasAuthors,
+		arg.AuthorIds,
+		arg.AfterAt,
+		arg.BeforeAt,
+		arg.HasCard,
+		arg.Candidates,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SearchThreadsRow
+	for rows.Next() {
+		var i SearchThreadsRow
+		if err := rows.Scan(
+			&i.ThreadID,
+			&i.Matches,
+			&i.Score,
+			&i.BestID,
+			&i.SpaceID,
+			&i.LastActivityAt,
+			&i.LastSeq,
+			&i.ReplyCount,
+			&i.SpaceKind,
+			&i.SpaceName,
+			&i.RootBody,
 		); err != nil {
 			return nil, err
 		}
@@ -962,7 +1173,7 @@ func (q *Queries) ThreadSummaries(ctx context.Context, threadIds []string) ([]Th
 }
 
 const threadView = `-- name: ThreadView :one
-SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, s.name AS channel_name
+SELECT t.id, t.space_id, t.reply_count, t.last_activity_at, t.last_seq, m.id, m.thread_id, m.space_id, m.author_id, m.body, m.via, m.created_at, m.seq, m.mentions, m.cards, m.deleted_at, m.deleted_by, m.version, m.edited_at, m.hop, m.search, s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.id = $1
 `
@@ -997,6 +1208,7 @@ func (q *Queries) ThreadView(ctx context.Context, id string) (ThreadViewRow, err
 		&i.Message.Version,
 		&i.Message.EditedAt,
 		&i.Message.Hop,
+		&i.Message.Search,
 		&i.ChannelName,
 	)
 	return i, err

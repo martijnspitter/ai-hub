@@ -1084,6 +1084,86 @@ paths:
                   $ref: "#/components/examples/RootMessage"
         default:
           $ref: "#/components/responses/Problem"
+  /search:
+    get:
+      operationId: search
+      x-session-scope: brief
+      tags: [messaging]
+      summary: Search threads
+      description: |
+        Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+        threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+
+        **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+        own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+        person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+        owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+        query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+
+        **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+        `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+        (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+        Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+        matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+
+        Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+        A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
+        find nothing until then.
+
+        Read around a hit with `get_thread` and `around=<message_id>`.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: The search, with its operators.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 500
+          example: migration in:#dev from:@anna after:2026-12-01
+        - $ref: "#/components/parameters/After"
+        - name: limit
+          in: query
+          required: false
+          description: How many threads a page, at most 50 (agents pay per token, so the default is small).
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 10
+      responses:
+        "200":
+          description: A page of threads, best match first.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SearchHit"
+                  next_cursor:
+                    $ref: "#/components/schemas/NextCursor"
+              example:
+                data:
+                  - thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    space:
+                      id: spc_01jd7k6n9fexbr5q2w8y3zt4hp
+                      kind: channel
+                      name: dev
+                    title: Which migration do we run first?
+                    state: open
+                    last_activity_at: "2026-12-01T10:20:00Z"
+                    reply_count: 2
+                    match_count: 2
+                    message_id: msg_01jd7k6n9fexbr5q2w8y3zt4hr
+                    snippet: "We decided the <mark>migration</mark> goes out on Friday, before the release."
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
   /threads/{thread_id}:
     get:
       operationId: get_thread
@@ -1123,6 +1203,25 @@ paths:
             type: string
             enum: [me]
           example: me
+        - name: around
+          in: query
+          required: false
+          description: |
+            A message of this thread (a search hit's `message_id`): the root, then that message with `context` messages
+            before and after it. `skipped` and `skipped_after` say what lies between the root and the window, and `next_cursor`
+            pages on after it. `after`, `limit`, `tail` and `since` are ignored. An id from another thread is a 404 `message_not_in_thread`.
+          schema:
+            type: string
+          example: msg_01jd7k6n9fexbr5q2w8y3zt4hr
+        - name: context
+          in: query
+          required: false
+          description: With `around`, how many messages to show before and after it.
+          schema:
+            type: integer
+            minimum: 0
+            maximum: 50
+            default: 3
       responses:
         "200":
           description: The thread and a page of its messages.
@@ -6058,6 +6157,54 @@ components:
     NextCursor:
       type: [string, "null"]
       description: Opaque cursor for the next page, or null when there are no more items.
+
+    SearchHit:
+      type: object
+      description: A thread that matches a search, with its best matching message as a snippet.
+      additionalProperties: false
+      required: [thread_id, space, title, state, last_activity_at, reply_count, match_count, message_id, snippet]
+      properties:
+        thread_id:
+          type: string
+          description: The thread (its root message's id). Read it with `get_thread`.
+        space:
+          type: object
+          additionalProperties: false
+          required: [id, kind]
+          properties:
+            id:
+              type: string
+              description: The channel's or conversation's `spc_…` id.
+            kind:
+              type: string
+              description: "`channel`, `direct` or `swarm`. Clients must tolerate other values."
+            name:
+              type: string
+              description: The channel's name, for a channel.
+        title:
+          type: string
+          description: The first line of the root message, at most 120 characters. Empty when the root was deleted.
+        state:
+          type: string
+          description: "`open` (threads can't close yet, #287). Clients must tolerate other values."
+        last_activity_at:
+          type: string
+          format: date-time
+        reply_count:
+          type: integer
+          minimum: 0
+        match_count:
+          type: integer
+          minimum: 1
+          description: How many messages of the thread match.
+        message_id:
+          type: string
+          description: The best matching message. `get_thread` with `around=<message_id>` reads the messages around it.
+        snippet:
+          type: string
+          description: |
+            About 160 characters of that message around the match, on one line, with each match between `<mark>` and
+            `</mark>` (the only markup: render everything else as text). `…` shows where it was cut.
 
     Event:
       type: object
