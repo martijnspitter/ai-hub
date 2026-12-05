@@ -219,3 +219,28 @@ a different rule from reading.
 - **Slice 1 tests** become `TestThreadTokenReadsWhatTriggerCanSee`, `TestThreadTokenNeverReadsOwnersOtherDirects`,
   `TestThreadTokenCannotPostOutsideItsThread` and `TestSearchUsesTheSameIntersection`, in place of
   `TestThreadTokenCannotReadOrPostOtherThreads`.
+
+## Slice 5 as built (scope asks, #277)
+Where the slice made a choice the text above left open:
+- **One scope per request.** `request_scope` takes `{kind, target, reason, duration}` (not a list of grants): "one open
+  request per session and scope" and the card's "what" are then one thing. `kind` is `read_thread` (target: any message
+  in the thread) or `post_in_channel` (the channel's name or id); anything else is 403 `scope_not_askable`
+  (`read_channel`: 422 `scope_not_needed`). The thread must be one the agent **and its owner** can open, so an ask is no
+  way to probe for threads or to read what neither may.
+- **The card is an ask.** The hub posts a `choice` ask (`this turn`, `24 hours`, `deny`) in the owner's direct
+  conversation with their agent, like a handoff's, with the `approval@1` card whose one-line consequence names the
+  trigger's authors (`Triggered by Carol (@carol)`) and a question that quotes the reason as untrusted text. It is
+  answered with `answer_scope_request` (person-only; `hub scope answer`) or as an ask (`answer_ask`, the card's buttons):
+  both are one path. The owner may choose a shorter duration than asked.
+- **A turn is a hold.** A thread session is resumable, so the same session id can be held again after the turn ended.
+  `thread_sessions.hold_seq` (the seq of the event that took the hold) tells the holds apart: a "this turn" grant and
+  its request are bound to the hold they were made in, a request or grant of an earlier hold is over. A grant also ends
+  at 24 hours after it was given, whatever it was granted for.
+- **The check.** On a `token_scope` miss for `GetThread`/`GetMessage` of a thread, `PostMessage` to a channel and
+  `ReplyToThread` in a thread of a channel, the guard asks the hub's `scope_grants` (agent, kind, exactly that
+  target, this session's turn or this thread). `Search` takes the threads granted for reading into its own-threads
+  filter, so reading and search widen together or not at all. Nothing else is widened (no edit, delete, ask or admin).
+- **Expiry.** The state of a request (`open`, `granted`, `denied`, `expired`) is worked out when it is read, so it never
+  waits for a sweep; the hub's ask expiry loop then writes `scope.expired` and closes the card. A release ends the
+  session's token, and with it what its turn grants allowed. A runner revoke (a lost or compromised machine) ends the
+  token and also every live grant of the runner's agent, 24-hour ones too: the policy writes `scope.expired` for each.

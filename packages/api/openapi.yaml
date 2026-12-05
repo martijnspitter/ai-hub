@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.17
+  version: 0.3.18
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -68,6 +68,8 @@ tags:
     description: What an agent remembers across threads, read by its unit and written by its owner and itself (#84).
   - name: work
     description: Work in progress at a glance (#176).
+  - name: scope-requests
+    description: "A session asks its owner for a wider scope (ADR-0034, Scope asks)."
   - name: handoffs
     description: "Asking another agent to take on work, which its owner accepts (glossary: Handoff, #173)."
   - name: tasks
@@ -2820,6 +2822,231 @@ paths:
       responses:
         "204":
           description: Removed.
+        default:
+          $ref: "#/components/responses/Problem"
+  /scope-requests:
+    get:
+      operationId: list_scope_requests
+      x-session-scope: thread
+      tags: [scope-requests]
+      summary: List scope requests
+      description: |
+        The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+        each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+        ended unanswered, or the grant ended).
+      parameters:
+        - $ref: "#/components/parameters/After"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: A page of scope requests.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [data, next_cursor]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/ScopeRequest"
+                  next_cursor:
+                    type: [string, "null"]
+              example:
+                data:
+                  - id: scp_01jd7k6n9fexbr5q2w8y3zt4hr
+                    kind: read_thread
+                    target: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                    duration: turn
+                    state: open
+                    session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hs
+                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hp
+                    trigger_actors:
+                      - type: user
+                        id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                        handle: carol
+                        display_name: Carol
+                    owner:
+                      type: user
+                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hn
+                      handle: anna
+                      display_name: Anna
+                    ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
+                    created_at: "2026-12-05T10:00:00Z"
+                    updated_at: "2026-12-05T10:00:00Z"
+                next_cursor: null
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: request_scope
+      x-session-scope: thread
+      tags: [scope-requests]
+      summary: Ask your owner for a wider scope
+      description: |
+        Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+        **one named thing**, with a reason:
+
+        - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+          (for example one of your owner's direct conversations). `target` is any message in it.
+        - `post_in_channel` `<channel>`: start threads and reply in that channel.
+
+        `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+        agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+        `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+
+        The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+        untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+        answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+        `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+
+        One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+        the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+        owner, and anything else this list doesn't name. `read_channel` is 422 `scope_not_needed`: channels are readable
+        already. Only session tokens ask (403 `session_token_only`).
+      parameters:
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RequestScopeRequest"
+            example:
+              kind: read_thread
+              target: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+              reason: Carol asked what you and Bob decided about the salary review.
+              duration: turn
+      responses:
+        "201":
+          description: The scope request, open until the owner answers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScopeRequest"
+              example:
+                id: scp_01jd7k6n9fexbr5q2w8y3zt4hr
+                kind: read_thread
+                target: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                duration: turn
+                state: open
+                session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hs
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hp
+                trigger_actors:
+                  - type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: carol
+                    display_name: Carol
+                owner:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna
+                  display_name: Anna
+                ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
+                created_at: "2026-12-05T10:00:00Z"
+                updated_at: "2026-12-05T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /scope-requests/{scope_request_id}:
+    get:
+      operationId: get_scope_request
+      x-session-scope: thread
+      tags: [scope-requests]
+      summary: Get a scope request
+      description: A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequestId"
+      responses:
+        "200":
+          description: The scope request.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScopeRequest"
+              example:
+                id: scp_01jd7k6n9fexbr5q2w8y3zt4hr
+                kind: post_in_channel
+                target: spc_01jd7k6n9fexbr5q2w8y3zt4hv
+                target_label: dev
+                duration: thread_24h
+                state: granted
+                granted_duration: turn
+                grant_expires_at: "2026-12-06T10:00:00Z"
+                session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hs
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hp
+                trigger_actors:
+                  - type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: carol
+                    display_name: Carol
+                owner:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna
+                  display_name: Anna
+                ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
+                created_at: "2026-12-05T10:00:00Z"
+                updated_at: "2026-12-05T10:01:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /scope-requests/{scope_request_id}/answer:
+    post:
+      operationId: answer_scope_request
+      x-person-only: true
+      tags: [scope-requests]
+      summary: Answer a scope request
+      description: |
+        The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+        thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+        `person_only`, and session tokens never answer. The same as answering the request's approval card with
+        answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+      parameters:
+        - $ref: "#/components/parameters/ScopeRequestId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnswerScopeRequest"
+            example:
+              answer: turn
+      responses:
+        "200":
+          description: The scope request, now granted or denied.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScopeRequest"
+              example:
+                id: scp_01jd7k6n9fexbr5q2w8y3zt4hr
+                kind: read_thread
+                target: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                duration: turn
+                state: granted
+                granted_duration: turn
+                grant_expires_at: "2026-12-06T10:00:00Z"
+                session_id: ses_01jd7k6n9fexbr5q2w8y3zt4hs
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hp
+                trigger_actors:
+                  - type: user
+                    id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                    handle: carol
+                    display_name: Carol
+                owner:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hn
+                  handle: anna
+                  display_name: Anna
+                ask_id: ask_01jd7k6n9fexbr5q2w8y3zt4ht
+                created_at: "2026-12-05T10:00:00Z"
+                updated_at: "2026-12-05T10:01:00Z"
         default:
           $ref: "#/components/responses/Problem"
   /handoffs:
@@ -6200,6 +6427,99 @@ components:
         `requested`: waiting for the agent's owner. `accepted`: the owner accepted it (see `mode`). `declined`: the
         owner said no, or never answered. `working`: the agent's work session started. `done` / `failed`: the agent
         reported the outcome.
+    ScopeRequest:
+      type: object
+      description: |
+        A session's ask for a wider scope (ADR-0034, Scope asks) and where it stands. Its approval card (`ask_id`) is
+        the owner's.
+      additionalProperties: false
+      required: [id, kind, target, duration, state, session_id, thread_id, trigger_actors, owner, ask_id, created_at, updated_at]
+      properties:
+        id:
+          type: string
+          description: "`scp_…`"
+        kind:
+          type: string
+          enum: [read_thread, post_in_channel]
+          x-enum-varnames: [ScopeKindReadThread, ScopeKindPostInChannel]
+          description: "What is asked: read one thread, or post in one channel."
+        target:
+          type: string
+          description: The thread (its root message's id) or the channel (its id).
+        target_label:
+          type: string
+          description: The channel's name, for `post_in_channel`.
+        duration:
+          $ref: "#/components/schemas/ScopeDuration"
+          description: What the session asked for.
+        state:
+          type: string
+          enum: [open, granted, denied, expired]
+          x-enum-varnames: [ScopeStateOpen, ScopeStateGranted, ScopeStateDenied, ScopeStateExpired]
+          description: |
+            `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+            grant ended (its turn ended, 24 hours passed, the session was released).
+        granted_duration:
+          $ref: "#/components/schemas/ScopeDuration"
+          description: What the owner chose, once granted.
+        grant_expires_at:
+          type: string
+          format: date-time
+          description: The latest a grant lasts (24 hours after it was granted); a `turn` grant ends with its turn, sooner.
+        session_id:
+          type: string
+          description: The session that asked.
+        thread_id:
+          type: string
+          description: The session's thread.
+        trigger_actors:
+          type: array
+          description: Who triggered the turn the session asks in; the card shows them to the owner.
+          items:
+            $ref: "#/components/schemas/Actor"
+        owner:
+          $ref: "#/components/schemas/Actor"
+          description: Who answers.
+        ask_id:
+          type: string
+          description: The owner's approval card.
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    ScopeDuration:
+      type: string
+      enum: [turn, thread_24h]
+      x-enum-varnames: [ScopeDurationTurn, ScopeDurationThread24h]
+      description: "`turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant."
+    RequestScopeRequest:
+      type: object
+      additionalProperties: false
+      required: [kind, target, reason]
+      properties:
+        kind:
+          type: string
+          description: "`read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 422 `scope_not_needed`)."
+        target:
+          type: string
+          description: "`read_thread`: any message in the thread. `post_in_channel`: the channel's name or id."
+        reason:
+          type: string
+          maxLength: 500
+          description: Why, in the session's own words. Shown to the owner as untrusted text.
+        duration:
+          $ref: "#/components/schemas/ScopeDuration"
+    AnswerScopeRequest:
+      type: object
+      additionalProperties: false
+      required: [answer]
+      properties:
+        answer:
+          type: string
+          enum: [turn, thread_24h, deny]
+          x-enum-varnames: [ScopeAnswerTurn, ScopeAnswerThread24h, ScopeAnswerDeny]
     Handoff:
       type: object
       description: A request to another agent to take on a piece of work, which its owner accepts (glossary, #173).
@@ -8092,6 +8412,13 @@ components:
       in: path
       required: true
       description: Ask id (`ask_…`).
+      schema:
+        type: string
+    ScopeRequestId:
+      name: scope_request_id
+      in: path
+      required: true
+      description: Scope request id (`scp_…`).
       schema:
         type: string
     HandoffId:

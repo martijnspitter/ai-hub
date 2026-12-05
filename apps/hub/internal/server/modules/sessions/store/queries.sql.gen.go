@@ -13,7 +13,7 @@ import (
 )
 
 const heldSessionOfThread = `-- name: HeldSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended'
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended'
 `
 
 type HeldSessionOfThreadParams struct {
@@ -43,6 +43,7 @@ func (q *Queries) HeldSessionOfThread(ctx context.Context, arg HeldSessionOfThre
 		&i.StopRequestedAt,
 		&i.Note,
 		&i.EndReason,
+		&i.HoldSeq,
 	)
 	return i, err
 }
@@ -79,8 +80,8 @@ func (q *Queries) IdleSessionsBefore(ctx context.Context, arg IdleSessionsBefore
 }
 
 const insertSession = `-- name: InsertSession :exec
-INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id)
-VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10, $11, $12)
+INSERT INTO thread_sessions (id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, hold_seq)
+VALUES ($1, $2, $3, $4, $5, $6, 'starting', $7, $8, $9, $9, $10, $11, $12, $10)
 `
 
 type InsertSessionParams struct {
@@ -157,7 +158,7 @@ func (q *Queries) InsertUsage(ctx context.Context, arg InsertUsageParams) error 
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions
 WHERE agent_id = $1::text AND state = ANY($2::text[])
   AND ($3::text IS NULL OR thread_id = $3::text)
   AND seq < $4::bigint
@@ -207,6 +208,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 			&i.StopRequestedAt,
 			&i.Note,
 			&i.EndReason,
+			&i.HoldSeq,
 		); err != nil {
 			return nil, err
 		}
@@ -219,7 +221,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 }
 
 const lockOpenSessionOfThread = `-- name: LockOpenSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
 `
 
 type LockOpenSessionOfThreadParams struct {
@@ -249,12 +251,13 @@ func (q *Queries) LockOpenSessionOfThread(ctx context.Context, arg LockOpenSessi
 		&i.StopRequestedAt,
 		&i.Note,
 		&i.EndReason,
+		&i.HoldSeq,
 	)
 	return i, err
 }
 
 const lockSession = `-- name: LockSession :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE id = $1 FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE id = $1 FOR UPDATE
 `
 
 // Locks the session for a change, before the append lock, so two changes to one session queue up.
@@ -279,6 +282,7 @@ func (q *Queries) LockSession(ctx context.Context, id string) (ThreadSession, er
 		&i.StopRequestedAt,
 		&i.Note,
 		&i.EndReason,
+		&i.HoldSeq,
 	)
 	return i, err
 }
@@ -322,7 +326,7 @@ func (q *Queries) OpenSessionRunners(ctx context.Context, arg OpenSessionRunners
 }
 
 const sessionByID = `-- name: SessionByID :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE id = $1
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason, hold_seq FROM thread_sessions WHERE id = $1
 `
 
 func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, error) {
@@ -346,13 +350,15 @@ func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, er
 		&i.StopRequestedAt,
 		&i.Note,
 		&i.EndReason,
+		&i.HoldSeq,
 	)
 	return i, err
 }
 
 const setHeld = `-- name: SetHeld :exec
 UPDATE thread_sessions SET holder = $2, held_until = $3, state = $4, updated_at = $5, note = $6,
-    stop_requested_at = CASE WHEN holder = $2 THEN stop_requested_at ELSE NULL END
+    stop_requested_at = CASE WHEN holder = $2 THEN stop_requested_at ELSE NULL END,
+    hold_seq = CASE WHEN holder IS NOT NULL AND holder = $2 AND held_until > $5 THEN hold_seq ELSE $7 END
 WHERE id = $1
 `
 
@@ -363,9 +369,12 @@ type SetHeldParams struct {
 	State     string
 	UpdatedAt time.Time
 	Note      *string
+	HoldSeq   int64
 }
 
 // A new holder (the old one's hold expired) doesn't inherit a stop request made of the old one.
+// A hold by someone new, or after the previous one lapsed or was released, starts a new hold (hold_seq, which ends the
+// "this turn" scope grants of the one before, ADR-0034); a renewal keeps it.
 func (q *Queries) SetHeld(ctx context.Context, arg SetHeldParams) error {
 	_, err := q.db.Exec(ctx, setHeld,
 		arg.ID,
@@ -374,6 +383,7 @@ func (q *Queries) SetHeld(ctx context.Context, arg SetHeldParams) error {
 		arg.State,
 		arg.UpdatedAt,
 		arg.Note,
+		arg.HoldSeq,
 	)
 	return err
 }
