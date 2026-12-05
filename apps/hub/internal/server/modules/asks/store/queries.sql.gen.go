@@ -810,6 +810,31 @@ func (q *Queries) SetWakeAsked(ctx context.Context, arg SetWakeAskedParams) erro
 	return err
 }
 
+const threadsWithOpenAsk = `-- name: ThreadsWithOpenAsk :many
+SELECT DISTINCT thread_id FROM asks WHERE state = 'open' AND thread_id = ANY($1::text[])
+`
+
+// Which of these threads have an open ask (#287): an open ask keeps a thread from closing by itself.
+func (q *Queries) ThreadsWithOpenAsk(ctx context.Context, threadIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsWithOpenAsk, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertPolicy = `-- name: UpsertPolicy :exec
 INSERT INTO agent_policies (agent_id, anyone_may_wake, allowed_senders, wake_talk, wake_work, away_cover, updated_at,
                             max_agent_hops, agent_thread_budget)

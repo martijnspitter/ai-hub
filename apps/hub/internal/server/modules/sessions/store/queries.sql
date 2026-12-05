@@ -100,3 +100,8 @@ FROM session_usage
 WHERE agent_id = sqlc.arg(agent_id)::text AND swarm_id IS NOT NULL AND at >= sqlc.arg(since)::timestamptz AND at < sqlc.arg(until)::timestamptz
   AND (sqlc.narg(swarm_id)::text IS NULL OR swarm_id = sqlc.narg(swarm_id)::text)
 GROUP BY swarm_id ORDER BY last_seq DESC LIMIT 200;
+
+-- name: ThreadsWithLiveSession :many
+-- Which of these threads have a session that isn't ended, of any agent (#287): a live session keeps a thread from
+-- closing by itself.
+SELECT DISTINCT thread_id FROM thread_sessions WHERE state <> 'ended' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);

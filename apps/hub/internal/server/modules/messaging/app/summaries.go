@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
 )
 
@@ -15,6 +16,7 @@ type ThreadSummary struct {
 	ChannelID   string // the space (spc_…)
 	ChannelName string // empty for direct conversations
 	Kind        string // "channel", "direct" or "swarm"
+	Archived    bool   // the thread is archived (#287): work overviews leave it out
 	Status      *cards.Card
 }
 
@@ -32,7 +34,7 @@ func (s *Service) ThreadSummaries(ctx context.Context, threadIDs []string) (map[
 		return nil, err
 	}
 	for _, r := range rows {
-		sum := ThreadSummary{ChannelID: r.SpaceID, Kind: r.Kind}
+		sum := ThreadSummary{ChannelID: r.SpaceID, Kind: r.Kind, Archived: r.State == domain.ThreadArchivedState}
 		if r.Name != nil {
 			sum.ChannelName = *r.Name
 		}

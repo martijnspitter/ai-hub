@@ -413,6 +413,32 @@ func (q *Queries) SetStopRequested(ctx context.Context, arg SetStopRequestedPara
 	return err
 }
 
+const threadsWithLiveSession = `-- name: ThreadsWithLiveSession :many
+SELECT DISTINCT thread_id FROM thread_sessions WHERE state <> 'ended' AND thread_id = ANY($1::text[])
+`
+
+// Which of these threads have a session that isn't ended, of any agent (#287): a live session keeps a thread from
+// closing by itself.
+func (q *Queries) ThreadsWithLiveSession(ctx context.Context, threadIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsWithLiveSession, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const threadsWithOpenSession = `-- name: ThreadsWithOpenSession :many
 SELECT DISTINCT thread_id FROM thread_sessions
 WHERE agent_id = $1::text AND state <> 'ended' AND thread_id = ANY($2::text[])

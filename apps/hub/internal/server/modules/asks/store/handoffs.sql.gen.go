@@ -317,3 +317,28 @@ func (q *Queries) SetHandoffState(ctx context.Context, arg SetHandoffStateParams
 	_, err := q.db.Exec(ctx, setHandoffState, arg.ID, arg.State, arg.UpdatedAt)
 	return err
 }
+
+const threadsWithOpenHandoff = `-- name: ThreadsWithOpenHandoff :many
+SELECT DISTINCT thread_id FROM handoffs WHERE state IN ('requested', 'accepted', 'working') AND thread_id = ANY($1::text[])
+`
+
+// Which of these threads have a handoff that isn't finished (#287): requested, accepted or working.
+func (q *Queries) ThreadsWithOpenHandoff(ctx context.Context, threadIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsWithOpenHandoff, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

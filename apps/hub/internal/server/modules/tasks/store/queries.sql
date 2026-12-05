@@ -61,3 +61,7 @@ LIMIT sqlc.arg(max_rows);
 -- name: ExpiredTaskLeases :many
 -- Claimed tasks whose lease ended.
 SELECT id FROM tasks WHERE state = 'claimed' AND lease_expires_at <= $1 ORDER BY id;
+
+-- name: ThreadsWithOpenTask :many
+-- Which of these threads are an open or claimed task (#287): open work keeps a thread from closing by itself.
+SELECT thread_id FROM tasks WHERE state IN ('open', 'claimed') AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
