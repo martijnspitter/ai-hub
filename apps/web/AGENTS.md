@@ -141,6 +141,18 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes from any company's
   design system, theme or branding.
 
+## Feature checklist (D2, #234)
+
+The pull request template carries the same list; tick what applies, say why for what doesn't.
+
+- [ ] **Place:** the feature's route is a place in `docs/design/05-information-architecture.md` (section 2 table and the `ia-routes` list; `lint/ia-routes.test.ts` fails otherwise), with a reload-safe URL and a glossary-term title.
+- [ ] **Actions and keys:** every intent is an action with a `nav.*`/command entry, so it is in `⌘K` and the `?` help, and `make gen-actions` is run (see Actions above, `docs/design/actions.md`).
+- [ ] **States:** empty (what lands here and the one next action), loading and error are designed, not blank (`docs/design/04-design-language.md`).
+- [ ] **i18n:** no literal UI text, copy in `core/i18n/en.ts` (ADR-0019).
+- [ ] **Themes:** checked in light, dark and high contrast; the CI preview artifact has the screenshots (`make preview PR=<n>`), none are committed.
+- [ ] **Workshop:** each new shared component and its states are in `/workshop` (Components and the workshop above).
+- [ ] **Tests and roadmap:** Vitest/Playwright per step 6 below; `docs/ROADMAP.md` updated or `Roadmap: no change (<why>)`.
+
 ## Adding a feature
 
 1. `src/features/<name>/{adapters,commands,repositories,services,store,use-cases,views,types}` as needed, plus
