@@ -106,6 +106,9 @@ func TestValidation(t *testing.T) {
 		{"bad allowed domain", map[string]string{"HUB_DATABASE_URL": "x", "HUB_ALLOWED_DOMAINS": "anna@acme.test"}, true, "is not a domain"},
 		{"bad allowed email", map[string]string{"HUB_DATABASE_URL": "x", "HUB_ALLOWED_EMAILS": "anna"}, true, "is not an email"},
 		{"bad log level", map[string]string{"HUB_DATABASE_URL": "x", "HUB_LOG_LEVEL": "loud"}, true, "log.level"},
+		{"metrics listener ok", map[string]string{"HUB_DATABASE_URL": "x", "HUB_METRICS_ADDR": "127.0.0.1:9090"}, true, ""},
+		{"metrics addr not host:port", map[string]string{"HUB_DATABASE_URL": "x", "HUB_METRICS_ADDR": "9090"}, true, "http.metrics_addr"},
+		{"metrics on the public port", map[string]string{"HUB_DATABASE_URL": "x", "HUB_METRICS_ADDR": "127.0.0.1:8080"}, true, "must differ"},
 		{"bad bool", map[string]string{"HUB_DATABASE_URL": "x", "HUB_DEV_ALLOW_NON_LOCAL": "yes please"}, true, "not a boolean"},
 	}
 	for _, tc := range cases {
@@ -182,5 +185,16 @@ func TestDevLoginDefaultsOffWhenGoogleIsConfigured(t *testing.T) {
 				t.Fatalf("DevLoginEnabled() = %v, want %v", cfg.DevLoginEnabled(), tc.want)
 			}
 		})
+	}
+}
+
+func TestMetricsListenerIsOffByDefault(t *testing.T) {
+	cfg, err := Load(LoadOptions{LookupEnv: env(map[string]string{"HUB_DATABASE_URL": "x"}), Overrides: Overrides{Dev: ptr(true)}})
+	if err != nil || cfg.HTTP.MetricsAddr != "" {
+		t.Fatalf("metrics addr = %q, err %v", cfg.HTTP.MetricsAddr, err)
+	}
+	cfg, err = Load(LoadOptions{LookupEnv: env(map[string]string{"HUB_DATABASE_URL": "x", "HUB_METRICS_ADDR": "127.0.0.1:9090"}), Overrides: Overrides{Dev: ptr(true)}})
+	if err != nil || cfg.HTTP.MetricsAddr != "127.0.0.1:9090" {
+		t.Fatalf("metrics addr = %q, err %v", cfg.HTTP.MetricsAddr, err)
 	}
 }

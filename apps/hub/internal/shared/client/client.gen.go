@@ -1544,10 +1544,17 @@ type CreateHandoffRequest struct {
 	What string `json:"what"`
 }
 
-// CreateSessionTokenRequest Names the session to mint for. Never a scope, a mode or a thread: the hub decides those.
+// CreateSessionTokenRequest Names the session to mint for and what its turn is for. Never a scope, a mode or a thread: the hub decides those.
 type CreateSessionTokenRequest struct {
+	// ItemIds The agent's inbox items (`inb_…`) the turn runs for: each in the session's thread, with an approved wake or
+	// handoff. Not for a sub-agent's session.
+	ItemIds *[]string `json:"item_ids,omitempty"`
+
 	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
 	SessionId string `json:"session_id"`
+
+	// SwarmId A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record.
+	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
 // CreateTaskRequest defines model for CreateTaskRequest.
@@ -2364,8 +2371,11 @@ type SessionTokenResponse struct {
 	// TokenType How to send the token: `Authorization: Bearer <token>`.
 	TokenType TokenType `json:"token_type"`
 
-	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off.
+	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off. The first of trigger_actor_ids.
 	TriggerActorId *string `json:"trigger_actor_id,omitempty"`
+
+	// TriggerActorIds Every distinct actor that triggered the turn's items (`thread` tokens): the token reads what the agent and each of them can see.
+	TriggerActorIds *[]string `json:"trigger_actor_ids,omitempty"`
 }
 
 // SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
@@ -3128,6 +3138,18 @@ type Trigger = string
 
 // UserRef defines model for UserRef.
 type UserRef = string
+
+// ListAuditLogParams defines parameters for ListAuditLog.
+type ListAuditLogParams struct {
+	// Type Only entries of this event type, e.g. `user.role_changed`. An unaudited type is 422 `invalid_audit_type`.
+	Type *string `form:"type,omitempty" json:"type,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
 
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
@@ -4906,6 +4928,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 // The interface specification for the client above.
 type ClientInterface interface {
 
+	// ListAuditLog Read the admin audit log
+	//
+	// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+	//
+	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+	// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+	// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+	// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+	ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
 	// RebuildProjectionsWithBody Rebuild read models from the event log
 	//
 	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -5945,18 +5985,27 @@ type ClientInterface interface {
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -5967,23 +6016,41 @@ type ClientInterface interface {
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
 	//
 	// Takes a body of the `application/json` content type.
 	//
 	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
 	CreateSessionToken(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RevokeSessionToken End a session token when its turn ends (runner only)
+	//
+	// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+	// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+	// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+	//
+	// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+	RevokeSessionToken(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRunners List my agent's runners
 	//
@@ -6700,6 +6767,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /work (the `GetWorkStatus` operationId).
 	GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListAuditLog Read the admin audit log
+//
+// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+//
+// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+func (c *Client) ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // RebuildProjectionsWithBody Rebuild read models from the event log
@@ -8651,18 +8746,27 @@ func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditor
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 // `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
 //
 // Takes any type of body and a specified content type.
 //
@@ -8683,24 +8787,52 @@ func (c *Client) CreateSessionTokenWithBody(ctx context.Context, contentType str
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 // `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
 //
 // Takes a body of the `application/json` content type.
 //
 // Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
 func (c *Client) CreateSessionToken(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewCreateSessionTokenRequest(c.Server, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RevokeSessionToken End a session token when its turn ends (runner only)
+//
+// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+//
+// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+func (c *Client) RevokeSessionToken(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRevokeSessionTokenRequest(c.Server, tokenId)
 	if err != nil {
 		return nil, err
 	}
@@ -9997,6 +10129,84 @@ func (c *Client) GetWorkStatus(ctx context.Context, params *GetWorkStatusParams,
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListAuditLogRequest constructs an http.Request for the ListAuditLog method
+func NewListAuditLogRequest(server string, params *ListAuditLogParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/audit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewRebuildProjectionsRequest calls the generic RebuildProjections builder with application/json body
@@ -14669,6 +14879,40 @@ func NewCreateSessionTokenRequestWithBody(server string, contentType string, bod
 	return req, nil
 }
 
+// NewRevokeSessionTokenRequest constructs an http.Request for the RevokeSessionToken method
+func NewRevokeSessionTokenRequest(server string, tokenId string) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "token_id", tokenId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runner/session-tokens/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodDelete, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListRunnersRequest constructs an http.Request for the ListRunners method
 func NewListRunnersRequest(server string, params *ListRunnersParams) (*http.Request, error) {
 	var err error
@@ -17720,6 +17964,26 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListAuditLogWithResponse Read the admin audit log
+	//
+	// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+	//
+	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+	// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+	// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+	// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+	ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error)
+
 	// RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 	//
 	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -18857,18 +19121,27 @@ type ClientWithResponsesInterface interface {
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -18879,23 +19152,43 @@ type ClientWithResponsesInterface interface {
 	//
 	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+	// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+	// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+	// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+	// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+	// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+	// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+	// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+	// narrowest of both. A token that was minted before for the same session stops working at once. 409
+	// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+	// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+	// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+	// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+	// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+	// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+	// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+	// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+	// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+	// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+	// retry mints a new token and ends the first.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
 	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
 	CreateSessionTokenWithResponse(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error)
+
+	// RevokeSessionTokenWithResponse End a session token when its turn ends (runner only)
+	//
+	// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+	// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+	// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+	RevokeSessionTokenWithResponse(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*RevokeSessionTokenResponse, error)
 
 	// ListRunnersWithResponse List my agent's runners
 	//
@@ -19646,6 +19939,64 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /work (the `GetWorkStatus` operationId).
 	GetWorkStatusWithResponse(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*GetWorkStatusResponse, error)
+}
+
+type ListAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Event `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditLogResponse) GetJSON200() *struct {
+	Data []Event `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditLogResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type RebuildProjectionsResponse struct {
@@ -23154,6 +23505,47 @@ func (r CreateSessionTokenResponse) ContentType() string {
 	return ""
 }
 
+type RevokeSessionTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RevokeSessionTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RevokeSessionTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RevokeSessionTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RevokeSessionTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RevokeSessionTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRunnersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25010,6 +25402,32 @@ func (r GetWorkStatusResponse) ContentType() string {
 	return ""
 }
 
+// ListAuditLogWithResponse Read the admin audit log
+//
+// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+//
+// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+func (c *ClientWithResponses) ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error) {
+	rsp, err := c.ListAuditLog(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditLogResponse(rsp)
+}
+
 // RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 //
 // Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -26693,18 +27111,27 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 // `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26721,18 +27148,27 @@ func (c *ClientWithResponses) CreateSessionTokenWithBodyWithResponse(ctx context
 //
 // ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
 // `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-// minted before for the same session stops working at once, and a re-mint never widens the scope of the
-// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+// Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+// whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+// its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+// `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+// neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+// distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+// trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+// sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+// narrowest of both. A token that was minted before for the same session stops working at once. 409
+// `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+// session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+// (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+// (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+// this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+// more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+// `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+// handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+// sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+// inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+// retry mints a new token and ends the first.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //
@@ -26743,6 +27179,23 @@ func (c *ClientWithResponses) CreateSessionTokenWithResponse(ctx context.Context
 		return nil, err
 	}
 	return ParseCreateSessionTokenResponse(rsp)
+}
+
+// RevokeSessionTokenWithResponse End a session token when its turn ends (runner only)
+//
+// The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+// tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+// `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with DELETE /runner/session-tokens/{token_id} (the `RevokeSessionToken` operationId).
+func (c *ClientWithResponses) RevokeSessionTokenWithResponse(ctx context.Context, tokenId string, reqEditors ...RequestEditorFn) (*RevokeSessionTokenResponse, error) {
+	rsp, err := c.RevokeSessionToken(ctx, tokenId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRevokeSessionTokenResponse(rsp)
 }
 
 // ListRunnersWithResponse List my agent's runners
@@ -27837,6 +28290,44 @@ func (c *ClientWithResponses) GetWorkStatusWithResponse(ctx context.Context, par
 		return nil, err
 	}
 	return ParseGetWorkStatusResponse(rsp)
+}
+
+// ParseListAuditLogResponse parses an HTTP response from a ListAuditLogWithResponse call
+func ParseListAuditLogResponse(rsp *http.Response) (*ListAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Event `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseRebuildProjectionsResponse parses an HTTP response from a RebuildProjectionsWithResponse call
@@ -30271,6 +30762,35 @@ func ParseCreateSessionTokenResponse(rsp *http.Response) (*CreateSessionTokenRes
 			return nil, err
 		}
 		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRevokeSessionTokenResponse parses an HTTP response from a RevokeSessionTokenWithResponse call
+func ParseRevokeSessionTokenResponse(rsp *http.Response) (*RevokeSessionTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RevokeSessionTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case rsp.StatusCode == 204:
+		break // No content-type
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

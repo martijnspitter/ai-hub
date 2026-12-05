@@ -58,8 +58,8 @@ func (TxThreads) ScopeOfThread(ctx context.Context, tx pgx.Tx, threadID string) 
 }
 
 // SessionMayRead reports whether a session token a may read the thread of a message, or the direct conversation
-// spc_…: it is in the token's own threads, or the space is visible to the agent and to the trigger of the turn
-// (ADR-0034 Amendment 1: visible(agent) ∩ visible(trigger)). Everything else, such as the owner's other direct
+// spc_…: it is in the token's own threads, or the space is visible to the agent and to every trigger of the turn
+// (ADR-0034 Amendment 1: visible(agent) ∩ visible(trigger), for each trigger actor of the turn's items). Everything else, such as the owner's other direct
 // conversations, is closed. An `agent` token has no filter. A ref that names nothing is true: the operation then
 // answers not found, and nothing was read.
 func (s *Service) SessionMayRead(ctx context.Context, a auth.Actor, ref string) (bool, error) {
@@ -95,10 +95,10 @@ func (s *Service) SessionMayRead(ctx context.Context, a auth.Actor, ref string) 
 // visibleToAgentAndTrigger is the read intersection of a `thread` token. A `brief` token has no trigger and reads
 // nothing beyond its own threads.
 func (s *Service) visibleToAgentAndTrigger(ctx context.Context, sp store.Space, a auth.Actor) (bool, error) {
-	if a.Session.Scope != auth.ScopeThread || a.Session.TriggerID == "" {
+	if a.Session.Scope != auth.ScopeThread || len(a.Session.TriggerIDs) == 0 {
 		return false, nil
 	}
-	for _, id := range []string{a.ID, a.Session.TriggerID} {
+	for _, id := range append([]string{a.ID}, a.Session.TriggerIDs...) {
 		if ok, err := s.visibleTo(ctx, sp, id); err != nil || !ok {
 			return false, err
 		}

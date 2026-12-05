@@ -60,6 +60,9 @@ type Config struct {
 	LeadWakeBackoff        time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts            int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger                 *slog.Logger
+	// SessionTokenDir is where a runner's per-session token files live (ADR-0034); default a private temporary directory.
+	SessionTokenDir string
+	TokenRenew      time.Duration // how often a running turn's session token is minted again (default 40m)
 
 	// Runner, when set, makes the daemon report its status as a runner (#11): working while turns run, else idle,
 	// every StatusEvery and whenever that changes, and offline when it stops. Needs a runner's token (RunnerTokens).
@@ -114,6 +117,9 @@ func (c Config) withDefaults() Config {
 	if c.MaxAttempts <= 0 {
 		c.MaxAttempts = 3
 	}
+	if c.TokenRenew <= 0 {
+		c.TokenRenew = DefaultTokenRenew
+	}
 	if c.StatusEvery <= 0 {
 		c.StatusEvery = 30 * time.Second
 	}
@@ -149,6 +155,11 @@ type Daemon struct {
 	liveSwarms map[string]bool               // key hashes of the swarms at work, as last seen
 	subAgents  map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg         sync.WaitGroup
+
+	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
+	tokenDir     string
+	tokenDirErr  error
+	ownTokenDir  bool // the daemon made it (a temporary directory) and removes it when it stops
 
 	turnsChanged chan struct{} // signals the status reporter that turns started or ended
 }
@@ -197,6 +208,7 @@ func (d *Daemon) Run(ctx context.Context) error {
 		stopSwarms()
 		d.wg.Wait()
 		stopReporting()
+		d.removeTokenDir()
 		d.log.Info("hub daemon stopped")
 	}()
 	d.endIdleSessions(ctx)
@@ -514,7 +526,7 @@ func (d *Daemon) turn(ctx context.Context, threadID string, items []client.Inbox
 	}
 	d.countTurn(1)
 	mode, forOthers := d.modeOf(items)
-	res, err := d.runTurn(ctx, threadID, items[len(items)-1], mode, forOthers)
+	res, err := d.runTurn(ctx, threadID, items, mode, forOthers)
 	d.countTurn(-1)
 	if ctx.Err() != nil {
 		return // shutting down: the items' leases run out and they come back after a restart

@@ -150,13 +150,64 @@ func (d *Daemon) releaseWithReason(id string, state client.ReleaseThreadSessionR
 
 // runTurn claims the thread's session, runs the harness on it, keeps the hold alive while it runs, and releases
 // it: idle after a turn, ended when a new session's first turn failed (the harness may never have created it).
-func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.InboxItem, mode client.WakeMode, forOthers bool) (outcome, error) {
+func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.InboxItem, mode client.WakeMode, forOthers bool) (outcome, error) {
+	latest := items[len(items)-1]
 	c, err := d.claim(ctx, threadID, mode)
 	if errors.Is(err, errBusy) {
 		return turnBusy, err
 	}
 	if err != nil {
 		return turnFailed, err
+	}
+	// A runner gives the session a token of its own, bound to this turn's items (ADR-0034); a lead wake, which has no
+	// inbox item, to the swarm whose sub-agent ended. The runner token never reaches the session.
+	_, leadWake := leadWakeHash(latest.Id)
+	tokenFile := d.cfg.TokenFile
+	var tok *sessionToken
+	if d.usesSessionTokens() {
+		var itemIDs []string
+		swarmID := ""
+		if leadWake {
+			d.mu.Lock()
+			swarmID = d.wakeTold[threadID].Swarm
+			d.mu.Unlock()
+		} else {
+			for _, it := range items {
+				itemIDs = append(itemIDs, it.Id)
+			}
+		}
+		for attempt := 0; ; attempt++ {
+			tok, err = d.openSessionToken(ctx, c.session.Id, itemIDs, swarmID)
+			var refused *mintError
+			if err == nil || !errors.As(err, &refused) || refused.Code != codeScopeNarrower || attempt > 0 {
+				break
+			}
+			// The session's token is narrower than this turn warrants (the owner writes in a thread someone else's words
+			// started): a session never gets a wider token, so it ends and a new session takes the turn (it catches up).
+			d.log.InfoContext(ctx, "the turn is wider than the session's token; starting a new session", "session", c.session.Id)
+			d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
+			if c, err = d.start(ctx, threadID, mode); err != nil {
+				return turnFailed, err
+			}
+		}
+		if err != nil {
+			var refused *mintError
+			switch {
+			case leadWake && errors.As(err, &refused) && refused.Code == codeTriggerUnknown:
+				// The hub's swarm record allows no lead wake (the swarm stopped, or one was already woken for these
+				// sub-agents): nothing to do, and nothing to retry.
+				d.log.InfoContext(ctx, "the hub allows no lead wake for this swarm; not waking its lead", "session", c.session.Id)
+				d.release(c.session.Id, client.ReleaseThreadSessionStateIdle)
+				return turnDone, nil
+			case c.resume:
+				d.release(c.session.Id, client.ReleaseThreadSessionStateIdle)
+			default:
+				d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
+			}
+			return turnFailed, err
+		}
+		defer tok.close()
+		tokenFile = tok.file
 	}
 	s := c.session
 	log := d.log.With("thread", threadID, "session", s.Id, "resume_id", s.ResumeId, "resume", c.resume, "mode", mode)
@@ -195,10 +246,12 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 	denied, err := d.exec(turnCtx, execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
-		usage: &usage,
+		tokenFile: tokenFile,
+		usage:     &usage,
 	})
 	d.reportUsage(s.Id, "", usage, log)
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
+	tok.close()             // so is the session's token (a nil one, with no runner, does nothing)
 	stopRenewing()
 	switch {
 	case stopped.Load() && ctx.Err() == nil:
@@ -355,6 +408,7 @@ type execTurn struct {
 	dir       string // where it runs: the home folder, or a work session's worktree
 	branch    string // the worktree's branch; "" when it runs in the home folder
 	model     string // the model to run on; "" for the harness's own default
+	tokenFile string // HUB_TOKEN_FILE: the session's own token (a runner), else the daemon's agent token file
 	// A sub-agent's turn (#175) has its own prompt and label, and reports what it cost.
 	prompt string
 	kind   PromptKind // what the thread's history needs the prompt to say (#285)
@@ -388,8 +442,12 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	if label == "" {
 		label = "thread " + t.threadID
 	}
+	tokenFile := t.tokenFile
+	if tokenFile == "" {
+		tokenFile = d.cfg.TokenFile
+	}
 	hubVars := []string{
-		"HUB_SERVER=" + d.cfg.Server, "HUB_TOKEN_FILE=" + d.cfg.TokenFile, "HUB_HARNESS=" + r.Harness,
+		"HUB_SERVER=" + d.cfg.Server, "HUB_TOKEN_FILE=" + tokenFile, "HUB_HARNESS=" + r.Harness,
 		"HUB_SESSION_LABEL=" + label, "HUB_TRIGGER=" + t.trigger,
 	}
 	if d.cfg.Repo != "" {

@@ -77,7 +77,7 @@ func (s *Service) Search(ctx context.Context, a auth.Actor, q, after string, lim
 	params := store.SearchThreadsParams{
 		Code1: "%", Code2: "%", Code3: "%", InSpace: parsed.In, HasCard: parsed.HasCard,
 		AfterAt: parsed.After, BeforeAt: parsed.Before, MaxRows: int32(limit + 1), Candidates: SearchCandidates,
-		OwnThreads: []string{}, UnitA: []string{}, UnitB: []string{}, AuthorIds: []string{},
+		OwnThreads: []string{}, UnitA: []string{}, UnitB: []string{}, MoreUnits: []string{}, AuthorIds: []string{},
 	}
 	params.Code1, params.Code2, params.Code3 = codes[0], codes[1], codes[2]
 	params.Tsq = parsed.Text
@@ -143,7 +143,7 @@ func (s *Service) Search(ctx context.Context, a auth.Actor, q, after string, lim
 
 // searchScope fills in who may read what: the visibility inputs of store.SearchThreads.
 //   - a person, or an agent with an ordinary or `agent` token: the actor's unit, twice
-//   - a `thread` token: the agent's unit and the trigger's, and the session's own threads
+//   - a `thread` token: the agent's unit and every trigger's, and the session's own threads
 //   - a `brief` token: its own threads only
 func (s *Service) searchScope(ctx context.Context, a auth.Actor, p *store.SearchThreadsParams) error {
 	unit, err := s.unit(ctx, a)
@@ -155,12 +155,20 @@ func (s *Service) searchScope(ctx context.Context, a auth.Actor, p *store.Search
 		return nil
 	}
 	p.OwnThreads = a.Session.OnlyThreads()
-	p.Broad = a.Session.Scope == auth.ScopeThread && a.Session.TriggerID != ""
+	p.Broad = a.Session.Scope == auth.ScopeThread && len(a.Session.TriggerIDs) > 0
 	if !p.Broad {
 		return nil
 	}
-	if p.UnitB, err = s.directory.Unit(ctx, a.Session.TriggerID); err != nil {
-		return err
+	for i, id := range a.Session.TriggerIDs { // every trigger of the turn's items must see what is searched
+		trigger, err := s.directory.Unit(ctx, id)
+		if err != nil {
+			return err
+		}
+		if i == 0 {
+			p.UnitB = trigger
+		} else {
+			p.MoreUnits = append(p.MoreUnits, strings.Join(trigger, ","))
+		}
 	}
 	return nil
 }

@@ -92,7 +92,7 @@ func (d *Daemon) leadWakeTurn(ctx context.Context, threadID string, items []clie
 	d.wakeTold[threadID] = p
 	d.mu.Unlock()
 	d.countTurn(1)
-	res, err := d.runTurn(ctx, threadID, items[len(items)-1], client.WakeModeWork, false)
+	res, err := d.runTurn(ctx, threadID, items, client.WakeModeWork, false)
 	d.countTurn(-1)
 	d.mu.Lock()
 	delete(d.wakeTold, threadID)
