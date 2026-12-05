@@ -3,6 +3,7 @@
 import { expect, test } from "@playwright/test";
 import {
 	hubEvent,
+	mockChannels,
 	mockLiveEventStream,
 	mockOnboarding,
 	mockRunners,
@@ -173,4 +174,16 @@ test("dismissing hides the checklist from the home page; the page keeps working"
 	await page.goto("/");
 	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
 	await expect(page.getByRole("region", { name: "Get started" })).toHaveCount(0);
+});
+
+test("the channel step opens the channels picker", async ({ page }) => {
+	await mockLiveEventStream(page);
+	await mockOnboarding(page, () => day1);
+	await mockChannels(page, []);
+
+	await page.goto("/get-started");
+	const step = page.locator('[data-step="channel"]');
+	await step.getByRole("button", { name: "Browse channels" }).click();
+
+	await expect(page.getByRole("dialog", { name: "Channels" })).toBeVisible();
 });
