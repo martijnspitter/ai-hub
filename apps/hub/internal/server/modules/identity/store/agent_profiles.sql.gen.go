@@ -24,7 +24,7 @@ func (q *Queries) AgentRepos(ctx context.Context, agentID string) ([]string, err
 }
 
 const findAgents = `-- name: FindAgents :many
-SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags FROM agents
+SELECT agents.id, agents.kind, agents.handle, agents.display_name, agents.owner_user_id, agents.created_at, agents.deactivated_at, agents.description, agents.expertise, agents.tags, agents.preferred_repo FROM agents
 WHERE agents.deactivated_at IS NULL AND agents.id > $1::text
   AND ($2::text = ''
        OR lower($2::text) = ANY(agents.tags)
@@ -72,6 +72,7 @@ func (q *Queries) FindAgents(ctx context.Context, arg FindAgentsParams) ([]Agent
 			&i.Description,
 			&i.Expertise,
 			&i.Tags,
+			&i.PreferredRepo,
 		); err != nil {
 			return nil, err
 		}
@@ -84,14 +85,15 @@ func (q *Queries) FindAgents(ctx context.Context, arg FindAgentsParams) ([]Agent
 }
 
 const setAgentProfile = `-- name: SetAgentProfile :exec
-UPDATE agents SET description = $2, expertise = $3, tags = $4 WHERE id = $1
+UPDATE agents SET description = $2, expertise = $3, tags = $4, preferred_repo = $5 WHERE id = $1
 `
 
 type SetAgentProfileParams struct {
-	ID          string
-	Description string
-	Expertise   string
-	Tags        []string
+	ID            string
+	Description   string
+	Expertise     string
+	Tags          []string
+	PreferredRepo string
 }
 
 func (q *Queries) SetAgentProfile(ctx context.Context, arg SetAgentProfileParams) error {
@@ -100,6 +102,7 @@ func (q *Queries) SetAgentProfile(ctx context.Context, arg SetAgentProfileParams
 		arg.Description,
 		arg.Expertise,
 		arg.Tags,
+		arg.PreferredRepo,
 	)
 	return err
 }

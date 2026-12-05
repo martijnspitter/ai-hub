@@ -50,6 +50,12 @@ WHERE agent_id = sqlc.arg(agent_id)::text AND state <> 'ended' AND runner_id IS 
   AND runner_id <> sqlc.arg(runner_id)::text
 ORDER BY thread_id;
 
+-- name: ThreadsWithOpenSession :many
+-- Which of these threads have an open session of the agent, by any runner (or none): routing by repo (#291) only
+-- decides where a thread with none starts.
+SELECT DISTINCT thread_id FROM thread_sessions
+WHERE agent_id = sqlc.arg(agent_id)::text AND state <> 'ended' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
+
 -- name: InsertUsage :exec
 INSERT INTO session_usage (seq, session_id, agent_id, thread_id, harness, swarm_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);

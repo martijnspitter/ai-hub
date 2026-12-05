@@ -61,11 +61,24 @@ func (h *Messaging) CreateChannel(ctx context.Context, req api.CreateChannelRequ
 	if err != nil {
 		return nil, err
 	}
-	v, err := h.svc.CreateChannel(ctx, a, req.Params.IdempotencyKey, req.Body.Name, str(req.Body.Topic))
+	v, err := h.svc.CreateChannel(ctx, a, req.Params.IdempotencyKey, req.Body.Name, str(req.Body.Topic), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
 	}
 	return api.CreateChannel201JSONResponse(toChannel(v)), nil
+}
+
+// SetChannelRepo implements set_channel_repo.
+func (h *Messaging) SetChannelRepo(ctx context.Context, req api.SetChannelRepoRequestObject) (api.SetChannelRepoResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.SetRepo(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Repo)
+	if err != nil {
+		return nil, err
+	}
+	return api.SetChannelRepo200JSONResponse(toChannel(v)), nil
 }
 
 // GetChannel implements get_channel.
@@ -136,7 +149,7 @@ func (h *Messaging) PostMessage(ctx context.Context, req api.PostMessageRequestO
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger))
+	m, err := h.svc.Post(ctx, a, req.Params.IdempotencyKey, req.Channel, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
 	}
@@ -306,7 +319,7 @@ func (h *Messaging) PostDirectMessage(ctx context.Context, req api.PostDirectMes
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger))
+	m, err := h.svc.PostDirect(ctx, a, req.Params.IdempotencyKey, req.ConversationId, req.Body.Body, attached, deref(req.Params.HubTrigger), str(req.Body.Repo))
 	if err != nil {
 		return nil, err
 	}
@@ -384,7 +397,16 @@ func toChannel(v app.ChannelView) api.Channel {
 	return api.Channel{
 		Id: v.Space.ID, Name: str(v.Space.Name), Topic: v.Space.Topic, CreatedBy: toActor(v.CreatedBy),
 		CreatedAt: v.Space.CreatedAt, LastActivityAt: v.Space.LastActivityAt, MemberCount: v.MemberCount, IsMember: v.IsMember,
+		Repo: optional(v.Space.Repo),
 	}
+}
+
+// optional is a pointer to s, or nil when it is empty: the API omits what isn't set.
+func optional(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
 }
 
 func toMessage(v app.MessageView) api.Message {
@@ -517,7 +539,7 @@ func versionOf(ifMatch string) (int, error) {
 func toThread(v app.ThreadView) api.Thread {
 	t := api.Thread{
 		Id: v.Thread.ID, Kind: api.ThreadKind(v.Kind), ChannelId: v.Thread.SpaceID, ChannelName: v.ChannelName, Root: toMessage(v.Root),
-		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt,
+		ReplyCount: int(v.Thread.ReplyCount), LastActivityAt: v.Thread.LastActivityAt, Repo: optional(v.Thread.Repo),
 	}
 	if v.Kind == string(api.ThreadKindDirect) {
 		participants := toActors(v.Participants)

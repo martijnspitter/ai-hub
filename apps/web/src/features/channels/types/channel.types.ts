@@ -13,6 +13,8 @@ export interface Channel {
 	/** Whether you are a member: the sidebar lists your channels, the picker behind "+" the others. */
 	readonly isMember: boolean;
 	readonly memberCount: number;
+	/** The channel's repo (a normalised remote): the middle step of the repo cascade; omitted when it has none. */
+	readonly repo?: string;
 }
 
 /**
@@ -59,6 +61,8 @@ export interface ThreadSummary {
 	readonly root: Message;
 	readonly replyCount: number;
 	readonly lastActivityAt: string;
+	/** The repo the thread works in, set by its first message and never changed; omitted when it has none. */
+	readonly repo?: string;
 }
 
 /** A thread and all its messages, oldest first. */
@@ -88,6 +92,14 @@ export interface ChannelCreatedPayload {
 	readonly name: string;
 	readonly topic?: string;
 	readonly created_by: string;
+	readonly repo?: string;
+}
+
+/** Payload of the `channel.repo_set` event (messaging/domain.ChannelRepoSet): `repo` is absent when it was cleared. */
+export interface ChannelRepoSetPayload {
+	readonly space_id: string;
+	readonly repo?: string;
+	readonly set_by: string;
 }
 
 /** Payload of the `message.posted` event (apps/hub/internal/server/modules/messaging/domain.MessagePosted). */
@@ -99,6 +111,8 @@ export interface MessagePostedPayload {
 	readonly body: string;
 	readonly mentions?: readonly string[];
 	readonly cards?: readonly Card[];
+	/** The repo of the thread this message starts. */
+	readonly repo?: string;
 }
 
 /** Payload of the `message.edited` event (apps/hub/internal/server/modules/messaging/domain.MessageEdited): the message as it is now. */

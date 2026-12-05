@@ -28,6 +28,14 @@ ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED;
 
+-- name: DeliverableThreads :many
+-- The threads of the recipient's deliverable items (the same ones LockNextDeliverable picks from), for routing a new
+-- thread to the runner that has its repo (#291).
+SELECT DISTINCT thread_id FROM inbox_items
+WHERE recipient_id = sqlc.arg(recipient_id)::text
+  AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= sqlc.arg(now)::timestamptz)))
+  AND thread_id <> '';
+
 -- name: ListItems :many
 -- The recipient's items in any of these states, newest first.
 SELECT * FROM inbox_items

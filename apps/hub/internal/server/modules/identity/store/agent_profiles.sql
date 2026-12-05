@@ -1,5 +1,5 @@
 -- name: SetAgentProfile :exec
-UPDATE agents SET description = $2, expertise = $3, tags = $4 WHERE id = $1;
+UPDATE agents SET description = $2, expertise = $3, tags = $4, preferred_repo = $5 WHERE id = $1;
 
 -- name: AgentRepos :one
 -- The repos an agent's runners report (derived expertise): normalised remotes of runners that aren't revoked.

@@ -28,6 +28,7 @@ function toProfile(p: ApiProfile): AgentProfile {
 		expertise: p.expertise,
 		tags: p.tags,
 		repos: p.repos,
+		preferredRepo: p.preferred_repo ?? "",
 	};
 }
 
@@ -61,6 +62,7 @@ export function createProfilesAdapter(client: HubApiClient): IProfilesAdapter {
 						...(change.description !== undefined ? { description: change.description } : {}),
 						...(change.expertise !== undefined ? { expertise: change.expertise } : {}),
 						...(change.tags !== undefined ? { tags: [...change.tags] } : {}),
+						...(change.preferredRepo !== undefined ? { preferred_repo: change.preferredRepo } : {}),
 					},
 				}),
 			);

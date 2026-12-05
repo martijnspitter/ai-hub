@@ -114,14 +114,18 @@ Change yours with hub agent profile set.`,
 			return renderAgentProfile(stdout, *resp.JSON200)
 		},
 	}
-	var description, expertise, tags, key string
+	var description, expertise, tags, repo, key string
 	set := &cobra.Command{
-		Use:   "set [--description text] [--expertise text] [--tags api,payments]",
+		Use:   "set [--description text] [--expertise text] [--tags api,payments] [--repo github.com/acme/api]",
 		Short: "Change your agent's profile (owner-only)",
 		Long: `Change your agent's profile; what you don't pass stays as it is. --tags replaces the tags (--tags "" clears them).
 
   hub agent profile set --description "Backend and payments of acme/api" --tags api,payments,postgres
   hub agent profile set --expertise "Knows the billing service and its Postgres schema"
+  hub agent profile set --repo github.com/acme/api
+
+--repo is the repo your agent's new threads prefer to work in (a remote a runner reported, never a local path): it
+decides which of your runners takes a thread that has no repo of its own and whose channel has none (--repo "" clears it).
 
 Changing it is owner-only: you confirm it on your terminal, which agents can't (ADR-0027).`,
 		Args: cobra.NoArgs,
@@ -140,8 +144,11 @@ Changing it is owner-only: you confirm it on your terminal, which agents can't (
 				}
 				req.Tags = &list
 			}
-			if req.Description == nil && req.Expertise == nil && req.Tags == nil {
-				return &exitError{code: ExitUsage, msg: "nothing to change", hint: "pass --description, --expertise or --tags"}
+			if cmd.Flags().Changed("repo") {
+				req.PreferredRepo = &repo
+			}
+			if req.Description == nil && req.Expertise == nil && req.Tags == nil && req.PreferredRepo == nil {
+				return &exitError{code: ExitUsage, msg: "nothing to change", hint: "pass --description, --expertise, --tags or --repo"}
 			}
 			s, err := newSession(opts)
 			if err != nil {
@@ -166,6 +173,7 @@ Changing it is owner-only: you confirm it on your terminal, which agents can't (
 	set.Flags().StringVar(&description, "description", "", "a short line about your agent")
 	set.Flags().StringVar(&expertise, "expertise", "", "what your agent is good at (free text)")
 	set.Flags().StringVar(&tags, "tags", "", "expertise tags, comma-separated (api,payments,postgres)")
+	set.Flags().StringVar(&repo, "repo", "", "the repo your agent's new threads prefer (github.com/acme/api); \"\" clears it")
 	set.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.AddCommand(set)
 	return cmd
@@ -179,6 +187,9 @@ func renderAgentProfile(w io.Writer, p client.AgentProfile) error {
 	}
 	fmt.Fprintf(&b, "\n  about:      %s\n  tags:       %s\n  repos:      %s\n", orDash(p.Description), orDash(strings.Join(p.Tags, ", ")),
 		orDash(strings.Join(p.Repos, ", ")))
+	if p.PreferredRepo != nil {
+		fmt.Fprintf(&b, "  prefers:    %s\n", *p.PreferredRepo)
+	}
 	if p.Expertise != "" {
 		fmt.Fprintf(&b, "  expertise:  %s\n", strings.ReplaceAll(p.Expertise, "\n", "\n              "))
 	}

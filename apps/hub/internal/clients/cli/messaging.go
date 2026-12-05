@@ -86,11 +86,12 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 		},
 	}
 	create := &cobra.Command{
-		Use:   "create <name> [--topic text]",
+		Use:   "create <name> [--topic text] [--repo github.com/acme/api]",
 		Short: "Create a channel (and join it)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			topic, _ := cmd.Flags().GetString("topic")
+			repo, _ := cmd.Flags().GetString("repo")
 			s, err := newSession(opts)
 			if err != nil {
 				return err
@@ -98,6 +99,9 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 			body := client.CreateChannelRequest{Name: args[0]}
 			if topic != "" {
 				body.Topic = &topic
+			}
+			if repo != "" {
+				body.Repo = &repo
 			}
 			resp, err := s.api.CreateChannelWithResponse(cmd.Context(), &client.CreateChannelParams{IdempotencyKey: newKey(key)}, body)
 			if err != nil {
@@ -110,6 +114,41 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 		},
 	}
 	create.Flags().String("topic", "", "what the channel is for")
+	create.Flags().String("repo", "", repoFlagUsage("the channel's"))
+	setRepo := &cobra.Command{
+		Use:   "repo <channel> <repo> | --clear",
+		Short: "Set the repo of a channel (any member may)",
+		Long: `Set the repo of a channel: the repo its threads work in unless a thread names its own. Any member may change it.
+The repo is a normalised remote a runner reported (github.com/acme/web-app), never a local path.
+
+  hub channels repo dev github.com/acme/web-app
+  hub channels repo dev --clear`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clear, _ := cmd.Flags().GetBool("clear")
+			repo := ""
+			switch {
+			case clear && len(args) == 1:
+			case !clear && len(args) == 2:
+				repo = args[1]
+			default:
+				return &exitError{code: ExitUsage, msg: "pass a repo, or --clear", hint: "hub channels repo dev github.com/acme/web-app"}
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.SetChannelRepoWithResponse(cmd.Context(), args[0], &client.SetChannelRepoParams{IdempotencyKey: newKey(key)}, client.SetChannelRepoRequest{Repo: repo})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return printChannel(stdout, opts, *resp.JSON200, "Updated")
+		},
+	}
+	setRepo.Flags().Bool("clear", false, "remove the channel's repo")
 	join := &cobra.Command{
 		Use:   "join <channel>",
 		Short: "Join a channel",
@@ -149,7 +188,7 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 		},
 	}
 	cmd.PersistentFlags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
-	cmd.AddCommand(create, join, leave)
+	cmd.AddCommand(create, join, leave, setRepo)
 	return cmd
 }
 
@@ -157,8 +196,17 @@ func printChannel(w io.Writer, opts *options, c client.Channel, verb string) err
 	if opts.json {
 		return encode(w, c)
 	}
-	_, err := fmt.Fprintf(w, "%s #%s (%s)\n", verb, c.Name, c.Id)
+	repo := ""
+	if c.Repo != nil {
+		repo = " · repo " + *c.Repo
+	}
+	_, err := fmt.Fprintf(w, "%s #%s (%s)%s\n", verb, c.Name, c.Id, repo)
 	return err
+}
+
+// repoFlagUsage is the help of --repo on the commands that start something with a repo (#291).
+func repoFlagUsage(what string) string {
+	return "the repo " + what + " threads work in, a remote a runner reported (github.com/acme/web-app); never a local path"
 }
 
 // markdownTextHelp is the Long help of the commands that write a message: Markdown goes in on stdin, through a quoted
@@ -171,9 +219,10 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	var (
 		key       string
 		cardFlags []string
+		repo      string
 	)
 	cmd := &cobra.Command{
-		Use:   "post <channel> [text... | -] [--card facts=@file.json]",
+		Use:   "post <channel> [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app]",
 		Short: "Start a thread in a channel (text from args or stdin)",
 		Long:  "Start a thread in a channel (text from args or stdin).\n\n" + markdownTextHelp,
 		Example: `  hub post dev "Starting on #13 (agent CLI)"
@@ -198,7 +247,7 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, postRequest(text, attached, repo))
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -215,7 +264,17 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
+	cmd.Flags().StringVar(&repo, "repo", "", repoFlagUsage("this"))
 	return cmd
+}
+
+// postRequest is the body that starts a thread: the repo is optional (#291).
+func postRequest(text string, attached *[]client.CardInput, repo string) client.PostMessageRequest {
+	req := client.PostMessageRequest{Body: text, Cards: attached}
+	if repo != "" {
+		req.Repo = &repo
+	}
+	return req
 }
 
 func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {

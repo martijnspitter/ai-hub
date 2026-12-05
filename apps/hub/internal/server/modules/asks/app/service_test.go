@@ -212,7 +212,7 @@ func TestAnExpiredWakeAskDeclinesTheWakeUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	posted, err := h.messaging.PostDirect(ctx, bob, "k2", direct.Space.ID, "Can you look at the flaky test?", nil, "")
+	posted, err := h.messaging.PostDirect(ctx, bob, "k2", direct.Space.ID, "Can you look at the flaky test?", nil, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestAThreadGrantLastsADay(t *testing.T) {
 		t.Helper()
 		var posted messagingapp.MessageView
 		if ref == "" {
-			posted, err = h.messaging.PostDirect(ctx, bob, key, direct.Space.ID, body, nil, "")
+			posted, err = h.messaging.PostDirect(ctx, bob, key, direct.Space.ID, body, nil, "", "")
 		} else {
 			posted, err = h.messaging.Reply(ctx, bob, key, ref, body, nil, "", "")
 		}

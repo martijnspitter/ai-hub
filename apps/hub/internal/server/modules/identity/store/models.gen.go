@@ -19,6 +19,7 @@ type Agent struct {
 	Description   string
 	Expertise     string
 	Tags          []string
+	PreferredRepo string
 }
 
 type ApiToken struct {

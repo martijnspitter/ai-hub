@@ -30,6 +30,8 @@ type Profile struct {
 	Description string
 	Expertise   string // free text
 	Tags        []string
+	// PreferredRepo is the repo the owner prefers new threads to work in (#291, a normalised remote), or "".
+	PreferredRepo string
 }
 
 // ProfileChange is what the owner passes: nil fields stay as they are.
@@ -37,6 +39,8 @@ type ProfileChange struct {
 	Description *string
 	Expertise   *string
 	Tags        *[]string
+	// PreferredRepo is a normalised remote; "" clears it. Whether the hub knows the repo is checked by the caller.
+	PreferredRepo *string
 }
 
 // AgentProfileUpdated records that an owner changed their agent's profile. It carries the whole profile, so
@@ -46,6 +50,8 @@ type AgentProfileUpdated struct {
 	Description string   `json:"description"`
 	Expertise   string   `json:"expertise"`
 	Tags        []string `json:"tags"`
+	// PreferredRepo is optional: events from before #291 have none.
+	PreferredRepo string `json:"preferred_repo,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -57,6 +63,8 @@ var (
 		"Use a short single line of at most 280 characters.")
 	ErrInvalidExpertise = kernel.Invalid("invalid_expertise", "the expertise text is too long or has control characters",
 		"Use plain text of at most 2000 characters.")
+	ErrInvalidRepo = kernel.Invalid("invalid_repo", "the repo is not a normalised remote",
+		"Use the remote without a scheme or .git, e.g. github.com/acme/web-app; never a local path.")
 	ErrInvalidTag = kernel.Invalid("invalid_tag", "a tag is not valid, or there are too many",
 		"Use at most 20 tags of lowercase letters, digits, '.', '_', '+' or '-' (at most 32 characters), e.g. api, payments, postgres.")
 )
@@ -64,7 +72,7 @@ var (
 // UpdateProfile applies the owner's change to the agent's profile. A change that leaves the profile as it is records
 // nothing.
 func UpdateProfile(agentID string, current Profile, change ProfileChange) ([]kernel.Event, error) {
-	next := Profile{Description: current.Description, Expertise: current.Expertise, Tags: current.Tags}
+	next := Profile{Description: current.Description, Expertise: current.Expertise, Tags: current.Tags, PreferredRepo: current.PreferredRepo}
 	if change.Description != nil {
 		next.Description = strings.TrimSpace(*change.Description)
 		if utf8.RuneCountInString(next.Description) > MaxDescriptionRunes || hasControl(next.Description, false) {
@@ -84,13 +92,19 @@ func UpdateProfile(agentID string, current Profile, change ProfileChange) ([]ker
 		}
 		next.Tags = tags
 	}
-	if next.Description == current.Description && next.Expertise == current.Expertise && slices.Equal(next.Tags, current.Tags) {
+	if change.PreferredRepo != nil {
+		next.PreferredRepo = strings.TrimSpace(*change.PreferredRepo)
+		if next.PreferredRepo != "" && !kernel.ValidRepo(next.PreferredRepo) {
+			return nil, ErrInvalidRepo
+		}
+	}
+	if next.Description == current.Description && next.Expertise == current.Expertise && slices.Equal(next.Tags, current.Tags) && next.PreferredRepo == current.PreferredRepo {
 		return nil, nil
 	}
 	if next.Tags == nil {
 		next.Tags = []string{}
 	}
-	return []kernel.Event{AgentProfileUpdated{AgentID: agentID, Description: next.Description, Expertise: next.Expertise, Tags: next.Tags}}, nil
+	return []kernel.Event{AgentProfileUpdated{AgentID: agentID, Description: next.Description, Expertise: next.Expertise, Tags: next.Tags, PreferredRepo: next.PreferredRepo}}, nil
 }
 
 func normaliseTags(in []string) ([]string, error) {

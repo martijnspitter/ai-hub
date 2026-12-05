@@ -140,7 +140,7 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 	switch (space.kind) {
 		case "channel":
 			title = translate("channels.name", { name: space.channel });
-			subtitle = channel?.topic ?? "";
+			subtitle = [channel?.topic, channel?.repo].filter(Boolean).join(" · ");
 			break;
 		case "direct":
 			title = conversation
@@ -178,6 +178,7 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 		? {
 				id: threadId,
 				title: toThreadTitle(thread.thread?.root ?? thread.messages[0]),
+				repo: thread.thread?.repo ?? "",
 				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
 				listHidden,

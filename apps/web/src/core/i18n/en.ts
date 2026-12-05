@@ -305,6 +305,7 @@ export const en = {
 	"panel.linked.none": "No pull requests or issues linked yet.",
 	"panel.log": "Session log",
 	"panel.log.none": "No status updates yet.",
+	"thread.repo.hint": "The repo this thread works in",
 	"thread.close": "Close",
 	"thread.close.hint": "Close the thread (Esc)",
 	"thread.back": "Back to {space}",
@@ -426,6 +427,10 @@ export const en = {
 	"profiles.expertiseText": "Expertise",
 	"profiles.tagsLabel": "Tags (comma-separated)",
 	"profiles.tagsHint": "For example api, payments, postgres.",
+	"profiles.preferredRepo": "Preferred repo",
+	"profiles.preferredRepoLabel": "Preferred repo",
+	"profiles.preferredRepoHint":
+		"New threads of your agent work in this repo when the thread and its channel name none, for example github.com/acme/web-app. A repo one of your runners reported; empty for none.",
 	"profiles.save": "Save profile",
 	"profiles.saving": "Saving…",
 	"profiles.saveFailed": "Couldn't save the profile.",

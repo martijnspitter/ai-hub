@@ -19,6 +19,7 @@ export function profileForm(profile: AgentProfile, draft: ProfileDraft | null) {
 		description: draft?.description ?? profile.description,
 		expertise: draft?.expertise ?? profile.expertise,
 		tags: draft?.tags ?? profile.tags.join(", "),
+		preferredRepo: draft?.preferredRepo ?? profile.preferredRepo,
 	};
 }
 
@@ -32,6 +33,9 @@ export function profileChange(profile: AgentProfile, draft: ProfileDraft | null)
 			: {}),
 		...(form.expertise.trim() !== profile.expertise ? { expertise: form.expertise.trim() } : {}),
 		...(normalised(tags) !== normalised(profile.tags) ? { tags } : {}),
+		...(form.preferredRepo.trim() !== profile.preferredRepo
+			? { preferredRepo: form.preferredRepo.trim() }
+			: {}),
 	};
 }
 
@@ -41,5 +45,6 @@ export function toProfileSaveContext(change: ProfileChange): Record<string, stri
 		...(change.description !== undefined ? { description: change.description } : {}),
 		...(change.expertise !== undefined ? { expertise: change.expertise } : {}),
 		...(change.tags !== undefined ? { tags: change.tags.join(",") } : {}),
+		...(change.preferredRepo !== undefined ? { preferredRepo: change.preferredRepo } : {}),
 	};
 }

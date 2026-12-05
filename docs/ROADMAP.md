@@ -88,7 +88,8 @@ behind keeps working.
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#277: scope asks; #276 landed: `via` and `whoami` come from the token, headers are ignored for a session token). This is the
   precondition for search and for isolation that relies on the hub.
-- **Runners:** repo preference for new threads, `repo.discovered` (#291).
+- **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
+  agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
