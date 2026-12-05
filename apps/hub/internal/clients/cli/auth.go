@@ -269,8 +269,44 @@ func newWhoamiCmd(opts *options, stdout io.Writer) *cobra.Command {
 				}
 				line += "\n  via " + strings.Join(via, " · ")
 			}
+			line += sessionLines(me)
 			_, err = fmt.Fprintln(stdout, line)
 			return err
 		},
 	}
+}
+
+// sessionLines says what a session token is limited to (ADR-0034 decision 9), from what the hub knows of the token:
+// the session and its mode, the scope, and who triggered the turn.
+func sessionLines(me *client.Me) string {
+	if me.Session == nil {
+		return ""
+	}
+	sess := me.Session
+	line := "\n  session " + sess.SessionId
+	if sess.Mode != nil {
+		line += " (" + string(*sess.Mode) + " mode)"
+	}
+	if me.Via != nil && me.Via.RunnerId != nil {
+		line += " on runner " + *me.Via.RunnerId
+	}
+	line += "\n  scope " + string(sess.Scope)
+	switch sess.Scope {
+	case client.MeSessionScopeThread:
+		line += ": thread"
+		if sess.ThreadId != nil {
+			line += " " + *sess.ThreadId
+		}
+	case client.MeSessionScopeAgent:
+		line += ": everything your agent can reach (not owner-only operations)"
+	case client.MeSessionScopeBrief:
+		line += ": a sub-agent's brief thread and tasks"
+		if sess.ThreadId != nil {
+			line += " (" + *sess.ThreadId + ")"
+		}
+	}
+	if sess.TriggerActorIds != nil && len(*sess.TriggerActorIds) > 0 {
+		line += "\n  triggered by " + strings.Join(*sess.TriggerActorIds, ", ")
+	}
+	return line
 }

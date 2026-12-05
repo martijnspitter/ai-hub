@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.13
+  version: 0.3.14
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -4235,7 +4235,7 @@ paths:
         content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
         number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
         (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-        `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+        `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
       parameters:
         - $ref: "#/components/parameters/ThreadSessionId"
         - $ref: "#/components/parameters/IdempotencyKey"
@@ -6102,6 +6102,11 @@ components:
         runner_id:
           type: string
           description: The runner whose token the request came with (create_runner_token), if any.
+        session_id:
+          type: string
+          description: |
+            The thread session (`ses_…`) a session token is bound to (ADR-0034, #276). The hub takes it from the token,
+            never from a header; absent for every other credential.
         repo:
           type: string
           description: |
@@ -6126,6 +6131,32 @@ components:
           $ref: "#/components/schemas/Actor"
         via:
           $ref: "#/components/schemas/Via"
+        session:
+          $ref: "#/components/schemas/MeSession"
+    MeSession:
+      type: object
+      description: |
+        What the token of this request is limited to, present only for a session token (ADR-0034). Ids and words only,
+        never the token.
+      additionalProperties: false
+      required: [scope, session_id]
+      properties:
+        scope:
+          type: string
+          enum: [thread, agent, brief]
+          description: "What the token may reach (ADR-0034 decision 1): its own thread, everything of the agent's, or a sub-agent's brief thread and tasks."
+        session_id:
+          type: string
+        thread_id:
+          type: string
+          description: The thread the session runs in.
+        mode:
+          $ref: "#/components/schemas/WakeMode"
+        trigger_actor_ids:
+          type: array
+          items:
+            type: string
+          description: Who triggered the turn (the authors of the waking messages); a `thread` token reads what they can see.
     LoginProvider:
       type: object
       additionalProperties: false
@@ -7092,6 +7123,12 @@ components:
         swarm_id:
           type: string
           description: "A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record."
+        label:
+          type: string
+          maxLength: 120
+          description: |
+            How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
+            writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
     SessionTokenResponse:
       type: object
       additionalProperties: false

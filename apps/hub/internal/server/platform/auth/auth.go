@@ -44,9 +44,13 @@ type Actor struct {
 
 // Command builds the eventstore command for this actor.
 func (a Actor) Command(operation, idempotencyKey, requestHash string) eventstore.Command {
+	via := eventstore.Via{Credential: string(a.Credential), RunnerID: a.RunnerID, Harness: a.Harness, Label: a.Label, Repo: a.Repo}
+	if a.Session != nil { // a session token (ADR-0034 decision 9): the hub's own record of the session
+		via.SessionID, via.Mode = a.Session.SessionID, a.Session.Mode
+	}
 	return eventstore.Command{
 		ActorID:        a.ID,
-		Via:            eventstore.Via{Credential: string(a.Credential), RunnerID: a.RunnerID, Harness: a.Harness, Label: a.Label, Repo: a.Repo},
+		Via:            via,
 		Operation:      operation,
 		IdempotencyKey: idempotencyKey,
 		RequestHash:    requestHash,
