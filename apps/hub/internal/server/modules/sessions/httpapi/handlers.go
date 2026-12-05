@@ -5,8 +5,11 @@ import (
 	"context"
 	"time"
 
+	openapi_types "github.com/oapi-codegen/runtime/types"
+
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/domain"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 )
 
@@ -109,6 +112,73 @@ func (h *Sessions) ReleaseThreadSession(ctx context.Context, req api.ReleaseThre
 		return nil, err
 	}
 	return api.ReleaseThreadSession200JSONResponse(toSession(v)), nil
+}
+
+// ReportThreadSessionUsage implements report_thread_session_usage.
+func (h *Sessions) ReportThreadSessionUsage(ctx context.Context, req api.ReportThreadSessionUsageRequestObject) (api.ReportThreadSessionUsageResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	b := req.Body
+	err = h.svc.ReportUsage(ctx, a, req.Params.IdempotencyKey, req.SessionId, b.Holder, domain.Usage{
+		SwarmID: deref(b.SwarmId), Model: deref(b.Model), InputTokens: b.InputTokens, OutputTokens: b.OutputTokens,
+		CacheReadTokens: b.CacheReadTokens, CacheWriteTokens: b.CacheWriteTokens, CostUSD: b.CostUsd,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return api.ReportThreadSessionUsage204Response{}, nil
+}
+
+// GetUsage implements get_usage.
+func (h *Sessions) GetUsage(ctx context.Context, req api.GetUsageRequestObject) (api.GetUsageResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var since, until time.Time
+	if req.Params.Since != nil {
+		since = *req.Params.Since
+	}
+	if req.Params.Until != nil {
+		until = *req.Params.Until
+	}
+	v, err := h.svc.Usage(ctx, a, since, until, deref(req.Params.SwarmId))
+	if err != nil {
+		return nil, err
+	}
+	out := api.GetUsage200JSONResponse{
+		Agent: toActor(v.Agent), Since: v.Since, Until: v.Until, Total: totals(v.Total.Turns, v.Total.InputTokens, v.Total.OutputTokens, v.Total.CacheReadTokens, v.Total.CacheWriteTokens, v.Total.CostUsd, v.Total.TurnsWithoutCost),
+		ByDay: []api.UsageDay{}, BySession: []api.UsageSession{}, BySwarm: []api.UsageSwarm{},
+	}
+	for _, r := range v.ByDay {
+		out.ByDay = append(out.ByDay, withUsage(api.UsageDay{Day: openapi_types.Date{Time: r.Day.Time}}, totals(r.Turns, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.CostUsd, r.TurnsWithoutCost)))
+	}
+	for _, r := range v.BySession {
+		out.BySession = append(out.BySession, withUsage(api.UsageSession{SessionId: r.SessionID, ThreadId: r.ThreadID, Harness: r.Harness}, totals(r.Turns, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.CostUsd, r.TurnsWithoutCost)))
+	}
+	for _, r := range v.BySwarm {
+		out.BySwarm = append(out.BySwarm, withUsage(api.UsageSwarm{SwarmId: r.SwarmID}, totals(r.Turns, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.CostUsd, r.TurnsWithoutCost)))
+	}
+	return out, nil
+}
+
+// withUsage copies the numbers into a row (the generated rows repeat UsageTotals' fields).
+func withUsage[R any](row R, t api.UsageTotals) R {
+	switch r := any(&row).(type) {
+	case *api.UsageDay:
+		r.Turns, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.CostUsd, r.TurnsWithoutCost = t.Turns, t.InputTokens, t.OutputTokens, t.CacheReadTokens, t.CacheWriteTokens, t.CostUsd, t.TurnsWithoutCost
+	case *api.UsageSession:
+		r.Turns, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.CostUsd, r.TurnsWithoutCost = t.Turns, t.InputTokens, t.OutputTokens, t.CacheReadTokens, t.CacheWriteTokens, t.CostUsd, t.TurnsWithoutCost
+	case *api.UsageSwarm:
+		r.Turns, r.InputTokens, r.OutputTokens, r.CacheReadTokens, r.CacheWriteTokens, r.CostUsd, r.TurnsWithoutCost = t.Turns, t.InputTokens, t.OutputTokens, t.CacheReadTokens, t.CacheWriteTokens, t.CostUsd, t.TurnsWithoutCost
+	}
+	return row
+}
+
+func totals(turns, in, out, cacheRead, cacheWrite int64, cost float64, withoutCost int64) api.UsageTotals {
+	return api.UsageTotals{Turns: turns, InputTokens: in, OutputTokens: out, CacheReadTokens: cacheRead, CacheWriteTokens: cacheWrite, CostUsd: cost, TurnsWithoutCost: withoutCost}
 }
 
 // StopThreadSession implements stop_thread_session (x-person-only).

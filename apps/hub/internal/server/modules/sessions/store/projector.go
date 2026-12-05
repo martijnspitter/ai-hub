@@ -43,6 +43,16 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.SetReleased(ctx, SetReleasedParams{ID: ev.SessionID, State: ev.State, UpdatedAt: e.OccurredAt, EndReason: optional(ev.Reason)})
+	case domain.TypeSessionUsageReported:
+		var ev domain.SessionUsageReported
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertUsage(ctx, InsertUsageParams{
+			Seq: e.Seq, SessionID: ev.SessionID, AgentID: ev.AgentID, ThreadID: ev.ThreadID, Harness: ev.Harness,
+			SwarmID: optional(ev.SwarmID), Model: optional(ev.Model), InputTokens: ev.InputTokens, OutputTokens: ev.OutputTokens,
+			CacheReadTokens: ev.CacheReadTokens, CacheWriteTokens: ev.CacheWriteTokens, CostUsd: ev.CostUSD, At: e.OccurredAt,
+		})
 	case domain.TypeSessionStopRequested:
 		var ev domain.SessionStopRequested
 		if err := e.Decode(&ev); err != nil {
@@ -55,6 +65,9 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM session_usage`); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `DELETE FROM thread_sessions`)
 	return err
 }

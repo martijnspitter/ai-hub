@@ -67,14 +67,17 @@ behind keeps working.
 - review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301);
 - search, server and CLI: `search` over threads (full-text with `unaccent`, `pg_trgm` for codes and ids), scoped by the
   same intersection as reading inside the query, `hub search`, `hub read --around`, and the "search, then read around"
-  rule in the skill (#288).
+  rule in the skill (#288);
+- cost visibility, daemon, hub and CLI: the daemon reports each turn's model, tokens and cost (pi's `--mode json` stream,
+  Claude Code's JSON result) before it releases the session, `thread_session.usage_reported` projects into a usage read
+  model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
 - **Search in the web app:** `⌘K` server results and `/search` (#314).
-- **Cost visibility** per session, swarm, agent and day (#297).
+- **Cost visibility in the web app** (#322), and a daily budget per agent if the owner wants one (decision pending, #297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after **backups, restore and upgrades** (#293) and **observability** (#294). Blocked on

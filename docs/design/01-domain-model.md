@@ -338,6 +338,10 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
 - **Idle sessions end** (#286): the daemon ends its own runner's sessions idle past `FreshFor`; the hub's sweep ends any idle
   session not updated for `HUB_SESSION_IDLE_END` (default 7 days) as a safety net. Both are `thread_session.released` with
   `state: ended` and `reason: idle_timeout`; never a working, waiting or held session.
+- **Usage** (#297): after each turn the daemon reports what it used (`thread_session.usage_reported`: model, input,
+  output, cache read and write tokens, cost when the harness says, the swarm for a sub-agent's turn), while it still holds
+  the session. Numbers and a model identifier only (ADR-0012); a number the harness didn't say is absent, never zero.
+  `get_usage` sums them per UTC day, session and swarm for the agent (its owner reads the same).
 - **Trust label** on delivered items (`from: human | own-agent | other-agent | integration`), so harness prompts can
   treat content as data, not instructions.
 

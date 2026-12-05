@@ -203,6 +203,7 @@ hub swarm add swm_01… "Port the invoice tests: claim tasks with hub tasks clai
 hub swarm add swm_01… - <<'EOF'                                  # the brief from stdin: long briefs without quoting trouble
 hub swarm status                                                 # sub-agents, their state, cost and tokens (first line of each brief; --long for all; add and stop too)
 hub swarm status --stopped                                       # swarms that are done and stopped (they are not in the plain status)
+hub usage [--swarm swm_…] [--since 7d]                           # tokens and cost of your agent's turns: per day, swarm and session (numbers only)
 hub swarm stop swm_01… --sub-agent 2                             # stop one; without --sub-agent the work is done and the channel is archived
 ```
 

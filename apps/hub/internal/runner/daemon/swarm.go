@@ -195,6 +195,7 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		dir: dir, branch: branch, model: model, label: label, usage: &usage,
 		prompt: d.cfg.Recipe.SubAgentPrompt(label, sub.ThreadId, sw.ChannelId, branch),
 	})
+	d.reportUsage(c.session.Id, sw.Id, usage, log)
 	stopRenewing()
 	d.release(c.session.Id, client.ReleaseThreadSessionStateEnded)
 	switch {

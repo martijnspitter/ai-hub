@@ -49,3 +49,48 @@ SELECT thread_id, runner_id::text AS runner_id FROM thread_sessions
 WHERE agent_id = sqlc.arg(agent_id)::text AND state <> 'ended' AND runner_id IS NOT NULL
   AND runner_id <> sqlc.arg(runner_id)::text
 ORDER BY thread_id;
+
+-- name: InsertUsage :exec
+INSERT INTO session_usage (seq, session_id, agent_id, thread_id, harness, swarm_id, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_usd, at)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13);
+
+-- name: UsageTotal :one
+-- What the agent's turns used in the window (optionally of one swarm). A sum over no turn is zero turns; cost_usd
+-- sums only the turns that reported one.
+SELECT count(*)::bigint AS turns,
+       coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
+       coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens, coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens,
+       coalesce(sum(cost_usd), 0)::float8 AS cost_usd, (count(*) - count(cost_usd))::bigint AS turns_without_cost
+FROM session_usage
+WHERE agent_id = sqlc.arg(agent_id)::text AND at >= sqlc.arg(since)::timestamptz AND at < sqlc.arg(until)::timestamptz
+  AND (sqlc.narg(swarm_id)::text IS NULL OR swarm_id = sqlc.narg(swarm_id)::text);
+
+-- name: UsageByDay :many
+SELECT (at AT TIME ZONE 'UTC')::date AS day, count(*)::bigint AS turns,
+       coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
+       coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens, coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens,
+       coalesce(sum(cost_usd), 0)::float8 AS cost_usd, (count(*) - count(cost_usd))::bigint AS turns_without_cost
+FROM session_usage
+WHERE agent_id = sqlc.arg(agent_id)::text AND at >= sqlc.arg(since)::timestamptz AND at < sqlc.arg(until)::timestamptz
+  AND (sqlc.narg(swarm_id)::text IS NULL OR swarm_id = sqlc.narg(swarm_id)::text)
+GROUP BY 1 ORDER BY 1 DESC;
+
+-- name: UsageBySession :many
+SELECT session_id, min(thread_id)::text AS thread_id, min(harness)::text AS harness, max(seq)::bigint AS last_seq, count(*)::bigint AS turns,
+       coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
+       coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens, coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens,
+       coalesce(sum(cost_usd), 0)::float8 AS cost_usd, (count(*) - count(cost_usd))::bigint AS turns_without_cost
+FROM session_usage
+WHERE agent_id = sqlc.arg(agent_id)::text AND at >= sqlc.arg(since)::timestamptz AND at < sqlc.arg(until)::timestamptz
+  AND (sqlc.narg(swarm_id)::text IS NULL OR swarm_id = sqlc.narg(swarm_id)::text)
+GROUP BY session_id ORDER BY last_seq DESC LIMIT 200;
+
+-- name: UsageBySwarm :many
+SELECT swarm_id::text AS swarm_id, max(seq)::bigint AS last_seq, count(*)::bigint AS turns,
+       coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,
+       coalesce(sum(cache_read_tokens), 0)::bigint AS cache_read_tokens, coalesce(sum(cache_write_tokens), 0)::bigint AS cache_write_tokens,
+       coalesce(sum(cost_usd), 0)::float8 AS cost_usd, (count(*) - count(cost_usd))::bigint AS turns_without_cost
+FROM session_usage
+WHERE agent_id = sqlc.arg(agent_id)::text AND swarm_id IS NOT NULL AND at >= sqlc.arg(since)::timestamptz AND at < sqlc.arg(until)::timestamptz
+  AND (sqlc.narg(swarm_id)::text IS NULL OR swarm_id = sqlc.narg(swarm_id)::text)
+GROUP BY swarm_id ORDER BY last_seq DESC LIMIT 200;

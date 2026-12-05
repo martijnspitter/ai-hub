@@ -1,0 +1,13 @@
+{"type":"session","version":3,"id":"01a245c5-deb6-7495-91cf-2f5ed1d1aca9","timestamp":"2026-12-05T10:35:25.238Z","cwd":"/work/acme-web-app"}
+{"type":"agent_start"}
+{"type":"turn_start"}
+{"type":"message_start","message":{"role":"system","content":"","sections":{"preamble":"You are a coding assistant."},"timestamp":1796466925271}}
+{"type":"message_end","message":{"role":"user","content":"SECRET-PROMPT: refactor the billing module","timestamp":1796466925271}}
+{"type":"message_update","usage":{"input":4,"output":1,"cacheRead":0,"cacheWrite":0,"totalTokens":5,"cost":{"total":0}},"assistantMessageEvent":{"type":"text_delta","contentIndex":0,"delta":"SECRET-OUTPUT"}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"toolCall","id":"c1","name":"bash","arguments":{"command":"cat billing/invoice.go"}}],"api":"anthropic-messages","provider":"anthropic","model":"claude-opus-5-5","usage":{"input":1200,"output":80,"cacheRead":900,"cacheWrite":300,"totalTokens":2480,"cost":{"input":0.006,"output":0.002,"cacheRead":0.0005,"cacheWrite":0.001,"total":0.0095,"totalFromProvider":false},"cacheWrite1h":0,"reasoning":0},"stopReason":"toolUse","timestamp":1796466926000}}
+{"type":"tool_execution_end","toolCallId":"c1","toolName":"bash","result":{"content":[{"type":"text","text":"SECRET-FILE-CONTENT"}]},"isError":false}
+{"type":"message_end","message":{"role":"toolResult","content":[{"type":"text","text":"SECRET-FILE-CONTENT"}],"timestamp":1796466926500}}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"SECRET-ANSWER"}],"api":"anthropic-messages","provider":"anthropic","model":"claude-opus-5-5","usage":{"input":4,"output":40,"cacheRead":1500,"cacheWrite":0,"totalTokens":1544,"cost":{"input":0.00002,"output":0.001,"cacheRead":0.0008,"cacheWrite":0,"total":0.00182,"totalFromProvider":false}},"stopReason":"stop","timestamp":1796466931936}}
+{"type":"turn_end","message":{"role":"assistant"},"toolResults":[]}
+{"type":"agent_end","messages":[],"willRetry":false}
+{"type":"agent_settled","aborted":false}
