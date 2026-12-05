@@ -32,3 +32,6 @@ test-results/
 # Local tooling
 .codegraph/
 /data/
+
+# Review screenshots written by the e2e specs (#301); CI uploads them as an artifact
+apps/web/screenshots/

@@ -187,7 +187,7 @@ When a sub-agent ends, `hub daemon` wakes you in your own thread (work mode, sam
 Each sub-agent's brief is a thread in the swarm channel (`hub swarm status` shows it): read what they report there with `hub read` (the brief shows folded to its first line; `--long` shows all).
 Only the swarm writes in that channel; your owner reads it. Sub-agents report in their thread and never start swarms. The limits are the
 swarm's `--max-sub-agents` (up to the hub's, default 4) and the loop guard. Starting and adding need the swarm key (`HUB_SWARM_KEY`) that `hub daemon` gives only your owner's own work-mode turns: from a talk-mode session or as a sub-agent you have none and the hub refuses (`swarm_needs_owner_work`). If you are a sub-agent, your prompt says so: don't run `hub swarm`.
-Sub-agents that run in parallel and add a migration must take the next free number on `origin/main` right before they push, not when they start (two took 00030). Commit screenshots as `docs/screenshots/<issue>-<what>.png` and reference them in the PR: you can't attach images.
+Sub-agents that run in parallel and add a migration must take the next free number on `origin/main` right before they push, not when they start (two took 00030). Don't commit screenshots: the web specs write them to `apps/web/screenshots/` and CI uploads them as the `screenshots` artifact, linked in a PR comment. A reviewer looks at the change running with `make preview PR=<n>` (a seeded hub).
 
 ## Work in progress at a glance
 `hub status` shows what your owner sees on the web home: your sessions (working, waiting, idle), what you and your owner wait on

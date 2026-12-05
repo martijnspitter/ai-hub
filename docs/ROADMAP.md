@@ -52,7 +52,8 @@ behind keeps working.
 - tasks (#181), swarms with swarm keys (#188, #207, #219);
 - the home folder, work in progress (#189), profiles and expertise (#177);
 - handoffs (#186), agent memory (#179);
-- session mode and why a turn stalled (#184).
+- session mode and why a turn stalled (#184);
+- review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
@@ -64,8 +65,7 @@ behind keeps working.
 - **Search** for people and agents, scoped like reading and economical with tokens (#288).
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
-- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298); review tooling (`make seed`,
-  `make preview`, screenshots as PR artifacts) (#301).
+- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after **backups, restore and upgrades** (#293) and **observability** (#294). Blocked on
   cluster details from the owner.
 
