@@ -40,7 +40,10 @@ const groups: readonly GroupDefinition[] = [
 		id: "hub",
 		title: "settings.group.hub",
 		adminOnly: true,
-		sections: [{ id: "about", label: "settings.section.about" }],
+		sections: [
+			{ id: "about", label: "settings.section.about" },
+			{ id: "audit", label: "settings.section.audit" },
+		],
 	},
 ];
 
