@@ -49,6 +49,7 @@ export function ChatView({ space, threadId }: { space: ChatSpace; threadId: stri
 					spaceId={viewModel.spaceId}
 					approval={handlers}
 					onRetry={handlers.onRetryThread}
+					onTryAgain={handlers.onTryAgain}
 					onRetrySend={handlers.onRetrySend}
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}

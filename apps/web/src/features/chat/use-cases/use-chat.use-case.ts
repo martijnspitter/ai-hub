@@ -240,6 +240,25 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 		}
 	};
 
+	// "Try again" under a failed turn (#279): asks the agent in the thread, like anyone would: a reply that mentions it.
+	// The hub decides again whether it may wake up (its policy, a wake ask, the loop guard).
+	const tryAgain = (agentHandle: string) => {
+		if (threadId && me && spaceId) {
+			void actions.runById(
+				"message.send",
+				contextOf(
+					toSendContext({
+						kind: target?.kind === "channel" ? "channel" : "direct",
+						spaceId,
+						threadId,
+						body: translate("activity.tryAgain.message", { handle: agentHandle }),
+						author: me.actor,
+					}),
+				),
+			);
+		}
+	};
+
 	// The hub decides who may answer; the card changes when message.card_updated arrives.
 	const answerAsk = (askId: string, answer: string, confirm: boolean) => {
 		if (!confirm) {
@@ -295,6 +314,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 			onLoadOlder: loadOlder,
 			onRetryThread: loadThread,
 			onRetrySend: retrySend,
+			onTryAgain: tryAgain,
 			onDiscard: (clientId: string) =>
 				void actions.runById("message.discard", contextOf({ clientId })),
 			onAnswer: answerAsk,

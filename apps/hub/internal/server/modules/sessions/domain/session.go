@@ -32,6 +32,9 @@ const (
 	// ReasonIdleTimeout: the session sat idle until nobody would resume it: the daemon past its FreshFor, or the
 	// hub's safety net after HUB_SESSION_IDLE_END.
 	ReasonIdleTimeout = "idle_timeout"
+	// ReasonTurnFailed: the runner's turn failed (#279), with state idle (a resumed session) or ended. The thread's
+	// readers are told the agent couldn't finish.
+	ReasonTurnFailed = "turn_failed"
 )
 
 // States of a session. ended is final.
@@ -204,7 +207,7 @@ var (
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a session's repo must be a normalised git remote (host/owner/name)",
 		"Send e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
 	errInvalidReason = kernel.Invalid("invalid_end_reason", "unknown end reason, or one given for a session that doesn't end",
-		"Leave reason out, or send idle_timeout together with state ended.")
+		"Leave reason out, send turn_failed, or send idle_timeout together with state ended.")
 	errInvalidState = kernel.Invalid("invalid_thread_session_state", "this state can't be reported here",
 		"Holding reports starting, working, waiting or idle; releasing leaves idle or ended.")
 	errInvalidHold = kernel.Invalid("invalid_hold_seconds", fmt.Sprintf("a hold lasts %s to %s", MinHold, MaxHold),
@@ -360,7 +363,7 @@ func Hold(s Session, holder, state, note string, hold time.Duration, now time.Ti
 }
 
 // Release ends holder's hold and leaves the session in state (idle or ended), with the reason it ended on its own
-// (empty, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
+// (empty, ReasonTurnFailed, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
 func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.Event, error) {
 	if !s.Exists {
 		return nil, ErrNotFound
@@ -368,7 +371,7 @@ func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.E
 	if !slices.Contains(ReleasedStates, state) {
 		return nil, errInvalidState
 	}
-	if reason != "" && (reason != ReasonIdleTimeout || state != StateEnded) {
+	if reason != "" && reason != ReasonTurnFailed && (reason != ReasonIdleTimeout || state != StateEnded) {
 		return nil, errInvalidReason
 	}
 	if s.State == StateEnded {
