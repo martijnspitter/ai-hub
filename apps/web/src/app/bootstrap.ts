@@ -15,6 +15,7 @@ import {
 	SidebarPrefsAdapterToken,
 } from "@/core/adapters/sidebar-prefs.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import { createWindowAdapter } from "@/core/adapters/window.adapter";
 import { ChangePickerCommand, changePickerHandler } from "@/core/commands/change-picker.command";
 import {
 	ChangeSelectionCommand,
@@ -24,6 +25,7 @@ import { CommandBus, CommandBusToken, type Middleware } from "@/core/commands/co
 import { CopyTextCommand, createCopyTextHandler } from "@/core/commands/copy-text.command";
 import { EndViewScopeCommand, endViewScopeHandler } from "@/core/commands/end-view-scope.command";
 import { createNavigateHandler, NavigateCommand } from "@/core/commands/navigate.command";
+import { createOpenLinkHandler, OpenLinkCommand } from "@/core/commands/open-link.command";
 import {
 	PublishActionContextCommand,
 	publishActionContextHandler,
@@ -77,6 +79,7 @@ import { registerSettingsFeature, settingsActions } from "@/features/settings";
 import {
 	appActions,
 	clipboardActions,
+	linkActions,
 	listActions,
 	navigationActions,
 	sidebarActions,
@@ -105,6 +108,7 @@ export function bootstrapApp() {
 		...navigationActions,
 		...sidebarActions,
 		...clipboardActions,
+		...linkActions,
 		...channelActions,
 		...messageActions,
 		...handoffActions,
@@ -193,6 +197,7 @@ export function bootstrapApp() {
 			createToggleSectionHandler(container.resolve(SidebarPrefsAdapterToken)),
 		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
+		.register(OpenLinkCommand, createOpenLinkHandler(createWindowAdapter()))
 		.register(ReloadAppCommand, createReloadAppHandler(createReloadAdapter()))
 		.register(
 			NavigateCommand,

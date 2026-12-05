@@ -12,6 +12,7 @@ export function markdownLabels(): MarkdownLabels {
 		diagramFailed: (reason) => translate("markdown.diagramFailed", { reason }),
 		chartFailed: translate("markdown.chartFailed"),
 		chartRefused: translate("markdown.chartRefused"),
+		commentOn: (label) => `${label} (${translate("markdown.reference.comment")})`,
 		copyCode: translate("markdown.code.copy"),
 		codeCopied: translate("markdown.code.copied"),
 		plainText: translate("markdown.code.plainText"),

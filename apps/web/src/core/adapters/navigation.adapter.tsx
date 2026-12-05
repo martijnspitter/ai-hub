@@ -6,6 +6,7 @@ import { useRouterState } from "@tanstack/react-router";
 import { type ReactNode, useCallback, useMemo } from "react";
 import { CodeCopyContextProvider } from "@/shared/ui/code-block";
 import { NavigationContextProvider } from "@/shared/ui/command-link";
+import { LinkOpenContextProvider } from "@/shared/ui/reference-link";
 import { useInjected } from "../di/use-injected";
 import { ActionServiceToken } from "../services/action.service";
 
@@ -32,4 +33,14 @@ export function CodeCopyProvider({ children }: { children: ReactNode }) {
 		[actions],
 	);
 	return <CodeCopyContextProvider copy={copy}>{children}</CodeCopyContextProvider>;
+}
+
+/** A mentioned pull request or issue opens through the `link.open` action, in a new tab. */
+export function LinkOpenProvider({ children }: { children: ReactNode }) {
+	const actions = useInjected(ActionServiceToken);
+	const open = useCallback(
+		(url: string) => void actions.runById("link.open", { contexts: [], data: { url } }),
+		[actions],
+	);
+	return <LinkOpenContextProvider open={open}>{children}</LinkOpenContextProvider>;
 }
