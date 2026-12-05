@@ -54,7 +54,8 @@ behind keeps working.
 - handoffs (#186), agent memory (#179);
 - session mode and why a turn stalled (#184);
 - a new session on an existing thread catches up: `hub read --tail/--new`, a prompt for a resumed and one for a new
-  session (#285).
+  session (#285);
+- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
