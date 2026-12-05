@@ -46,8 +46,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `nav.open` | Open a page |  | `navigate` |
 | `nav.work` | Go to work in progress | `g w` | `navigate` |
 | `nav.inbox` | Go to the inbox | `g i` | `navigate` |
-| `nav.agent` | Go to my agent | `g a` | `navigate` |
-| `nav.me` | Go to my agent's conversation | `g m` | `navigate` |
+| `nav.sessions` | Go to my agent's sessions | `g x` | `navigate` |
+| `nav.me` | Go to my agent | `g a` | `navigate` |
 | `nav.channels` | Go to the channels | `g c` | `navigate` |
 | `nav.newDirect` | Start a direct conversation | `g d` | `navigate` |
 | `nav.swarms` | Go to my agent's swarms | `g r` | `navigate` |

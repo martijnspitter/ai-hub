@@ -149,7 +149,7 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 			subtitle = conversation ? participantHandles(conversation, actors) : "";
 			break;
 		case "self":
-			title = me?.agent.display_name ?? "";
+			title = translate("nav.me");
 			subtitle = translate("chat.self.description");
 	}
 
@@ -307,7 +307,9 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 				.map((message) =>
 					toPendingMessageViewModel(message, cardContext.meId),
 				) as readonly PendingMessageViewModel[],
-			composerLabel: translate("chat.composer.label", { name: title }),
+			composerLabel: translate("chat.composer.label", {
+				name: space.kind === "self" ? (me?.agent.display_name ?? title) : title,
+			}),
 			thread: openThread,
 		},
 		handlers: {

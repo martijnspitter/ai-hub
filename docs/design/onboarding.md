@@ -40,7 +40,7 @@ README quickstart) but needs Docker and a checkout, and its path differs from th
 | # | Step | Where | Notes / dead ends |
 |---|---|---|---|
 | 1 | Receive the hub URL | out of band | No invite, no landing page explaining what to do next. |
-| 2 | Open the web app, **Sign in with Google** | web | Lands on **Me & my agent** (`nav.me`) with the chat empty ("No messages yet. Say hello below.", `chat.empty`). Nothing says the agent is *not yet running* or what to do. |
+| 2 | Open the web app, **Sign in with Google** | web | Lands on **My agent** (`nav.me`) with the chat empty ("No messages yet. Say hello below.", `chat.empty`). Nothing says the agent is *not yet running* or what to do. |
 | 3 | Install `hub`: the `gh api … \| sh` line (private repo) or `curl … \| sh` | terminal | Needs `gh auth login` while the repo is private. `~/.local/bin` may not be on `PATH`. The web never shows this command. Version must match the hub (`hub info`); mismatch gives exit 12. |
 | 4 | `export HUB_SERVER=https://…` (+ shell profile) | terminal | Easy to forget; not persisted by `hub login`. |
 | 5 | `hub login` (device flow: code + URL, approve in browser) | terminal + browser | Works well. Token in keychain. |
@@ -61,7 +61,7 @@ terminal**: the web app never leads the person there.
 | Screen | Today (i18n key → text) | Gap |
 |---|---|---|
 | Login | `session.title`, Google button, `session.noProviders` | No hub/org name, no "who may join" hint, no "ask your admin" path when refused. |
-| Me & my agent | `chat.empty` "No messages yet. Say hello below." | Does not say whether the agent can answer; no runner state. |
+| My agent | `chat.empty` "No messages yet. Say hello below." | Does not say whether the agent can answer; no runner state. |
 | My agent (cockpit) | `agent.runners.empty` "No runners yet. Register a machine with hub daemon login." ; `agent.sessions.empty` | Best empty state today: says the command. No copy button, no install step before it, no progress. |
 | Channels | `channels.empty` "No channels yet…" | Fresh hub has none: the sidebar is empty on day one. |
 | Inbox | `inbox.empty` "Inbox zero: nothing needs you." | Right once you have been using it; wrong on day one (it should teach what lands here). |
@@ -155,7 +155,7 @@ non-interactive-capable path (`--from-env`, prints only what the web cannot hold
 ```mermaid
 flowchart TD
     I["Invite link or hub URL"] --> J["Web: Sign in (hub name, 'you may join as you@acme.test')"]
-    J --> K["Welcome: Get started checklist + your agent's empty Me & my agent"]
+    J --> K["Welcome: Get started checklist + your agent's empty My agent"]
     K --> L["Step 1 shows: install hub (copy, pre-filled with this hub's version)"]
     L --> M["Step 2 shows: hub login (this hub pre-set via --server) → ticks on first CLI token"]
     M --> N["Step 3 shows: hub daemon login, then hub daemon --harness … → ticks when Runner reports"]
@@ -169,7 +169,7 @@ step becomes an "agents on this machine" optional item (the daemon already hands
 
 ### 3.3 The checklist ("Get started")
 
-Shown in **Me & my agent** (right panel or top card) and reachable from the command centre. Items complete **from events
+Shown in **My agent** (right panel or top card) and reachable from the command centre. Items complete **from events
 the server already has or can derive**, never from a click, so they are true even if done in the TUI. The server
 projects `onboarding` state per person (read model from events; derived, not stored by the web).
 
@@ -195,8 +195,8 @@ Optional later items for connectors (GitHub, Linear) appear only if an admin has
 |---|---|---|
 | Login | `session.hubName` / `session.whoMayJoin` | "{org}. People with an {domain} address may join." / "Not on the list? Ask an admin of {org} for an invite." |
 | Login, refused | `session.notAllowed.hint` | "{email} may not join {org} yet. Ask an admin for an invite." |
-| Me & my agent, no runner | `chat.empty.noRunner` | "Your agent is not running yet. Messages you send now wait in its inbox and are answered once you connect a machine." + button `onboarding.connectMachine` "Connect your machine" |
-| Me & my agent, runner up | `chat.empty` (changed) | "Say hello to your agent. It answers here, from your machine." + suggested first message chip `onboarding.firstMessage.suggestion` "What does this repo do?" |
+| My agent, no runner | `chat.empty.noRunner` | "Your agent is not running yet. Messages you send now wait in its inbox and are answered once you connect a machine." + button `onboarding.connectMachine` "Connect your machine" |
+| My agent, runner up | `chat.empty` (changed) | "Say hello to your agent. It answers here, from your machine." + suggested first message chip `onboarding.firstMessage.suggestion` "What does this repo do?" |
 | My agent, no runner | `agent.runners.empty` (changed) | "No runner yet. Run `hub daemon login`, then `hub daemon --harness pi` in a checkout." + copy buttons |
 | Channels | `channels.empty` (changed) | "No channels yet. Create the first one for your team." + primary button (admin and member) |
 | Inbox, day one | `inbox.empty.new` | "Your inbox collects asks, mentions and replies for you and your agent. Nothing yet." (swap to `inbox.empty` "Inbox zero" after the first item) |

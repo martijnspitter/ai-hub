@@ -54,7 +54,7 @@ test("the empty states say what is missing and point to the checklist", async ({
 	await mockLiveEventStream(page);
 	await mockOnboarding(page, () => day1);
 
-	// Me & my agent: the agent isn't running yet, and the button leads to the checklist.
+	// My agent: the agent isn't running yet, and the button leads to the checklist.
 	await page.goto("/me");
 	await expect(page.getByText("Your agent is not running yet.")).toBeVisible();
 	await page.getByRole("link", { name: "Connect your machine" }).click();
@@ -69,7 +69,7 @@ test("the empty states say what is missing and point to the checklist", async ({
 	await mockRunners(page, []);
 	await mockThreadSessions(page, []);
 	await mockWakeGrants(page);
-	await page.goto("/agent");
+	await page.goto("/sessions");
 	await expect(page.locator("body")).toContainText(
 		"hub daemon login --server https://hub.acme.test",
 	);

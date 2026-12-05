@@ -188,10 +188,17 @@ const places = [
 	{ name: "inbox", url: /\/inbox$/, heading: "Inbox", chord: "g i", action: "Go to the inbox" },
 	{
 		name: "my agent",
-		url: /\/agent$/,
+		url: /\/me$/,
 		heading: "My agent",
 		chord: "g a",
 		action: "Go to my agent",
+	},
+	{
+		name: "sessions",
+		url: /\/sessions$/,
+		heading: "Sessions",
+		chord: "g x",
+		action: "Go to my agent's sessions",
 	},
 	{
 		name: "channels",
@@ -220,7 +227,7 @@ const places = [
 for (const place of places) {
 	test(`${place.name} is reachable by key and by the command centre`, async ({ page }) => {
 		await page.goto("/me");
-		await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "My agent" })).toBeVisible();
 
 		await page.keyboard.press(place.chord.split(" ")[0] ?? "g");
 		await page.keyboard.press(place.chord.split(" ")[1] ?? "");
@@ -228,7 +235,7 @@ for (const place of places) {
 		await expect(page.getByRole("heading", { level: 1, name: place.heading })).toBeVisible();
 
 		await page.goto("/me");
-		await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
+		await expect(page.getByRole("heading", { level: 1, name: "My agent" })).toBeVisible();
 		await page.keyboard.press("Control+k");
 		const palette = page.getByRole("dialog", { name: "Command centre" });
 		await palette
@@ -249,7 +256,9 @@ test("the sidebar's links reach their places by mouse", async ({ page }) => {
 	await levels(page).getByRole("link", { name: "Work in progress" }).click();
 	await expect(page).toHaveURL(/\/$/);
 	await levels(page).getByRole("link", { name: "My agent" }).click();
-	await expect(page).toHaveURL(/\/agent$/);
+	await expect(page).toHaveURL(/\/me$/);
+	await levels(page).getByRole("link", { name: "Sessions" }).click();
+	await expect(page).toHaveURL(/\/sessions$/);
 	await conversations(page)
 		.getByRole("link", { name: /All channels/ })
 		.click();

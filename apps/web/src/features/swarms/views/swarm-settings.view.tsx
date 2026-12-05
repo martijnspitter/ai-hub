@@ -15,7 +15,7 @@ export function SwarmSettingsView({ embedded = false }: { embedded?: boolean }) 
 				<p className="text-ink-muted text-sm">{translate("swarms.settings.description")}</p>
 			) : (
 				<header className="flex flex-col gap-1">
-					<CommandLink href={paths.agent} className="text-accent-strong text-sm hover:underline">
+					<CommandLink href={paths.sessions} className="text-accent-strong text-sm hover:underline">
 						{translate("swarms.settings.back")}
 					</CommandLink>
 					<h1 className="font-semibold text-2xl">{translate("swarms.settings.title")}</h1>

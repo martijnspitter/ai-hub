@@ -128,7 +128,7 @@ test("the cockpit shows why a work session waits, and clears it when the session
 	await mockThreadSessions(page, [waiting]);
 	await mockWakeGrants(page);
 
-	await page.goto("/agent");
+	await page.goto("/sessions");
 	const sessions = page.getByRole("list", { name: "Sessions" });
 	await expect(sessions).toContainText("claude-code · work mode");
 	await expect(sessions.getByTestId("session-note")).toContainText("denied these commands");
