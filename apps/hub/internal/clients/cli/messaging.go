@@ -346,7 +346,8 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 }
 
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var limit, tail int
+	var limit, tail, contextN int
+	var around string
 	var after string
 	var long, markRead, onlyNew bool
 	cmd := &cobra.Command{
@@ -369,6 +370,15 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if (tail != 0 || onlyNew) && !strings.HasPrefix(ref, "msg_") {
 				return &exitError{code: ExitUsage, msg: "--tail and --new are for a thread", hint: "pass a thread id (msg_…)"}
 			}
+			if (around != "" || cmd.Flags().Changed("context")) && !strings.HasPrefix(ref, "msg_") {
+				return &exitError{code: ExitUsage, msg: "--around and --context are for a thread", hint: "pass a thread id (msg_…), with the message id from hub search"}
+			}
+			if cmd.Flags().Changed("context") && around == "" {
+				return &exitError{code: ExitUsage, msg: "--context goes with --around", hint: "hub read <thread> --around <message> --context 3"}
+			}
+			if contextN < 0 || contextN > 50 {
+				return &exitError{code: ExitUsage, msg: "--context takes 0 to 50", hint: "page with --after for more"}
+			}
 			if tail < 0 || tail > 200 {
 				return &exitError{code: ExitUsage, msg: "--tail takes 1 to 200", hint: "page back with --after for more"}
 			}
@@ -387,6 +397,9 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 				params := &client.GetThreadParams{After: afterP, Limit: &limit}
 				if tail > 0 {
 					params.Tail = &tail
+				}
+				if around != "" {
+					params.Around, params.Context = &around, &contextN
 				}
 				if onlyNew {
 					since := client.GetThreadParamsSinceMe
@@ -448,6 +461,8 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
 	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
 	cmd.Flags().IntVar(&tail, "tail", 0, "thread: the root and the last n replies, with how many were skipped and how to read them (catching up)")
+	cmd.Flags().StringVar(&around, "around", "", "thread: the root and the messages around this one (a hub search hit's message id), not the whole thread")
+	cmd.Flags().IntVar(&contextN, "context", 3, "with --around: how many messages to show before and after it")
 	cmd.Flags().BoolVar(&onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
 	cmd.Flags().BoolVar(&markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
 	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")

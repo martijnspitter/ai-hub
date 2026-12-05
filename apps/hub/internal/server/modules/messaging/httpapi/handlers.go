@@ -154,6 +154,12 @@ func (h *Messaging) GetThread(ctx context.Context, req api.GetThreadRequestObjec
 		rd.Tail = *req.Params.Tail
 	}
 	rd.SinceMe = req.Params.Since != nil && *req.Params.Since == api.GetThreadParamsSinceMe
+	if req.Params.Around != nil {
+		rd.Around, rd.Context = *req.Params.Around, 3
+		if req.Params.Context != nil {
+			rd.Context = *req.Params.Context
+		}
+	}
 	p, err := h.svc.ReadThread(ctx, a, req.ThreadId, rd)
 	if err != nil {
 		return nil, err
@@ -168,6 +174,38 @@ func (h *Messaging) GetThread(ctx context.Context, req api.GetThreadRequestObjec
 	if p.Skipped > 0 {
 		out.Skipped = &p.Skipped
 		out.SkippedAfter = &p.SkippedAfter
+	}
+	return out, nil
+}
+
+// Search implements search.
+func (h *Messaging) Search(ctx context.Context, req api.SearchRequestObject) (api.SearchResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	limit := 0
+	if req.Params.Limit != nil {
+		limit = *req.Params.Limit
+	}
+	page, err := h.svc.Search(ctx, a, req.Params.Q, str(req.Params.After), limit)
+	if err != nil {
+		return nil, err
+	}
+	out := api.Search200JSONResponse{Data: make([]api.SearchHit, len(page.Hits))}
+	for i, hit := range page.Hits {
+		out.Data[i] = api.SearchHit{
+			ThreadId: hit.ThreadID, Title: hit.Title, State: hit.State, LastActivityAt: hit.LastActivityAt,
+			ReplyCount: hit.ReplyCount, MatchCount: hit.MatchCount, MessageId: hit.MessageID, Snippet: hit.Snippet,
+		}
+		out.Data[i].Space.Id, out.Data[i].Space.Kind = hit.SpaceID, hit.SpaceKind
+		if hit.SpaceName != "" {
+			name := hit.SpaceName
+			out.Data[i].Space.Name = &name
+		}
+	}
+	if page.Next != "" {
+		out.NextCursor = &page.Next
 	}
 	return out, nil
 }

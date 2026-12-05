@@ -51,6 +51,9 @@ var sessionTargets = map[string]sessionTarget{
 	"GetMessage":                    {accessRead, func(r any) string { return r.(api.GetMessageRequestObject).MessageId }},
 	"GetDirectConversation":         {accessRead, func(r any) string { return r.(api.GetDirectConversationRequestObject).ConversationId }},
 	"ListDirectConversationThreads": {accessRead, func(r any) string { return r.(api.ListDirectConversationThreadsRequestObject).ConversationId }},
+	// Search filters inside its query with the same intersection (messaging.Service.Search): the token's own threads,
+	// and for a `thread` token what the agent and the trigger can both see.
+	"Search": {},
 	// Writes: the token's own threads only.
 	"ReplyToThread":  {accessWrite, func(r any) string { return r.(api.ReplyToThreadRequestObject).ThreadId }},
 	"MarkThreadRead": {accessWrite, func(r any) string { return r.(api.MarkThreadReadRequestObject).ThreadId }},

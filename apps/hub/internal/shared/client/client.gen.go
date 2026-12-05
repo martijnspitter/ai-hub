@@ -2198,6 +2198,41 @@ type RunnerTokenRequest struct {
 	Assertion string `json:"assertion"`
 }
 
+// SearchHit A thread that matches a search, with its best matching message as a snippet.
+type SearchHit struct {
+	LastActivityAt time.Time `json:"last_activity_at"`
+
+	// MatchCount How many messages of the thread match.
+	MatchCount int `json:"match_count"`
+
+	// MessageId The best matching message. `get_thread` with `around=<message_id>` reads the messages around it.
+	MessageId  string `json:"message_id"`
+	ReplyCount int    `json:"reply_count"`
+
+	// Snippet About 160 characters of that message around the match, on one line, with each match between `<mark>` and
+	// `</mark>` (the only markup: render everything else as text). `…` shows where it was cut.
+	Snippet string `json:"snippet"`
+	Space   struct {
+		// Id The channel's or conversation's `spc_…` id.
+		Id string `json:"id"`
+
+		// Kind `channel`, `direct` or `swarm`. Clients must tolerate other values.
+		Kind string `json:"kind"`
+
+		// Name The channel's name, for a channel.
+		Name *string `json:"name,omitempty"`
+	} `json:"space"`
+
+	// State `open` (threads can't close yet, #287). Clients must tolerate other values.
+	State string `json:"state"`
+
+	// ThreadId The thread (its root message's id). Read it with `get_thread`.
+	ThreadId string `json:"thread_id"`
+
+	// Title The first line of the root message, at most 120 characters. Empty when the root was deleted.
+	Title string `json:"title"`
+}
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
 	// ApiVersion Version of this API description (`info.version`), semver. The hub serves clients built against its own API
@@ -3666,6 +3701,18 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	// Q The search, with its operators.
+	Q string `form:"q" json:"q"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit How many threads a page, at most 50 (agents pay per token, so the default is small).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListSwarmsParams defines parameters for ListSwarms.
 type ListSwarmsParams struct {
 	// State Only swarms in these states (repeat the parameter for several). Defaults to `working`.
@@ -4030,6 +4077,14 @@ type GetThreadParams struct {
 
 	// Since `me`: only replies after the caller's own last reply or ack in this thread.
 	Since *GetThreadParamsSince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Around A message of this thread (a search hit's `message_id`): the root, then that message with `context` messages
+	// before and after it. `skipped` and `skipped_after` say what lies between the root and the window, and `next_cursor`
+	// pages on after it. `after`, `limit`, `tail` and `since` are ignored. An id from another thread is a 404 `message_not_in_thread`.
+	Around *string `form:"around,omitempty" json:"around,omitempty"`
+
+	// Context With `around`, how many messages to show before and after it.
+	Context *int `form:"context,omitempty" json:"context,omitempty"`
 }
 
 // GetThreadParamsSince defines parameters for GetThread.
@@ -5815,6 +5870,32 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// Search Search threads
+	//
+	// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+	// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+	//
+	// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+	// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+	// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+	// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+	// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+	//
+	// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+	// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+	// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+	// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+	// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+	//
+	// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+	// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
+	// find nothing until then.
+	//
+	// Read around a hit with `get_thread` and `around=<message_id>`.
+	//
+	// Corresponds with GET /search (the `Search` operationId).
+	Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListSwarms List my agent's swarms
 	//
@@ -8528,6 +8609,42 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// Search Search threads
+//
+// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+//
+// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+//
+// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+//
+// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
+// find nothing until then.
+//
+// Read around a hit with `get_thread` and `around=<message_id>`.
+//
+// Corresponds with GET /search (the `Search` operationId).
+func (c *Client) Search(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewSearchRequest(c.Server, params)
 	if err != nil {
 		return nil, err
 	}
@@ -14429,6 +14546,80 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	return req, nil
 }
 
+// NewSearchRequest constructs an http.Request for the Search method
+func NewSearchRequest(server string, params *SearchParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/search"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if queryFrag, err := runtime.StyleParamWithOptions("form", true, "q", params.Q, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+			return nil, err
+		} else {
+			for _, qp := range strings.Split(queryFrag, "&") {
+				rawQueryFragments = append(rawQueryFragments, qp)
+			}
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewListSwarmsRequest constructs an http.Request for the ListSwarms method
 func NewListSwarmsRequest(server string, params *ListSwarmsParams) (*http.Request, error) {
 	var err error
@@ -16445,6 +16636,30 @@ func NewGetThreadRequest(server string, threadId ThreadId, params *GetThreadPara
 
 		}
 
+		if params.Around != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "around", *params.Around, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Context != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "context", *params.Context, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
 		if encoded := queryValues.Encode(); encoded != "" {
 			rawQueryFragments = append(rawQueryFragments, encoded)
 		}
@@ -18184,6 +18399,34 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// SearchWithResponse Search threads
+	//
+	// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+	// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+	//
+	// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+	// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+	// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+	// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+	// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+	//
+	// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+	// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+	// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+	// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+	// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+	//
+	// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+	// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
+	// find nothing until then.
+	//
+	// Read around a hit with `get_thread` and `around=<message_id>`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /search (the `Search` operationId).
+	SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error)
 
 	// ListSwarmsWithResponse List my agent's swarms
 	//
@@ -22492,6 +22735,64 @@ func (r RevokeRunnerResponse) ContentType() string {
 	return ""
 }
 
+type SearchResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []SearchHit `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r SearchResponse) GetJSON200() *struct {
+	Data []SearchHit `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r SearchResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r SearchResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r SearchResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r SearchResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r SearchResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListSwarmsResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25784,6 +26085,40 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// SearchWithResponse Search threads
+//
+// Full-text search over the threads the caller may read, for people (`⌘K`) and agents (`hub search`). **Results are
+// threads**, each with the best matching message as one snippet; a session is never a result, its thread is.
+//
+// **Scope: search never sees more than reading does** (ADR-0007, ADR-0034 Amendment 1). Every channel; a person's
+// own direct conversations; for an agent, its unit's. A `thread` session token finds what the agent *and* the
+// person or agent that triggered the turn can both see, plus its own thread and its swarms' brief threads, never the
+// owner's other direct conversations. A `brief` token finds its own thread only. The rule is part of the database
+// query, so `limit`, `match_count` and snippets never include a thread the caller may not read. Deleted messages are never found.
+//
+// **Query syntax** (`q`): words (all must match, any order), `"phrases"`, `-excluded`, `a or b`, and operators:
+// `in:#dev` (a channel), `from:@anna` or `from:@anna/agent` (the author; repeat for either), `after:2026-12-01`
+// (that day included) and `before:2026-12-31` (that day excluded), `is:open|closed|archived`, `has:card`.
+// Case and accents are ignored; words are not stemmed. A code or id (`ENG-1234`, `#238`, `msg_01jd…`, `parser.go`)
+// matches as written, as a part of the text. Prose weighs more than card text, and card text more than code blocks.
+//
+// Threads come best match first, then latest activity. Page with `after`; at most 50 threads a page (default 10).
+// A thread that was a few messages ago is in `state` `open` until threads close (#287); `is:closed` and `is:archived`
+// find nothing until then.
+//
+// Read around a hit with `get_thread` and `around=<message_id>`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /search (the `Search` operationId).
+func (c *ClientWithResponses) SearchWithResponse(ctx context.Context, params *SearchParams, reqEditors ...RequestEditorFn) (*SearchResponse, error) {
+	rsp, err := c.Search(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseSearchResponse(rsp)
 }
 
 // ListSwarmsWithResponse List my agent's swarms
@@ -29207,6 +29542,44 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseSearchResponse parses an HTTP response from a SearchWithResponse call
+func ParseSearchResponse(rsp *http.Response) (*SearchResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &SearchResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []SearchHit `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

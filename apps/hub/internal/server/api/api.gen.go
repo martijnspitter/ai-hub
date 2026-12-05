@@ -2200,6 +2200,41 @@ type RunnerTokenRequest struct {
 	Assertion string `json:"assertion"`
 }
 
+// SearchHit A thread that matches a search, with its best matching message as a snippet.
+type SearchHit struct {
+	LastActivityAt time.Time `json:"last_activity_at"`
+
+	// MatchCount How many messages of the thread match.
+	MatchCount int `json:"match_count"`
+
+	// MessageId The best matching message. `get_thread` with `around=<message_id>` reads the messages around it.
+	MessageId  string `json:"message_id"`
+	ReplyCount int    `json:"reply_count"`
+
+	// Snippet About 160 characters of that message around the match, on one line, with each match between `<mark>` and
+	// `</mark>` (the only markup: render everything else as text). `…` shows where it was cut.
+	Snippet string `json:"snippet"`
+	Space   struct {
+		// Id The channel's or conversation's `spc_…` id.
+		Id string `json:"id"`
+
+		// Kind `channel`, `direct` or `swarm`. Clients must tolerate other values.
+		Kind string `json:"kind"`
+
+		// Name The channel's name, for a channel.
+		Name *string `json:"name,omitempty"`
+	} `json:"space"`
+
+	// State `open` (threads can't close yet, #287). Clients must tolerate other values.
+	State string `json:"state"`
+
+	// ThreadId The thread (its root message's id). Read it with `get_thread`.
+	ThreadId string `json:"thread_id"`
+
+	// Title The first line of the root message, at most 120 characters. Empty when the root was deleted.
+	Title string `json:"title"`
+}
+
 // ServerInfo defines model for ServerInfo.
 type ServerInfo struct {
 	// ApiVersion Version of this API description (`info.version`), semver. The hub serves clients built against its own API
@@ -3668,6 +3703,18 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// SearchParams defines parameters for Search.
+type SearchParams struct {
+	// Q The search, with its operators.
+	Q string `form:"q" json:"q"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit How many threads a page, at most 50 (agents pay per token, so the default is small).
+	Limit *int `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // ListSwarmsParams defines parameters for ListSwarms.
 type ListSwarmsParams struct {
 	// State Only swarms in these states (repeat the parameter for several). Defaults to `working`.
@@ -4032,6 +4079,14 @@ type GetThreadParams struct {
 
 	// Since `me`: only replies after the caller's own last reply or ack in this thread.
 	Since *GetThreadParamsSince `form:"since,omitempty" json:"since,omitempty"`
+
+	// Around A message of this thread (a search hit's `message_id`): the root, then that message with `context` messages
+	// before and after it. `skipped` and `skipped_after` say what lies between the root and the window, and `next_cursor`
+	// pages on after it. `after`, `limit`, `tail` and `since` are ignored. An id from another thread is a 404 `message_not_in_thread`.
+	Around *string `form:"around,omitempty" json:"around,omitempty"`
+
+	// Context With `around`, how many messages to show before and after it.
+	Context *int `form:"context,omitempty" json:"context,omitempty"`
 }
 
 // GetThreadParamsSince defines parameters for GetThread.
@@ -4796,6 +4851,9 @@ type ServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
+	// Search Search threads
+	// (GET /search)
+	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
 	// ListSwarms List my agent's swarms
 	// (GET /swarms)
 	ListSwarms(w http.ResponseWriter, r *http.Request, params ListSwarmsParams)
@@ -9869,6 +9927,65 @@ func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// Search operation middleware
+func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SearchParams
+
+	// ------------- Required query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, true, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.Search(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListSwarms operation middleware
 func (siw *ServerInterfaceWrapper) ListSwarms(w http.ResponseWriter, r *http.Request) {
 
@@ -12187,6 +12304,32 @@ func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "around" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "around", r.URL.Query(), &params.Around, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "around"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "around", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "context" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "context", r.URL.Query(), &params.Context, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "context"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "context", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetThread(w, r, threadId, params)
 	}))
@@ -12794,6 +12937,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/leave", wrapper.LeaveChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}/threads", wrapper.ListThreads)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/messages", wrapper.PostMessage)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/read", wrapper.MarkThreadRead)
@@ -16025,6 +16169,50 @@ func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevok
 	return err
 }
 
+type SearchRequestObject struct {
+	Params SearchParams
+}
+
+type SearchResponseObject interface {
+	VisitSearchResponse(w http.ResponseWriter) error
+}
+
+type Search200JSONResponse struct {
+	Data []SearchHit `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+}
+
+func (response Search200JSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SearchdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SearchdefaultApplicationProblemPlusJSONResponse) VisitSearchResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListSwarmsRequestObject struct {
 	Params ListSwarmsParams
 }
@@ -17422,6 +17610,9 @@ type StrictServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
+	// Search Search threads
+	// (GET /search)
+	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
 	// ListSwarms List my agent's swarms
 	// (GET /swarms)
 	ListSwarms(ctx context.Context, request ListSwarmsRequestObject) (ListSwarmsResponseObject, error)
@@ -19690,6 +19881,32 @@ func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeRunnerResponseObject); ok {
 		if err := validResponse.VisitRevokeRunnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// Search operation middleware
+func (sh *strictHandler) Search(w http.ResponseWriter, r *http.Request, params SearchParams) {
+	var request SearchRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.Search(ctx, request.(SearchRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "Search")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SearchResponseObject); ok {
+		if err := validResponse.VisitSearchResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

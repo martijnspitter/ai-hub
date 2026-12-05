@@ -146,6 +146,8 @@ const (
 	orgScope = "org"
 )
 
+var errMessageNotInThread = kernel.NotFound("message_not_in_thread", "that message is not in this thread", "Read around a message of the thread: take message_id from a search hit, or a message id from the thread itself.")
+
 var errInvalidCursor = kernel.Invalid("invalid_cursor", "the cursor is not valid", "Pass next_cursor from the previous page unchanged.")
 
 // resolveChannel finds a channel by id (spc_…) or name.
@@ -545,8 +547,10 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 type ThreadRead struct {
 	After   string
 	Limit   int
-	Tail    int  // the root and the last Tail replies (#285)
-	SinceMe bool // only replies after the actor's own last reply or acknowledgement (#285)
+	Tail    int    // the root and the last Tail replies (#285)
+	SinceMe bool   // only replies after the actor's own last reply or acknowledgement (#285)
+	Around  string // a message of the thread: the root and a window of Context messages around it (#288); the other options are ignored
+	Context int
 }
 
 // ThreadPage is a read thread: its messages, the cursor of the next page, and for a tail or since read how many
@@ -600,6 +604,15 @@ func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd T
 		}
 		participants = v.Participants
 	}
+	var around store.Message
+	if rd.Around != "" {
+		if around, err = s.q.MessageByID(ctx, rd.Around); errors.Is(err, pgx.ErrNoRows) || (err == nil && around.ThreadID != m.ThreadID) {
+			return ThreadPage{}, errMessageNotInThread
+		} else if err != nil {
+			return ThreadPage{}, err
+		}
+		rd.After, rd.Tail, rd.SinceMe = "", 0, false
+	}
 	var afterSeq int64
 	if rd.After != "" {
 		if afterSeq, err = strconv.ParseInt(rd.After, 10, 64); err != nil {
@@ -620,6 +633,45 @@ func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd T
 	page := ThreadPage{}
 	var rows []store.Message
 	switch {
+	case rd.Around != "":
+		// The root, then the window: Context replies before the message, the message, Context replies after it. What lies
+		// between the root and the window is `skipped`, read with the cursor after the root; the cursor of the next page
+		// starts after the window.
+		before, err := s.q.RepliesInThreadBefore(ctx, store.RepliesInThreadBeforeParams{ThreadID: m.ThreadID, BeforeSeq: around.Seq, MaxRows: int32(rd.Context)})
+		if err != nil {
+			return ThreadPage{}, err
+		}
+		slices.Reverse(before)
+		after, err := s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: m.ThreadID, AfterSeq: around.Seq, MaxRows: int32(rd.Context + 1)})
+		if err != nil {
+			return ThreadPage{}, err
+		}
+		more := len(after) > rd.Context
+		after = after[:min(len(after), rd.Context)]
+		window := before
+		if around.ID != m.ThreadID {
+			window = append(window, around)
+		}
+		window = append(window, after...)
+		rows = append(rows, row.Message)
+		if len(window) > 0 {
+			total, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: m.ThreadID, AfterSeq: row.Message.Seq})
+			if err != nil {
+				return ThreadPage{}, err
+			}
+			rest, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: m.ThreadID, AfterSeq: window[0].Seq - 1})
+			if err != nil {
+				return ThreadPage{}, err
+			}
+			if gap := int(total - rest); gap > 0 {
+				page.Skipped = gap
+				page.SkippedAfter = strconv.FormatInt(row.Message.Seq, 10)
+			}
+		}
+		rows = append(rows, window...)
+		if more {
+			page.Next = strconv.FormatInt(rows[len(rows)-1].Seq, 10)
+		}
 	case rd.Tail > 0:
 		// The last Tail replies after the start of the read; the root comes first unless a since read leaves it out.
 		newest, err := s.q.RepliesInThreadTail(ctx, store.RepliesInThreadTailParams{ThreadID: m.ThreadID, AfterSeq: afterSeq, MaxRows: int32(rd.Tail)})
