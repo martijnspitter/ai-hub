@@ -70,22 +70,30 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `grant.revoke` | Revoke a thread grant | `shift+x` | `revoke_wake_grant` |
 
-## When a reply answers an ask
-
-| Action | What it does | Keys | Command |
-|---|---|---|---|
-| `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | `mod+alt+a` | `change_draft` |
-
 ## In a thread
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `thread.close` | Close the thread | `escape` | `navigate` |
+| `thread.close` | Close the thread (it is done) | `x` |  |
+| `thread.reopen` | Reopen the thread | `shift+r` |  |
+| `thread.leave` | Leave the thread | `escape` | `navigate` |
 | `thread.next` | Open the next thread in the list | `j` | `navigate` |
 | `thread.previous` | Open the previous thread in the list | `k` | `navigate` |
 | `thread.first` | Open the first thread in the list | `g g` | `navigate` |
 | `thread.last` | Open the last thread in the list | `shift+g` | `navigate` |
 | `thread.toggleList` | Hide or show the thread list | `[` | `toggle_thread_list` |
+
+## In a channel's threads
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
+
+## When a reply answers an ask
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `message.toggleAnswer` | Answer the ask with this reply, or reply without answering | `mod+alt+a` | `change_draft` |
 
 ## On the selected ask
 

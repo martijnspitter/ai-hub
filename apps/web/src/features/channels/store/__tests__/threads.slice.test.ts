@@ -3,12 +3,15 @@ import { eventsReceived, type HubEvent } from "@/core/store/events";
 import { signedOut } from "@/core/store/session";
 import type { Message, ThreadSummary } from "../../types/channel.types";
 import {
+	archivedThreadsLoaded,
 	channelThreadsLoaded,
 	olderThreadsLoaded,
 	spaceThreadsLoaded,
 	threadLoaded,
 } from "../snapshots";
 import {
+	selectArchivedThreadsInChannel,
+	selectLiveThreadsInChannel,
 	selectOlderThreadsCursor,
 	selectThread,
 	selectThreadsInChannel,
@@ -69,6 +72,8 @@ function summary(id: string, replyCount: number, lastActivityAt: string): Thread
 		root: message(id, "2026-12-01T10:00:00Z"),
 		replyCount,
 		lastActivityAt,
+		state: "open",
+		nothingOpen: false,
 	};
 }
 
@@ -268,5 +273,107 @@ describe("threads slice", () => {
 			editedAt: "2026-12-01T10:40:00Z",
 		});
 		expect(thread?.lastActivityAt).toBe("2026-12-01T10:05:00Z");
+	});
+
+	describe("closing and archiving (#287)", () => {
+		const lifecycle = (
+			type: string,
+			at: string,
+			payload: Record<string, unknown> = {},
+		): HubEvent => ({
+			seq: ++seq,
+			id: `evt_${seq}`,
+			type,
+			occurred_at: at,
+			actor: agent,
+			subject: "thread:msg_1",
+			payload: { thread_id: "msg_1", space_id: "spc_dev", ...payload },
+		});
+		const start = () =>
+			threadsReducer(
+				undefined,
+				loaded({ ...summary("msg_1", 0, "2026-12-01T10:00:00Z"), nothingOpen: true }),
+			);
+		const thread = (state: ReturnType<typeof threadsReducer>) =>
+			selectThread({ threads: state }, "msg_1");
+
+		it("thread.closed closes it with its reason and time", () => {
+			const state = threadsReducer(
+				start(),
+				eventsReceived([lifecycle("thread.closed", "2026-12-02T10:00:00Z", { reason: "manual" })]),
+			);
+
+			expect(thread(state)).toMatchObject({
+				state: "closed",
+				closeReason: "manual",
+				closedAt: "2026-12-02T10:00:00Z",
+				nothingOpen: false,
+			});
+		});
+
+		it("thread.archived archives it: it leaves the live threads and joins the archived ones", () => {
+			let state = threadsReducer(
+				start(),
+				eventsReceived([
+					lifecycle("thread.closed", "2026-12-02T10:00:00Z", { reason: "inactive" }),
+				]),
+			);
+			state = threadsReducer(
+				state,
+				eventsReceived([lifecycle("thread.archived", "2026-12-04T10:00:00Z")]),
+			);
+
+			expect(thread(state)).toMatchObject({
+				state: "archived",
+				archivedAt: "2026-12-04T10:00:00Z",
+			});
+			expect(selectLiveThreadsInChannel({ threads: state }, "spc_dev")).toEqual([]);
+			expect(
+				selectArchivedThreadsInChannel({ threads: state }, "spc_dev").map((t) => t.id),
+			).toEqual(["msg_1"]);
+		});
+
+		it("a reply to an archived thread brings it back: unarchived, then reopened, forgetting the close", () => {
+			let state = threadsReducer(
+				start(),
+				eventsReceived([
+					lifecycle("thread.closed", "2026-12-02T10:00:00Z", { reason: "manual" }),
+					lifecycle("thread.archived", "2026-12-04T10:00:00Z"),
+				]),
+			);
+			state = threadsReducer(
+				state,
+				eventsReceived([
+					lifecycle("thread.unarchived", "2026-12-05T10:00:00Z"),
+					lifecycle("thread.reopened", "2026-12-05T10:00:00Z"),
+				]),
+			);
+
+			expect(thread(state)).toMatchObject({ state: "open" });
+			expect(thread(state)).not.toHaveProperty("closeReason");
+			expect(thread(state)).not.toHaveProperty("closedAt");
+			expect(thread(state)).not.toHaveProperty("archivedAt");
+			expect(selectLiveThreadsInChannel({ threads: state }, "spc_dev")).toHaveLength(1);
+		});
+
+		it("a reply withdraws the nothing-open suggestion", () => {
+			const state = threadsReducer(
+				start(),
+				eventsReceived([posted("msg_2", "msg_1", "2026-12-01T10:30:00Z")]),
+			);
+
+			expect(thread(state)?.nothingOpen).toBe(false);
+		});
+
+		it("an archived snapshot (the Archived filter) is merged in", () => {
+			const state = threadsReducer(
+				undefined,
+				archivedThreadsLoaded({
+					threads: [{ ...summary("msg_1", 0, "2026-12-01T10:00:00Z"), state: "archived" }],
+				}),
+			);
+
+			expect(selectArchivedThreadsInChannel({ threads: state }, "spc_dev")).toHaveLength(1);
+		});
 	});
 });

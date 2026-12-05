@@ -35,7 +35,11 @@ export interface IChatService {
 	loadChannel(channel: string): Promise<CommandResult<void>>;
 	loadConversation(conversationId: string): Promise<CommandResult<void>>;
 	/** A chat's threads: its channel (by name), else its direct conversation (by id); nothing while it has neither. */
-	loadSpace(channel: string | null, conversationId: string | null): Promise<CommandResult<void>>;
+	loadSpace(
+		channel: string | null,
+		conversationId: string | null,
+		archived?: boolean,
+	): Promise<CommandResult<void>>;
 	loadThread(threadId: string): Promise<CommandResult<void>>;
 	/** The person typed into the composer of a view scope, moved its caret or picked a suggestion. */
 	changeDraft(scope: string, change: Partial<Draft>, persistKey?: string): Promise<void>;
@@ -75,9 +79,14 @@ export class ChatService implements IChatService {
 	async loadSpace(
 		channel: string | null,
 		conversationId: string | null,
+		archived = false,
 	): Promise<CommandResult<void>> {
 		if (channel !== null) {
-			return this.loadChannel(channel);
+			const loaded = await this.loadChannel(channel);
+			// The "Archived" filter (#287) lists the channel's archived threads on top of the channel itself.
+			return archived && loaded.ok
+				? this.#bus.execute(ListThreadsCommand({ channel, archived: true }))
+				: loaded;
 		}
 		return conversationId ? this.loadConversation(conversationId) : { ok: true, value: undefined };
 	}

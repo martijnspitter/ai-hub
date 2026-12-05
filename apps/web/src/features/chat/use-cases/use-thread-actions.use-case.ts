@@ -10,7 +10,7 @@ import type { ThreadMoves } from "../types/thread.types";
 
 /**
  * An open thread tells the action system it is on screen (`Esc` closes it, `[` hides the list, `j`/`k`/`g g`/`G` move
- * through it), with where closing it goes, the scope the list is hidden by and where the moves go. It ends with the
+ * through it), with the thread and its state (so `x` closes it and `shift+R` reopens it, #287), where leaving it goes, the scope the list is hidden by and where the moves go. It ends with the
  * thread.
  *
  * An open thread also counts as read (#238) while you are looking at the app: your open mention, dm and reply items
@@ -23,6 +23,7 @@ export function useThreadActions(
 	closePath: string,
 	listScope: string,
 	moves: ThreadMoves,
+	state: string,
 ) {
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
@@ -34,6 +35,8 @@ export function useThreadActions(
 
 	useEffect(() => {
 		void actions.publish(scope, ["thread"], {
+			threadId,
+			threadState: state,
 			closePath,
 			listScope,
 			previousPath,
@@ -41,7 +44,18 @@ export function useThreadActions(
 			firstPath,
 			lastPath,
 		});
-	}, [actions, scope, closePath, listScope, previousPath, nextPath, firstPath, lastPath]);
+	}, [
+		actions,
+		scope,
+		threadId,
+		state,
+		closePath,
+		listScope,
+		previousPath,
+		nextPath,
+		firstPath,
+		lastPath,
+	]);
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 	useEffect(() => {
 		if (!inView || unread === 0 || cursor === null) {

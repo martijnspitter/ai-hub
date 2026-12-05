@@ -109,9 +109,16 @@ const channelsRoute = createRoute({
 const channelRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/channels/$channel",
+	// Absent stays absent. `?archived=true` is the channel's "Archived" filter (#287).
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(search.archived === true || search.archived === "true" ? { archived: true } : {}),
+	}),
 	component: function ChannelRoute() {
 		const { channel } = channelRoute.useParams();
-		return <ChatView space={{ kind: "channel", channel }} threadId={null} />;
+		const { archived } = channelRoute.useSearch();
+		return (
+			<ChatView space={{ kind: "channel", channel }} threadId={null} archived={archived === true} />
+		);
 	},
 });
 

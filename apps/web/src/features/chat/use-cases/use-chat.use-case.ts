@@ -24,6 +24,7 @@ import {
 } from "../repositories/use-conversations.repository";
 import { usePendingMessagesRepository } from "../repositories/use-pending-messages.repository";
 import {
+	useArchivedThreadsRepository,
 	useOlderThreadsCursorRepository,
 	useSpaceThreadsRepository,
 } from "../repositories/use-space-threads.repository";
@@ -38,7 +39,12 @@ import { conversationLabel, participantHandles } from "../services/conversation-
 import { toPendingMessageViewModel, toThreadMessageViewModels } from "../services/message.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { spacePath } from "../services/space-link.mapper";
-import { toThreadListItemViewModels, toThreadTitle } from "../services/thread-list.mapper";
+import {
+	toStateHint,
+	toStateLabel,
+	toThreadListItemViewModels,
+	toThreadTitle,
+} from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
 import { toThreadPanelViewModel } from "../services/thread-panel.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
@@ -53,9 +59,14 @@ const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: un
  * A channel or direct conversation as a chat: top-level messages oldest first (each starts a thread) and messages on
  * their way; with a thread open, a compact list of the threads (`[` hides it) and the thread filling the rest (`Esc`
  * closes it). Loaded on open, then live from the event stream. `messageId` is the message a link to it asks to open at
- * (a search result, #314).
+ * (a search result, #314). `archived` is the channel's "Archived" filter (#287): its archived threads instead of the live ones.
  */
-export function useChat(space: ChatSpace, threadId: string | null, messageId = "") {
+export function useChat(
+	space: ChatSpace,
+	threadId: string | null,
+	messageId = "",
+	archived = false,
+) {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
@@ -76,7 +87,10 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 	const selfId = self?.id ?? null;
 	const spaceId = channelName !== null ? (channel?.id ?? null) : (conversationId ?? selfId);
 
-	const threads = useSpaceThreadsRepository(spaceId);
+	const showArchived = archived && channelName !== null && threadId === null;
+	const liveThreads = useSpaceThreadsRepository(spaceId);
+	const archivedThreads = useArchivedThreadsRepository(spaceId);
+	const threads = showArchived ? archivedThreads : liveThreads;
 	const olderCursor = useOlderThreadsCursorRepository(spaceId);
 	// Each page of older threads is its own request, by the cursor it starts after.
 	const loadingOlder =
@@ -97,9 +111,9 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 	useEffect(() => {
 		void scopes.track(scope, "space", () =>
-			service.loadSpace(channelName, conversationId ?? selfId),
+			service.loadSpace(channelName, conversationId ?? selfId, showArchived),
 		);
-	}, [scopes, scope, service, channelName, conversationId, selfId]);
+	}, [scopes, scope, service, channelName, conversationId, selfId, showArchived]);
 	useEffect(() => {
 		void scopes.track(scope, "thread", () => (threadId ? service.loadThread(threadId) : done));
 	}, [scopes, scope, service, threadId]);
@@ -179,6 +193,10 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 				id: threadId,
 				title: toThreadTitle(thread.thread?.root ?? thread.messages[0]),
 				repo: thread.thread?.repo ?? "",
+				state: thread.thread?.state ?? "open",
+				stateLabel: (thread.thread && toStateLabel(thread.thread)) ?? "",
+				stateHint: thread.thread ? toStateHint(thread.thread) : "",
+				suggestClose: thread.thread?.state === "open" && thread.thread.nothingOpen,
 				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
 				listHidden,
@@ -282,6 +300,13 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 		}
 	};
 
+	// The hub decides who may close or reopen; the state changes when `thread.closed` / `thread.reopened` arrives.
+	const threadState = thread.thread?.state ?? "open";
+	const closeThread = () =>
+		threadId && void actions.runById("thread.close", contextOf({ threadId, threadState }));
+	const reopenThread = () =>
+		threadId && void actions.runById("thread.reopen", contextOf({ threadId, threadState }));
+
 	const toggleThreadList = () =>
 		void actions.runById("thread.toggleList", contextOf({ listScope: scope }));
 
@@ -297,8 +322,9 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 			timeline,
 			selectedId: list.selectedId,
 			isEmpty: timeline.length === 0,
+			archived: showArchived,
 			older:
-				typeof olderCursor !== "string"
+				showArchived || typeof olderCursor !== "string"
 					? ("none" as const)
 					: loadingOlder
 						? ("loading" as const)
@@ -326,6 +352,8 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
+			onCloseThread: closeThread,
+			onReopenThread: reopenThread,
 		},
 	};
 }

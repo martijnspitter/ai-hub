@@ -7,12 +7,14 @@ export function ThreadActionsView({
 	closePath,
 	listScope,
 	moves,
+	state,
 }: {
 	threadId: string;
 	closePath: string;
 	listScope: string;
 	moves: ThreadMoves;
+	state: string;
 }) {
-	useThreadActions(threadId, closePath, listScope, moves);
+	useThreadActions(threadId, closePath, listScope, moves, state);
 	return null;
 }

@@ -27,6 +27,9 @@ function run(getThread: IChannelsAdapter["getThread"]) {
 		createChannel: unused,
 		listThreads: unused,
 		listOlderThreads: unused,
+		listArchivedThreads: unused,
+		closeThread: unused,
+		reopenThread: unused,
 		getThread,
 	};
 	const result = createGetThreadHandler(adapter)(GetThreadCommand({ threadId: "msg_1" }), {
@@ -51,6 +54,8 @@ describe("GetThreadCommand handler", () => {
 				root,
 				replyCount: 0,
 				lastActivityAt: root.createdAt,
+				state: "open",
+				nothingOpen: false,
 			},
 			messages: [root],
 		};

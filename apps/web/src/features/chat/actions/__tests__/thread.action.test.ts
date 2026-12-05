@@ -39,3 +39,11 @@ describe("moving through the thread list", () => {
 		}
 	});
 });
+
+describe("leaving a thread", () => {
+	it("Esc leaves the thread, it doesn't close it", () => {
+		expect(find("thread.leave").command(contextOf({ closePath: "/channels/dev" }))).toEqual(
+			NavigateCommand({ path: "/channels/dev" }),
+		);
+	});
+});

@@ -3,6 +3,7 @@ import { ThreadActivityView } from "@/features/activity";
 import { HandoffRequestView } from "@/features/handoffs";
 import { ThreadTaskView } from "@/features/tasks";
 import { cx } from "@/shared/lib/cx";
+import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
 import { FollowScroll } from "@/shared/ui/follow-scroll";
 import type { ApprovalHandlers } from "../types/card.types";
@@ -29,6 +30,8 @@ export function ThreadView({
 	onRetrySend,
 	onDiscard,
 	onToggleList,
+	onClose,
+	onReopen,
 }: {
 	thread: OpenThreadViewModel;
 	link: SpaceLink;
@@ -40,6 +43,8 @@ export function ThreadView({
 	onRetrySend: (clientId: string) => void;
 	onDiscard: (clientId: string) => void;
 	onToggleList: () => void;
+	onClose: () => void;
+	onReopen: () => void;
 }) {
 	return (
 		<section
@@ -63,6 +68,11 @@ export function ThreadView({
 					{thread.listHidden ? translate("thread.list.show") : translate("thread.list.hide")}
 				</Button>
 				<h2 className="min-w-0 flex-1 truncate font-semibold">{thread.title}</h2>
+				{thread.state !== "open" && (
+					<Badge tone="neutral" title={thread.stateHint}>
+						{thread.stateLabel}
+					</Badge>
+				)}
 				{thread.repo && (
 					<span className="shrink-0 text-ink-muted text-sm" title={translate("thread.repo.hint")}>
 						{thread.repo}
@@ -70,14 +80,41 @@ export function ThreadView({
 				)}
 				<ThreadTaskView threadId={thread.id} />
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
+				{thread.state === "open" ? (
+					<Button
+						variant="ghost"
+						className="shrink-0"
+						title={translate("thread.closeAction.hint")}
+						onClick={onClose}
+					>
+						{translate("thread.closeAction")}
+					</Button>
+				) : (
+					<Button
+						variant="ghost"
+						className="shrink-0"
+						title={translate("thread.reopenAction.hint")}
+						onClick={onReopen}
+					>
+						{translate("thread.reopenAction")}
+					</Button>
+				)}
 				<SpaceLinkView
 					link={link}
 					className="hidden shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-hover hover:text-ink lg:inline-flex"
-					aria-label={translate("thread.close")}
+					aria-label={translate("thread.leave")}
 				>
-					<span title={translate("thread.close.hint")}>{translate("thread.close")}</span>
+					<span title={translate("thread.leave.hint")}>{translate("thread.leave")}</span>
 				</SpaceLinkView>
 			</header>
+			{thread.suggestClose && (
+				<div className="flex items-center gap-2 border-line border-b bg-surface-sunken px-4 py-1.5 text-ink-muted text-sm lg:px-6">
+					<span>{translate("thread.suggestClose")}</span>
+					<Button variant="ghost" className="text-sm" onClick={onClose}>
+						{translate("thread.closeAction")}
+					</Button>
+				</div>
+			)}
 			{thread.status === "failed" && (
 				<div className="flex items-center gap-3 px-4 pt-3 lg:px-6">
 					<p className="text-danger">{translate("thread.failed")}</p>

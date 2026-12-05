@@ -1,5 +1,6 @@
 // Public surface of the chat feature: talking in direct conversations and channels. Other features and the app shell
 // import only from here.
+export { channelListActions } from "./actions/channel-list.action";
 export { messageActions } from "./actions/message.action";
 export { threadActions } from "./actions/thread.action";
 export { registerChatFeature } from "./chat.feature";

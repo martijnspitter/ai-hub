@@ -53,8 +53,14 @@ import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-sc
 import { activityEventTypes, registerActivityFeature } from "@/features/activity";
 import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
 import { registerAuditFeature } from "@/features/audit";
-import { channelActions, channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import {
+	channelActions,
+	channelEventTypes,
+	registerChannelsFeature,
+	threadStateActions,
+} from "@/features/channels";
+import {
+	channelListActions,
 	chatEventTypes,
 	messageActions,
 	pendingMessageSettlers,
@@ -125,6 +131,8 @@ export function bootstrapApp() {
 		...inboxActions,
 		...commandCentreActions,
 		...threadActions,
+		...channelListActions,
+		...threadStateActions,
 		...listActions,
 		...askActions,
 		...onboardingActions,

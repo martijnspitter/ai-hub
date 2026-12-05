@@ -3,6 +3,7 @@ import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
 import type { Container } from "@/core/di/container";
 import { ChannelsAdapterToken, createChannelsAdapter } from "./adapters/channels.adapter";
+import { CloseThreadCommand, createCloseThreadHandler } from "./commands/close-thread.command";
 import {
 	CreateChannelCommand,
 	createCreateChannelHandler,
@@ -11,6 +12,7 @@ import { createGetThreadHandler, GetThreadCommand } from "./commands/get-thread.
 import { createJoinChannelHandler, JoinChannelCommand } from "./commands/join-channel.command";
 import { createListChannelsHandler, ListChannelsCommand } from "./commands/list-channels.command";
 import { createListThreadsHandler, ListThreadsCommand } from "./commands/list-threads.command";
+import { createReopenThreadHandler, ReopenThreadCommand } from "./commands/reopen-thread.command";
 import { ChannelsService, ChannelsServiceToken } from "./services/channels.service";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
@@ -24,5 +26,7 @@ export function registerChannelsFeature(container: Container, bus: CommandBus): 
 		.register(ListThreadsCommand, createListThreadsHandler(adapter))
 		.register(GetThreadCommand, createGetThreadHandler(adapter))
 		.register(JoinChannelCommand, createJoinChannelHandler(adapter))
-		.register(CreateChannelCommand, createCreateChannelHandler(adapter));
+		.register(CreateChannelCommand, createCreateChannelHandler(adapter))
+		.register(CloseThreadCommand, createCloseThreadHandler(adapter))
+		.register(ReopenThreadCommand, createReopenThreadHandler(adapter));
 }
