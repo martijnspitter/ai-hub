@@ -29,6 +29,18 @@ describe("list actions", () => {
 		expect(action("list.open").command(context)).toEqual(NavigateCommand({ path: "/inbox/x" }));
 	});
 
+	it("shows the selected item in the side panel when the list has one", () => {
+		const withPreview = contextOf({
+			listScope: "s1",
+			listIds: "a",
+			previewPath: "/agents?panel=agent%3Aa",
+		});
+		expect(action("list.preview").command(withPreview)).toEqual(
+			NavigateCommand({ path: "/agents?panel=agent%3Aa" }),
+		);
+		expect(action("list.preview").command(context)).toBeNull();
+	});
+
 	it("creates nothing without a list or a selection", () => {
 		expect(action("list.next").command(emptyActionContext)).toBeNull();
 		expect(action("list.open").command(contextOf({ listScope: "s1", listIds: "a" }))).toBeNull();

@@ -10,6 +10,8 @@ export interface ListRow {
 	readonly id: string;
 	/** Where `enter` goes. */
 	readonly openPath?: string | undefined;
+	/** Where `space` goes: the page with this row's details in the side panel. */
+	readonly previewPath?: string | undefined;
 	/** The contexts of the row's own actions (`inbox-item`), and the values they need. */
 	readonly itemContexts?: readonly string[] | undefined;
 	readonly itemData?: Readonly<Record<string, string>> | undefined;
@@ -28,7 +30,12 @@ export function useListSelection(scope: string, rows: readonly ListRow[]) {
 	const selectedId = useSelectionRepository(scope);
 	const selected = rows.find((row) => row.id === selectedId) ?? null;
 	const orderKey = ids.join(",");
-	const itemKey = JSON.stringify([selected?.openPath, selected?.itemContexts, selected?.itemData]);
+	const itemKey = JSON.stringify([
+		selected?.openPath,
+		selected?.previewPath,
+		selected?.itemContexts,
+		selected?.itemData,
+	]);
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the rows' order and the selected row are the inputs
 	useEffect(() => {
@@ -37,6 +44,7 @@ export function useListSelection(scope: string, rows: readonly ListRow[]) {
 			ids,
 			selectedId: selected?.id ?? null,
 			openPath: selected?.openPath,
+			previewPath: selected?.previewPath,
 			itemContexts: selected?.itemContexts ?? [],
 			itemData: selected?.itemData ?? {},
 		});

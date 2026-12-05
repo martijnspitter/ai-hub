@@ -3,13 +3,21 @@ import { cx } from "../lib/cx";
 
 /**
  * The side panel (Quiet's details panel): 288px on the `panel` surface with a hairline on its left, sections with plain
- * headings. It is where later artifacts open; it never holds the only way to do something a key can't.
+ * headings. It is where later artifacts open (`?panel=` in the URL, docs/design/05); it never holds the only way to do something a key can't.
  */
-export function SidePanel({ className, ...props }: ComponentProps<"aside">) {
+export function SidePanel({
+	className,
+	sheet,
+	...props
+}: ComponentProps<"aside"> & {
+	/** Below `xl` the panel is a sheet over the page (fixed at its right edge) instead of beside it. */
+	readonly sheet?: boolean;
+}) {
 	return (
 		<aside
 			className={cx(
 				"flex w-(--size-side-panel) shrink-0 flex-col gap-5 overflow-y-auto border-line border-l bg-panel p-4",
+				sheet && "max-xl:fixed max-xl:inset-y-0 max-xl:right-0 max-xl:z-20 max-xl:shadow-lg",
 				className,
 			)}
 			{...props}

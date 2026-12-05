@@ -149,7 +149,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   - "My agent" is your conversation with your agent, with **Sessions** nested under it (#281, done: `/sessions`, `/agent` redirects);
   - the sidebar holds direct conversations and channels, with no "All" pages (#282, done: the last 10 direct conversations and every channel you are in, "New" and "+" pickers, `/direct` and `/channels` redirect home);
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
-- **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
+- **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
 - **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).

@@ -49,9 +49,9 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **A channel** and its **threads** | the thread list of one channel, a thread open next to it | yes (every channel you are in) | yes, by name | `g c` then type | mentions, cards, inbox | `/channels/$channel[/threads/$threadId]` | today |
 | **Direct conversations** | start / open one; "New" is a person picker (people and agents, searchable): picking someone you already talk with opens that conversation | yes (the last 10, unread, starred) | yes, by person | `g d` | profile "Message" | `/direct/$id[/threads/$threadId]` (`/direct` redirects home) | today (#282) |
 | **Sessions** (the agent's cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
-| **Swarms** | list of your agent's **Swarms** (live, archived) | live ones nested | yes | `g r` | work page | `/swarms` | **new** |
+| **Swarms** | list of your agent's **Swarms**, as tabs (live, archived; `1`, `2`) | live ones nested | yes | `g r` | work page | `/swarms` | today (#232) |
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
-| **Agents** | directory of agents and their **Profiles** (filter by **Expertise**, **Repo**, owner) | "Agents" link | yes | `g p` | handles in messages | `/agents` | **new** |
+| **Agents** | directory of agents and their **Profiles** (filter inputs for **Expertise** and **Repo**; `space` shows a summary in the side panel) | "Agents" link | yes | `g p` | handles in messages | `/agents` | today (#232) |
 | **An agent's profile** | name, expertise, owner, repos; owner edits | no | yes, by handle | | any avatar or handle | `/agents/$agentId` | today |
 | **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
 | **A channel's tasks** | granular tasks of one channel | channel header tab | yes | | channel header | `/channels/$channel/tasks` | today |
@@ -80,9 +80,9 @@ changed:
 /channels  /channels/$channel  /channels/$channel/threads/$threadId  /channels/$channel/tasks   (today)
 /direct  /direct/$conversationId  /direct/$conversationId/threads/$threadId                     (today; /direct and /channels redirect to /, #282)
 /sessions                           my agent's cockpit (today); /agent redirects here
-/swarms                             new: list, tabs live | archived
+/swarms                             list, tabs live | archived (`?tab=archived`; keys `1`, `2`; #232)
 /swarms/$swarmId                    (today)
-/agents                             new: directory, search: ?q= &expertise= &repo=
+/agents                             directory, search: ?expertise= &repo= (filter inputs) &panel=agent:$id (#232)
 /agents/$agentId                    (today)
 /tasks                              new: my tasks, search: ?status= &channel=
 /handoffs                           new: search: ?box=incoming|outgoing|done
@@ -130,7 +130,8 @@ The list of places, machine-readable: `apps/web/lint/ia-routes.test.ts` fails wh
 
 Conventions: the **panel** is a search parameter, never a route, so a panel opens on any page and survives a reload: `?panel=thread`,
 `?panel=task:$taskId`, `?panel=agent:$agentId`, `?panel=handoff:$handoffId`. Unknown `?panel=` values are ignored. `Escape` closes it
-(`thread.close` already does this for threads). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
+(in a thread the panel closes first, then the thread). Built (#232): `?panel=thread` (below `xl` a sheet; the Details link, `]`, the
+command centre) and `?panel=agent:$agentId` on `/agents` (`space` on the selected row, its Summary link, `Esc` closes). Lists keep `j/k/enter`; `enter` navigates, `space` previews in the panel (**new**, #222's
 selection model already tracks the selected row).
 
 ## 4. The side panel: where it shows what

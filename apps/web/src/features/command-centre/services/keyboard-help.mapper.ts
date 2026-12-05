@@ -8,6 +8,8 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	global: "keyboard.where.global",
 	thread: "keyboard.where.thread",
 	list: "keyboard.where.list",
+	swarms: "keyboard.where.swarms",
+	"agent-panel": "keyboard.where.agentPanel",
 	grant: "keyboard.where.grant",
 	"work-session": "keyboard.where.workSession",
 	"inbox-item": "keyboard.where.inboxItem",
