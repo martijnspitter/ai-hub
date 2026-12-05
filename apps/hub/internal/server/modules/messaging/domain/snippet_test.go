@@ -1,11 +1,9 @@
-package domain_test
+package domain
 
 import (
 	"strings"
 	"testing"
 	"unicode/utf8"
-
-	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 )
 
 func TestSnippet(t *testing.T) {
@@ -26,7 +24,7 @@ func TestSnippet(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			got := domain.Snippet(c.body, c.terms)
+			got := Snippet(c.body, c.terms)
 			if c.want != "" && got != c.want {
 				t.Fatalf("got %q, want %q", got, c.want)
 			}
@@ -34,7 +32,7 @@ func TestSnippet(t *testing.T) {
 				if !strings.Contains(got, "<mark>needle</mark>") || !strings.HasPrefix(got, "…") || !strings.HasSuffix(got, "…") {
 					t.Fatalf("a cut snippet marks the match and shows both ends cut: %q", got)
 				}
-				if n := utf8.RuneCountInString(strings.NewReplacer("<mark>", "", "</mark>", "").Replace(got)); n > domain.SnippetWidth+4 {
+				if n := utf8.RuneCountInString(strings.NewReplacer("<mark>", "", "</mark>", "").Replace(got)); n > SnippetWidth+4 {
 					t.Fatalf("snippet is %d characters", n)
 				}
 			}
@@ -43,7 +41,7 @@ func TestSnippet(t *testing.T) {
 }
 
 func TestSnippetOfAnEmptyBodyIsEmpty(t *testing.T) {
-	if got := domain.Snippet("", []string{"x"}); got != "" {
+	if got := Snippet("", []string{"x"}); got != "" {
 		t.Fatalf("%q", got)
 	}
 }

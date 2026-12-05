@@ -47,9 +47,7 @@ func ParseSearch(q string) (SearchQuery, error) {
 	for _, tok := range splitSearch(q) {
 		if tok.quoted {
 			text = append(text, `"`+tok.text+`"`)
-			for _, w := range words(tok.text) {
-				out.Terms = append(out.Terms, w)
-			}
+			out.Terms = append(out.Terms, words(tok.text)...)
 			continue
 		}
 		if key, value, ok := operator(tok.text); ok {

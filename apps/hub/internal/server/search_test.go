@@ -152,8 +152,10 @@ func TestSearchUsesTheSameIntersection(t *testing.T) {
 	ctx := context.Background()
 	w := newSearchWorld(t)
 	threads := map[string]string{}
-	for name, id := range map[string]string{"channel": w.chanT.ThreadId, "woke": w.woke.ThreadId, "elsewhere": w.elsewhere.ThreadId,
-		"ownerDM": w.ownerT.ThreadId, "triggerDM": w.triggerT.ThreadId, "bobCarolDM": w.bobCarolT.ThreadId, "brief": w.briefThread} {
+	for name, id := range map[string]string{
+		"channel": w.chanT.ThreadId, "woke": w.woke.ThreadId, "elsewhere": w.elsewhere.ThreadId,
+		"ownerDM": w.ownerT.ThreadId, "triggerDM": w.triggerT.ThreadId, "bobCarolDM": w.bobCarolT.ThreadId, "brief": w.briefThread,
+	} {
 		threads[name] = id
 	}
 	reply(t, w.annasAgent, w.briefThread, "zeta")

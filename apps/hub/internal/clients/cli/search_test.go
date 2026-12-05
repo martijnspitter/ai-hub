@@ -11,8 +11,10 @@ import (
 )
 
 func hit(thread, message, title, snippet string, name *string, kind string, ago time.Duration) client.SearchHit {
-	h := client.SearchHit{ThreadId: thread, MessageId: message, Title: title, Snippet: snippet, State: "open",
-		LastActivityAt: time.Now().Add(-ago), MatchCount: 1}
+	h := client.SearchHit{
+		ThreadId: thread, MessageId: message, Title: title, Snippet: snippet, State: "open",
+		LastActivityAt: time.Now().Add(-ago), MatchCount: 1,
+	}
 	h.Space.Id, h.Space.Kind, h.Space.Name = "spc_x", kind, name
 	return h
 }

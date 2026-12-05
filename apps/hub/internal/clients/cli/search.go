@@ -93,7 +93,8 @@ func where(s struct {
 	Id   string  `json:"id"`
 	Kind string  `json:"kind"`
 	Name *string `json:"name,omitempty"`
-}) string {
+},
+) string {
 	switch {
 	case s.Name != nil:
 		return "#" + *s.Name
