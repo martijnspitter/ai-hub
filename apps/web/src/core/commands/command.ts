@@ -9,6 +9,8 @@ export type CommandKind = "local" | "remote";
 export interface CommandMeta {
 	/** Stamped on remote commands by the idempotency middleware; sent as `Idempotency-Key` on POSTs. */
 	readonly idempotencyKey?: string;
+	/** A background read: when it fails, the problem middleware raises no notice (the caller shows its own state). */
+	readonly quietFailure?: boolean;
 }
 
 declare const resultType: unique symbol;
@@ -68,6 +70,14 @@ export function defineCommand<TPayload, TResult>(
 /** The same command with a given idempotency key: retrying a write with its first key makes the hub apply it once. */
 export function withIdempotencyKey<C extends AnyCommand>(command: C, idempotencyKey: string): C {
 	return Object.freeze({ ...command, meta: Object.freeze({ ...command.meta, idempotencyKey }) });
+}
+
+/** The same command as a background read: its failure raises no notice. */
+export function withQuietFailure<C extends AnyCommand>(command: C): C {
+	return Object.freeze({
+		...command,
+		meta: Object.freeze({ ...command.meta, quietFailure: true }),
+	});
 }
 
 /** The idempotency key the middleware stamped on a remote command; handlers send it as `Idempotency-Key`. */

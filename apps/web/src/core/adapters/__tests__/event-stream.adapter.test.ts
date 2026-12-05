@@ -1,7 +1,7 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { eventsReceived, type HubEvent } from "@/core/store/events";
-import { connectionChanged } from "@/core/store/sync.slice";
+import { connectionChanged, streamReconnected } from "@/core/store/sync.slice";
 import { createSseEventStreamAdapter, type EventSourceLike } from "../event-stream.adapter";
 
 class FakeEventSource implements EventSourceLike {
@@ -138,6 +138,18 @@ describe("SSE event stream adapter", () => {
 		source().fail(2);
 
 		expect(dispatched).toEqual([connectionChanged("reconnecting"), connectionChanged("closed")]);
+	});
+
+	it("reports a reconnect when the stream opens again after a drop, not the first time", () => {
+		const { adapter, dispatched, source } = setup();
+		adapter.start(null);
+		source().open();
+		expect(dispatched).not.toContainEqual(streamReconnected());
+
+		source().fail(0);
+		source().open();
+
+		expect(dispatched.filter((action) => action.type === streamReconnected.type)).toHaveLength(1);
 	});
 
 	it("starts again from a new cursor after stop (signing out and in again)", () => {

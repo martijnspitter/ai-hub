@@ -20,7 +20,9 @@ export function createProblemMiddleware(dispatch: (action: UnknownAction) => voi
 			if (!failure) {
 				throw error;
 			}
-			dispatch(noticeRaised(failure));
+			if (!command.meta.quietFailure) {
+				dispatch(noticeRaised(failure));
+			}
 			return { ok: false, failure };
 		}
 	};

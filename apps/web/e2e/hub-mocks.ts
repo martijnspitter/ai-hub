@@ -166,6 +166,7 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 		}
 		return route.fulfill({ json: next });
 	});
+	await mockServerInfo(page, serverInfoExample);
 	await mockChannels(page, []);
 	await mockLoginProviders(page, [devLoginProvider]);
 	await mockConversations(page, []);

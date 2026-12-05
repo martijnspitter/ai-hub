@@ -1,7 +1,7 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { HubApiProblem, HubUnreachable } from "@/core/adapters/hub-api.adapter";
-import { defineCommand } from "@/core/commands/command";
+import { defineCommand, withQuietFailure } from "@/core/commands/command";
 import { CommandBus } from "@/core/commands/command-bus";
 import { noticeRaised } from "@/core/store/notices.slice";
 import { createProblemMiddleware, HUB_UNREACHABLE } from "../problem.middleware";
@@ -49,6 +49,15 @@ describe("problem middleware", () => {
 		const result = await bus.execute(PostThing());
 
 		expect(result).toMatchObject({ ok: false, failure: { code: HUB_UNREACHABLE } });
+	});
+
+	it("still returns the failure but raises no notice for a quiet background read", async () => {
+		const { bus, dispatched } = busThrowing(new HubUnreachable(new TypeError("Failed to fetch")));
+
+		const result = await bus.execute(withQuietFailure(PostThing()));
+
+		expect(result).toMatchObject({ ok: false, failure: { code: HUB_UNREACHABLE } });
+		expect(dispatched).toHaveLength(0);
 	});
 
 	it("rethrows programming errors", async () => {

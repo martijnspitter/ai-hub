@@ -7,7 +7,7 @@
 import type { UnknownAction } from "@reduxjs/toolkit";
 import { createToken } from "../di/container";
 import { eventsReceived, type HubEvent } from "../store/events";
-import { type ConnectionStatus, connectionChanged } from "../store/sync.slice";
+import { type ConnectionStatus, connectionChanged, streamReconnected } from "../store/sync.slice";
 
 export interface IEventStreamAdapter {
 	/** Opens the stream, resuming after `cursor` (the browser resumes with `Last-Event-ID` on reconnects). */
@@ -89,7 +89,12 @@ export function createSseEventStreamAdapter(options: SseEventStreamOptions): IEv
 			const target = cursor === null ? url : `${url}?after=${cursor}`;
 			setStatus("connecting");
 			source = createEventSource(target);
-			source.onopen = () => setStatus("open");
+			source.onopen = () => {
+				if (status === "reconnecting") {
+					dispatch(streamReconnected());
+				}
+				setStatus("open");
+			};
 			for (const type of new Set(eventTypes)) {
 				source.addEventListener(type, receive);
 			}
