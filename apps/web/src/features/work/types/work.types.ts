@@ -38,6 +38,8 @@ export interface WorkItem {
 	readonly statusText: string | null;
 	/** A session's note: why it waits, e.g. the commands a work turn was denied (#184); the hub redacted it. */
 	readonly note: string | null;
+	/** Why a session ended on its own: it sat idle with nobody to resume it (#286); null for any other end. */
+	readonly endReason: components["schemas"]["ThreadSessionEndReason"] | null;
 }
 
 export type SubAgentState = components["schemas"]["SubAgentState"];
@@ -96,6 +98,10 @@ export interface WorkItemViewModel {
 	readonly statusText: string | null;
 	/** A session's note, why it waits (#184), or null. */
 	readonly note: string | null;
+	/** Why it ended on its own ("Ended: it sat idle and nobody resumed it"), or null (#286). */
+	readonly endNote: string | null;
+	/** What happens to an idle session ("Resumes on the next message"), or null for any other (#286). */
+	readonly resumeNote: string | null;
 	readonly link: WorkThreadLink;
 	/** What opening it is called: answering for what waits on you. */
 	readonly openLabel: string;
@@ -135,6 +141,10 @@ export interface WorkSectionViewModel {
 	readonly title: string;
 	readonly empty: string;
 	readonly items: readonly WorkItemViewModel[];
+	/** Idle sessions, folded away by default (#286): only the agent's section has any. */
+	readonly idleItems: readonly WorkItemViewModel[];
+	/** "Idle (3)": the fold's summary. */
+	readonly idleTitle: string;
 }
 
 /** One selectable row of the page: its id, where `enter` goes and what its own actions need (see `toListContext`). */

@@ -21,7 +21,7 @@ var now = time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC)
 func apply(s Session, e kernel.Event) Session {
 	switch ev := e.(type) {
 	case SessionStarted:
-		return Session{Exists: true, ID: ev.SessionID, AgentID: ev.AgentID, State: StateStarting, Holder: ev.Holder, HeldUntil: ev.HeldUntil}
+		return Session{Exists: true, ID: ev.SessionID, AgentID: ev.AgentID, State: StateStarting, Holder: ev.Holder, HeldUntil: ev.HeldUntil, UpdatedAt: now}
 	case SessionHeld:
 		s.Holder, s.HeldUntil, s.State = ev.Holder, ev.HeldUntil, ev.State
 	case SessionReleased:
@@ -48,7 +48,7 @@ func hold(holder, state string, at time.Time) func(Session) ([]kernel.Event, err
 }
 
 func release(holder, state string, at time.Time) func(Session) ([]kernel.Event, error) {
-	return func(s Session) ([]kernel.Event, error) { return Release(s, holder, state, at) }
+	return func(s Session) ([]kernel.Event, error) { return Release(s, holder, state, "", at) }
 }
 
 func TestAThreadGetsOneSessionAtATime(t *testing.T) {
@@ -130,4 +130,56 @@ func TestTheOwnerStopsARunningTurnByAskingItsHolder(t *testing.T) {
 	// Ended stays ended; a session that doesn't exist can't be stopped.
 	kerneltest.Given(t, Session{}, apply, started, SessionReleased{SessionID: "ses_1", AgentID: agent, State: StateEnded}).When(stop(now)).ThenNothing()
 	kerneltest.Given(t, Session{}, apply).When(stop(now)).ThenError("thread_session_not_found")
+}
+
+func TestAnIdleSessionEndsWhenNobodyResumedItForTheLimit(t *testing.T) {
+	const limit = 7 * 24 * time.Hour
+	idleSince := now
+	idle := Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateIdle, UpdatedAt: idleSince}
+	ended := []kernel.Event{SessionReleased{SessionID: "ses_1", AgentID: agent, State: StateEnded, Reason: ReasonIdleTimeout}}
+
+	cases := []struct {
+		name string
+		s    Session
+		at   time.Time
+		want []kernel.Event
+	}{
+		{"idle past the limit ends", idle, idleSince.Add(limit), ended},
+		{"idle within the limit stays", idle, idleSince.Add(limit - time.Second), nil},
+		{"working never ends", Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateWorking, UpdatedAt: idleSince}, idleSince.Add(2 * limit), nil},
+		{"waiting never ends", Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateWaiting, UpdatedAt: idleSince}, idleSince.Add(2 * limit), nil},
+		{"starting never ends", Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateStarting, UpdatedAt: idleSince}, idleSince.Add(2 * limit), nil},
+		{"an ended session stays", Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateEnded, UpdatedAt: idleSince}, idleSince.Add(2 * limit), nil},
+		{
+			"a hold that hasn't expired stays",
+			Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateIdle, UpdatedAt: idleSince, Holder: daemon, HeldUntil: idleSince.Add(limit + time.Minute)},
+			idleSince.Add(limit), nil,
+		},
+		{
+			"an expired hold doesn't count",
+			Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateIdle, UpdatedAt: idleSince, Holder: daemon, HeldUntil: idleSince.Add(time.Minute)},
+			idleSince.Add(limit), ended,
+		},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			got := EndIfIdle(c.s, limit, c.at)
+			if len(got) != len(c.want) || (len(got) == 1 && got[0] != c.want[0]) {
+				t.Fatalf("EndIfIdle = %v, want %v", got, c.want)
+			}
+		})
+	}
+}
+
+func TestAReleaseMayNameWhySessionEnded(t *testing.T) {
+	idle := Session{Exists: true, ID: "ses_1", AgentID: agent, State: StateIdle, UpdatedAt: now}
+	got, err := Release(idle, daemon, StateEnded, ReasonIdleTimeout, now)
+	if err != nil || len(got) != 1 || got[0].(SessionReleased).Reason != ReasonIdleTimeout {
+		t.Fatalf("got %v, %v", got, err)
+	}
+	for _, c := range []struct{ state, reason string }{{StateIdle, ReasonIdleTimeout}, {StateEnded, "because"}} {
+		if _, err := Release(idle, daemon, c.state, c.reason, now); err == nil {
+			t.Errorf("Release(%s, %q) was accepted", c.state, c.reason)
+		}
+	}
 }

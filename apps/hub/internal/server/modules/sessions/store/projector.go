@@ -42,7 +42,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.SetReleased(ctx, SetReleasedParams{ID: ev.SessionID, State: ev.State, UpdatedAt: e.OccurredAt})
+		return q.SetReleased(ctx, SetReleasedParams{ID: ev.SessionID, State: ev.State, UpdatedAt: e.OccurredAt, EndReason: optional(ev.Reason)})
 	case domain.TypeSessionStopRequested:
 		var ev domain.SessionStopRequested
 		if err := e.Decode(&ev); err != nil {

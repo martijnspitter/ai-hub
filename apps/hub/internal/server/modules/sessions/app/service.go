@@ -5,6 +5,7 @@ package app
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"math"
 	"slices"
 	"strconv"
@@ -268,12 +269,12 @@ func (s *Service) Hold(ctx context.Context, a auth.Actor, idemKey, id, holder, s
 		})
 }
 
-// Release ends holder's hold, leaving the session idle or ended. The agent releases what it holds; its owner may
+// Release ends holder's hold, leaving the session idle or ended (with the reason it ended on its own, #286). The agent releases what it holds; its owner may
 // end a session nobody holds (a restart).
-func (s *Service) Release(ctx context.Context, a auth.Actor, idemKey, id, holder, state string) (SessionView, error) {
-	return s.change(ctx, a, "release_thread_session", idemKey, eventstore.HashRequest(id, holder, state), id,
+func (s *Service) Release(ctx context.Context, a auth.Actor, idemKey, id, holder, state, reason string) (SessionView, error) {
+	return s.change(ctx, a, "release_thread_session", idemKey, eventstore.HashRequest(id, holder, state, reason), id,
 		func(sess domain.Session, now time.Time) ([]kernel.Event, error) {
-			return domain.Release(sess, holder, state, now)
+			return domain.Release(sess, holder, state, reason, now)
 		})
 }
 
@@ -348,7 +349,7 @@ func (s *Service) views(ctx context.Context, agentID string, rows []store.Thread
 }
 
 func toSession(row store.ThreadSession) domain.Session {
-	sess := domain.Session{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State}
+	sess := domain.Session{Exists: true, ID: row.ID, AgentID: row.AgentID, State: row.State, UpdatedAt: row.UpdatedAt}
 	if row.Holder != nil && row.HeldUntil != nil {
 		sess.Holder, sess.HeldUntil = *row.Holder, *row.HeldUntil
 	}
@@ -373,4 +374,57 @@ func decision(agentID, sessionID string, events []kernel.Event, err error) (even
 		out[i] = eventstore.NewEvent{Subject: "thread_session:" + subject, Scope: ActorScope(agentID), Data: e}
 	}
 	return eventstore.Decision[string]{Events: out, Result: sessionID}, nil
+}
+
+// sweepBatch is how many idle sessions one sweep ends at most; the next one takes the rest.
+const sweepBatch = 100
+
+// EndIdle is the hub's safety net for sessions nobody resumes (#286): it ends the idle sessions not updated for limit,
+// with the reason idle_timeout, and returns how many. It coordinates and runs nothing (ADR-0006), and decides on each
+// session again under its lock (domain.EndIfIdle), so one that became active since the sweep looked is left alone.
+func (s *Service) EndIdle(ctx context.Context, limit time.Duration) (int, error) {
+	now := s.clock.Now()
+	ids, err := s.q.IdleSessionsBefore(ctx, store.IdleSessionsBeforeParams{UpdatedAt: now.Add(-limit), Limit: sweepBatch})
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, id := range ids {
+		out, err := eventstore.Execute(ctx, s.events, eventstore.Command{ActorID: eventstore.SystemActor, Operation: "end_idle_thread_session"},
+			func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[int], error) {
+				row, err := store.New(tx).LockSession(ctx, id)
+				if errors.Is(err, pgx.ErrNoRows) {
+					return eventstore.Decision[int]{}, nil
+				}
+				if err != nil {
+					return eventstore.Decision[int]{}, err
+				}
+				events := domain.EndIfIdle(toSession(row), limit, s.clock.Now())
+				d, err := decision(row.AgentID, row.ID, events, nil)
+				return eventstore.Decision[int]{Events: d.Events, Result: len(events)}, err
+			})
+		if err != nil {
+			return n, err
+		}
+		n += out.Result
+	}
+	return n, nil
+}
+
+// RunIdleSweep ends idle sessions past limit now and every interval until ctx is cancelled.
+func (s *Service) RunIdleSweep(ctx context.Context, limit, interval time.Duration, logger *slog.Logger) {
+	tick := time.NewTicker(interval)
+	defer tick.Stop()
+	for {
+		if n, err := s.EndIdle(ctx, limit); err != nil && ctx.Err() == nil {
+			logger.ErrorContext(ctx, "ending idle thread sessions failed", "error", err)
+		} else if n > 0 {
+			logger.InfoContext(ctx, "ended idle thread sessions", "count", n, "idle_for", limit.String())
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+		}
+	}
 }

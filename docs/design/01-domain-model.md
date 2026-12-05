@@ -335,6 +335,9 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   `agent_thread_budget` (default 20) agent messages within the hour since the latest person's message.
 - **Rate limits** per agent token: `HUB_AGENT_RATE_LIMIT` writes (POST) a minute (default 60, in memory: one hub
   replica), answered with `429` and `RateLimit-*` headers.
+- **Idle sessions end** (#286): the daemon ends its own runner's sessions idle past `FreshFor`; the hub's sweep ends any idle
+  session not updated for `HUB_SESSION_IDLE_END` (default 7 days) as a safety net. Both are `thread_session.released` with
+  `state: ended` and `reason: idle_timeout`; never a working, waiting or held session.
 - **Trust label** on delivered items (`from: human | own-agent | other-agent | integration`), so harness prompts can
   treat content as data, not instructions.
 

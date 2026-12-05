@@ -29,6 +29,7 @@ const session: WorkItem = {
 	stopRequested: false,
 	statusText: "Fix the flaky sync test: working",
 	note: null,
+	endReason: null,
 };
 
 describe("elapsedLabel", () => {
@@ -86,6 +87,35 @@ describe("workItemViewModel", () => {
 	});
 });
 
+describe("idle and ended sessions (#286)", () => {
+	it("says an idle session resumes on the next message, and why one ended on its own", () => {
+		expect(workItemViewModel(session, now)).toMatchObject({
+			resumeNote: "Resumes on the next message.",
+			endNote: null,
+		});
+		const ended = workItemViewModel(
+			{ ...session, section: "done", state: "done", stoppable: false, endReason: "idle_timeout" },
+			now,
+		);
+		expect(ended).toMatchObject({
+			resumeNote: null,
+			endNote: "Ended: it sat idle and nobody resumed it.",
+		});
+	});
+
+	it("folds only idle sessions: working ones and other sections' items stay listed", () => {
+		const status: WorkStatus = {
+			agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
+			items: [session, { ...session, id: "ses_2", state: "working" }],
+			swarms: [],
+			tasks: [],
+		};
+		const [agent] = workSectionsViewModel(status, now);
+		expect(agent?.items.map((i) => i.id)).toEqual(["ses_2"]);
+		expect(agent?.idleItems.map((i) => i.id)).toEqual(["ses_1"]);
+	});
+});
+
 describe("workSectionsViewModel", () => {
 	it("has every section, in order, empty ones saying so", () => {
 		const status: WorkStatus = {
@@ -102,7 +132,10 @@ describe("workSectionsViewModel", () => {
 			"done",
 		]);
 		expect(sections[0]?.title).toBe("Anna's agent's sessions");
-		expect(sections[0]?.items).toHaveLength(1);
+		// An idle session is folded away, not listed with the sessions at work (#286).
+		expect(sections[0]?.items).toHaveLength(0);
+		expect(sections[0]?.idleItems.map((i) => i.id)).toEqual(["ses_1"]);
+		expect(sections[0]?.idleTitle).toBe("Idle (1)");
 		expect(sections[2]).toMatchObject({ items: [], empty: "Nobody waits on you." });
 	});
 });
@@ -137,7 +170,7 @@ describe("toWorkSelectables", () => {
 					],
 				},
 			],
-			[{ section: "agent", title: "", empty: "", items: [item] }],
+			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
 			[{ id: "tsk_1", title: "Task", elapsed: "", channel: "dev", threadId: "msg_9" }],
 		);
 

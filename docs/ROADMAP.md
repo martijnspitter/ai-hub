@@ -58,14 +58,14 @@ behind keeps working.
 - session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`
   token reads what both the agent and its trigger can see and writes only in its thread (#273);
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
+- idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
+  in progress folds idle sessions (#286);
 - review tooling: `make seed` (a demo org through the API), `make preview PR=<n>`, screenshots as PR artifacts (#301).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#274–#277: minting, the daemon switch, `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
-- **Sessions that come and go well:**
-  - idle sessions end on their own (#286).
 - **Search** for people and agents, scoped like reading and economical with tokens (#288).
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).

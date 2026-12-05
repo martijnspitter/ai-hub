@@ -25,4 +25,5 @@ type ThreadSession struct {
 	RunnerID        *string
 	StopRequestedAt *time.Time
 	Note            *string
+	EndReason       *string
 }

@@ -170,7 +170,7 @@ test("the home page is one list: j moves to a session and shift+x stops it", asy
 		id: "ses_1",
 		kind: "session",
 		section: "agent",
-		state: "idle",
+		state: "working",
 		title: "Fix the flaky sync test",
 		thread_id: "msg_a",
 		channel_id: "spc_dev",

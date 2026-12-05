@@ -61,6 +61,9 @@ const runnerSweepInterval = 30 * time.Second
 // taskLeaseSweepInterval is how often the hub opens tasks whose lease ended (#174).
 const taskLeaseSweepInterval = 30 * time.Second
 
+// sessionIdleSweepInterval is how often the hub looks for idle sessions past HUB_SESSION_IDLE_END (#286).
+const sessionIdleSweepInterval = 10 * time.Minute
+
 // cleanUpInterval is how often the hub forgets what it no longer needs (#139): idempotency keys past their
 // retention and runner tokens long expired.
 const cleanUpInterval = time.Hour
@@ -76,7 +79,8 @@ type Server struct {
 	runner *eventstore.Runner
 	asks   *asksapp.Service
 	// tasks opens tasks whose lease ended in the background.
-	tasks *tasksapp.Service
+	tasks    *tasksapp.Service
+	sessions *sessionsapp.Service
 	// identity marks stale runners offline in the background.
 	identity *identityapp.Service
 
@@ -188,7 +192,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, identity: identity, InstanceID: instanceID}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, identity: identity, InstanceID: instanceID}, nil
 }
 
 // sessionModes gives messaging the sessions module's view of which session runs a turn in a thread.
@@ -303,6 +307,9 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
 	go s.tasks.RunLeaseSweep(bg, taskLeaseSweepInterval, s.logger)
+	if s.cfg.Limits.SessionIdleEnd > 0 {
+		go s.sessions.RunIdleSweep(bg, s.cfg.Limits.SessionIdleEnd, sessionIdleSweepInterval, s.logger)
+	}
 	go s.cleanUp(bg, cleanUpInterval)
 	return s.http.Serve(ctx, ln)
 }

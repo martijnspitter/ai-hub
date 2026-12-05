@@ -45,6 +45,7 @@ type Session struct {
 	Held                                     bool
 	StopRequested                            bool   // the owner asked the holder to stop the turn (#191)
 	Note                                     string // why it waits, as its holder reported (#184)
+	EndReason                                string // why it ended on its own, e.g. idle_timeout (#286)
 	CreatedAt, UpdatedAt                     time.Time
 }
 
@@ -96,6 +97,7 @@ type Item struct {
 	Stoppable                        bool
 	StopRequested                    bool
 	Note                             string
+	EndReason                        string // for a session that ended on its own: idle_timeout (#286)
 	Status                           *cards.Card
 }
 
@@ -182,6 +184,7 @@ func Derive(person, agent auth.Profile, sessions []Session, asks []Ask, handoffs
 				continue
 			}
 			it.Section, it.State, it.Stoppable, it.StopRequested = SectionDone, StateDone, false, false
+			it.EndReason = ss.EndReason
 		}
 		items = append(items, it)
 	}
