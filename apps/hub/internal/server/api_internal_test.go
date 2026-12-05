@@ -1,10 +1,14 @@
 package server
 
 import (
+	"context"
+	"errors"
 	"maps"
+	"net/http"
 	"slices"
 	"testing"
 
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/apispec"
 )
 
@@ -31,6 +35,37 @@ func TestOperationRulesComeFromTheSpec(t *testing.T) {
 	for op := range rules.personOnly {
 		if rules.public[op] {
 			t.Errorf("%s is both public and person-only", op)
+		}
+	}
+}
+
+// `x-runner-only` is enforced by the same middleware as `x-person-only`: only a runner's agent token passes, never a
+// person's, an unscoped agent token without a runner, or a session token (ADR-0034 decision 2). No operation carries the
+// marker yet (create_session_token comes with slice 2), so the middleware is tried with a synthetic one.
+func TestRunnerOnlyMarkerRefusesEveryOtherToken(t *testing.T) {
+	rules := operationRules{runnerOnly: map[string]bool{"Daemon": true}}
+	called := false
+	handler := requireAuth(rules, nil)(func(context.Context, http.ResponseWriter, *http.Request, any) (any, error) {
+		called = true
+		return nil, nil
+	}, "Daemon")
+	cases := map[string]struct {
+		actor auth.Actor
+		ok    bool
+	}{
+		"runner token":          {auth.Actor{ID: "agt_1", Credential: auth.CredentialAgent, RunnerID: "rnr_1"}, true},
+		"person token":          {auth.Actor{ID: "usr_1", Credential: auth.CredentialPerson}, false},
+		"agent token no runner": {auth.Actor{ID: "agt_1", Credential: auth.CredentialAgent}, false},
+		"session token":         {auth.Actor{ID: "agt_1", Credential: auth.CredentialAgent, RunnerID: "rnr_1", Session: &auth.Session{Scope: auth.ScopeAgent}}, false},
+	}
+	for name, c := range cases {
+		called = false
+		_, err := handler(auth.WithActor(context.Background(), c.actor), nil, nil, nil)
+		if c.ok && (err != nil || !called) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if !c.ok && (!errors.Is(err, auth.ErrRunnerOnly) || called) {
+			t.Errorf("%s: want runner_only, got %v", name, err)
 		}
 	}
 }

@@ -183,7 +183,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
 		Work: workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters())
+	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms})
 	h.Handle("/", webApp(webembed.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})

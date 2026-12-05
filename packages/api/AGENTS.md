@@ -16,6 +16,14 @@ Change it first; never hand-write routes or clients.
    Owner-only operations (answering asks, policy, admin, tokens, login linking) say `x-person-only: true`: the same
    middleware refuses agent tokens with 403 `person_only` (ADR-0027), and `TestEverySpecPersonOnlyOperationRefusesAgentTokens`
    covers every marked operation automatically.
+   **Session tokens** (ADR-0034): every operation a session token may call says `x-session-scope: brief | thread | agent`,
+   the narrowest scope that may call it (`brief` ⊂ `thread` ⊂ `agent`). An operation without it is refused to session
+   tokens with 403 `token_scope`: classify a new operation, or add it to `deniedToSessions` in
+   `apps/hub/internal/server/session_scope_internal_test.go` (the test `TestEveryOperationDeclaresSessionScopeOrIsDenied` fails
+   otherwise). A `brief` or `thread` operation also needs an entry in `sessionTargets` (`apps/hub/internal/server/session_scope.go`):
+   which thread it touches (read: the agent ∩ trigger intersection; write: the token's own threads) or that it names none.
+   `x-runner-only: true` refuses every token that isn't a runner's (403 `runner_only`). Plain agent and person tokens
+   are untouched by both markers.
 4. `make lint-api`, then `make gen`. The build fails until the owning module's `httpapi` handler implements the new method.
 5. Test through the generated client in `apps/hub/internal/server/*_test.go`.
 

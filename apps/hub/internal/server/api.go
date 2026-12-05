@@ -50,7 +50,7 @@ var _ api.StrictServerInterface = apiHandlers{}
 
 // mountAPI serves the spec-first API under /v1 (ADR-0016).
 func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServerInterface, identity *identityapp.Service, rules operationRules, info api.ServerInfo,
-	limiter *agentRateLimiter, adapters []previousVersion,
+	limiter *agentRateLimiter, adapters []previousVersion, guard *sessionGuard,
 ) {
 	writeErr := func(w http.ResponseWriter, r *http.Request, err error) {
 		p := problem.FromError(err)
@@ -61,7 +61,7 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 	}
 	// The last middleware runs first: an incompatible client hears that before anything about its credentials.
 	// Agent tokens' writes are rate limited once they have passed both (#95).
-	middlewares := []api.StrictMiddlewareFunc{limitAgentWrites(limiter), requireAuth(rules), requireCompatibleClient(info)}
+	middlewares := []api.StrictMiddlewareFunc{limitAgentWrites(limiter), requireAuth(rules, guard), requireCompatibleClient(info)}
 	strict := api.NewStrictHandlerWithOptions(handlers, middlewares, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem.Write(w, httpserver.RequestID(r.Context()),
@@ -129,9 +129,10 @@ func errClientIncompatible(clientAPIVersion string, info api.ServerInfo) error {
 }
 
 // requireAuth rejects unauthenticated calls to every operation the spec doesn't mark public (`security: []`), and
-// agent tokens on every operation it marks owner-only (`x-person-only: true`, ADR-0027), so security is declared in
-// the contract, not scattered over handlers.
-func requireAuth(rules operationRules) api.StrictMiddlewareFunc {
+// agent tokens on every operation it marks owner-only (`x-person-only: true`, ADR-0027), everything but a runner's
+// token on the ones it marks `x-runner-only: true`, and session tokens (ADR-0034) outside their scope, so security is
+// declared in the contract, not scattered over handlers. Ordinary agent and person tokens pass the last two untouched.
+func requireAuth(rules operationRules, guard *sessionGuard) api.StrictMiddlewareFunc {
 	return func(next api.StrictHandlerFunc, operationID string) api.StrictHandlerFunc {
 		if rules.public[operationID] {
 			return next
@@ -141,8 +142,19 @@ func requireAuth(rules operationRules) api.StrictMiddlewareFunc {
 			require = auth.RequirePerson
 		}
 		return func(ctx context.Context, w http.ResponseWriter, r *http.Request, req any) (any, error) {
-			if _, err := require(ctx); err != nil {
+			a, err := require(ctx)
+			if err != nil {
 				return nil, err
+			}
+			if rules.runnerOnly[operationID] {
+				if _, err := auth.RequireRunner(ctx); err != nil {
+					return nil, err
+				}
+			}
+			if a.Session != nil {
+				if ctx, err = guard.enforce(ctx, a, operationID, rules.sessionScope[operationID], req); err != nil {
+					return nil, err
+				}
 			}
 			return next(ctx, w, r, req)
 		}
@@ -153,11 +165,16 @@ func requireAuth(rules operationRules) api.StrictMiddlewareFunc {
 type operationRules struct {
 	public     map[string]bool // `security: []`: no credentials needed
 	personOnly map[string]bool // `x-person-only: true`: owner-only, refuses agent tokens (ADR-0027)
+	runnerOnly map[string]bool // `x-runner-only: true`: only a runner's token (ADR-0034)
+
+	// sessionScope is `x-session-scope`: the narrowest scope of session token that may call the operation. An
+	// operation that isn't in it is refused to session tokens.
+	sessionScope map[string]auth.SessionScope
 }
 
 // operationRulesOf reads the operation rules from the spec.
 func operationRulesOf(doc map[string]any) operationRules {
-	rules := operationRules{public: map[string]bool{}, personOnly: map[string]bool{}}
+	rules := operationRules{public: map[string]bool{}, personOnly: map[string]bool{}, runnerOnly: map[string]bool{}, sessionScope: map[string]auth.SessionScope{}}
 	paths, _ := doc["paths"].(map[string]any)
 	for _, item := range paths {
 		ops, _ := item.(map[string]any)
@@ -175,6 +192,14 @@ func operationRulesOf(doc map[string]any) operationRules {
 			}
 			if personOnly, _ := op["x-person-only"].(bool); personOnly {
 				rules.personOnly[goOperationName(id)] = true
+			}
+			if runnerOnly, _ := op["x-runner-only"].(bool); runnerOnly {
+				rules.runnerOnly[goOperationName(id)] = true
+			}
+			if raw, _ := op["x-session-scope"].(string); raw != "" {
+				if scope, ok := auth.ParseSessionScope(raw); ok {
+					rules.sessionScope[goOperationName(id)] = scope
+				}
 			}
 		}
 	}

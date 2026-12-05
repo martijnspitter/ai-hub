@@ -78,15 +78,17 @@ const listItems = `-- name: ListItems :many
 SELECT id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq, lease_expires_at FROM inbox_items
 WHERE recipient_id = $1::text AND state = ANY($2::text[])
   AND seq < $3::bigint
+  AND ($4::text[] IS NULL OR thread_id = ANY($4::text[]))
 ORDER BY seq DESC
-LIMIT $4
+LIMIT $5
 `
 
 type ListItemsParams struct {
-	RecipientID string
-	States      []string
-	BeforeSeq   int64
-	MaxRows     int32
+	RecipientID   string
+	States        []string
+	BeforeSeq     int64
+	OnlyThreadIds []string
+	MaxRows       int32
 }
 
 // The recipient's items in any of these states, newest first.
@@ -95,6 +97,7 @@ func (q *Queries) ListItems(ctx context.Context, arg ListItemsParams) ([]InboxIt
 		arg.RecipientID,
 		arg.States,
 		arg.BeforeSeq,
+		arg.OnlyThreadIds,
 		arg.MaxRows,
 	)
 	if err != nil {
@@ -158,6 +161,7 @@ WHERE recipient_id = $1::text
   AND ($3::text IS NULL OR kind = $3::text)
   AND ($4::text IS NULL OR thread_id = $4::text)
   AND NOT (thread_id = ANY(COALESCE($5::text[], '{}')))
+  AND ($6::text[] IS NULL OR thread_id = ANY($6::text[]))
 ORDER BY seq
 LIMIT 1
 FOR UPDATE SKIP LOCKED
@@ -169,6 +173,7 @@ type LockNextDeliverableParams struct {
 	Kind          *string
 	ThreadID      *string
 	SkipThreadIds []string
+	OnlyThreadIds []string
 }
 
 // The recipient's oldest deliverable item matching the filters, locked: pending, or delivered with a lease that
@@ -181,6 +186,7 @@ func (q *Queries) LockNextDeliverable(ctx context.Context, arg LockNextDeliverab
 		arg.Kind,
 		arg.ThreadID,
 		arg.SkipThreadIds,
+		arg.OnlyThreadIds,
 	)
 	var i InboxItem
 	err := row.Scan(

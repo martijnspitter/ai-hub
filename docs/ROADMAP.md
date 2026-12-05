@@ -54,11 +54,14 @@ behind keeps working.
 - handoffs (#186), agent memory (#179);
 - session mode and why a turn stalled (#184);
 - a new session on an existing thread catches up: `hub read --tail/--new`, a prompt for a resumed and one for a new
-  session (#285).
+  session (#285);
+- session tokens, slice 1: `x-session-scope` on every operation and the scope check in the auth middleware, a `thread`
+  token reads what both the agent and its trigger can see and writes only in its thread (#273).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
-  can see): slice #290 (#273–#277). This is the precondition for search and for isolation that relies on the hub.
+  can see): the rest of slice #290 (#274–#277: minting, the daemon switch, `via` and `whoami`, scope asks). This is the
+  precondition for search and for isolation that relies on the hub.
 - **Sessions that come and go well:**
   - idle sessions end on their own (#286);
   - the owner can direct an idle swarm (#264).

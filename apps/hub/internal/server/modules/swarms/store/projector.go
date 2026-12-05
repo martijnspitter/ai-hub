@@ -28,7 +28,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		return q.InsertSwarm(ctx, InsertSwarmParams{
 			ID: ev.SwarmID, AgentID: ev.AgentID, Title: ev.Title, ChannelID: ev.ChannelID, MaxSubAgents: int32(ev.MaxSubAgents), KeyHash: ev.KeyHash,
-			CreatedAt: e.OccurredAt, Seq: e.Seq,
+			CreatedAt: e.OccurredAt, Seq: e.Seq, ThreadID: nonEmpty(ev.ThreadID),
 		})
 	case domain.TypeSubAgentAdded:
 		var ev domain.SubAgentAdded
@@ -102,3 +102,10 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 
 // Projectors is everything this module projects.
 func Projectors() []eventstore.Projector { return []eventstore.Projector{Projector{}} }
+
+func nonEmpty(s string) *string {
+	if s == "" {
+		return nil
+	}
+	return &s
+}

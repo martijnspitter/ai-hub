@@ -10,6 +10,38 @@ import (
 	"time"
 )
 
+const briefThreadsStartedFrom = `-- name: BriefThreadsStartedFrom :many
+SELECT s.thread_id FROM swarm_sub_agents s JOIN swarms w ON w.id = s.swarm_id
+WHERE w.agent_id = $1 AND w.thread_id = $2
+ORDER BY s.created_at
+`
+
+type BriefThreadsStartedFromParams struct {
+	AgentID  string
+	ThreadID *string
+}
+
+// The brief threads of the agent's swarms that were started from this thread (a session's thread, ADR-0034).
+func (q *Queries) BriefThreadsStartedFrom(ctx context.Context, arg BriefThreadsStartedFromParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, briefThreadsStartedFrom, arg.AgentID, arg.ThreadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertSubAgent = `-- name: InsertSubAgent :exec
 INSERT INTO swarm_sub_agents (swarm_id, number, thread_id, brief, state, created_at, updated_at)
 VALUES ($1, $2, $3, $4, 'requested', $5, $5)
@@ -35,8 +67,8 @@ func (q *Queries) InsertSubAgent(ctx context.Context, arg InsertSubAgentParams) 
 }
 
 const insertSwarm = `-- name: InsertSwarm :exec
-INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq)
-VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8)
+INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq, thread_id)
+VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8, $9)
 `
 
 type InsertSwarmParams struct {
@@ -48,6 +80,7 @@ type InsertSwarmParams struct {
 	KeyHash      string
 	CreatedAt    time.Time
 	Seq          int64
+	ThreadID     *string
 }
 
 func (q *Queries) InsertSwarm(ctx context.Context, arg InsertSwarmParams) error {
@@ -60,12 +93,13 @@ func (q *Queries) InsertSwarm(ctx context.Context, arg InsertSwarmParams) error 
 		arg.KeyHash,
 		arg.CreatedAt,
 		arg.Seq,
+		arg.ThreadID,
 	)
 	return err
 }
 
 const listSwarms = `-- name: ListSwarms :many
-SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms
+SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq, thread_id FROM swarms
 WHERE agent_id = $1::text AND state = ANY($2::text[]) AND seq < $3::bigint
 ORDER BY seq DESC
 LIMIT $4
@@ -104,6 +138,7 @@ func (q *Queries) ListSwarms(ctx context.Context, arg ListSwarmsParams) ([]Swarm
 			&i.CreatedAt,
 			&i.UpdatedAt,
 			&i.Seq,
+			&i.ThreadID,
 		); err != nil {
 			return nil, err
 		}
@@ -133,7 +168,7 @@ func (q *Queries) LockSettingsOfAgent(ctx context.Context, agentID string) (Swar
 }
 
 const lockSwarm = `-- name: LockSwarm :one
-SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms WHERE id = $1 FOR UPDATE
+SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq, thread_id FROM swarms WHERE id = $1 FOR UPDATE
 `
 
 // Locks the swarm for a change, before the append lock, so two changes to one swarm queue up.
@@ -151,6 +186,7 @@ func (q *Queries) LockSwarm(ctx context.Context, id string) (Swarm, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.ThreadID,
 	)
 	return i, err
 }
@@ -314,7 +350,7 @@ func (q *Queries) SubAgentsOfSwarms(ctx context.Context, swarmIds []string) ([]S
 }
 
 const swarmByID = `-- name: SwarmByID :one
-SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq FROM swarms WHERE id = $1
+SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq, thread_id FROM swarms WHERE id = $1
 `
 
 func (q *Queries) SwarmByID(ctx context.Context, id string) (Swarm, error) {
@@ -331,6 +367,7 @@ func (q *Queries) SwarmByID(ctx context.Context, id string) (Swarm, error) {
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.Seq,
+		&i.ThreadID,
 	)
 	return i, err
 }
