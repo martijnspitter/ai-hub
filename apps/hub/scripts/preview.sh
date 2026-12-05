@@ -3,7 +3,10 @@
 # git worktree, builds it (web app embedded), starts a throwaway Postgres in Docker on a free port (never the dev
 # database from `make db`), starts the built hub-server on another free port (never :8080) and seeds it with the demo
 # org (hub-seed, built from this checkout), keeping the demo agents' runners connected. Ctrl-C stops everything, removes
-# the container, the worktree and the temporary files.
+# the container, the worktree and the temporary files. So does a SIGINT or SIGTERM sent to the script alone, at any
+# step: the long steps run in the background and are waited for, so the signal is handled at once, and the child (with
+# what it started) is killed. A run that was killed outright (SIGKILL) leaves its leftovers; the next preview of the
+# same pull request removes them when it starts.
 #
 # Refuses a pull request from a fork unless PREVIEW_UNTRUSTED=1 (it runs the PR's code here).
 #
@@ -33,20 +36,63 @@ fi
 
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/ai-hub-preview-$pr.XXXXXX")
 wt="$tmp/worktree" container="ai-hub-preview-$pr-$$"
-serve="" seedpid="" started_db="" added_wt=""
+serve="" seedpid="" added_wt="" child=""
+
+# kill_tree stops a process and everything it started.
+kill_tree() {
+	for c in $(pgrep -P "$1" 2>/dev/null || true); do kill_tree "$c"; done
+	kill "$1" 2>/dev/null || true
+}
 
 stop() {
 	trap - INT TERM EXIT
 	echo
 	echo "preview: stopping"
-	[ -n "$seedpid" ] && kill "$seedpid" 2>/dev/null || true
-	[ -n "$serve" ] && kill "$serve" 2>/dev/null || true
+	[ -n "$child" ] && kill_tree "$child"
+	[ -n "$seedpid" ] && kill_tree "$seedpid"
+	[ -n "$serve" ] && kill_tree "$serve"
 	wait 2>/dev/null || true
-	[ -n "$started_db" ] && docker rm -f "$container" >/dev/null 2>&1 || true
+	# The container is removed even when the signal came while docker run was starting it.
+	docker rm -f "$container" >/dev/null 2>&1 || true
 	[ -n "$added_wt" ] && git -C "$root" worktree remove --force "$wt" >/dev/null 2>&1 || true
 	rm -r -f "$tmp"
 }
-trap stop INT TERM EXIT
+# A trapped signal must end the script (the EXIT trap then cleans up), or it would carry on after the trap.
+trap stop EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+echo $$ >"$tmp/pid"
+
+# run: a command in the background and wait for it, so a signal to this script is handled at once, not after the
+# command ends, and stop kills it.
+run() {
+	"$@" &
+	child=$!
+	rc=0
+	wait "$child" || rc=$?
+	child=""
+	return "$rc"
+}
+
+# nap: sleep that a signal interrupts at once.
+nap() {
+	sleep "$1" &
+	child=$!
+	wait "$child" || true
+	child=""
+}
+
+# Leftovers of an earlier preview of this pull request that was killed outright: its container, worktree and temp dir,
+# unless the script that made them still runs.
+for dir in "${TMPDIR:-/tmp}"/ai-hub-preview-"$pr".*; do
+	[ -f "$dir/pid" ] && [ "$dir" != "$tmp" ] || continue
+	old=$(cat "$dir/pid")
+	! kill -0 "$old" 2>/dev/null || continue
+	echo "preview: removing the leftovers of an earlier preview ($dir)"
+	docker rm -f "ai-hub-preview-$pr-$old" >/dev/null 2>&1 || true
+	git -C "$root" worktree remove --force "$dir/worktree" >/dev/null 2>&1 || true
+	rm -r -f "$dir"
+done
 
 free_port() {
 	python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'
@@ -56,26 +102,25 @@ command -v docker >/dev/null 2>&1 || { echo "preview: needs Docker for its own d
 command -v python3 >/dev/null 2>&1 || { echo "preview: needs python3 to find a free port" >&2; exit 1; }
 
 echo "preview: fetching pull request #$pr"
-git -C "$root" fetch --quiet origin "pull/$pr/head"
-git -C "$root" worktree add --quiet --detach "$wt" FETCH_HEAD
-added_wt=1
+run git -C "$root" fetch --quiet origin "pull/$pr/head"
+added_wt=1 # set first: a signal while git adds it still removes whatever it made
+run git -C "$root" worktree add --quiet --detach "$wt" FETCH_HEAD
 echo "preview: checked out $(git -C "$wt" log -1 --format='%h %s')"
 
 echo "preview: building (web app and hub-server)"
-(cd "$wt" && pnpm install --frozen-lockfile --prefer-offline --reporter=silent)
-make -C "$wt" build >/dev/null
-go -C "$root/apps/hub" build -o "$tmp/hub-seed" ./cmd/hub-seed
+run pnpm --dir "$wt" install --frozen-lockfile --prefer-offline --reporter=silent
+run make -C "$wt" build >/dev/null
+run go -C "$root/apps/hub" build -o "$tmp/hub-seed" ./cmd/hub-seed
 
 # Its own database: a throwaway container, on a free port, gone with the preview.
 db_port=$(free_port)
-docker run -d --rm --name "$container" -e POSTGRES_USER=hub -e POSTGRES_PASSWORD=hub -e POSTGRES_DB=hub \
+run docker run -d --rm --name "$container" -e POSTGRES_USER=hub -e POSTGRES_PASSWORD=hub -e POSTGRES_DB=hub \
 	-p "127.0.0.1:$db_port:5432" postgres:18-alpine >/dev/null
-started_db=1
 tries=0
-until docker exec "$container" psql -U hub -d hub -tAc 'select 1' >/dev/null 2>&1; do
+until run docker exec "$container" psql -U hub -d hub -tAc 'select 1' >/dev/null 2>&1; do
 	tries=$((tries + 1))
 	[ "$tries" -le 120 ] || { echo "preview: the database wasn't ready after a minute" >&2; exit 1; }
-	sleep 0.5
+	nap 0.5
 done
 
 # Nothing of this machine's hub setup (Google sign-in, tokens, the dev database) may leak into the preview.
@@ -88,11 +133,11 @@ addr="127.0.0.1:$port"
 HUB_DEV_LOGIN=true HUB_DATABASE_URL="postgres://hub:hub@127.0.0.1:$db_port/hub?sslmode=disable" "$wt/bin/hub-server" serve --dev --addr "$addr" &
 serve=$!
 tries=0
-until curl -fsS "http://$addr/readyz" >/dev/null 2>&1; do
+until curl -fsS --max-time 2 "http://$addr/readyz" >/dev/null 2>&1; do
 	kill -0 "$serve" 2>/dev/null || { echo "preview: hub-server stopped before it was ready" >&2; serve=""; exit 1; }
 	tries=$((tries + 1))
 	[ "$tries" -le 240 ] || { echo "preview: hub-server wasn't ready after 2 minutes" >&2; exit 1; }
-	sleep 0.5
+	nap 0.5
 done
 
 # The seed is this checkout's. A pull request that changes the API in a way it doesn't know shows an empty hub.
