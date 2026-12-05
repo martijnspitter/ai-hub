@@ -12,6 +12,7 @@ import {
 	mockWakeGrants,
 	onboardingOf,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 const day1 = onboardingOf(["signed_in"], { admin: true });
 
@@ -46,7 +47,7 @@ test("an empty hub offers the checklist from the home page, with the hub's own c
 	await expect(more).toHaveCount(3);
 	await expect(more.nth(2)).toContainText("Invite your team");
 	expect(calls.reads).toBeGreaterThan(0);
-	await page.screenshot({ path: "../../docs/screenshots/260-get-started.png", fullPage: true });
+	await page.screenshot({ path: screenshotPath("260-get-started.png"), fullPage: true });
 });
 
 test("the empty states say what is missing and point to the checklist", async ({ page }) => {
@@ -79,7 +80,7 @@ test("the empty states say what is missing and point to the checklist", async ({
 
 	await page.goto("/channels");
 	await expect(page.getByText("Create the first one for your team")).toBeVisible();
-	await page.screenshot({ path: "../../docs/screenshots/260-empty-states.png", fullPage: true });
+	await page.screenshot({ path: screenshotPath("260-empty-states.png"), fullPage: true });
 });
 
 test("items tick live from the event stream, and the checklist goes when the required ones are done", async ({

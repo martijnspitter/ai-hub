@@ -127,7 +127,7 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   (`translate`). A menu item's `onSelect` is an action run through `IActionService`, like any button. The dev-only
   **workshop** (`/workshop`, `features/workshop`, only the dev server and a `VITE_WORKSHOP=1` build; the e2e build has it)
   shows every component in every state; `e2e/workshop.spec.ts` checks and screenshots it in light, dark and high
-  contrast (`DESIGN_SCREENSHOTS=1` writes `docs/screenshots/214-workshop-*.png`, `UPDATE_WORKSHOP_BASELINES=1` records this
+  contrast (`DOC_SCREENSHOTS=1` writes `docs/screenshots/214-workshop-*.png`, the only images a doc references, `UPDATE_WORKSHOP_BASELINES=1` records this
   platform's baselines; baselines are per platform and compared only where they exist). Add a component → add its states
   to the workshop. The thread's side panel (`ThreadSidePanelView`, from `xl`) is built from `SidePanel`.
 - **Design system:** the design language is `docs/design/04-design-language.md`. Tokens are three layers (DTCG) in

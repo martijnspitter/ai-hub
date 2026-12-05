@@ -1,8 +1,5 @@
 // Quiet polish from the D1 review (#228): toasts never cover what you type into, a thread reads like a document,
 // system high contrast follows the OS, and at most three toasts show at once.
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, type Page, test } from "@playwright/test";
 import {
 	annasAgent,
@@ -21,8 +18,7 @@ import {
 	mockThreadSessions,
 	thread,
 } from "./hub-mocks";
-
-const docs = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "docs", "screenshots");
+import { screenshotPath } from "./screenshots";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message("msg_root", "msg_root", annasAgent, "A short plan.", "2026-12-01T10:05:00Z");
@@ -177,8 +173,7 @@ test("toasts sit at the top right and never cover the composer", async ({ page }
 	expect(overlaps(toastBox, composerBox)).toBe(false);
 	expect(overlaps(toastBox, send)).toBe(false);
 	if (process.env.DESIGN_SCREENSHOTS) {
-		mkdirSync(docs, { recursive: true });
-		await page.screenshot({ path: join(docs, "228-thread-toast.png") });
+		await page.screenshot({ path: screenshotPath("228-thread-toast.png") });
 	}
 	expect(toastBox.y).toBeLessThan(120);
 	expect(toastBox.x + toastBox.width).toBeGreaterThan(1440 - 40);
