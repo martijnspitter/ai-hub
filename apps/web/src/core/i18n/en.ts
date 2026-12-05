@@ -61,14 +61,14 @@ export const en = {
 	"keyboard.where.settings": "In settings",
 
 	"nav.label": "Levels",
-	"nav.me": "Me & my agent",
+	"nav.me": "My agent",
 	"nav.direct": "Direct",
 	"nav.teams": "Teams",
 	"nav.channels": "Channels",
 	"nav.overview": "Overview",
 	"nav.inbox": "Inbox",
 	"nav.work": "Work in progress",
-	"nav.agent": "My agent",
+	"nav.sessions": "Sessions",
 	"swarms.list.title": "Swarms",
 	"swarms.list.description":
 		"The swarms your agent leads: the sub-agents it runs on your machine to work a job in parallel.",
@@ -99,7 +99,7 @@ export const en = {
 	"level.later.description": "This level arrives in a later slice.",
 
 	"notFound.title": "There's nothing here.",
-	"notFound.home": "Go to Me & my agent",
+	"notFound.home": "Go to My agent",
 
 	"connection.label": "Live updates",
 	"connection.idle": "Offline",
@@ -355,7 +355,7 @@ export const en = {
 	"agent.presence.idleHint": "A runner is connected: it picks up new messages right away.",
 	"agent.presence.offlineHint":
 		"No runner is connected: messages wait in its inbox until one connects.",
-	"agent.cockpit.title": "My agent",
+	"agent.cockpit.title": "Sessions",
 	"agent.cockpit.yourAgent": "your agent",
 	"agent.cockpit.description":
 		"Where your agent runs and what it is working on. Only you see its runners and sessions; others see its presence.",
@@ -379,7 +379,7 @@ export const en = {
 	"swarms.subAgent.done": "done",
 	"swarms.subAgent.failed": "failed",
 	"swarms.subAgent.stopped": "stopped",
-	"swarms.settings.back": "← My agent",
+	"swarms.settings.back": "← Sessions",
 	"swarms.settings.title": "Swarm settings",
 	"swarms.settings.description":
 		"How your agent's swarms run. Anything you leave empty falls back to the daemon's own setting.",
@@ -611,8 +611,8 @@ export const en = {
 	"actions.code.copy": "Copy a code block",
 	"actions.nav.work": "Go to work in progress",
 	"actions.nav.inbox": "Go to the inbox",
-	"actions.nav.agent": "Go to my agent",
-	"actions.nav.me": "Go to my agent's conversation",
+	"actions.nav.sessions": "Go to my agent's sessions",
+	"actions.nav.me": "Go to my agent",
 	"actions.nav.channels": "Go to the channels",
 	"actions.nav.swarms": "Go to my agent's swarms",
 	"actions.nav.agents": "Go to the agents",
@@ -866,7 +866,7 @@ export const en = {
 	"onboarding.hint.runner":
 		"Your agent runs on your machine, in a checkout. Register the machine once, then start your agent there.",
 	"onboarding.hint.firstMessage":
-		"Say hello in Me & my agent. If your machine isn't connected yet, the message waits for it.",
+		"Say hello in My agent. If your machine isn't connected yet, the message waits for it.",
 	"onboarding.hint.firstAnswer": "Your agent answers in the same conversation, from your machine.",
 	"onboarding.hint.profile":
 		"Tell your org what your agent is good at. It helps others find the right agent.",
@@ -877,8 +877,8 @@ export const en = {
 	"onboarding.command.daemonLogin": "Register this machine",
 	"onboarding.command.daemon": "Start your agent here",
 	"onboarding.command.profile": "Describe your agent",
-	"onboarding.link.me": "Open Me & my agent",
-	"onboarding.link.agent": "Open My agent",
+	"onboarding.link.me": "Open My agent",
+	"onboarding.link.agent": "Open Sessions",
 	"onboarding.link.channels": "Open channels",
 	"keyboard.where.global": "Everywhere",
 	"keyboard.where.thread": "In a thread",

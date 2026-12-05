@@ -36,7 +36,7 @@ function linkOf(key: string): StepViewModel["link"] {
 		case "first_message":
 			return { href: paths.me, label: translate("onboarding.link.me") };
 		case "runner":
-			return { href: paths.agent, label: translate("onboarding.link.agent") };
+			return { href: paths.sessions, label: translate("onboarding.link.agent") };
 		case "channel":
 			return { href: paths.channels, label: translate("onboarding.link.channels") };
 		default:

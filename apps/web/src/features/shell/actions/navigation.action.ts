@@ -25,17 +25,17 @@ export const navigationActions = [
 		command: () => NavigateCommand({ path: "/inbox" }),
 	}),
 	defineAction({
-		id: "nav.agent",
-		label: "actions.nav.agent",
+		id: "nav.sessions",
+		label: "actions.nav.sessions",
 		where: "global",
-		keybinding: "g a",
-		command: () => NavigateCommand({ path: "/agent" }),
+		keybinding: "g x",
+		command: () => NavigateCommand({ path: "/sessions" }),
 	}),
 	defineAction({
 		id: "nav.me",
 		label: "actions.nav.me",
 		where: "global",
-		keybinding: "g m",
+		keybinding: "g a",
 		command: () => NavigateCommand({ path: "/me" }),
 	}),
 	defineAction({

@@ -153,9 +153,9 @@ test("the cockpit lists your agent's runners and sessions, and follows them live
 	await mockWakeGrants(page);
 
 	await page.goto("/");
-	await page.getByRole("link", { name: "My agent" }).click();
-	await expect(page).toHaveURL(/\/agent$/);
-	await expect(page.getByRole("heading", { name: "My agent" })).toBeVisible();
+	await page.getByRole("link", { name: "Sessions" }).click();
+	await expect(page).toHaveURL(/\/sessions$/);
+	await expect(page.getByRole("heading", { level: 1, name: "Sessions" })).toBeVisible();
 	await expect(page.getByLabel("Presence of your agent")).toHaveText("idle");
 
 	const runners = page.getByRole("list", { name: "Runners" });
@@ -232,7 +232,7 @@ test("the cockpit lists your thread grants and revokes one; a new grant is read 
 	let grants: WakeGrant[] = [fromBob];
 	const revoked = await mockWakeGrants(page, () => grants);
 
-	await page.goto("/agent");
+	await page.goto("/sessions");
 	const list = page.getByRole("list", { name: "Thread grants" });
 	await expect(list.getByRole("listitem")).toHaveCount(1);
 	await expect(list).toContainText("Bob (@bob)");

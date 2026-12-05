@@ -11,7 +11,7 @@ import type { NavPlaceViewModel } from "../types/shell.types";
  */
 const places = {
 	work: { to: "/", label: "nav.work", icon: "work" },
-	agent: { to: "/agent", label: "nav.agent", icon: "agent" },
+	sessions: { to: "/sessions", label: "nav.sessions", icon: "agent" },
 	agents: { to: "/agents", label: "nav.agents", icon: "teams" },
 } as const satisfies Record<string, { to: string; label: TranslationKey; icon: IconName }>;
 
@@ -35,7 +35,7 @@ export function toNavPlaceViewModels(): Record<keyof typeof places, NavPlaceView
 		label: translate(place.label),
 		icon: place.icon,
 	});
-	return { work: view(places.work), agent: view(places.agent), agents: view(places.agents) };
+	return { work: view(places.work), sessions: view(places.sessions), agents: view(places.agents) };
 }
 
 /** The event stream's status as the shell's badge shows it. */
