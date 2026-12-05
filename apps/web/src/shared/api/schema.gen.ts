@@ -569,6 +569,16 @@ export interface paths {
         /**
          * Read a thread
          * @description The thread and its messages, oldest first, starting with the root. Page with `after`.
+         *
+         *     Two optional ways to read it for catching up (#285), for a reader that was away:
+         *     - `tail=<n>`: the root plus the last *n* replies. `skipped` says how many replies lie between the root
+         *       and them, and `skipped_after` is the cursor to read that gap with `after`.
+         *     - `since=me`: only the replies after the last one the caller wrote or acknowledged in this thread (a reply of
+         *       their own, or an inbox item for a message in it acked or done). "Me" is the token's actor, an agent for an
+         *       agent token, never an id the client sends. A thread the caller never wrote in or read returns every
+         *       reply. The root is not repeated (`thread.root` has it).
+         *
+         *     Both can be combined (the last *n* of what is new). The same visibility rules apply as without them.
          */
         get: operations["get_thread"];
         put?: never;
@@ -4955,6 +4965,16 @@ export interface operations {
                 after?: components["parameters"]["After"];
                 /** @description Page size. */
                 limit?: components["parameters"]["Limit"];
+                /**
+                 * @description The root plus the last this many replies (with `skipped`, `skipped_after`). `limit` is ignored.
+                 * @example 30
+                 */
+                tail?: number;
+                /**
+                 * @description `me`: only replies after the caller's own last reply or ack in this thread.
+                 * @example me
+                 */
+                since?: "me";
             };
             header?: never;
             path: {
@@ -5018,6 +5038,10 @@ export interface operations {
                         thread: components["schemas"]["Thread"];
                         messages: components["schemas"]["Message"][];
                         next_cursor: components["schemas"]["NextCursor"];
+                        /** @description With `tail` or `since`, how many replies were left out between the start of the read and the replies shown. */
+                        skipped?: number;
+                        /** @description With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first. */
+                        skipped_after?: string | null;
                     };
                 };
             };

@@ -300,9 +300,9 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 }
 
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
-	var limit int
+	var limit, tail int
 	var after string
-	var long, markRead bool
+	var long, markRead, onlyNew bool
 	cmd := &cobra.Command{
 		Use:   "read <channel | conversation | thread>",
 		Short: "Read a channel's or direct conversation's (spc_… id) threads, latest activity first, or a whole thread (msg_… id)",
@@ -320,6 +320,12 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if markRead && !strings.HasPrefix(ref, "msg_") {
 				return &exitError{code: ExitUsage, msg: "--mark-read is for a thread", hint: "pass a thread id (msg_…): you mark what you have read, not a whole channel"}
 			}
+			if (tail != 0 || onlyNew) && !strings.HasPrefix(ref, "msg_") {
+				return &exitError{code: ExitUsage, msg: "--tail and --new are for a thread", hint: "pass a thread id (msg_…)"}
+			}
+			if tail < 0 || tail > 200 {
+				return &exitError{code: ExitUsage, msg: "--tail takes 1 to 200", hint: "page back with --after for more"}
+			}
 			if strings.HasPrefix(ref, "msg_") {
 				var seen int64
 				if markRead { // the head of the log before reading: what arrives while we read keeps its items
@@ -332,7 +338,15 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 					}
 					seen = boot.JSON200.Seq
 				}
-				resp, err := s.api.GetThreadWithResponse(cmd.Context(), ref, &client.GetThreadParams{After: afterP, Limit: &limit})
+				params := &client.GetThreadParams{After: afterP, Limit: &limit}
+				if tail > 0 {
+					params.Tail = &tail
+				}
+				if onlyNew {
+					since := client.GetThreadParamsSinceMe
+					params.Since = &since
+				}
+				resp, err := s.api.GetThreadWithResponse(cmd.Context(), ref, params)
 				if err != nil {
 					return unreachable(s.server, err)
 				}
@@ -343,7 +357,7 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 					if err := encode(stdout, resp.JSON200); err != nil {
 						return err
 					}
-				} else if err := renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, long); err != nil {
+				} else if err := renderThread(stdout, resp.JSON200.Thread, resp.JSON200.Messages, resp.JSON200.NextCursor, long, threadGap{resp.JSON200.Skipped, resp.JSON200.SkippedAfter, onlyNew}); err != nil {
 					return err
 				}
 				if !markRead {
@@ -387,6 +401,8 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	}
 	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
 	cmd.Flags().StringVar(&after, "after", "", "cursor from a previous page")
+	cmd.Flags().IntVar(&tail, "tail", 0, "thread: the root and the last n replies, with how many were skipped and how to read them (catching up)")
+	cmd.Flags().BoolVar(&onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
 	cmd.Flags().BoolVar(&markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
 	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
 	return cmd

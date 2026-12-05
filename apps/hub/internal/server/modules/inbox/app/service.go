@@ -269,6 +269,12 @@ func (s *Service) Dismiss(ctx context.Context, a auth.Actor, idemKey, id string)
 	return s.transition(ctx, a, "dismiss_inbox_item", idemKey, id, domain.Dismiss)
 }
 
+// SeenSeq is the seq of the last message in a thread (its id, not a ref) that the actor took in through their inbox:
+// an item of theirs for it that they acknowledged or completed; 0 when none. It answers messaging's `since=me` (#285).
+func (s *Service) SeenSeq(ctx context.Context, actorID, threadID string) (int64, error) {
+	return s.q.SeenSeqInThread(ctx, store.SeenSeqInThreadParams{RecipientID: actorID, ThreadID: threadID})
+}
+
 // MarkThreadRead marks the actor's own open mention, dm and reply items for messages in the thread (any message id in
 // it) posted at or before upToSeq done, and returns how many it completed and the seq of the last event it wrote (0
 // when there was none). Asks stay open. Items of other actors are never touched. A thread the actor can't see is not

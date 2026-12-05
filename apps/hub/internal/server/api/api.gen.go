@@ -973,6 +973,21 @@ func (e WorkState) Valid() bool {
 	}
 }
 
+// Defines values for GetThreadParamsSince.
+const (
+	GetThreadParamsSinceMe GetThreadParamsSince = "me"
+)
+
+// Valid indicates whether the value is a known member of the GetThreadParamsSince enum.
+func (e GetThreadParamsSince) Valid() bool {
+	switch e {
+	case GetThreadParamsSinceMe:
+		return true
+	default:
+		return false
+	}
+}
+
 // Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 type Actor struct {
 	DisplayName string `json:"display_name"`
@@ -3897,7 +3912,16 @@ type GetThreadParams struct {
 
 	// Limit Page size.
 	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+
+	// Tail The root plus the last this many replies (with `skipped`, `skipped_after`). `limit` is ignored.
+	Tail *int `form:"tail,omitempty" json:"tail,omitempty"`
+
+	// Since `me`: only replies after the caller's own last reply or ack in this thread.
+	Since *GetThreadParamsSince `form:"since,omitempty" json:"since,omitempty"`
 }
+
+// GetThreadParamsSince defines parameters for GetThread.
+type GetThreadParamsSince string
 
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
@@ -12003,6 +12027,32 @@ func (siw *ServerInterfaceWrapper) GetThread(w http.ResponseWriter, r *http.Requ
 		return
 	}
 
+	// ------------- Optional query parameter "tail" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "tail", r.URL.Query(), &params.Tail, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "tail"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "tail", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "since" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "since", r.URL.Query(), &params.Since, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "since"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "since", Err: err})
+		}
+		return
+	}
+
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetThread(w, r, threadId, params)
 	}))
@@ -16725,7 +16775,13 @@ type GetThread200JSONResponse struct {
 
 	// NextCursor Opaque cursor for the next page, or null when there are no more items.
 	NextCursor *NextCursor `json:"next_cursor"`
-	Thread     Thread      `json:"thread"`
+
+	// Skipped With `tail` or `since`, how many replies were left out between the start of the read and the replies shown.
+	Skipped *int `json:"skipped,omitempty"`
+
+	// SkippedAfter With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first.
+	SkippedAfter *string `json:"skipped_after"`
+	Thread       Thread  `json:"thread"`
 }
 
 func (response GetThread200JSONResponse) VisitGetThreadResponse(w http.ResponseWriter) error {

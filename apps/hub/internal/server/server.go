@@ -126,15 +126,17 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		identityapp.WithInstanceID(instanceID))
 	// Messages say the mode of the session they are written from (#184): messaging asks sessions, built right after it.
 	var sessions *sessionsapp.Service
+	var inbox *inboxapp.Service
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}),
-		messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}))
+		messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
+		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }))
 	wake := eventstore.NewListener(pool, logger)
 	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil)
 	memory := memoryapp.New(events, pool, identity)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
-	inbox := inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
+	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
 		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)

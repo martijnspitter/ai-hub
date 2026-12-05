@@ -181,7 +181,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, latest client.Inb
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}
 	denied, err := d.exec(turnCtx, execTurn{
-		resume: c.resume, sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
+		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 	})
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
@@ -327,6 +327,7 @@ type execTurn struct {
 	model     string // the model to run on; "" for the harness's own default
 	// A sub-agent's turn (#175) has its own prompt and label, and reports what it cost.
 	prompt string
+	kind   PromptKind // what the thread's history needs the prompt to say (#285)
 	label  string
 	usage  *Usage
 }
@@ -341,7 +342,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	if t.mode == client.WakeModeWork {
 		prompt := t.prompt
 		if prompt == "" {
-			prompt = r.WorkPrompt(t.threadID, t.spaceID, t.branch)
+			prompt = r.WorkPrompt(t.threadID, t.spaceID, t.branch, t.kind)
 		}
 		// Only the owner's own work mode gets their permission opt-in; a handoff's work for someone else doesn't.
 		permissionMode := d.cfg.ClaudePermissionMode
@@ -350,7 +351,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		}
 		args = r.WorkArgs(t.resume, t.sessionID, prompt, permissionMode)
 	} else {
-		args = r.Args(t.resume, t.sessionID, r.Prompt(t.threadID, t.spaceID))
+		args = r.Args(t.resume, t.sessionID, r.Prompt(t.threadID, t.spaceID, t.kind))
 	}
 	args = r.WithModel(args, t.model)
 	label := t.label
@@ -491,3 +492,21 @@ func (t *tail) Write(p []byte) (int, error) {
 }
 
 func (t *tail) String() string { return strings.TrimSpace(t.buf.String()) }
+
+// promptKind is how the prompt starts a turn (#285): a resumed session keeps its context and reads what's new; a new
+// session on a thread that already has replies catches up; a new session on a thread with only its root has nothing
+// to catch up on. When the hub can't say how long the thread is, the session catches up: reading more is harmless.
+func (d *Daemon) promptKind(ctx context.Context, resume bool, threadID string) PromptKind {
+	if resume {
+		return Resumed
+	}
+	one := 1
+	resp, err := d.cfg.API.GetThreadWithResponse(ctx, threadID, &client.GetThreadParams{Limit: &one})
+	if err != nil || resp.JSON200 == nil {
+		return NewOnOngoing
+	}
+	if resp.JSON200.Thread.ReplyCount == 0 {
+		return FirstWake
+	}
+	return NewOnOngoing
+}

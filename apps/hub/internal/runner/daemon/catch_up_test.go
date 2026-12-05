@@ -1,0 +1,39 @@
+package daemon_test
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/runner/daemon"
+)
+
+// Given an agent thread whose session sat idle past FreshFor, when someone writes in it again, then the new session is
+// told to catch up (#285); the first wake of a thread and a resumed session get their own prompts.
+func TestANewSessionOnAnOngoingThreadIsToldToCatchUp(t *testing.T) {
+	r := newRig(t)
+	cfg := r.config(daemon.ClaudeCode)
+	cfg.FreshFor = 2 * time.Second
+	run(t, cfg)
+
+	question := dm(t, r.anna, "anna/agent", "Start on the migration")
+	eventually(t, "the first wake ran", func() bool { return len(r.turnsIn(t, question.ThreadId)) == 1 })
+	first := r.turnsIn(t, question.ThreadId)[0]
+	if first.Prompt != daemon.ClaudeCode.WorkPrompt(question.ThreadId, question.ChannelId, "", daemon.FirstWake) || first.Resumed {
+		t.Fatalf("the first wake of a thread: %+v", first)
+	}
+
+	time.Sleep(2500 * time.Millisecond) // the session sat idle past FreshFor: nobody resumes it
+	reply(t, r.anna, question.ThreadId, "Where do you stand?")
+	eventually(t, "the second turn ran", func() bool { return len(r.turnsIn(t, question.ThreadId)) == 2 })
+	second := r.turnsIn(t, question.ThreadId)[1]
+	want := daemon.ClaudeCode.WorkPrompt(question.ThreadId, question.ChannelId, "", daemon.NewOnOngoing)
+	if second.Resumed || second.Session == first.Session || second.Prompt != want {
+		t.Fatalf("a new session on a thread with replies: %+v", second)
+	}
+	for _, s := range []string{"new session for an ongoing thread", "`hub memory`", "`hub read " + question.ThreadId + " --tail 40`", "--after"} {
+		if !strings.Contains(second.Prompt, s) {
+			t.Fatalf("the catch-up prompt lacks %q: %s", s, second.Prompt)
+		}
+	}
+}

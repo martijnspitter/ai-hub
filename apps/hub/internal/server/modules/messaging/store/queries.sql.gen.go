@@ -97,6 +97,24 @@ func (q *Queries) ChannelView(ctx context.Context, arg ChannelViewParams) (Chann
 	return i, err
 }
 
+const countRepliesInThread = `-- name: CountRepliesInThread :one
+SELECT count(*)::bigint FROM messages
+WHERE thread_id = $1::text AND id <> $1::text AND seq > $2::bigint
+`
+
+type CountRepliesInThreadParams struct {
+	ThreadID string
+	AfterSeq int64
+}
+
+// How many replies (not the root) the thread has after a seq.
+func (q *Queries) CountRepliesInThread(ctx context.Context, arg CountRepliesInThreadParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countRepliesInThread, arg.ThreadID, arg.AfterSeq)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const deleteMember = `-- name: DeleteMember :exec
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2
 `
@@ -290,6 +308,24 @@ func (q *Queries) IsMember(ctx context.Context, arg IsMemberParams) (bool, error
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const lastReplySeqOf = `-- name: LastReplySeqOf :one
+SELECT coalesce(max(seq), 0)::bigint FROM messages
+WHERE thread_id = $1::text AND id <> $1::text AND author_id = $2::text
+`
+
+type LastReplySeqOfParams struct {
+	ThreadID string
+	AuthorID string
+}
+
+// The seq of an author's last reply in a thread (not its root), 0 when they never replied.
+func (q *Queries) LastReplySeqOf(ctx context.Context, arg LastReplySeqOfParams) (int64, error) {
+	row := q.db.QueryRow(ctx, lastReplySeqOf, arg.ThreadID, arg.AuthorID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const latestAuthorsInThread = `-- name: LatestAuthorsInThread :many
@@ -782,6 +818,56 @@ func (q *Queries) RecentAgentMessagesInThread(ctx context.Context, arg RecentAge
 	var column_1 int32
 	err := row.Scan(&column_1)
 	return column_1, err
+}
+
+const repliesInThreadTail = `-- name: RepliesInThreadTail :many
+SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop FROM messages
+WHERE thread_id = $1::text AND id <> $1::text AND seq > $2::bigint
+ORDER BY seq DESC
+LIMIT $3
+`
+
+type RepliesInThreadTailParams struct {
+	ThreadID string
+	AfterSeq int64
+	MaxRows  int32
+}
+
+// The thread's last replies (not its root) after a seq, newest first (#285).
+func (q *Queries) RepliesInThreadTail(ctx context.Context, arg RepliesInThreadTailParams) ([]Message, error) {
+	rows, err := q.db.Query(ctx, repliesInThreadTail, arg.ThreadID, arg.AfterSeq, arg.MaxRows)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Message
+	for rows.Next() {
+		var i Message
+		if err := rows.Scan(
+			&i.ID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.AuthorID,
+			&i.Body,
+			&i.Via,
+			&i.CreatedAt,
+			&i.Seq,
+			&i.Mentions,
+			&i.Cards,
+			&i.DeletedAt,
+			&i.DeletedBy,
+			&i.Version,
+			&i.EditedAt,
+			&i.Hop,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const spaceByID = `-- name: SpaceByID :one

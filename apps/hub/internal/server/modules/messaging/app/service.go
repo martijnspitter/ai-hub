@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -29,7 +30,19 @@ type Service struct {
 	admins    Admins
 	limits    Limits // agents' loop guard limits; nil: the defaults
 	copies    ContentCopies
-	sessions  SessionModes // nil: no write has a known session mode
+	sessions  SessionModes    // nil: no write has a known session mode
+	seenOf    func() SeenSeqs // nil: `since=me` only counts the actor's own replies
+}
+
+// SeenSeqs tells how far an actor has taken in a thread through their inbox (#285). The inbox module implements it.
+type SeenSeqs interface {
+	// SeenSeq is the seq of the last message in the thread the actor acknowledged or completed an inbox item for; 0 for none.
+	SeenSeq(ctx context.Context, actorID, threadID string) (int64, error)
+}
+
+// WithSeenSeqs lets `since=me` count a message the actor acknowledged, not only the ones they replied with.
+func WithSeenSeqs(f func() SeenSeqs) Option {
+	return func(s *Service) { s.seenOf = f }
 }
 
 // ContentCopies are other modules' copies of what a message said, such as an ask's question (#117). Deleting the
@@ -489,65 +502,139 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 	return out, next, nil
 }
 
+// ThreadRead is how a thread is read. Zero Tail and false SinceMe is the plain page: Limit messages after After.
+type ThreadRead struct {
+	After   string
+	Limit   int
+	Tail    int  // the root and the last Tail replies (#285)
+	SinceMe bool // only replies after the actor's own last reply or acknowledgement (#285)
+}
+
+// ThreadPage is a read thread: its messages, the cursor of the next page, and for a tail or since read how many
+// replies were left out and the cursor that reads them.
+type ThreadPage struct {
+	Thread       ThreadView
+	Messages     []MessageView
+	Next         string
+	Skipped      int
+	SkippedAfter string
+}
+
 // Thread returns the thread ref (any message in it) belongs to, and its messages after the cursor (a seq).
 // Threads in direct conversations the actor can't see don't exist for them.
 func (s *Service) Thread(ctx context.Context, a auth.Actor, ref, after string, limit int) (ThreadView, []MessageView, string, error) {
+	p, err := s.ReadThread(ctx, a, ref, ThreadRead{After: after, Limit: limit})
+	return p.Thread, p.Messages, p.Next, err
+}
+
+// ReadThread is Thread with the catch-up reads (#285). Visibility is checked once, the same way for every read.
+func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd ThreadRead) (ThreadPage, error) {
+	limit := rd.Limit
 	m, err := s.q.MessageByID(ctx, ref)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return ThreadView{}, nil, "", domain.ErrThreadNotFound
+		return ThreadPage{}, domain.ErrThreadNotFound
 	}
 	if err != nil {
-		return ThreadView{}, nil, "", err
+		return ThreadPage{}, err
 	}
 	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
 	if err != nil {
-		return ThreadView{}, nil, "", err
+		return ThreadPage{}, err
 	}
 	var participants []auth.Profile
 	if sp.Kind == kindSwarm {
 		unit, err := s.unit(ctx, a)
 		if err != nil {
-			return ThreadView{}, nil, "", err
+			return ThreadPage{}, err
 		}
 		if !swarmOf(sp).VisibleTo(unit) {
-			return ThreadView{}, nil, "", domain.ErrThreadNotFound
+			return ThreadPage{}, domain.ErrThreadNotFound
 		}
 	}
 	if sp.Kind == kindDirect {
 		v, err := s.Direct(ctx, a, sp.ID)
 		if errors.Is(err, domain.ErrConversationNotFound) {
-			return ThreadView{}, nil, "", domain.ErrThreadNotFound
+			return ThreadPage{}, domain.ErrThreadNotFound
 		}
 		if err != nil {
-			return ThreadView{}, nil, "", err
+			return ThreadPage{}, err
 		}
 		participants = v.Participants
 	}
 	var afterSeq int64
-	if after != "" {
-		if afterSeq, err = strconv.ParseInt(after, 10, 64); err != nil {
-			return ThreadView{}, nil, "", errInvalidCursor
+	if rd.After != "" {
+		if afterSeq, err = strconv.ParseInt(rd.After, 10, 64); err != nil {
+			return ThreadPage{}, errInvalidCursor
 		}
 	}
 	row, err := s.q.ThreadView(ctx, m.ThreadID)
 	if err != nil {
-		return ThreadView{}, nil, "", err
+		return ThreadPage{}, err
 	}
-	rows, err := s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: m.ThreadID, AfterSeq: afterSeq, MaxRows: int32(limit + 1)})
-	if err != nil {
-		return ThreadView{}, nil, "", err
+	if rd.SinceMe { // the actor is the token's actor: an agent for an agent token (#285)
+		seen, err := s.seenSeq(ctx, a.ID, m.ThreadID)
+		if err != nil {
+			return ThreadPage{}, err
+		}
+		afterSeq = max(afterSeq, seen)
 	}
-	next := ""
-	if len(rows) > limit {
-		rows = rows[:limit]
-		next = strconv.FormatInt(rows[len(rows)-1].Seq, 10)
+	page := ThreadPage{}
+	var rows []store.Message
+	switch {
+	case rd.Tail > 0:
+		// The last Tail replies after the start of the read; the root comes first unless a since read leaves it out.
+		newest, err := s.q.RepliesInThreadTail(ctx, store.RepliesInThreadTailParams{ThreadID: m.ThreadID, AfterSeq: afterSeq, MaxRows: int32(rd.Tail)})
+		if err != nil {
+			return ThreadPage{}, err
+		}
+		total, err := s.q.CountRepliesInThread(ctx, store.CountRepliesInThreadParams{ThreadID: m.ThreadID, AfterSeq: afterSeq})
+		if err != nil {
+			return ThreadPage{}, err
+		}
+		slices.Reverse(newest)
+		if !rd.SinceMe {
+			rows = append(rows, row.Message)
+		}
+		rows = append(rows, newest...)
+		if gap := int(total) - len(newest); gap > 0 {
+			page.Skipped = gap
+			from := afterSeq
+			if !rd.SinceMe && afterSeq == 0 {
+				from = row.Message.Seq // the gap starts after the root
+			}
+			page.SkippedAfter = strconv.FormatInt(from, 10)
+		}
+	default:
+		rows, err = s.q.MessagesInThread(ctx, store.MessagesInThreadParams{ThreadID: m.ThreadID, AfterSeq: afterSeq, MaxRows: int32(limit + 1)})
+		if err != nil {
+			return ThreadPage{}, err
+		}
+		if rd.SinceMe { // the root is thread.root, not repeated
+			rows = slices.DeleteFunc(rows, func(r store.Message) bool { return r.ID == m.ThreadID })
+		}
+		if len(rows) > limit {
+			rows = rows[:limit]
+			page.Next = strconv.FormatInt(rows[len(rows)-1].Seq, 10)
+		}
 	}
 	views, err := s.messageViews(ctx, append([]store.Message{row.Message}, rows...))
 	if err != nil {
-		return ThreadView{}, nil, "", err
+		return ThreadPage{}, err
 	}
-	t := ThreadView{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}
-	return t, views[1:], next, nil
+	page.Thread = ThreadView{Thread: row.Thread, Kind: sp.Kind, ChannelName: deref(row.ChannelName), Participants: participants, Root: views[0]}
+	page.Messages = views[1:]
+	return page, nil
+}
+
+// seenSeq is how far the actor has taken in a thread: the later of their own last reply and the last message they
+// acknowledged or completed an inbox item for (#285).
+func (s *Service) seenSeq(ctx context.Context, actorID, threadID string) (int64, error) {
+	own, err := s.q.LastReplySeqOf(ctx, store.LastReplySeqOfParams{ThreadID: threadID, AuthorID: actorID})
+	if err != nil || s.seenOf == nil {
+		return own, err
+	}
+	acked, err := s.seenOf().SeenSeq(ctx, actorID, threadID)
+	return max(own, acked), err
 }
 
 // Message returns one message.

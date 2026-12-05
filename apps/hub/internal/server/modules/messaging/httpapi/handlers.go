@@ -149,16 +149,25 @@ func (h *Messaging) GetThread(ctx context.Context, req api.GetThreadRequestObjec
 	if err != nil {
 		return nil, err
 	}
-	t, msgs, next, err := h.svc.Thread(ctx, a, req.ThreadId, str(req.Params.After), limitOf(req.Params.Limit))
+	rd := app.ThreadRead{After: str(req.Params.After), Limit: limitOf(req.Params.Limit)}
+	if req.Params.Tail != nil {
+		rd.Tail = *req.Params.Tail
+	}
+	rd.SinceMe = req.Params.Since != nil && *req.Params.Since == api.GetThreadParamsSinceMe
+	p, err := h.svc.ReadThread(ctx, a, req.ThreadId, rd)
 	if err != nil {
 		return nil, err
 	}
-	out := api.GetThread200JSONResponse{Thread: toThread(t), Messages: make([]api.Message, len(msgs))}
-	for i, m := range msgs {
+	out := api.GetThread200JSONResponse{Thread: toThread(p.Thread), Messages: make([]api.Message, len(p.Messages))}
+	for i, m := range p.Messages {
 		out.Messages[i] = toMessage(m)
 	}
-	if next != "" {
-		out.NextCursor = &next
+	if p.Next != "" {
+		out.NextCursor = &p.Next
+	}
+	if p.Skipped > 0 {
+		out.Skipped = &p.Skipped
+		out.SkippedAfter = &p.SkippedAfter
 	}
 	return out, nil
 }

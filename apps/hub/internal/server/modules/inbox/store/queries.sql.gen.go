@@ -326,6 +326,26 @@ func (q *Queries) OpenItemsOfMessageOfKind(ctx context.Context, arg OpenItemsOfM
 	return items, nil
 }
 
+const seenSeqInThread = `-- name: SeenSeqInThread :one
+SELECT coalesce(max(seq), 0)::bigint FROM inbox_items
+WHERE recipient_id = $1::text AND thread_id = $2::text
+  AND state IN ('acked', 'done') AND kind IN ('mention', 'dm', 'reply')
+`
+
+type SeenSeqInThreadParams struct {
+	RecipientID string
+	ThreadID    string
+}
+
+// The seq of the last message in a thread the recipient took in: an item of theirs for a message there that they
+// acknowledged or completed. 0 when none (#285). An item's seq is the seq of the message that created it.
+func (q *Queries) SeenSeqInThread(ctx context.Context, arg SeenSeqInThreadParams) (int64, error) {
+	row := q.db.QueryRow(ctx, seenSeqInThread, arg.RecipientID, arg.ThreadID)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const setItemState = `-- name: SetItemState :exec
 UPDATE inbox_items SET state = $2, updated_at = $3, lease_expires_at = $4 WHERE id = $1
 `
