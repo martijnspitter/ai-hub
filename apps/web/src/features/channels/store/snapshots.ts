@@ -2,6 +2,7 @@ import { createAction } from "@reduxjs/toolkit";
 import type {
 	Channel,
 	ChannelWithThreads,
+	ThreadSummary,
 	ThreadsPage,
 	ThreadWithMessages,
 } from "../types/channel.types";
@@ -25,3 +26,8 @@ export const spaceThreadsLoaded = createAction<ThreadsPage>("channels/spaceThrea
 
 /** `list_threads` or `list_direct_conversation_threads` with a cursor answered: a page of older threads. */
 export const olderThreadsLoaded = createAction<ThreadsPage>("channels/olderThreadsLoaded");
+
+/** `list_threads` with `archived=true` answered: a space's archived threads (the "Archived" filter). */
+export const archivedThreadsLoaded = createAction<{ readonly threads: readonly ThreadSummary[] }>(
+	"channels/archivedThreadsLoaded",
+);

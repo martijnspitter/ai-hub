@@ -58,7 +58,10 @@ export function toPlaces({
 		places.push(place("conversation", label, translate("commandCentre.kind.conversation"), base));
 	}
 
-	for (const summary of threads.slice(0, maxThreadPlaces)) {
+	// Archived threads are put away (#287): they stay reachable by link and search, not as places.
+	for (const summary of threads
+		.filter((thread) => thread.state !== "archived")
+		.slice(0, maxThreadPlaces)) {
 		const space = spaces.get(summary.channelId);
 		const title = toThreadTitle(summary.root);
 		if (space && title !== "") {

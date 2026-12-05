@@ -25,6 +25,12 @@ export function toThread(thread: ApiThread): ThreadSummary {
 		replyCount: thread.reply_count,
 		lastActivityAt: thread.last_activity_at,
 		...(thread.repo ? { repo: thread.repo } : {}),
+		// Clients tolerate states they don't know (the API says so): treated as open.
+		state: thread.state === "closed" || thread.state === "archived" ? thread.state : "open",
+		...(thread.close_reason ? { closeReason: thread.close_reason } : {}),
+		...(thread.closed_at ? { closedAt: thread.closed_at } : {}),
+		...(thread.archived_at ? { archivedAt: thread.archived_at } : {}),
+		nothingOpen: thread.nothing_open,
 	};
 }
 

@@ -2,7 +2,11 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { HubApiProblem } from "@/core/adapters/hub-api.adapter";
 import type { IChannelsAdapter } from "../../adapters/channels.adapter";
-import { channelThreadsLoaded, olderThreadsLoaded } from "../../store/snapshots";
+import {
+	archivedThreadsLoaded,
+	channelThreadsLoaded,
+	olderThreadsLoaded,
+} from "../../store/snapshots";
 import type { ChannelWithThreads, ThreadsPage } from "../../types/channel.types";
 import { createListThreadsHandler, ListThreadsCommand } from "../list-threads.command";
 
@@ -12,6 +16,7 @@ function run(
 	listThreads: IChannelsAdapter["listThreads"],
 	listOlderThreads: IChannelsAdapter["listOlderThreads"] = unused,
 	command = ListThreadsCommand({ channel: "dev" }),
+	listArchivedThreads: IChannelsAdapter["listArchivedThreads"] = unused,
 ) {
 	const dispatched: UnknownAction[] = [];
 	const adapter: IChannelsAdapter = {
@@ -20,6 +25,9 @@ function run(
 		createChannel: unused,
 		listThreads,
 		listOlderThreads,
+		listArchivedThreads,
+		closeThread: unused,
+		reopenThread: unused,
 		getThread: unused,
 	};
 	const result = createListThreadsHandler(adapter)(command, {
@@ -81,5 +89,18 @@ describe("ListThreadsCommand handler", () => {
 
 		await expect(result).rejects.toBe(problem);
 		expect(dispatched).toHaveLength(0);
+	});
+
+	it("with archived, loads the channel's archived threads and dispatches them exactly once", async () => {
+		const archived = [] as const;
+		const { result, dispatched } = run(
+			unused,
+			unused,
+			ListThreadsCommand({ channel: "dev", archived: true }),
+			async () => archived,
+		);
+
+		await result;
+		expect(dispatched).toEqual([archivedThreadsLoaded({ threads: archived })]);
 	});
 });

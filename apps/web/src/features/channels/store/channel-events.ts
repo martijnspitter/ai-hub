@@ -16,6 +16,10 @@ export const MESSAGE_POSTED = "message.posted";
 export const MESSAGE_DELETED = "message.deleted";
 export const MESSAGE_EDITED = "message.edited";
 export const MESSAGE_CARD_UPDATED = "message.card_updated";
+export const THREAD_CLOSED = "thread.closed";
+export const THREAD_REOPENED = "thread.reopened";
+export const THREAD_ARCHIVED = "thread.archived";
+export const THREAD_UNARCHIVED = "thread.unarchived";
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */
 export const channelEventTypes = [
@@ -27,6 +31,10 @@ export const channelEventTypes = [
 	MESSAGE_EDITED,
 	MESSAGE_CARD_UPDATED,
 	MESSAGE_DELETED,
+	THREAD_CLOSED,
+	THREAD_REOPENED,
+	THREAD_ARCHIVED,
+	THREAD_UNARCHIVED,
 ] as const;
 
 /** The message a `message.posted` event describes: its actor is the author, its `via` the provenance. */

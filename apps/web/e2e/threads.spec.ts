@@ -70,7 +70,7 @@ test("a channel reads as a chat, oldest first with provenance; a thread opens be
 
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root$/);
 	await expect(panel(page).getByRole("article")).toHaveText([/Starting on #13/, /I'll review\./]);
-	await panel(page).getByRole("link", { name: "Close" }).click();
+	await panel(page).getByRole("link", { name: "Leave" }).click();
 	await expect(page).toHaveURL(/\/channels\/dev$/);
 	await expect(panel(page)).toHaveCount(0);
 });

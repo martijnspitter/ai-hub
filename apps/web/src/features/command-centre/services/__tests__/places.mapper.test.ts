@@ -26,6 +26,8 @@ const thread = (id: string, channelId: string, body: string): ThreadSummary => (
 	channelId,
 	replyCount: 0,
 	lastActivityAt: "2026-12-01T10:00:00Z",
+	state: "open",
+	nothingOpen: false,
 	root: {
 		id,
 		threadId: id,
@@ -73,5 +75,23 @@ describe("toPlaces", () => {
 	it("gives a place its id from its path, one place per path", () => {
 		expect(places.filter((p) => p.path === "/direct/dm_bob")).toHaveLength(1);
 		expect(byPath["/agents/agt_anna"]?.id).toBe("place:/agents/agt_anna");
+	});
+});
+
+describe("toPlaces and archived threads (#287)", () => {
+	it("leaves archived threads out of the places: they stay reachable by link and search", () => {
+		const places = toPlaces({
+			channels: [{ id: "chn_dev", name: "dev", topic: "", isMember: true, memberCount: 1 }],
+			conversations: [self],
+			self,
+			actors: {},
+			me,
+			threads: [
+				thread("msg_1", "chn_dev", "Live one"),
+				{ ...thread("msg_2", "chn_dev", "Put away"), state: "archived" },
+			],
+		});
+
+		expect(places.filter((p) => p.kind === "thread").map((p) => p.label)).toEqual(["Live one"]);
 	});
 });

@@ -173,11 +173,14 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
   reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
   the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+- **Done:** closing and archiving threads, web part (#352): `thread.close` (`x`) and `thread.reopen` (`shift+r`) actions and header buttons
+  (the old "Close" that left a thread is now `thread.leave`, `Esc`), a "Closed"/"Archived" mark in the header and in lists, the
+  "Nothing open here · Close" line from `nothing_open`, the channel's "Archived" filter (`?archived=true`, the `channel.toggleArchived`
+  action; `list_threads` with `archived=true`); archived threads leave channel lists, the thread list and the command centre's places,
+  and Work in progress reads again on `thread.*` events (the server leaves them out);
 - pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
-- closing and archiving threads, web part (#352): the Close/Reopen action, a "Closed" mark, the "Nothing open here · Close"
-  suggestion, the Archived filter (the server and CLI are done, above);
 - **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;
   anyone who can read the message; session tokens only in their own threads), `reaction.added` / `reaction.removed`, counts and
   who on every message view (`reactions`), `hub react`; reactions never wake an agent or reach an inbox, except ❓ on a personal

@@ -8,13 +8,15 @@ export function ThreadActionsView({
 	panelPath,
 	listScope,
 	moves,
+	state,
 }: {
 	threadId: string;
 	closePath: string;
 	panelPath: string;
 	listScope: string;
 	moves: ThreadMoves;
+	state: string;
 }) {
-	useThreadActions(threadId, closePath, panelPath, listScope, moves);
+	useThreadActions(threadId, closePath, panelPath, listScope, moves, state);
 	return null;
 }
