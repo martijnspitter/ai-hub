@@ -105,3 +105,52 @@ func (s *Service) visibleToAgentAndTrigger(ctx context.Context, sp store.Space, 
 	}
 	return true, nil
 }
+
+// ThreadReadableBy resolves a message id (any message in a thread) to its thread when every one of the actors may
+// see the space it is in (ADR-0007): a scope ask can only name what the owner and the agent can open. A message that
+// doesn't exist, or a thread one of them can't see, is ErrThreadNotFound, so a scope ask is no way to probe for threads.
+// The title is the root message's first line, for the card.
+func (s *Service) ThreadReadableBy(ctx context.Context, messageID string, actorIDs ...string) (threadID, title string, err error) {
+	m, err := s.q.MessageByID(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", domain.ErrThreadNotFound
+	}
+	if err != nil {
+		return "", "", err
+	}
+	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
+	if err != nil {
+		return "", "", err
+	}
+	for _, id := range actorIDs {
+		if ok, err := s.visibleTo(ctx, sp, id); err != nil {
+			return "", "", err
+		} else if !ok {
+			return "", "", domain.ErrThreadNotFound
+		}
+	}
+	root, err := s.q.MessageByID(ctx, m.ThreadID)
+	if err != nil {
+		return m.ThreadID, "", nil
+	}
+	return m.ThreadID, titleOf(root.Body), nil
+}
+
+// ChannelOf resolves a channel's name or id to its id and name. Swarm and direct spaces aren't channels
+// (ErrChannelNotFound).
+func (s *Service) ChannelOf(ctx context.Context, ref string) (id, name string, err error) {
+	sp, err := resolveChannel(ctx, s.q, ref)
+	if err != nil {
+		return "", "", err
+	}
+	return sp.ID, deref(sp.Name), nil
+}
+
+// SpaceOf is the space (channel or conversation) a message is in, as the server records it; ErrThreadNotFound for none.
+func (s *Service) SpaceOf(ctx context.Context, messageID string) (string, error) {
+	m, err := s.q.MessageByID(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", domain.ErrThreadNotFound
+	}
+	return m.SpaceID, err
+}

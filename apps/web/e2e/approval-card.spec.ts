@@ -168,3 +168,61 @@ test("a wake ask's card offers approve for this thread (#156)", async ({ page })
 	);
 	await expect(card).toContainText("Approved for this thread by Anna");
 });
+
+test("a scope ask's card shows whose turn asked, and Anna grants it for this turn (ADR-0034)", async ({
+	page,
+}) => {
+	const stream = await mockLiveEventStream(page);
+	const answers = await mockAnswerAsk(page);
+	const scope = approval({
+		kind: "choice",
+		consequence:
+			"Lets Anna's agent's session read thread msg_dm (“Private: the salary review.”): this turn only, or this thread for 24 hours. Triggered by Carol (@carol).",
+		options: [{ answer: "this turn" }, { answer: "24 hours" }, { answer: "deny" }],
+	});
+	const question = {
+		...message(
+			"msg_scope",
+			"msg_scope",
+			annasAgent,
+			"My session asks for a wider scope: read thread msg_dm.",
+			"2026-12-01T10:01:00Z",
+		),
+		cards: [scope],
+	};
+	await mockChannelThreads(page, dev, [thread(question, 0, question.created_at)]);
+	await page.goto("/channels/dev");
+
+	const card = page.getByRole("region", { name: "Approval" }).first();
+	await expect(card).toContainText("Waiting for an answer");
+	await expect(card).toContainText("Triggered by Carol (@carol)");
+	const buttons = card.getByRole("group", { name: "Answer" }).getByRole("button");
+	await expect(buttons).toHaveText(["this turn", "24 hours", "deny"]);
+	await buttons.first().click();
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({ answer: "this turn" });
+
+	stream.publish(
+		messageCardUpdated(
+			1,
+			{
+				...question,
+				cards: [
+					approval({
+						...scope.data,
+						state: "answered",
+						answer: "this turn",
+						answered_by: { id: anna.id, handle: anna.handle, display_name: anna.display_name },
+						answered_at: "2026-12-01T10:40:00Z",
+					}),
+				],
+				version: 2,
+			},
+			anna,
+			"2026-12-01T10:40:00Z",
+		),
+	);
+	await expect(card).toContainText("this turn");
+	await expect(card).toContainText("Anna");
+	await expect(card.getByRole("button")).toHaveCount(0);
+});

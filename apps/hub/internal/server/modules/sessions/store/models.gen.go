@@ -26,4 +26,5 @@ type ThreadSession struct {
 	StopRequestedAt *time.Time
 	Note            *string
 	EndReason       *string
+	HoldSeq         int64
 }

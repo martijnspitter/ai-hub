@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -154,7 +155,8 @@ func (s *Service) searchScope(ctx context.Context, a auth.Actor, p *store.Search
 	if !a.Session.Filtered() {
 		return nil
 	}
-	p.OwnThreads = a.Session.OnlyThreads()
+	// the session's own threads, and the threads its owner let it read (a live `read_thread` grant): search widens exactly as reading does
+	p.OwnThreads = append(slices.Clone(a.Session.OnlyThreads()), a.Session.ReadGrants...)
 	p.Broad = a.Session.Scope == auth.ScopeThread && len(a.Session.TriggerIDs) > 0
 	if !p.Broad {
 		return nil

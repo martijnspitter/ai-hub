@@ -73,6 +73,7 @@ sql:
     queries:
       - internal/server/modules/asks/store/queries.sql
       - internal/server/modules/asks/store/handoffs.sql
+      - internal/server/modules/asks/store/scopes.sql
     gen:
       go:
         package: store

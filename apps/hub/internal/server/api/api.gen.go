@@ -91,6 +91,27 @@ func (e AgentActivityState) Valid() bool {
 	}
 }
 
+// Defines values for AnswerScopeRequestAnswer.
+const (
+	ScopeAnswerDeny      AnswerScopeRequestAnswer = "deny"
+	ScopeAnswerThread24h AnswerScopeRequestAnswer = "thread_24h"
+	ScopeAnswerTurn      AnswerScopeRequestAnswer = "turn"
+)
+
+// Valid indicates whether the value is a known member of the AnswerScopeRequestAnswer enum.
+func (e AnswerScopeRequestAnswer) Valid() bool {
+	switch e {
+	case ScopeAnswerDeny:
+		return true
+	case ScopeAnswerThread24h:
+		return true
+	case ScopeAnswerTurn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -580,6 +601,66 @@ func (e RunnerPresence) Valid() bool {
 	case RunnerPresenceOffline:
 		return true
 	case RunnerPresenceWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeDuration.
+const (
+	ScopeDurationThread24h ScopeDuration = "thread_24h"
+	ScopeDurationTurn      ScopeDuration = "turn"
+)
+
+// Valid indicates whether the value is a known member of the ScopeDuration enum.
+func (e ScopeDuration) Valid() bool {
+	switch e {
+	case ScopeDurationThread24h:
+		return true
+	case ScopeDurationTurn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeRequestKind.
+const (
+	ScopeKindPostInChannel ScopeRequestKind = "post_in_channel"
+	ScopeKindReadThread    ScopeRequestKind = "read_thread"
+)
+
+// Valid indicates whether the value is a known member of the ScopeRequestKind enum.
+func (e ScopeRequestKind) Valid() bool {
+	switch e {
+	case ScopeKindPostInChannel:
+		return true
+	case ScopeKindReadThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeRequestState.
+const (
+	ScopeStateDenied  ScopeRequestState = "denied"
+	ScopeStateExpired ScopeRequestState = "expired"
+	ScopeStateGranted ScopeRequestState = "granted"
+	ScopeStateOpen    ScopeRequestState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ScopeRequestState enum.
+func (e ScopeRequestState) Valid() bool {
+	switch e {
+	case ScopeStateDenied:
+		return true
+	case ScopeStateExpired:
+		return true
+	case ScopeStateGranted:
+		return true
+	case ScopeStateOpen:
 		return true
 	default:
 		return false
@@ -1231,6 +1312,14 @@ type AnswerAskRequest struct {
 	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
 	Answer string `json:"answer"`
 }
+
+// AnswerScopeRequest defines model for AnswerScopeRequest.
+type AnswerScopeRequest struct {
+	Answer AnswerScopeRequestAnswer `json:"answer"`
+}
+
+// AnswerScopeRequestAnswer defines model for AnswerScopeRequest.Answer.
+type AnswerScopeRequestAnswer string
 
 // ApiToken A token, without its secret value.
 type ApiToken struct {
@@ -2258,6 +2347,21 @@ type ReportThreadSessionUsageRequest struct {
 	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
+// RequestScopeRequest defines model for RequestScopeRequest.
+type RequestScopeRequest struct {
+	// Duration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+	Duration *ScopeDuration `json:"duration,omitempty"`
+
+	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 400 `scope_not_needed`).
+	Kind string `json:"kind"`
+
+	// Reason Why, in the session's own words. Shown to the owner as untrusted text.
+	Reason string `json:"reason"`
+
+	// Target `read_thread`: any message in the thread. `post_in_channel`: the channel's name or id.
+	Target string `json:"target"`
+}
+
 // RequestWakeRequest defines model for RequestWakeRequest.
 type RequestWakeRequest struct {
 	// ItemId An item (`inb_…`) in the agent's inbox.
@@ -2333,6 +2437,62 @@ type RunnerTokenRequest struct {
 	// Assertion The signed assertion (a compact JWT, see create_runner_token).
 	Assertion string `json:"assertion"`
 }
+
+// ScopeDuration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+type ScopeDuration string
+
+// ScopeRequest A session's ask for a wider scope (ADR-0034, Scope asks) and where it stands. Its approval card (`ask_id`) is
+// the owner's.
+type ScopeRequest struct {
+	// AskId The owner's approval card.
+	AskId     string    `json:"ask_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Duration What the session asked for.
+	Duration ScopeDuration `json:"duration"`
+
+	// GrantExpiresAt The latest a grant lasts (24 hours after it was granted); a `turn` grant ends with its turn, sooner.
+	GrantExpiresAt *time.Time `json:"grant_expires_at,omitempty"`
+
+	// GrantedDuration What the owner chose, once granted.
+	GrantedDuration *ScopeDuration `json:"granted_duration,omitempty"`
+
+	// Id `scp_…`
+	Id string `json:"id"`
+
+	// Kind What is asked: read one thread, or post in one channel.
+	Kind ScopeRequestKind `json:"kind"`
+
+	// Owner Who answers.
+	Owner Actor `json:"owner"`
+
+	// SessionId The session that asked.
+	SessionId string `json:"session_id"`
+
+	// State `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+	// grant ended (its turn ended, 24 hours passed, the session was released).
+	State ScopeRequestState `json:"state"`
+
+	// Target The thread (its root message's id) or the channel (its id).
+	Target string `json:"target"`
+
+	// TargetLabel The channel's name, for `post_in_channel`.
+	TargetLabel *string `json:"target_label,omitempty"`
+
+	// ThreadId The session's thread.
+	ThreadId string `json:"thread_id"`
+
+	// TriggerActors Who triggered the turn the session asks in; the card shows them to the owner.
+	TriggerActors []Actor   `json:"trigger_actors"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// ScopeRequestKind What is asked: read one thread, or post in one channel.
+type ScopeRequestKind string
+
+// ScopeRequestState `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+// grant ended (its turn ended, 24 hours passed, the session was released).
+type ScopeRequestState string
 
 // SearchHit A thread that matches a search, with its best matching message as a snippet.
 type SearchHit struct {
@@ -3167,6 +3327,9 @@ type MessageId = string
 // Repo defines model for Repo.
 type Repo = string
 
+// ScopeRequestId defines model for ScopeRequestId.
+type ScopeRequestId = string
+
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
 
@@ -3953,6 +4116,49 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListScopeRequestsParams defines parameters for ListScopeRequests.
+type ListScopeRequestsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// RequestScopeParams defines parameters for RequestScope.
+type RequestScopeParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// AnswerScopeRequestParams defines parameters for AnswerScopeRequest.
+type AnswerScopeRequestParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // SearchParams defines parameters for Search.
 type SearchParams struct {
 	// Q The search, with its operators.
@@ -4525,6 +4731,12 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
+type RequestScopeJSONRequestBody = RequestScopeRequest
+
+// AnswerScopeRequestJSONRequestBody defines body for AnswerScopeRequest for application/json ContentType.
+type AnswerScopeRequestJSONRequestBody = AnswerScopeRequest
 
 // StartSwarmJSONRequestBody defines body for StartSwarm for application/json ContentType.
 type StartSwarmJSONRequestBody = StartSwarmRequest
@@ -5145,6 +5357,18 @@ type ServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(w http.ResponseWriter, r *http.Request, runnerId string)
+	// ListScopeRequests List scope requests
+	// (GET /scope-requests)
+	ListScopeRequests(w http.ResponseWriter, r *http.Request, params ListScopeRequestsParams)
+	// RequestScope Ask your owner for a wider scope
+	// (POST /scope-requests)
+	RequestScope(w http.ResponseWriter, r *http.Request, params RequestScopeParams)
+	// GetScopeRequest Get a scope request
+	// (GET /scope-requests/{scope_request_id})
+	GetScopeRequest(w http.ResponseWriter, r *http.Request, scopeRequestId ScopeRequestId)
+	// AnswerScopeRequest Answer a scope request
+	// (POST /scope-requests/{scope_request_id}/answer)
+	AnswerScopeRequest(w http.ResponseWriter, r *http.Request, scopeRequestId ScopeRequestId, params AnswerScopeRequestParams)
 	// Search Search threads
 	// (GET /search)
 	Search(w http.ResponseWriter, r *http.Request, params SearchParams)
@@ -10315,6 +10539,291 @@ func (siw *ServerInterfaceWrapper) RevokeRunner(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListScopeRequests operation middleware
+func (siw *ServerInterfaceWrapper) ListScopeRequests(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListScopeRequestsParams
+
+	// ------------- Optional query parameter "after" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "after", r.URL.Query(), &params.After, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "after"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "after", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListScopeRequests(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// RequestScope operation middleware
+func (siw *ServerInterfaceWrapper) RequestScope(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params RequestScopeParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RequestScope(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetScopeRequest operation middleware
+func (siw *ServerInterfaceWrapper) GetScopeRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scope_request_id" -------------
+	var scopeRequestId ScopeRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scope_request_id", r.PathValue("scope_request_id"), &scopeRequestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope_request_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetScopeRequest(w, r, scopeRequestId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// AnswerScopeRequest operation middleware
+func (siw *ServerInterfaceWrapper) AnswerScopeRequest(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "scope_request_id" -------------
+	var scopeRequestId ScopeRequestId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "scope_request_id", r.PathValue("scope_request_id"), &scopeRequestId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "scope_request_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params AnswerScopeRequestParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.AnswerScopeRequest(w, r, scopeRequestId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // Search operation middleware
 func (siw *ServerInterfaceWrapper) Search(w http.ResponseWriter, r *http.Request) {
 
@@ -13591,6 +14100,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/me/agent/memory", wrapper.AddMemoryEntry)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/me/agent/memory/{entry_id}", wrapper.DeleteMemoryEntry)
 	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/me/agent/memory/{entry_id}", wrapper.EditMemoryEntry)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope-requests", wrapper.ListScopeRequests)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope-requests", wrapper.RequestScope)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/scope-requests/{scope_request_id}", wrapper.GetScopeRequest)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/scope-requests/{scope_request_id}/answer", wrapper.AnswerScopeRequest)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/handoffs", wrapper.ListHandoffs)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/handoffs", wrapper.CreateHandoff)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/handoffs/{handoff_id}", wrapper.GetHandoff)
@@ -16875,6 +17388,168 @@ func (response RevokeRunnerdefaultApplicationProblemPlusJSONResponse) VisitRevok
 	return err
 }
 
+type ListScopeRequestsRequestObject struct {
+	Params ListScopeRequestsParams
+}
+
+type ListScopeRequestsResponseObject interface {
+	VisitListScopeRequestsResponse(w http.ResponseWriter) error
+}
+
+type ListScopeRequests200JSONResponse struct {
+	Data       []ScopeRequest `json:"data"`
+	NextCursor *string        `json:"next_cursor"`
+}
+
+func (response ListScopeRequests200JSONResponse) VisitListScopeRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListScopeRequestsdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response ListScopeRequestsdefaultApplicationProblemPlusJSONResponse) VisitListScopeRequestsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestScopeRequestObject struct {
+	Params RequestScopeParams
+	Body   *RequestScopeJSONRequestBody
+}
+
+type RequestScopeResponseObject interface {
+	VisitRequestScopeResponse(w http.ResponseWriter) error
+}
+
+type RequestScope201JSONResponse ScopeRequest
+
+func (response RequestScope201JSONResponse) VisitRequestScopeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type RequestScopedefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RequestScopedefaultApplicationProblemPlusJSONResponse) VisitRequestScopeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScopeRequestRequestObject struct {
+	ScopeRequestId ScopeRequestId `json:"scope_request_id"`
+}
+
+type GetScopeRequestResponseObject interface {
+	VisitGetScopeRequestResponse(w http.ResponseWriter) error
+}
+
+type GetScopeRequest200JSONResponse ScopeRequest
+
+func (response GetScopeRequest200JSONResponse) VisitGetScopeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetScopeRequestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetScopeRequestdefaultApplicationProblemPlusJSONResponse) VisitGetScopeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerScopeRequestRequestObject struct {
+	ScopeRequestId ScopeRequestId `json:"scope_request_id"`
+	Params         AnswerScopeRequestParams
+	Body           *AnswerScopeRequestJSONRequestBody
+}
+
+type AnswerScopeRequestResponseObject interface {
+	VisitAnswerScopeRequestResponse(w http.ResponseWriter) error
+}
+
+type AnswerScopeRequest200JSONResponse ScopeRequest
+
+func (response AnswerScopeRequest200JSONResponse) VisitAnswerScopeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type AnswerScopeRequestdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response AnswerScopeRequestdefaultApplicationProblemPlusJSONResponse) VisitAnswerScopeRequestResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type SearchRequestObject struct {
 	Params SearchParams
 }
@@ -18440,6 +19115,18 @@ type StrictServerInterface interface {
 	// RevokeRunner Revoke a runner
 	// (DELETE /runners/{runner_id})
 	RevokeRunner(ctx context.Context, request RevokeRunnerRequestObject) (RevokeRunnerResponseObject, error)
+	// ListScopeRequests List scope requests
+	// (GET /scope-requests)
+	ListScopeRequests(ctx context.Context, request ListScopeRequestsRequestObject) (ListScopeRequestsResponseObject, error)
+	// RequestScope Ask your owner for a wider scope
+	// (POST /scope-requests)
+	RequestScope(ctx context.Context, request RequestScopeRequestObject) (RequestScopeResponseObject, error)
+	// GetScopeRequest Get a scope request
+	// (GET /scope-requests/{scope_request_id})
+	GetScopeRequest(ctx context.Context, request GetScopeRequestRequestObject) (GetScopeRequestResponseObject, error)
+	// AnswerScopeRequest Answer a scope request
+	// (POST /scope-requests/{scope_request_id}/answer)
+	AnswerScopeRequest(ctx context.Context, request AnswerScopeRequestRequestObject) (AnswerScopeRequestResponseObject, error)
 	// Search Search threads
 	// (GET /search)
 	Search(ctx context.Context, request SearchRequestObject) (SearchResponseObject, error)
@@ -20772,6 +21459,125 @@ func (sh *strictHandler) RevokeRunner(w http.ResponseWriter, r *http.Request, ru
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(RevokeRunnerResponseObject); ok {
 		if err := validResponse.VisitRevokeRunnerResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListScopeRequests operation middleware
+func (sh *strictHandler) ListScopeRequests(w http.ResponseWriter, r *http.Request, params ListScopeRequestsParams) {
+	var request ListScopeRequestsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListScopeRequests(ctx, request.(ListScopeRequestsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListScopeRequests")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListScopeRequestsResponseObject); ok {
+		if err := validResponse.VisitListScopeRequestsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RequestScope operation middleware
+func (sh *strictHandler) RequestScope(w http.ResponseWriter, r *http.Request, params RequestScopeParams) {
+	var request RequestScopeRequestObject
+
+	request.Params = params
+
+	var body RequestScopeJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RequestScope(ctx, request.(RequestScopeRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RequestScope")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RequestScopeResponseObject); ok {
+		if err := validResponse.VisitRequestScopeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetScopeRequest operation middleware
+func (sh *strictHandler) GetScopeRequest(w http.ResponseWriter, r *http.Request, scopeRequestId ScopeRequestId) {
+	var request GetScopeRequestRequestObject
+
+	request.ScopeRequestId = scopeRequestId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetScopeRequest(ctx, request.(GetScopeRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetScopeRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetScopeRequestResponseObject); ok {
+		if err := validResponse.VisitGetScopeRequestResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// AnswerScopeRequest operation middleware
+func (sh *strictHandler) AnswerScopeRequest(w http.ResponseWriter, r *http.Request, scopeRequestId ScopeRequestId, params AnswerScopeRequestParams) {
+	var request AnswerScopeRequestRequestObject
+
+	request.ScopeRequestId = scopeRequestId
+	request.Params = params
+
+	var body AnswerScopeRequestJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.AnswerScopeRequest(ctx, request.(AnswerScopeRequestRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "AnswerScopeRequest")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(AnswerScopeRequestResponseObject); ok {
+		if err := validResponse.VisitAnswerScopeRequestResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

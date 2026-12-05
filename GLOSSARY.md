@@ -124,6 +124,13 @@ A request from a **Person** or **Agent** to another **Agent** to take on a piece
 accepts.
 _Avoid_: delegation, assignment, transfer
 
+**Scope ask**:
+A request from a narrow **Session** (one whose token is limited to its **Thread**) to its **Owner** for one named
+widening, with a reason: reading one thread, or posting in one channel, for this turn or for its thread for 24 hours.
+The owner answers an approval card that shows whose words triggered the turn; the hub then checks the resulting grant
+on every request that the token's scope refuses. Never for token or runner administration.
+_Avoid_: permission request, escalation
+
 **Thread grant**:
 An **Owner**'s approval that one sender's follow-ups in one **Thread** may **Wake** their **Agent** without asking, for a limited time.
 

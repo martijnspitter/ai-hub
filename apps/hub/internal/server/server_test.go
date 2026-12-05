@@ -144,5 +144,24 @@ func startServerWith(t *testing.T, dev bool, databaseURL string, configure func(
 		})
 	}
 	t.Cleanup(stop)
-	return "http://" + ln.Addr().String(), stop
+	base := "http://" + ln.Addr().String()
+	servers.Store(base, s)
+	return base, stop
+}
+
+// servers are the servers tests started, by base URL: a test that needs a sweep now (expireNow) reaches its server.
+var servers sync.Map
+
+// expireNow runs the hub's expiry sweep (asks, scope requests) now and returns what it ended.
+func expireNow(t *testing.T, base string) int {
+	t.Helper()
+	s, ok := servers.Load(base)
+	if !ok {
+		t.Fatalf("no server at %s", base)
+	}
+	n, err := s.(*server.Server).ExpireAsks(context.Background())
+	if err != nil {
+		t.Fatalf("expire asks: %v", err)
+	}
+	return n
 }

@@ -137,6 +137,7 @@ func newRootCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cobra
 		newAsksCmd(opts, stdout),
 		newAskCmd(opts, stdin, stdout, stderr),
 		newHandoffCmd(opts, stdin, stdout, stderr),
+		newScopeCmd(opts, stdin, stdout, stderr),
 		newSessionsCmd(opts, stdout),
 		newStatusCmd(opts, stdout),
 		newOnboardingCmd(opts, stdout),

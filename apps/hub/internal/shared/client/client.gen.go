@@ -89,6 +89,27 @@ func (e AgentActivityState) Valid() bool {
 	}
 }
 
+// Defines values for AnswerScopeRequestAnswer.
+const (
+	ScopeAnswerDeny      AnswerScopeRequestAnswer = "deny"
+	ScopeAnswerThread24h AnswerScopeRequestAnswer = "thread_24h"
+	ScopeAnswerTurn      AnswerScopeRequestAnswer = "turn"
+)
+
+// Valid indicates whether the value is a known member of the AnswerScopeRequestAnswer enum.
+func (e AnswerScopeRequestAnswer) Valid() bool {
+	switch e {
+	case ScopeAnswerDeny:
+		return true
+	case ScopeAnswerThread24h:
+		return true
+	case ScopeAnswerTurn:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ApiTokenKind.
 const (
 	ApiTokenKindAgent  ApiTokenKind = "agent"
@@ -578,6 +599,66 @@ func (e RunnerPresence) Valid() bool {
 	case RunnerPresenceOffline:
 		return true
 	case RunnerPresenceWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeDuration.
+const (
+	ScopeDurationThread24h ScopeDuration = "thread_24h"
+	ScopeDurationTurn      ScopeDuration = "turn"
+)
+
+// Valid indicates whether the value is a known member of the ScopeDuration enum.
+func (e ScopeDuration) Valid() bool {
+	switch e {
+	case ScopeDurationThread24h:
+		return true
+	case ScopeDurationTurn:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeRequestKind.
+const (
+	ScopeKindPostInChannel ScopeRequestKind = "post_in_channel"
+	ScopeKindReadThread    ScopeRequestKind = "read_thread"
+)
+
+// Valid indicates whether the value is a known member of the ScopeRequestKind enum.
+func (e ScopeRequestKind) Valid() bool {
+	switch e {
+	case ScopeKindPostInChannel:
+		return true
+	case ScopeKindReadThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ScopeRequestState.
+const (
+	ScopeStateDenied  ScopeRequestState = "denied"
+	ScopeStateExpired ScopeRequestState = "expired"
+	ScopeStateGranted ScopeRequestState = "granted"
+	ScopeStateOpen    ScopeRequestState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ScopeRequestState enum.
+func (e ScopeRequestState) Valid() bool {
+	switch e {
+	case ScopeStateDenied:
+		return true
+	case ScopeStateExpired:
+		return true
+	case ScopeStateGranted:
+		return true
+	case ScopeStateOpen:
 		return true
 	default:
 		return false
@@ -1229,6 +1310,14 @@ type AnswerAskRequest struct {
 	// Answer Free text for `text` asks, otherwise one of the ask's `options`.
 	Answer string `json:"answer"`
 }
+
+// AnswerScopeRequest defines model for AnswerScopeRequest.
+type AnswerScopeRequest struct {
+	Answer AnswerScopeRequestAnswer `json:"answer"`
+}
+
+// AnswerScopeRequestAnswer defines model for AnswerScopeRequest.Answer.
+type AnswerScopeRequestAnswer string
 
 // ApiToken A token, without its secret value.
 type ApiToken struct {
@@ -2256,6 +2345,21 @@ type ReportThreadSessionUsageRequest struct {
 	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
+// RequestScopeRequest defines model for RequestScopeRequest.
+type RequestScopeRequest struct {
+	// Duration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+	Duration *ScopeDuration `json:"duration,omitempty"`
+
+	// Kind `read_thread` or `post_in_channel` (anything else is 403 `scope_not_askable`; `read_channel` is 400 `scope_not_needed`).
+	Kind string `json:"kind"`
+
+	// Reason Why, in the session's own words. Shown to the owner as untrusted text.
+	Reason string `json:"reason"`
+
+	// Target `read_thread`: any message in the thread. `post_in_channel`: the channel's name or id.
+	Target string `json:"target"`
+}
+
 // RequestWakeRequest defines model for RequestWakeRequest.
 type RequestWakeRequest struct {
 	// ItemId An item (`inb_…`) in the agent's inbox.
@@ -2331,6 +2435,62 @@ type RunnerTokenRequest struct {
 	// Assertion The signed assertion (a compact JWT, see create_runner_token).
 	Assertion string `json:"assertion"`
 }
+
+// ScopeDuration `turn`: until the session's turn ends. `thread_24h`: the thread, until 24 hours after the grant.
+type ScopeDuration string
+
+// ScopeRequest A session's ask for a wider scope (ADR-0034, Scope asks) and where it stands. Its approval card (`ask_id`) is
+// the owner's.
+type ScopeRequest struct {
+	// AskId The owner's approval card.
+	AskId     string    `json:"ask_id"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Duration What the session asked for.
+	Duration ScopeDuration `json:"duration"`
+
+	// GrantExpiresAt The latest a grant lasts (24 hours after it was granted); a `turn` grant ends with its turn, sooner.
+	GrantExpiresAt *time.Time `json:"grant_expires_at,omitempty"`
+
+	// GrantedDuration What the owner chose, once granted.
+	GrantedDuration *ScopeDuration `json:"granted_duration,omitempty"`
+
+	// Id `scp_…`
+	Id string `json:"id"`
+
+	// Kind What is asked: read one thread, or post in one channel.
+	Kind ScopeRequestKind `json:"kind"`
+
+	// Owner Who answers.
+	Owner Actor `json:"owner"`
+
+	// SessionId The session that asked.
+	SessionId string `json:"session_id"`
+
+	// State `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+	// grant ended (its turn ended, 24 hours passed, the session was released).
+	State ScopeRequestState `json:"state"`
+
+	// Target The thread (its root message's id) or the channel (its id).
+	Target string `json:"target"`
+
+	// TargetLabel The channel's name, for `post_in_channel`.
+	TargetLabel *string `json:"target_label,omitempty"`
+
+	// ThreadId The session's thread.
+	ThreadId string `json:"thread_id"`
+
+	// TriggerActors Who triggered the turn the session asks in; the card shows them to the owner.
+	TriggerActors []Actor   `json:"trigger_actors"`
+	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// ScopeRequestKind What is asked: read one thread, or post in one channel.
+type ScopeRequestKind string
+
+// ScopeRequestState `open` waits for the owner; `granted` is live; `denied`; `expired` means the turn ended unanswered, or the
+// grant ended (its turn ended, 24 hours passed, the session was released).
+type ScopeRequestState string
 
 // SearchHit A thread that matches a search, with its best matching message as a snippet.
 type SearchHit struct {
@@ -3165,6 +3325,9 @@ type MessageId = string
 // Repo defines model for Repo.
 type Repo = string
 
+// ScopeRequestId defines model for ScopeRequestId.
+type ScopeRequestId = string
+
 // SessionLabel defines model for SessionLabel.
 type SessionLabel = string
 
@@ -3951,6 +4114,49 @@ type ReportRunnerStatusParams struct {
 	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
 }
 
+// ListScopeRequestsParams defines parameters for ListScopeRequests.
+type ListScopeRequestsParams struct {
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// RequestScopeParams defines parameters for RequestScope.
+type RequestScopeParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// AnswerScopeRequestParams defines parameters for AnswerScopeRequest.
+type AnswerScopeRequestParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // SearchParams defines parameters for Search.
 type SearchParams struct {
 	// Q The search, with its operators.
@@ -4523,6 +4729,12 @@ type ReportRunnerStatusJSONRequestBody = RunnerStatusRequest
 
 // CreateRunnerTokenJSONRequestBody defines body for CreateRunnerToken for application/json ContentType.
 type CreateRunnerTokenJSONRequestBody = RunnerTokenRequest
+
+// RequestScopeJSONRequestBody defines body for RequestScope for application/json ContentType.
+type RequestScopeJSONRequestBody = RequestScopeRequest
+
+// AnswerScopeRequestJSONRequestBody defines body for AnswerScopeRequest for application/json ContentType.
+type AnswerScopeRequestJSONRequestBody = AnswerScopeRequest
 
 // StartSwarmJSONRequestBody defines body for StartSwarm for application/json ContentType.
 type StartSwarmJSONRequestBody = StartSwarmRequest
@@ -6203,6 +6415,102 @@ type ClientInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// ListScopeRequests List scope requests
+	//
+	// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+	// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+	// ended unanswered, or the grant ended).
+	//
+	// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+	ListScopeRequests(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestScopeWithBody Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScopeWithBody(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// RequestScope Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScope(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetScopeRequest Get a scope request
+	//
+	// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+	//
+	// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+	GetScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerScopeRequestWithBody Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequestWithBody(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// AnswerScopeRequest Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// Search Search threads
 	//
@@ -9065,6 +9373,162 @@ func (c *Client) CreateRunnerToken(ctx context.Context, body CreateRunnerTokenJS
 // Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 func (c *Client) RevokeRunner(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewRevokeRunnerRequest(c.Server, runnerId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// ListScopeRequests List scope requests
+//
+// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+// ended unanswered, or the grant ended).
+//
+// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+func (c *Client) ListScopeRequests(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListScopeRequestsRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestScopeWithBody Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *Client) RequestScopeWithBody(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestScopeRequestWithBody(c.Server, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// RequestScope Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *Client) RequestScope(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewRequestScopeRequest(c.Server, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetScopeRequest Get a scope request
+//
+// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+//
+// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+func (c *Client) GetScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetScopeRequestRequest(c.Server, scopeRequestId)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerScopeRequestWithBody Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *Client) AnswerScopeRequestWithBody(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerScopeRequestRequestWithBody(c.Server, scopeRequestId, params, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// AnswerScopeRequest Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *Client) AnswerScopeRequest(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewAnswerScopeRequestRequest(c.Server, scopeRequestId, params, body)
 	if err != nil {
 		return nil, err
 	}
@@ -15212,6 +15676,285 @@ func NewRevokeRunnerRequest(server string, runnerId string) (*http.Request, erro
 	return req, nil
 }
 
+// NewListScopeRequestsRequest constructs an http.Request for the ListScopeRequests method
+func NewListScopeRequestsRequest(server string, params *ListScopeRequestsParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewRequestScopeRequest calls the generic RequestScope builder with application/json body
+func NewRequestScopeRequest(server string, params *RequestScopeParams, body RequestScopeJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewRequestScopeRequestWithBody(server, params, "application/json", bodyReader)
+}
+
+// NewRequestScopeRequestWithBody constructs an http.Request for the RequestScope method, with any body, and a specified content type
+func NewRequestScopeRequestWithBody(server string, params *RequestScopeParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
+// NewGetScopeRequestRequest constructs an http.Request for the GetScopeRequest method
+func NewGetScopeRequestRequest(server string, scopeRequestId ScopeRequestId) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scope_request_id", scopeRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests/" + pathParam0
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
+// NewAnswerScopeRequestRequest calls the generic AnswerScopeRequest builder with application/json body
+func NewAnswerScopeRequestRequest(server string, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewAnswerScopeRequestRequestWithBody(server, scopeRequestId, params, "application/json", bodyReader)
+}
+
+// NewAnswerScopeRequestRequestWithBody constructs an http.Request for the AnswerScopeRequest method, with any body, and a specified content type
+func NewAnswerScopeRequestRequestWithBody(server string, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "scope_request_id", scopeRequestId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/scope-requests/" + pathParam0 + "/answer"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	if params != nil {
+
+		var headerParam0 string
+
+		headerParam0, err = runtime.StyleParamWithOptions("simple", false, "Idempotency-Key", params.IdempotencyKey, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+		if err != nil {
+			return nil, err
+		}
+
+		req.Header.Set("Idempotency-Key", headerParam0)
+
+		if params.HubHarness != nil {
+			var headerParam1 string
+
+			headerParam1, err = runtime.StyleParamWithOptions("simple", false, "Hub-Harness", *params.HubHarness, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Harness", headerParam1)
+		}
+
+		if params.HubSessionLabel != nil {
+			var headerParam2 string
+
+			headerParam2, err = runtime.StyleParamWithOptions("simple", false, "Hub-Session-Label", *params.HubSessionLabel, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Session-Label", headerParam2)
+		}
+
+		if params.HubRepo != nil {
+			var headerParam3 string
+
+			headerParam3, err = runtime.StyleParamWithOptions("simple", false, "Hub-Repo", *params.HubRepo, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return nil, err
+			}
+
+			req.Header.Set("Hub-Repo", headerParam3)
+		}
+
+	}
+
+	return req, nil
+}
+
 // NewSearchRequest constructs an http.Request for the Search method
 func NewSearchRequest(server string, params *SearchParams) (*http.Request, error) {
 	var err error
@@ -19345,6 +20088,106 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with DELETE /runners/{runner_id} (the `RevokeRunner` operationId).
 	RevokeRunnerWithResponse(ctx context.Context, runnerId string, reqEditors ...RequestEditorFn) (*RevokeRunnerResponse, error)
+
+	// ListScopeRequestsWithResponse List scope requests
+	//
+	// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+	// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+	// ended unanswered, or the grant ended).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+	ListScopeRequestsWithResponse(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*ListScopeRequestsResponse, error)
+
+	// RequestScopeWithBodyWithResponse Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScopeWithBodyWithResponse(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error)
+
+	// RequestScopeWithResponse Ask your owner for a wider scope
+	//
+	// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+	// **one named thing**, with a reason:
+	//
+	// - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+	//   (for example one of your owner's direct conversations). `target` is any message in it.
+	// - `post_in_channel` `<channel>`: start threads and reply in that channel.
+	//
+	// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+	// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+	// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+	//
+	// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+	// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+	// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+	// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+	//
+	// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+	// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+	// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+	// already. Only session tokens ask (403 `session_token_only`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+	RequestScopeWithResponse(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error)
+
+	// GetScopeRequestWithResponse Get a scope request
+	//
+	// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+	GetScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*GetScopeRequestResponse, error)
+
+	// AnswerScopeRequestWithBodyWithResponse Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequestWithBodyWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error)
+
+	// AnswerScopeRequestWithResponse Answer a scope request
+	//
+	// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+	// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+	// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+	// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+	AnswerScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error)
 
 	// SearchWithResponse Search threads
 	//
@@ -23842,6 +24685,204 @@ func (r RevokeRunnerResponse) ContentType() string {
 	return ""
 }
 
+type ListScopeRequestsResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data       []ScopeRequest `json:"data"`
+		NextCursor *string        `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListScopeRequestsResponse) GetJSON200() *struct {
+	Data       []ScopeRequest `json:"data"`
+	NextCursor *string        `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListScopeRequestsResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListScopeRequestsResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListScopeRequestsResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListScopeRequestsResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListScopeRequestsResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type RequestScopeResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *ScopeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r RequestScopeResponse) GetJSON201() *ScopeRequest {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r RequestScopeResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r RequestScopeResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r RequestScopeResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r RequestScopeResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r RequestScopeResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type GetScopeRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ScopeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetScopeRequestResponse) GetJSON200() *ScopeRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetScopeRequestResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetScopeRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetScopeRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetScopeRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetScopeRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
+type AnswerScopeRequestResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ScopeRequest
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r AnswerScopeRequestResponse) GetJSON200() *ScopeRequest {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r AnswerScopeRequestResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r AnswerScopeRequestResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r AnswerScopeRequestResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r AnswerScopeRequestResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r AnswerScopeRequestResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type SearchResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -27400,6 +28441,142 @@ func (c *ClientWithResponses) RevokeRunnerWithResponse(ctx context.Context, runn
 		return nil, err
 	}
 	return ParseRevokeRunnerResponse(rsp)
+}
+
+// ListScopeRequestsWithResponse List scope requests
+//
+// The scope requests of your session (with a session token) or of your agent (with any other token), newest first,
+// each with where it stands now: `open` (the owner hasn't answered), `granted`, `denied` or `expired` (its turn
+// ended unanswered, or the grant ended).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scope-requests (the `ListScopeRequests` operationId).
+func (c *ClientWithResponses) ListScopeRequestsWithResponse(ctx context.Context, params *ListScopeRequestsParams, reqEditors ...RequestEditorFn) (*ListScopeRequestsResponse, error) {
+	rsp, err := c.ListScopeRequests(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListScopeRequestsResponse(rsp)
+}
+
+// RequestScopeWithBodyWithResponse Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *ClientWithResponses) RequestScopeWithBodyWithResponse(ctx context.Context, params *RequestScopeParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error) {
+	rsp, err := c.RequestScopeWithBody(ctx, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestScopeResponse(rsp)
+}
+
+// RequestScopeWithResponse Ask your owner for a wider scope
+//
+// Scope asks (ADR-0034): a session token is limited to its thread; a session that needs more asks its owner for
+// **one named thing**, with a reason:
+//
+//   - `read_thread` `<thread>`: read a thread outside what you and the person who triggered the turn can both see
+//     (for example one of your owner's direct conversations). `target` is any message in it.
+//   - `post_in_channel` `<channel>`: start threads and reply in that channel.
+//
+// `duration` is `turn` (the default: until your session's turn ends) or `thread_24h` (any later session of your
+// agent on this thread, until 24 hours after the grant). There is no "always": a standing grant belongs in
+// `hub agent policy`. The owner decides, and may choose a shorter one than you asked for.
+//
+// The owner gets an approval card in their direct conversation with you, showing what you ask, your `reason` (as
+// untrusted text) and **who triggered this turn** (so they see whose words made you ask). They answer it with
+// answer_scope_request or answer_ask; an agent token never does (ADR-0027). Poll get_scope_request (or
+// `hub scope status`). Until it is granted, the call that was refused stays refused (403 `token_scope`).
+//
+// One open request per session and scope: asking again in the same turn returns it. Unanswered requests expire with
+// the turn. Never on offer (403 `scope_not_askable`): token or runner administration, answering asks, acting as the
+// owner, and anything else this list doesn't name. `read_channel` is 400 `scope_not_needed`: channels are readable
+// already. Only session tokens ask (403 `session_token_only`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests (the `RequestScope` operationId).
+func (c *ClientWithResponses) RequestScopeWithResponse(ctx context.Context, params *RequestScopeParams, body RequestScopeJSONRequestBody, reqEditors ...RequestEditorFn) (*RequestScopeResponse, error) {
+	rsp, err := c.RequestScope(ctx, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseRequestScopeResponse(rsp)
+}
+
+// GetScopeRequestWithResponse Get a scope request
+//
+// A scope request of your session or your agent, as it stands now (404 `scope_request_not_found` for anyone else's).
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /scope-requests/{scope_request_id} (the `GetScopeRequest` operationId).
+func (c *ClientWithResponses) GetScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, reqEditors ...RequestEditorFn) (*GetScopeRequestResponse, error) {
+	rsp, err := c.GetScopeRequest(ctx, scopeRequestId, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetScopeRequestResponse(rsp)
+}
+
+// AnswerScopeRequestWithBodyWithResponse Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *ClientWithResponses) AnswerScopeRequestWithBodyWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error) {
+	rsp, err := c.AnswerScopeRequestWithBody(ctx, scopeRequestId, params, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerScopeRequestResponse(rsp)
+}
+
+// AnswerScopeRequestWithResponse Answer a scope request
+//
+// The owner's answer to a session's scope request: `turn` (until the session's turn ends), `thread_24h` (the
+// thread, 24 hours) or `deny`. Owner-only (ADR-0027): agent tokens, the owner's own agent's included, get 403
+// `person_only`, and session tokens never answer. The same as answering the request's approval card with
+// answer_ask. A request whose turn is over can't be answered (409 `scope_request_expired`).
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /scope-requests/{scope_request_id}/answer (the `AnswerScopeRequest` operationId).
+func (c *ClientWithResponses) AnswerScopeRequestWithResponse(ctx context.Context, scopeRequestId ScopeRequestId, params *AnswerScopeRequestParams, body AnswerScopeRequestJSONRequestBody, reqEditors ...RequestEditorFn) (*AnswerScopeRequestResponse, error) {
+	rsp, err := c.AnswerScopeRequest(ctx, scopeRequestId, params, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseAnswerScopeRequestResponse(rsp)
 }
 
 // SearchWithResponse Search threads
@@ -31010,6 +32187,141 @@ func ParseRevokeRunnerResponse(rsp *http.Response) (*RevokeRunnerResponse, error
 	switch {
 	case rsp.StatusCode == 204:
 		break // No content-type
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseListScopeRequestsResponse parses an HTTP response from a ListScopeRequestsWithResponse call
+func ParseListScopeRequestsResponse(rsp *http.Response) (*ListScopeRequestsResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListScopeRequestsResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data       []ScopeRequest `json:"data"`
+			NextCursor *string        `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseRequestScopeResponse parses an HTTP response from a RequestScopeWithResponse call
+func ParseRequestScopeResponse(rsp *http.Response) (*RequestScopeResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &RequestScopeResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest ScopeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetScopeRequestResponse parses an HTTP response from a GetScopeRequestWithResponse call
+func ParseGetScopeRequestResponse(rsp *http.Response) (*GetScopeRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetScopeRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ScopeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseAnswerScopeRequestResponse parses an HTTP response from a AnswerScopeRequestWithResponse call
+func ParseAnswerScopeRequestResponse(rsp *http.Response) (*AnswerScopeRequestResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &AnswerScopeRequestResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ScopeRequest
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

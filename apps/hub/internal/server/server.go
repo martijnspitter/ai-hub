@@ -175,7 +175,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	asks = asksapp.New(events, pool, asksapp.Deps{
 		Directory: identity, Visibility: anyScope(messaging.CanSeeScope), Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{},
 		Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Wake: wake,
-		ThreadOf: handoffThreadOf(messaging), Isolation: identity,
+		ThreadOf: handoffThreadOf(messaging), Isolation: identity, Holds: sessions, ScopeTargets: messaging,
 	})
 	asksHandlers := askshttp.New(asks)
 	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
@@ -208,7 +208,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Activity: activityhttp.New(activityapp.New(pool, messaging, identity)),
 		Work:     workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
-	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms})
+	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms, scopes: asks})
 	h.Handle("/", webApp(webembed.Assets()))
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})

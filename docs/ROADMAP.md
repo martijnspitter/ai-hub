@@ -64,6 +64,11 @@ behind keeps working.
 - session tokens, slice 3: a runner's daemon gives each session a token of its own (`create_session_token` per turn,
   bound to the turn's items, or to the swarm for a lead wake; renewed while the turn runs; revoked with
   `revoke_session_token` when it ends), and a session whose token would have to widen starts anew (#275);
+- session tokens, slice 5: scope asks. A `thread` session asks its owner for one named widening (`request_scope`:
+  `read_thread` or `post_in_channel`, with a reason, for this turn or this thread for 24 hours); the owner answers an
+  approval card that names whose turn asked (`answer_scope_request`, person-only); the hub checks the grant on every
+  request that misses the token's scope, reading and search widen together, and it ends with the turn, at 24 h, on
+  release and with the runner (`hub scope ask|status|answer`, #277);
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
 - idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
   in progress folds idle sessions (#286);
@@ -85,9 +90,6 @@ behind keeps working.
   (`list_audit_log`, `hub admin audit`). The web part is #326 (#294).
 
 **Left:**
-- **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
-  can see): the rest of slice #290 (#277: scope asks; #276 landed: `via` and `whoami` come from the token, headers are ignored for a session token). This is the
-  precondition for search and for isolation that relies on the hub.
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on

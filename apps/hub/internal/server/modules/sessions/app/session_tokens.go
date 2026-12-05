@@ -267,3 +267,21 @@ func first(ids []string) string {
 	}
 	return ids[0]
 }
+
+// HoldOf says whether an agent's session is held now and which hold it is: the seq of the event that took the hold
+// (thread_session.started, or a hold after the previous one ended or lapsed). A scope grant "for this turn" is bound
+// to the hold it was asked in (ADR-0034 Scope asks), so a session that is held again, idle and resumed, doesn't get
+// it back. A session that doesn't exist, belongs to another agent, is ended or isn't held is not held.
+func (s *Service) HoldOf(ctx context.Context, agentID, sessionID string) (holdSeq int64, held bool, err error) {
+	row, err := s.q.SessionByID(ctx, sessionID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.AgentID != agentID) {
+		return 0, false, nil
+	}
+	if err != nil {
+		return 0, false, err
+	}
+	if row.State == domain.StateEnded || toSession(row).HeldBy(s.clock.Now()) == "" {
+		return row.HoldSeq, false, nil
+	}
+	return row.HoldSeq, true, nil
+}
