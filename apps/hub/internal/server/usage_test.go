@@ -35,23 +35,27 @@ func TestUsageIsSummedPerSessionSwarmAndDayAndHoldsNoContent(t *testing.T) {
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
 	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
-	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 	createChannel(t, anna, "dev")
 	t1 := post(t, anna, "dev", "@anna/agent first")
 	t2 := post(t, anna, "dev", "@anna/agent second")
 	s1 := startSession(t, annasAgent, t1.Id, "claude-code", "r1", "daemon-1")
 	s2 := startSession(t, annasAgent, t2.Id, "pi", "r2", "daemon-1")
 	swarm := "swm_01jd7k6n9fexbr5q2w8y3zt4hs"
+	// The daemon reports with its runner's token (x-runner-only), never an agent's or a session's.
+	annasRunner, annasKey := registerRunner(t, anna, "annas-mbp")
+	annasDaemon := runnerClient(t, base, annasRunner.Id, annasKey)
+	bobsRunner, bobsKey := registerRunner(t, bob, "bobs-mbp")
+	bobsDaemon := runnerClient(t, base, bobsRunner.Id, bobsKey)
 
 	// Claude Code reports a cost, pi doesn't: a missing number is missing, never a zero.
 	for _, r := range []*client.ReportThreadSessionUsageResponse{
-		reportUsage(annasAgent, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{
+		reportUsage(annasDaemon, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{
 			Model: ptr("claude-sonnet-4-5"), InputTokens: ptr(int64(1000)), OutputTokens: ptr(int64(200)), CacheReadTokens: ptr(int64(5000)), CacheWriteTokens: ptr(int64(300)), CostUsd: ptr(0.25),
 		}),
-		reportUsage(annasAgent, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{
+		reportUsage(annasDaemon, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{
 			Model: ptr("claude-sonnet-4-5"), InputTokens: ptr(int64(500)), OutputTokens: ptr(int64(100)), CostUsd: ptr(0.125), SwarmId: &swarm,
 		}),
-		reportUsage(annasAgent, s2.Id, "daemon-1", client.ReportThreadSessionUsageRequest{
+		reportUsage(annasDaemon, s2.Id, "daemon-1", client.ReportThreadSessionUsageRequest{
 			Model: ptr("claude-opus-5-5"), InputTokens: ptr(int64(40)), OutputTokens: ptr(int64(60)), SwarmId: &swarm,
 		}),
 	} {
@@ -96,13 +100,15 @@ func TestUsageIsSummedPerSessionSwarmAndDayAndHoldsNoContent(t *testing.T) {
 	}
 
 	// Who may report: the holder, an agent, for its own session.
-	if r := reportUsage(annasAgent, s1.Id, "daemon-2", client.ReportThreadSessionUsageRequest{InputTokens: ptr(int64(1))}); r.StatusCode() != 409 || problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "thread_session_held" {
+	if r := reportUsage(annasDaemon, s1.Id, "daemon-2", client.ReportThreadSessionUsageRequest{InputTokens: ptr(int64(1))}); r.StatusCode() != 409 || problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "thread_session_held" {
 		t.Fatalf("another holder reporting: %d %s", r.StatusCode(), r.Body)
 	}
-	if r := reportUsage(anna, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{InputTokens: ptr(int64(1))}); r.StatusCode() != 403 {
-		t.Fatalf("a person reporting: %d %s", r.StatusCode(), r.Body)
+	for name, c := range map[string]*client.ClientWithResponses{"a person": anna, "a plain agent token": annasAgent} {
+		if r := reportUsage(c, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{InputTokens: ptr(int64(1))}); r.StatusCode() != 403 || r.ApplicationproblemJSONDefault == nil || r.ApplicationproblemJSONDefault.Code != "runner_only" {
+			t.Fatalf("%s reporting: %d %s", name, r.StatusCode(), r.Body)
+		}
 	}
-	if r := reportUsage(bobsAgent, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{InputTokens: ptr(int64(1))}); r.StatusCode() != 404 {
+	if r := reportUsage(bobsDaemon, s1.Id, "daemon-1", client.ReportThreadSessionUsageRequest{InputTokens: ptr(int64(1))}); r.StatusCode() != 404 {
 		t.Fatalf("bob's agent reporting on anna's agent's session: %d %s", r.StatusCode(), r.Body)
 	}
 	// Numbers only: text in the model, a made-up swarm id or a negative number is refused …
@@ -113,7 +119,7 @@ func TestUsageIsSummedPerSessionSwarmAndDayAndHoldsNoContent(t *testing.T) {
 		"negative tokens":         {InputTokens: ptr(int64(-1))},
 		"a negative cost":         {CostUsd: ptr(-0.5)},
 	} {
-		if r := reportUsage(annasAgent, s1.Id, "daemon-1", body); r.StatusCode() != 400 && r.StatusCode() != 422 {
+		if r := reportUsage(annasDaemon, s1.Id, "daemon-1", body); r.StatusCode() != 400 && r.StatusCode() != 422 {
 			t.Errorf("%s: %d %s", name, r.StatusCode(), r.Body)
 		}
 	}

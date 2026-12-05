@@ -29,7 +29,7 @@ export function messageFromEvent(
 ): Message {
 	const { message_id, thread_id, space_id, body, cards } = event.payload;
 	const via =
-		event.via && (event.via.harness || event.via.label || event.via.repo || event.via.mode)
+		event.via && (event.via.harness || event.via.label || event.via.repo || event.via.mode || event.via.session_id)
 			? event.via
 			: null;
 	return {

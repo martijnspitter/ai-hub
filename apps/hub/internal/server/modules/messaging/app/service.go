@@ -82,7 +82,7 @@ func WithSessionModes(m SessionModes) Option { return func(s *Service) { s.sessi
 
 // withSession adds the agent's session and its mode to a command's provenance, when the hub knows one for ref's thread.
 func (s *Service) withSession(ctx context.Context, a auth.Actor, ref string, cmd eventstore.Command) eventstore.Command {
-	if s.sessions == nil {
+	if s.sessions == nil || a.Session != nil { // a session token already carries its session's provenance
 		return cmd
 	}
 	cmd.Via.SessionID, cmd.Via.Mode = s.sessions.HeldMode(ctx, a, ref)

@@ -40,6 +40,8 @@ type ApiToken struct {
 	Mode            *string
 	TriggerActorIds []string
 	SwarmID         *string
+	Harness         *string
+	Repo            *string
 }
 
 type DeviceLogin struct {

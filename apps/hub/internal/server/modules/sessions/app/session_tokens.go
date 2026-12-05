@@ -103,7 +103,10 @@ func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, req MintRe
 	}
 	spec := auth.SessionTokenSpec{
 		UserID: a.UserID, AgentID: a.ID, RunnerID: a.RunnerID, Ref: auth.SessionRef{AgentID: a.ID, SessionID: row.ID},
-		Mode: row.Mode, ThreadID: row.ThreadID, Name: "session " + row.ID,
+		Mode: row.Mode, Harness: row.Harness, ThreadID: row.ThreadID, Name: "session " + row.ID,
+	}
+	if row.Repo != nil {
+		spec.Repo = *row.Repo
 	}
 	if spec.Scope, spec.TriggerIDs, spec.SwarmID, err = s.scopeOf(ctx, a.ID, row, req); err != nil {
 		return Minted{}, err

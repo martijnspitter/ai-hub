@@ -171,6 +171,9 @@ func byline(m client.Message) string {
 		if m.Via.Mode != nil && *m.Via.Mode != "" {
 			parts = append(parts, string(*m.Via.Mode)+" mode") // the hub's own record of the session (#184)
 		}
+		if m.Via.SessionId != nil && *m.Via.SessionId != "" {
+			parts = append(parts, client.ShortID(*m.Via.SessionId)) // the hub's record, from the token (#276)
+		}
 		if m.Via.Repo != nil && *m.Via.Repo != "" {
 			parts = append(parts, client.ShortRepo(*m.Via.Repo))
 		}
