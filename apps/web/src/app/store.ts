@@ -48,6 +48,7 @@ import {
 	type SessionRootState,
 	sessionReducer,
 } from "@/features/session";
+import { type SettingsRootState, settingsReducer } from "@/features/settings";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
 import { type ThemeRootState, themeReducer } from "@/features/theme";
@@ -63,6 +64,7 @@ export type RootState = SyncRootState &
 	RequestsRootState &
 	ServerInfoRootState &
 	SessionRootState &
+	SettingsRootState &
 	DevLoginRootState &
 	ChannelsRootState &
 	ThreadsRootState &
@@ -97,6 +99,7 @@ export function createAppStore() {
 			requests: requestsReducer,
 			serverInfo: serverInfoReducer,
 			session: sessionReducer,
+			settings: settingsReducer,
 			devLogin: devLoginReducer,
 			channels: channelsReducer,
 			threads: threadsReducer,

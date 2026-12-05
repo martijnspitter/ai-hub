@@ -32,13 +32,6 @@ export const navigationActions = [
 		command: () => NavigateCommand({ path: "/agent" }),
 	}),
 	defineAction({
-		id: "nav.agentSettings",
-		label: "actions.nav.agentSettings",
-		where: "global",
-		keybinding: "g s",
-		command: () => NavigateCommand({ path: "/agent/settings" }),
-	}),
-	defineAction({
 		id: "nav.me",
 		label: "actions.nav.me",
 		where: "global",

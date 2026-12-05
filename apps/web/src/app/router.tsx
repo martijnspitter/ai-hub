@@ -1,5 +1,5 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
-import { createRootRoute, createRoute, createRouter } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { lazy } from "react";
 import { CodeCopyProvider, NavigationProvider } from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
@@ -8,8 +8,9 @@ import { ChatView, NewConversationView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
+import { SettingsSectionView } from "@/features/settings";
 import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/shell";
-import { SwarmChannelView, SwarmListView, SwarmSettingsView } from "@/features/swarms";
+import { SwarmChannelView, SwarmListView } from "@/features/swarms";
 import { TaskListView } from "@/features/tasks";
 import { WorkView } from "@/features/work";
 
@@ -132,11 +133,31 @@ const agentRoute = createRoute({
 	component: AgentCockpitView,
 });
 
-// How your agent's swarms run: its models and how many sub-agents may work at once (#191).
+// Swarm settings moved into Settings → My agent (#283); the old path leads there.
 const swarmSettingsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agent/settings",
-	component: SwarmSettingsView,
+	beforeLoad: () => {
+		throw redirect({ href: "/settings/agent", replace: true });
+	},
+});
+
+// Settings are their own place with their own sidebar (#283): /settings is Profile, every section is /settings/<tab>.
+const settingsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/settings",
+	beforeLoad: () => {
+		throw redirect({ href: "/settings/profile", replace: true });
+	},
+});
+
+const settingsSectionRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/settings/$tab",
+	component: function SettingsSectionRoute() {
+		const { tab } = settingsSectionRoute.useParams();
+		return <SettingsSectionView tab={tab} />;
+	},
 });
 
 // Your agent's swarms, live and archived.
@@ -219,6 +240,8 @@ const routeTree = rootRoute.addChildren([
 	getStartedRoute,
 	agentRoute,
 	swarmSettingsRoute,
+	settingsRoute,
+	settingsSectionRoute,
 	swarmsRoute,
 	swarmRoute,
 	agentsRoute,

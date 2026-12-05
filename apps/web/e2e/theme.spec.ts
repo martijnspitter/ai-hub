@@ -15,7 +15,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("choosing a theme applies it, runs set_theme and survives a reload", async ({ page }) => {
-	await page.goto("/");
+	await page.goto("/settings/appearance");
 	const picker = themePicker(page);
 	await expect(picker.getByRole("radio", { name: "System" })).toBeChecked();
 	const light = await canvas(page);
@@ -38,8 +38,8 @@ test("choosing a theme applies it, runs set_theme and survives a reload", async 
 test("g t cycles light, dark and high contrast through the cycle_theme command", async ({
 	page,
 }) => {
-	await page.goto("/");
-	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
+	await page.goto("/settings/appearance");
+	await expect(page.getByRole("heading", { level: 1, name: "Appearance" })).toBeVisible();
 
 	await page.keyboard.press("g");
 	await page.keyboard.press("t");

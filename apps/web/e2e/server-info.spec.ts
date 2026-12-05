@@ -13,7 +13,7 @@ const serverInfo = (page: Page) => page.getByRole("region", { name: "This hub" }
 test("shows the hub's version and dev mode", async ({ page }) => {
 	await mockServerInfo(page, serverInfoExample);
 
-	await page.goto("/me");
+	await page.goto("/settings/about");
 
 	await expect(serverInfo(page)).toContainText("Hub 0.1.0");
 	await expect(serverInfo(page)).toContainText("API 0.1.0");
@@ -26,7 +26,7 @@ test("refresh executes the command again", async ({ page }) => {
 		version: "0.2.0",
 		dev: false,
 	});
-	await page.goto("/me");
+	await page.goto("/settings/about");
 	await expect(serverInfo(page)).toContainText("Hub 0.1.0");
 
 	await serverInfo(page).getByRole("button", { name: "Refresh" }).click();
@@ -46,7 +46,7 @@ test("a problem from the API becomes a notice with the server's hint", async ({ 
 		},
 	});
 
-	await page.goto("/me");
+	await page.goto("/settings/about");
 
 	await expect(serverInfo(page)).toContainText("Couldn't load hub details.");
 	const notice = page.getByRole("alert");
@@ -60,7 +60,7 @@ test("a problem from the API becomes a notice with the server's hint", async ({ 
 test("an unreachable hub gets a translated notice and recovers on refresh", async ({ page }) => {
 	await mockServerInfo(page, "unreachable", serverInfoExample);
 
-	await page.goto("/me");
+	await page.goto("/settings/about");
 
 	await expect(page.getByRole("alert")).toContainText(
 		"Can't reach the hub. Check that it's running and try again.",

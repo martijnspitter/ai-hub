@@ -21,13 +21,13 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 
 - **Sidebar, top to bottom:** app name + connection badge; command-centre button + `?`; **Inbox** (count); **Direct** (your agent first, then
   direct conversations, `+ New`); **Channels** (all of them, `Browse`); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
-  *Overview (later)*; footer: theme, notifications, account, server info.
+  *Overview (later)*; footer: the profile row with its menu (Settings, Sign out); theme, notifications and server info live in Settings (#283).
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct`, `/direct/$conversationId[/threads/$threadId]` · `/channels`,
-  `/channels/$channel[/threads/$threadId]`, `/channels/$channel/tasks` · `/inbox` · `/agent`, `/agent/settings` (swarm settings) ·
+  `/channels/$channel[/threads/$threadId]`, `/channels/$channel/tasks` · `/inbox` · `/agent` · `/settings/<section>` (own sidebar; `/agent/settings` redirects to `/settings/agent`) ·
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (placeholders) · `/workshop` (dev only).
 - **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
   a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and a request view; asks answer in the thread or the inbox.
-- **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate; `j/k/enter`
+- **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
 
 **Problems this IA solves:** the sidebar grows without bound (every channel, every direct conversation); swarms are only reachable from the
@@ -57,7 +57,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
 | **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
 | **Setup** (admin, first run) | Org name, sign-in, who may join; outside the shell | no | no | | server log | `/setup` | **new** (onboarding) |
-| **Settings** | one page, tabs: *Profile*, *Notifications*, *Appearance*, *Keybindings*, *Swarms*, *Org* (admin) | footer | yes ("Open settings") | `g ,` | account menu | `/settings/$tab` | **new** (Swarms tab replaces `/agent/settings`; Appearance replaces footer theme) |
+| **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings; Access and Swarms defaults later), *Hub* (admins: About; Members, Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g o` about; `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
 | **Keybindings** | change **Keybindings** | | yes | `?` shows, `g ,` edits | `?` help "Edit" | `/settings/keybindings` | **new** (#232) |
 | **Connections** | **Org connections** and **Personal connections** | footer, under Settings | yes | | channel/agent settings | `/settings/connections` | **later** |
 | **Extensions** | installed **Extensions**, their **Commands** | footer, under Settings | yes | | | `/settings/extensions` | **later** |
@@ -87,8 +87,8 @@ changed:
 /get-started                        new
 /setup                              new, outside the app shell (no sidebar)
 /settings                           new: redirects to /settings/profile
-/settings/$tab                      new: profile | notifications | appearance | keybindings | swarms | org | connections | extensions
-/agent/settings                     today: redirects to /settings/swarms (keep the path until nothing links to it)
+/settings/$tab                      new, own sidebar: profile | appearance | notifications | agent | about (later: keybindings | access | swarms | members | channels | runners | connections | extensions)
+/agent/settings                     redirects to /settings/agent (keep the path until nothing links to it)
 /workshop                           dev only (today)
 ```
 
@@ -203,8 +203,9 @@ section 3 and the panel rules in section 4 are the same either way, so that swit
 1. **Remove Teams and Overview** from the sidebar until they have a feature (the "later" badges are permanent noise)? Their routes can stay.
 2. **Stars/pins are per person on the server** (so they follow you across browsers) or local to the browser first? Server needs an event and
    an ADR note; local is a day of work and can migrate.
-3. **One Settings page** with tabs (proposed) versus settings next to each thing (swarm settings stay on *My agent*)? The proposal moves swarm settings
-   to Settings → Swarms and leaves a link on the cockpit.
+3. **Settings are their own place with their own sidebar** (owner's decision, #283; it replaces "one Settings page with tabs", and #232 part 2's Settings
+   tabs are dropped). The profile menu opens it, the whole sidebar is swapped for the settings navigation, each section is a route, and Back (`Esc`) returns
+   to where you were. Swarm settings are Settings → Agent; the cockpit keeps its link.
 4. **Panel in the URL** (`?panel=`, proposed) or in client state only? URL makes panels linkable; costs a search-param schema per route.
 5. **Handoffs and Tasks pages** are worth building now, or do the inbox and work page carry them until real use shows a need (ADR-0022)?
 6. **Where "Needs you" ends:** the inbox is what needs *you*; chat unread is not in it today. Keep that split (A, B) or merge unread chat into the

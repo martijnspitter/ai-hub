@@ -4,11 +4,10 @@ import { ChatNavView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
 import { InboxNavView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
-import { NotificationsToggleView } from "@/features/notifications";
+import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
-import { ServerInfoView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
-import { ThemePickerView } from "@/features/theme";
+import { SettingsSidebarView } from "@/features/settings";
 import { SwarmsNavView } from "@/features/work";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
@@ -49,57 +48,60 @@ export function AppShellView() {
 						: "flex min-h-0 flex-col gap-5 overflow-y-auto bg-sidebar px-2 py-3"
 				}
 			>
-				<header className="flex items-center justify-between gap-2 px-2">
-					<Logo name={translate("app.name")} />
-					<Badge
-						role="status"
-						tone={viewModel.connection.tone}
-						aria-label={translate("connection.label")}
-					>
-						{viewModel.connection.label}
-					</Badge>
-				</header>
-				<div className="flex gap-2">
-					<button
-						type="button"
-						onClick={handlers.onOpenCommandCentre}
-						className="flex flex-1 items-center justify-between rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
-					>
-						<span className="flex items-center gap-2">
-							<Icon name="search" />
-							{translate("shell.commandCentre")}
-						</span>
-						<KeyCaps keys={viewModel.commandCentreKeys} />
-					</button>
-					<button
-						type="button"
-						aria-label={translate("shell.keyboardHelp")}
-						onClick={handlers.onOpenKeyboardHelp}
-						className="rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
-					>
-						{translate("shell.keyboardHelp.short")}
-					</button>
-				</div>
-				<nav aria-label={translate("nav.label")} className="flex flex-col gap-0.5">
-					<InboxNavView />
-					<PlaceLink place={viewModel.places.work} exact />
-					<GetStartedNavView />
-					<MeNavView />
-					<div className="ml-4 flex flex-col gap-0.5">
-						<PlaceLink place={viewModel.places.agent} />
-						<SwarmsNavView />
-					</div>
-				</nav>
-				<ChatNavView />
-				<nav aria-label={translate("nav.places")} className="flex flex-col gap-0.5">
-					<PlaceLink place={viewModel.places.agents} />
-				</nav>
-				<div className="mt-auto flex flex-col gap-4">
-					<ThemePickerView />
-					<NotificationsToggleView />
-					<AccountView />
-					<ServerInfoView />
-				</div>
+				{viewModel.settingsOpen ? (
+					<SettingsSidebarView />
+				) : (
+					<>
+						<header className="flex items-center justify-between gap-2 px-2">
+							<Logo name={translate("app.name")} />
+							<Badge
+								role="status"
+								tone={viewModel.connection.tone}
+								aria-label={translate("connection.label")}
+							>
+								{viewModel.connection.label}
+							</Badge>
+						</header>
+						<div className="flex gap-2">
+							<button
+								type="button"
+								onClick={handlers.onOpenCommandCentre}
+								className="flex flex-1 items-center justify-between rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
+							>
+								<span className="flex items-center gap-2">
+									<Icon name="search" />
+									{translate("shell.commandCentre")}
+								</span>
+								<KeyCaps keys={viewModel.commandCentreKeys} />
+							</button>
+							<button
+								type="button"
+								aria-label={translate("shell.keyboardHelp")}
+								onClick={handlers.onOpenKeyboardHelp}
+								className="rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
+							>
+								{translate("shell.keyboardHelp.short")}
+							</button>
+						</div>
+						<nav aria-label={translate("nav.label")} className="flex flex-col gap-0.5">
+							<InboxNavView />
+							<PlaceLink place={viewModel.places.work} exact />
+							<GetStartedNavView />
+							<MeNavView />
+							<div className="ml-4 flex flex-col gap-0.5">
+								<PlaceLink place={viewModel.places.agent} />
+								<SwarmsNavView />
+							</div>
+						</nav>
+						<ChatNavView />
+						<nav aria-label={translate("nav.places")} className="flex flex-col gap-0.5">
+							<PlaceLink place={viewModel.places.agents} />
+						</nav>
+						<div className="mt-auto">
+							<AccountView />
+						</div>
+					</>
+				)}
 			</aside>
 			<main
 				className={
@@ -111,6 +113,7 @@ export function AppShellView() {
 				<Outlet />
 			</main>
 			<NoticesView />
+			<NotificationDeliveryView />
 			<KeyboardSystemView />
 		</div>
 	);
