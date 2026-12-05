@@ -14,9 +14,12 @@ import { CardView } from "./card.view";
 export function MessageView({
 	message,
 	approval,
+	repo,
 }: {
 	message: MessageViewModel;
 	approval: ApprovalHandlers;
+	/** The thread's repo: a bare `#12` links to it (#267). */
+	repo?: string | null;
 }) {
 	return (
 		<article
@@ -51,7 +54,7 @@ export function MessageView({
 				<p className="text-ink-muted text-sm italic">{message.deleted}</p>
 			) : (
 				<>
-					<Markdown body={message.body} labels={markdownLabels()} />
+					<Markdown body={message.body} repo={repo ?? null} labels={markdownLabels()} />
 					{message.cards.map((card) => (
 						<CardView key={card.key} card={card} approval={approval} />
 					))}

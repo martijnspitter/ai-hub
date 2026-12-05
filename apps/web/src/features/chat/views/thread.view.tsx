@@ -108,7 +108,7 @@ export function ThreadView({
 									"mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0",
 							)}
 						>
-							<MessageView message={message} approval={approval} />
+							<MessageView message={message} approval={approval} repo={thread.repo} />
 						</li>
 					))}
 					{thread.pending.map((message) => (
