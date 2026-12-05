@@ -192,7 +192,7 @@ func (s *Service) RevokeSessionToken(ctx context.Context, a auth.Actor, tokenID 
 	if a.Kind != auth.KindAgent || a.RunnerID == "" || a.Session != nil {
 		return auth.ErrRunnerOnly
 	}
-	ok, err := s.tokens.RevokeRunnersSessionToken(ctx, a.RunnerID, tokenID)
+	ok, err := s.tokens.RevokeRunnersSessionToken(ctx, a, tokenID)
 	if err != nil {
 		return err
 	}
@@ -225,9 +225,9 @@ func (s *Service) mint(ctx context.Context, a auth.Actor, spec auth.SessionToken
 				TokenID: issued.ID, AgentID: spec.AgentID, RunnerID: spec.RunnerID, SessionID: sessionID, ThreadID: spec.ThreadID,
 				Scope: string(spec.Scope), Mode: spec.Mode, TriggerID: first(spec.TriggerIDs), TriggerIDs: spec.TriggerIDs, SwarmID: spec.SwarmID, ExpiresAt: issued.ExpiresAt,
 			}
-			return eventstore.Decision[string]{
-				Events: []eventstore.NewEvent{{Subject: "thread_session:" + sessionID, Scope: ActorScope(spec.AgentID), Data: ev}}, Result: issued.ID,
-			}, nil
+			// The token ledger's events (token.issued, token.revoked for the replaced tokens) come with the token.
+			events := append([]eventstore.NewEvent{{Subject: "thread_session:" + sessionID, Scope: ActorScope(spec.AgentID), Data: ev}}, issued.Audit...)
+			return eventstore.Decision[string]{Events: events, Result: issued.ID}, nil
 		})
 	if err != nil {
 		return Minted{}, err

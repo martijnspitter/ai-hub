@@ -162,7 +162,9 @@ const (
 // IssueToken creates a person token for the user, after they signed in. The plaintext is returned once; only its
 // hash is stored.
 func (s *Service) IssueToken(ctx context.Context, userID, name string) (string, time.Time, error) {
-	issued, err := s.issue(ctx, userID, nil, name, "API token")
+	// Signing in is the person themselves (like SignIn): the command never comes with an agent token.
+	cmd := eventstore.Command{ActorID: userID, Via: eventstore.Via{Credential: string(auth.CredentialPerson)}, Operation: "create_token"}
+	issued, err := s.issue(ctx, cmd, userID, nil, name, "API token")
 	return issued.Token, issued.ExpiresAt, err
 }
 
@@ -193,15 +195,16 @@ func (s *Service) IssueAgentToken(ctx context.Context, a auth.Actor, name string
 	if err != nil {
 		return AgentToken{}, fmt.Errorf("personal agent of %s: %w", a.UserID, err)
 	}
-	issued, err := s.issue(ctx, a.UserID, &agent.ID, name, "agent token")
+	issued, err := s.issue(ctx, a.Command("create_agent_token", "", ""), a.UserID, &agent.ID, name, "agent token")
 	if err != nil {
 		return AgentToken{}, err
 	}
 	return AgentToken{IssuedToken: issued, Agent: agent}, nil
 }
 
-// issue stores a new token for the user: a person token, or with agentID an agent token.
-func (s *Service) issue(ctx context.Context, userID string, agentID *string, name, defaultName string) (IssuedToken, error) {
+// issue stores a new token for the user: a person token, or with agentID an agent token, and appends token.issued in
+// the same transaction.
+func (s *Service) issue(ctx context.Context, cmd eventstore.Command, userID string, agentID *string, name, defaultName string) (IssuedToken, error) {
 	token, hash, err := newToken()
 	if err != nil {
 		return IssuedToken{}, err
@@ -217,11 +220,25 @@ func (s *Service) issue(ctx context.Context, userID string, agentID *string, nam
 	if out.Name == "" {
 		out.Name = defaultName
 	}
-	err = s.q.InsertToken(ctx, store.InsertTokenParams{
-		ID: out.ID, UserID: userID, Kind: kind, AgentID: agentID, TokenHash: hash, Name: out.Name, ExpiresAt: out.ExpiresAt,
+	ledger := domain.TokenKindPerson
+	if agentID != nil {
+		ledger = domain.TokenKindAgent
+	}
+	_, err = eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		err := store.New(tx).InsertToken(ctx, store.InsertTokenParams{
+			ID: out.ID, UserID: userID, Kind: kind, AgentID: agentID, TokenHash: hash, Name: out.Name, ExpiresAt: out.ExpiresAt,
+		})
+		if err != nil {
+			return eventstore.Decision[string]{}, fmt.Errorf("store token: %w", err)
+		}
+		ev := domain.TokenIssued{TokenID: out.ID, Kind: ledger, UserID: userID, Name: out.Name, ExpiresAt: out.ExpiresAt}
+		if agentID != nil {
+			ev.AgentID = *agentID
+		}
+		return eventstore.Decision[string]{Events: []eventstore.NewEvent{tokenEvent(ev)}, Result: out.ID}, nil
 	})
 	if err != nil {
-		return IssuedToken{}, fmt.Errorf("store token: %w", err)
+		return IssuedToken{}, err
 	}
 	return out, nil
 }
@@ -334,7 +351,10 @@ var ErrActAsRemoved = kernel.Invalid("act_as_removed",
 
 // RevokeToken revokes the token behind the actor.
 func (s *Service) RevokeToken(ctx context.Context, a auth.Actor) error {
-	return s.q.RevokeToken(ctx, a.TokenID)
+	return s.revokeToken(ctx, a.Command("revoke_token", "", ""), domain.RevokedSignedOut,
+		func(ctx context.Context, q *store.Queries) (store.ApiToken, error) {
+			return q.RevokeToken(ctx, a.TokenID)
+		})
 }
 
 // ErrTokenNotFound is returned for tokens that don't exist or aren't the caller's.
@@ -351,7 +371,8 @@ func (s *Service) RevokeTokenOf(ctx context.Context, a auth.Actor, tokenID strin
 	if err != nil {
 		return err
 	}
-	return s.q.RevokeToken(ctx, t.ID)
+	return s.revokeToken(ctx, a.Command("revoke_token_of", "", ""), domain.RevokedByOwner,
+		func(ctx context.Context, q *store.Queries) (store.ApiToken, error) { return q.RevokeToken(ctx, t.ID) })
 }
 
 // ListTokens returns a page of the actor's person's active tokens after the cursor (a token id), oldest first.
@@ -371,7 +392,37 @@ func (s *Service) ListTokens(ctx context.Context, a auth.Actor, after string, li
 
 // RevokeTokenValue revokes a token by its plaintext (e.g. a web session cookie). Unknown tokens are a no-op.
 func (s *Service) RevokeTokenValue(ctx context.Context, token string) error {
-	return s.q.RevokeTokenByHash(ctx, hashToken(token))
+	t, err := s.q.TokenByHashAny(ctx, hashToken(token))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	// Signing out of the web is the person themselves.
+	cmd := eventstore.Command{ActorID: t.UserID, Via: eventstore.Via{Credential: string(auth.CredentialPerson)}, Operation: "sign_out"}
+	return s.revokeToken(ctx, cmd, domain.RevokedSignedOut,
+		func(ctx context.Context, q *store.Queries) (store.ApiToken, error) {
+			return q.RevokeTokenByHash(ctx, hashToken(token))
+		})
+}
+
+// revokeToken ends one token and appends token.revoked in the same transaction. A token that ended already (or is
+// unknown) changes nothing and writes nothing.
+func (s *Service) revokeToken(ctx context.Context, cmd eventstore.Command, reason string,
+	revoke func(ctx context.Context, q *store.Queries) (store.ApiToken, error),
+) error {
+	_, err := eventstore.Execute(ctx, s.events, cmd, func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+		t, err := revoke(ctx, store.New(tx))
+		if errors.Is(err, pgx.ErrNoRows) {
+			return eventstore.Decision[string]{}, nil
+		}
+		if err != nil {
+			return eventstore.Decision[string]{}, err
+		}
+		return eventstore.Decision[string]{Events: []eventstore.NewEvent{tokenEvent(tokenRevokedOf(t, reason))}}, nil
+	})
+	return err
 }
 
 // Me is the signed-in person, their agent and who the request acts as.

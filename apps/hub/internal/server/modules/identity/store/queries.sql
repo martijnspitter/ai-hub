@@ -63,8 +63,9 @@ SELECT EXISTS (
 -- name: TouchToken :exec
 UPDATE api_tokens SET last_used_at = now() WHERE id = $1;
 
--- name: RevokeToken :exec
-UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL;
+-- name: RevokeToken :one
+-- Returns the token it ended; no row when it was revoked already.
+UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING *;
 
 -- name: ActiveTokensOfUser :many
 -- A person's active tokens (person and agent), oldest first.
@@ -107,8 +108,8 @@ SELECT id FROM users WHERE users.id = ANY(sqlc.arg(ids)::text[]) AND users.deact
 UNION ALL
 SELECT id FROM agents WHERE agents.id = ANY(sqlc.arg(ids)::text[]) AND agents.deactivated_at IS NOT NULL;
 
--- name: RevokeTokenByHash :exec
-UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL;
+-- name: RevokeTokenByHash :one
+UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING *;
 
 -- name: InsertWebLogin :exec
 INSERT INTO web_logins (state, provider, nonce, code_verifier, redirect_uri, expires_at) VALUES ($1, $2, $3, $4, $5, $6);
@@ -144,9 +145,9 @@ INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name
 VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, sqlc.narg(trigger_actor_id), $10, $11, sqlc.narg(trigger_actor_ids)::text[],
         sqlc.narg(swarm_id), sqlc.arg(created_at)::timestamptz);
 
--- name: RevokeSessionTokens :exec
--- Ends every live token of a session (a re-mint).
-UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id = $1;
+-- name: RevokeSessionTokens :many
+-- Ends every live token of a session (a re-mint), and returns them.
+UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id = $1 RETURNING *;
 
 -- name: LatestSessionToken :one
 -- The latest token minted for a session, live or not.
@@ -156,7 +157,16 @@ SELECT * FROM api_tokens WHERE session_id = $1 ORDER BY id DESC LIMIT 1;
 -- When a lead wake's token was last minted for a swarm (ADR-0034): a new one needs a sub-agent that ended since.
 SELECT created_at FROM api_tokens WHERE swarm_id = $1 ORDER BY created_at DESC LIMIT 1;
 
--- name: RevokeRunnersSessionToken :execrows
--- Ends a session token of a session of this runner (the runner revokes it when its turn ends). Other tokens are not found.
-UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, now())
-WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL;
+-- name: RevokeRunnersSessionToken :one
+-- Ends a live session token of a session of this runner (the runner revokes it when its turn ends), and returns it;
+-- no row when there is none such or it ended already.
+UPDATE api_tokens SET revoked_at = now()
+WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL AND revoked_at IS NULL RETURNING *;
+
+-- name: HasRunnersSessionToken :one
+-- Whether this runner has a session token with this id, live or not.
+SELECT EXISTS (SELECT 1 FROM api_tokens WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL);
+
+-- name: TokenByHashAny :one
+-- A token by its hash, live or not (to know whose it is when it signs out).
+SELECT * FROM api_tokens WHERE token_hash = $1;

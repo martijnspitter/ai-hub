@@ -58,6 +58,8 @@ func TestBackupRestoreAndRebuild(t *testing.T) {
 	// A hub starts on it (migrations are up to date), and the read models rebuild from the restored log.
 	base2, _ := startServerOn(t, true, restored)
 	anna2, _ := signIn(t, base2, "anna@acme.test", "Anna Adams", false)
+	// Signing in on the restored hub minted a token (token.issued, #334): the log grew by that, so compare to now.
+	want = readModels(t, openPool(t, restored))
 	if r := rebuild(t, anna2, "all"); r.JSON200 == nil {
 		t.Fatalf("rebuild after restore: %d %s", r.StatusCode(), r.Body)
 	}

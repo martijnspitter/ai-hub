@@ -232,6 +232,23 @@ func (q *Queries) HasCLIToken(ctx context.Context, userID string) (bool, error) 
 	return exists, err
 }
 
+const hasRunnersSessionToken = `-- name: HasRunnersSessionToken :one
+SELECT EXISTS (SELECT 1 FROM api_tokens WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL)
+`
+
+type HasRunnersSessionTokenParams struct {
+	ID       string
+	RunnerID *string
+}
+
+// Whether this runner has a session token with this id, live or not.
+func (q *Queries) HasRunnersSessionToken(ctx context.Context, arg HasRunnersSessionTokenParams) (bool, error) {
+	row := q.db.QueryRow(ctx, hasRunnersSessionToken, arg.ID, arg.RunnerID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const insertAgent = `-- name: InsertAgent :exec
 INSERT INTO agents (id, kind, handle, display_name, owner_user_id, created_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -565,9 +582,9 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 	return i, err
 }
 
-const revokeRunnersSessionToken = `-- name: RevokeRunnersSessionToken :execrows
-UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, now())
-WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL
+const revokeRunnersSessionToken = `-- name: RevokeRunnersSessionToken :one
+UPDATE api_tokens SET revoked_at = now()
+WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
 `
 
 type RevokeRunnersSessionTokenParams struct {
@@ -575,41 +592,137 @@ type RevokeRunnersSessionTokenParams struct {
 	RunnerID *string
 }
 
-// Ends a session token of a session of this runner (the runner revokes it when its turn ends). Other tokens are not found.
-func (q *Queries) RevokeRunnersSessionToken(ctx context.Context, arg RevokeRunnersSessionTokenParams) (int64, error) {
-	result, err := q.db.Exec(ctx, revokeRunnersSessionToken, arg.ID, arg.RunnerID)
+// Ends a live session token of a session of this runner (the runner revokes it when its turn ends), and returns it;
+// no row when there is none such or it ended already.
+func (q *Queries) RevokeRunnersSessionToken(ctx context.Context, arg RevokeRunnersSessionTokenParams) (ApiToken, error) {
+	row := q.db.QueryRow(ctx, revokeRunnersSessionToken, arg.ID, arg.RunnerID)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.Kind,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.Scope,
+		&i.ThreadID,
+		&i.TriggerActorID,
+		&i.SessionID,
+		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
+	)
+	return i, err
+}
+
+const revokeSessionTokens = `-- name: RevokeSessionTokens :many
+UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id = $1 RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
+`
+
+// Ends every live token of a session (a re-mint), and returns them.
+func (q *Queries) RevokeSessionTokens(ctx context.Context, sessionID *string) ([]ApiToken, error) {
+	rows, err := q.db.Query(ctx, revokeSessionTokens, sessionID)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return result.RowsAffected(), nil
+	defer rows.Close()
+	var items []ApiToken
+	for rows.Next() {
+		var i ApiToken
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.TokenHash,
+			&i.Name,
+			&i.CreatedAt,
+			&i.ExpiresAt,
+			&i.LastUsedAt,
+			&i.RevokedAt,
+			&i.Kind,
+			&i.AgentID,
+			&i.RunnerID,
+			&i.Scope,
+			&i.ThreadID,
+			&i.TriggerActorID,
+			&i.SessionID,
+			&i.Mode,
+			&i.TriggerActorIds,
+			&i.SwarmID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
-const revokeSessionTokens = `-- name: RevokeSessionTokens :exec
-UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id = $1
+const revokeToken = `-- name: RevokeToken :one
+UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
 `
 
-// Ends every live token of a session (a re-mint).
-func (q *Queries) RevokeSessionTokens(ctx context.Context, sessionID *string) error {
-	_, err := q.db.Exec(ctx, revokeSessionTokens, sessionID)
-	return err
+// Returns the token it ended; no row when it was revoked already.
+func (q *Queries) RevokeToken(ctx context.Context, id string) (ApiToken, error) {
+	row := q.db.QueryRow(ctx, revokeToken, id)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.Kind,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.Scope,
+		&i.ThreadID,
+		&i.TriggerActorID,
+		&i.SessionID,
+		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
+	)
+	return i, err
 }
 
-const revokeToken = `-- name: RevokeToken :exec
-UPDATE api_tokens SET revoked_at = now() WHERE id = $1 AND revoked_at IS NULL
+const revokeTokenByHash = `-- name: RevokeTokenByHash :one
+UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL RETURNING id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id
 `
 
-func (q *Queries) RevokeToken(ctx context.Context, id string) error {
-	_, err := q.db.Exec(ctx, revokeToken, id)
-	return err
-}
-
-const revokeTokenByHash = `-- name: RevokeTokenByHash :exec
-UPDATE api_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL
-`
-
-func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) error {
-	_, err := q.db.Exec(ctx, revokeTokenByHash, tokenHash)
-	return err
+func (q *Queries) RevokeTokenByHash(ctx context.Context, tokenHash string) (ApiToken, error) {
+	row := q.db.QueryRow(ctx, revokeTokenByHash, tokenHash)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.Kind,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.Scope,
+		&i.ThreadID,
+		&i.TriggerActorID,
+		&i.SessionID,
+		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
+	)
+	return i, err
 }
 
 const revokeTokensByID = `-- name: RevokeTokensByID :exec
@@ -705,6 +818,37 @@ func (q *Queries) TakeWebLogin(ctx context.Context, state string) (WebLogin, err
 		&i.CodeVerifier,
 		&i.RedirectUri,
 		&i.ExpiresAt,
+	)
+	return i, err
+}
+
+const tokenByHashAny = `-- name: TokenByHashAny :one
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens WHERE token_hash = $1
+`
+
+// A token by its hash, live or not (to know whose it is when it signs out).
+func (q *Queries) TokenByHashAny(ctx context.Context, tokenHash string) (ApiToken, error) {
+	row := q.db.QueryRow(ctx, tokenByHashAny, tokenHash)
+	var i ApiToken
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.TokenHash,
+		&i.Name,
+		&i.CreatedAt,
+		&i.ExpiresAt,
+		&i.LastUsedAt,
+		&i.RevokedAt,
+		&i.Kind,
+		&i.AgentID,
+		&i.RunnerID,
+		&i.Scope,
+		&i.ThreadID,
+		&i.TriggerActorID,
+		&i.SessionID,
+		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
 	)
 	return i, err
 }
