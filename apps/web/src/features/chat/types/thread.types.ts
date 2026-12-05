@@ -35,8 +35,12 @@ export interface OpenThreadViewModel {
 	readonly status: "loading" | "ready" | "failed";
 	/** The person hid the list with `[`. */
 	readonly listHidden: boolean;
-	/** Where closing the thread goes: its space. */
+	/** Where closing the thread (`Esc`) goes: its space, or the thread itself while its details panel is open. */
 	readonly closePath: string;
+	/** `?panel=thread` is in the URL: the details panel shows below `xl` too (as a sheet). */
+	readonly panelOpen: boolean;
+	/** The thread with its details panel shown, or without it while it is shown. */
+	readonly panelPath: string;
 	/** The message the thread opens at (`?message=`, a search result), empty when it opens at its newest. */
 	readonly focusedMessageId: string;
 	/** The view scope the list is hidden by (the toggle action's payload). */

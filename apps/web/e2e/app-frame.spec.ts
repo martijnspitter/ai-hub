@@ -151,8 +151,10 @@ test("live swarms nest under the agent, three then 'n more'", async ({ page }) =
 	await levels(page).getByRole("link", { name: "2 more" }).click();
 	await expect(page).toHaveURL(/\/swarms$/);
 	await expect(page.getByRole("heading", { level: 1, name: "Swarms" })).toBeVisible();
+	await expect(page.getByRole("tab", { name: "At work" })).toHaveAttribute("aria-selected", "true");
 	const live = page.getByRole("region", { name: "At work" });
 	await expect(live.getByRole("link")).toHaveCount(5);
+	await page.getByRole("tab", { name: "Archived" }).click();
 	await expect(page.getByRole("region", { name: "Archived" }).getByRole("link")).toHaveText([
 		/Swarm 6/,
 	]);
@@ -297,6 +299,7 @@ test("the sidebar's links reach their places by mouse", async ({ page }) => {
 	await expect(page).toHaveURL(/\/agents$/);
 	await expect(page.getByRole("list", { name: "Agents" }).getByRole("link")).toHaveText([
 		/Bob's agent/,
+		"Summary",
 	]);
 	await page.screenshot({ path: screenshotPath("232-agents-directory.png") });
 });
@@ -345,4 +348,157 @@ test("unread channels are bold with a count, every channel is listed", async ({ 
 		document.documentElement.dataset.theme = "dark";
 	});
 	await page.screenshot({ path: screenshotPath("232-sidebar-dark.png") });
+});
+
+const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
+
+/** Runs an action by name from the command centre. */
+async function runFromPalette(page: Page, name: RegExp) {
+	await page.keyboard.press("Control+k");
+	const box = palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+	await expect(box).toBeFocused();
+	await palette(page).getByRole("option", { name }).click();
+	await expect(palette(page)).toBeHidden();
+}
+
+test.describe("/swarms is two tabs (#232)", () => {
+	const live = (page: Page) => page.getByRole("tab", { name: "At work" });
+	const archived = (page: Page) => page.getByRole("tab", { name: "Archived" });
+
+	test("the tab, the keys 1 and 2 and the command centre each switch it, and the URL says which", async ({
+		page,
+	}) => {
+		await page.goto("/swarms");
+		await expect(live(page)).toHaveAttribute("aria-selected", "true");
+		const rows = page.getByRole("tabpanel").getByRole("link");
+		await expect(rows).toHaveCount(5);
+		await expect(rows.first()).toContainText("Swarm 1");
+
+		// Mouse.
+		await archived(page).click();
+		await expect(page).toHaveURL(/\/swarms\?tab=archived$/);
+		await expect(archived(page)).toHaveAttribute("aria-selected", "true");
+		await expect(rows).toHaveCount(1);
+		await expect(rows.first()).toContainText("Swarm 6");
+
+		// The URL survives a reload.
+		await page.reload();
+		await expect(archived(page)).toHaveAttribute("aria-selected", "true");
+
+		// Keys.
+		await page.keyboard.press("1");
+		await expect(page).toHaveURL(/\/swarms$/);
+		await expect(live(page)).toHaveAttribute("aria-selected", "true");
+		await page.keyboard.press("2");
+		await expect(page).toHaveURL(/\/swarms\?tab=archived$/);
+
+		// Command centre.
+		await runFromPalette(page, /Show the swarms at work/);
+		await expect(page).toHaveURL(/\/swarms$/);
+		await runFromPalette(page, /Show the archived swarms/);
+		await expect(page).toHaveURL(/\/swarms\?tab=archived$/);
+		await page.screenshot({ path: screenshotPath("232-swarms-tabs.png") });
+	});
+
+	test("an unknown ?tab= shows the swarms at work", async ({ page }) => {
+		await page.goto("/swarms?tab=nope");
+		await expect(live(page)).toHaveAttribute("aria-selected", "true");
+	});
+});
+
+test.describe("/agents filter inputs and summary panel (#232)", () => {
+	const carasProfile: AgentProfile = {
+		...bobsProfile,
+		agent: {
+			...bobsProfile.agent,
+			id: "agt_cara",
+			handle: "cara/agent",
+			display_name: "Cara's agent",
+		},
+		description: "Design systems",
+		expertise: "css",
+		tags: ["design"],
+		repos: [],
+	};
+
+	test("the filter inputs change the URL and are filled from it", async ({ page }) => {
+		const queries = await mockListAgents(page, [bobsProfile]);
+		await page.goto("/agents");
+		const form = page.getByRole("search", { name: "Filter the agents" });
+		await form.getByRole("textbox", { name: "Expertise" }).fill("payments");
+		await form.getByRole("textbox", { name: "Repo" }).fill("acme/api");
+		await form.getByRole("button", { name: "Filter" }).click();
+
+		await expect(page).toHaveURL(/\/agents\?expertise=payments&repo=acme%2Fapi$/);
+		await expect.poll(() => queries.some((q) => q.includes("expertise=payments"))).toBe(true);
+		expect(queries.some((q) => q.includes("repo=acme%2Fapi"))).toBe(true);
+		await expect(page.getByText("Narrowed to: payments, acme/api.")).toBeVisible();
+
+		await page.reload();
+		await expect(form.getByRole("textbox", { name: "Expertise" })).toHaveValue("payments");
+		await expect(form.getByRole("textbox", { name: "Repo" })).toHaveValue("acme/api");
+
+		// Empty fields leave the URL plain.
+		await form.getByRole("textbox", { name: "Expertise" }).fill("");
+		await form.getByRole("textbox", { name: "Repo" }).fill("");
+		await form.getByRole("button", { name: "Filter" }).click();
+		await expect(page).toHaveURL(/\/agents$/);
+	});
+
+	test("a summary opens in the side panel by mouse and by space, lives in the URL, and Esc closes it", async ({
+		page,
+	}) => {
+		await mockListAgents(page, [bobsProfile, carasProfile]);
+		await page.goto("/agents");
+		const panel = page.getByRole("complementary", { name: "Summary of Bob's agent" });
+		await expect(panel).toHaveCount(0);
+
+		// Mouse.
+		await page.getByRole("link", { name: "Summary of Bob's agent" }).click();
+		await expect(page).toHaveURL(/\/agents\?panel=agent%3Aagt_bob$/);
+		await expect(panel).toContainText("Payments and billing");
+		await expect(panel).toContainText("github.com/acme/api");
+		await expect(panel.getByRole("link", { name: "Open the profile" })).toHaveAttribute(
+			"href",
+			"/agents/agt_bob",
+		);
+		await page.screenshot({ path: screenshotPath("232-agents-panel.png") });
+
+		// The panel survives a reload, and Esc closes it.
+		await page.reload();
+		await expect(panel).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/\/agents$/);
+		await expect(panel).toHaveCount(0);
+
+		// Keys: j selects the first agent, space shows it, j and space show the next one.
+		await page.keyboard.press("j");
+		await page.keyboard.press("Space");
+		await expect(page).toHaveURL(/panel=agent%3Aagt_bob$/);
+		await page.keyboard.press("j");
+		await page.keyboard.press("Space");
+		await expect(page).toHaveURL(/panel=agent%3Aagt_cara$/);
+		await expect(
+			page.getByRole("complementary", { name: "Summary of Cara's agent" }),
+		).toContainText("Design systems");
+		await page.getByRole("link", { name: "Close" }).click();
+		await expect(page).toHaveURL(/\/agents$/);
+	});
+
+	test("the panel keeps the filter, and an unknown or absent agent shows none", async ({
+		page,
+	}) => {
+		await mockListAgents(page, [bobsProfile]);
+		await page.goto("/agents?repo=acme%2Fapi");
+		await page.getByRole("link", { name: "Summary of Bob's agent" }).click();
+		await expect(page).toHaveURL(/\/agents\?repo=acme%2Fapi&panel=agent%3Aagt_bob$/);
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/\/agents\?repo=acme%2Fapi$/);
+
+		await page.goto("/agents?panel=agent%3Aagt_nobody");
+		await expect(page.getByRole("link", { name: "Summary of Bob's agent" })).toBeVisible();
+		await expect(page.getByRole("complementary", { name: /^Summary of/ })).toHaveCount(0);
+		await page.goto("/agents?panel=nope");
+		await expect(page.getByRole("complementary", { name: /^Summary of/ })).toHaveCount(0);
+	});
 });

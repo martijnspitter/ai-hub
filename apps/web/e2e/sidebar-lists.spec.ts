@@ -202,6 +202,8 @@ test("+ creates a channel from the typed name, j/k and enter work in the list", 
 	const dialog = page.getByRole("dialog", { name: "Channels" });
 	const rows = dialog.getByRole("list", { name: "Channels you can join" }).getByRole("listitem");
 	await expect(rows).toHaveCount(2);
+	// The keys are handled inside the dialog: wait until the search box has the focus before sending them.
+	await expect(dialog.getByRole("textbox", { name: "Search or name a channel" })).toBeFocused();
 	await page.keyboard.press("ArrowDown");
 	await expect(rows.first()).toHaveAttribute("aria-current", "true");
 	await page.keyboard.press("j");

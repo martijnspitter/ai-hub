@@ -15,6 +15,7 @@ import {
 	useAskConfirmationRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
+import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import { useChatChannelRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -55,7 +56,7 @@ const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: un
  * closes it). Loaded on open, then live from the event stream. `messageId` is the message a link to it asks to open at
  * (a search result, #314).
  */
-export function useChat(space: ChatSpace, threadId: string | null, messageId = "") {
+export function useChat(space: ChatSpace, threadId: string | null, messageId = "", panel = "") {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
@@ -174,6 +175,8 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 		? toThreadListItemViewModels(threads, threadId, unreadThreads, me?.user.id ?? null)
 		: [];
 	const threadMessages = threadId ? toThreadMessageViewModels(thread.messages, cardContext) : [];
+	const threadPath = threadId ? spacePath(link, threadId) : "";
+	const panelOpen = parsePanel(panel)?.kind === "thread";
 	const openThread: OpenThreadViewModel | null = threadId
 		? {
 				id: threadId,
@@ -184,7 +187,9 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 				listHidden,
 				focusedMessageId: messageId,
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
-				closePath: spacePath(link),
+				closePath: panelOpen ? threadPath : spacePath(link),
+				panelOpen,
+				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
 				listScope: scope,
 				moves: toThreadMoves(
 					link,
@@ -193,7 +198,7 @@ export function useChat(space: ChatSpace, threadId: string | null, messageId = "
 				),
 				list: threadList,
 				messages: threadMessages,
-				panel: toThreadPanelViewModel(threadMessages),
+				panel: toThreadPanelViewModel(threadMessages, thread.thread?.repo),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
 					.map((message) => toPendingMessageViewModel(message, cardContext.meId)),

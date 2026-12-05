@@ -9,6 +9,8 @@ export interface ListContextInput {
 	readonly selectedId: string | null;
 	/** Where `enter` goes for the selected item, when it opens something. */
 	readonly openPath?: string | undefined;
+	/** Where `space` goes for the selected item: the page with its details in the side panel (`?panel=`). */
+	readonly previewPath?: string | undefined;
 	/** The contexts of the selected item's own actions (`inbox-item`), published only while there is a selection. */
 	readonly itemContexts?: readonly string[];
 	/** The values the selected item's own actions need. */
@@ -25,6 +27,7 @@ export function toListContext(input: ListContextInput): ActionContext {
 			listIds: input.ids.join(","),
 			...(selected && input.selectedId !== null ? { selectedId: input.selectedId } : {}),
 			...(selected && input.openPath ? { openPath: input.openPath } : {}),
+			...(selected && input.previewPath ? { previewPath: input.previewPath } : {}),
 			...(selected ? input.itemData : {}),
 		},
 	};

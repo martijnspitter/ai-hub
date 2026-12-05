@@ -13,6 +13,19 @@ export const paths = {
 	getStarted: "/get-started",
 	swarms: "/swarms",
 	agents: "/agents",
+	/** The agents directory narrowed by expertise and repo (`?expertise=&repo=`); empty values stay out. */
+	agentsFor: (filter: { expertise?: string; repo?: string }) => {
+		const params = new URLSearchParams();
+		if (filter.expertise) {
+			params.set("expertise", filter.expertise);
+		}
+		if (filter.repo) {
+			params.set("repo", filter.repo);
+		}
+		const text = params.toString();
+		return text === "" ? "/agents" : `/agents?${text}`;
+	},
+	swarmsArchived: "/swarms?tab=archived",
 	meThread: (threadId: string) => `/me/threads/${enc(threadId)}`,
 	channel: (channel: string) => `/channels/${enc(channel)}`,
 	channelThread: (channel: string, threadId: string) =>

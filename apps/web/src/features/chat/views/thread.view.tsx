@@ -4,6 +4,7 @@ import { HandoffRequestView } from "@/features/handoffs";
 import { ThreadTaskView } from "@/features/tasks";
 import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
+import { CommandLink } from "@/shared/ui/command-link";
 import { FollowScroll } from "@/shared/ui/follow-scroll";
 import type { ApprovalHandlers } from "../types/card.types";
 import type { SpaceLink } from "../types/chat.types";
@@ -68,6 +69,13 @@ export function ThreadView({
 						{thread.repo}
 					</span>
 				)}
+				<CommandLink
+					href={thread.panelPath}
+					title={translate("panel.toggle.hint")}
+					className="shrink-0 rounded-control px-3 py-1.5 text-ink-muted text-sm hover:bg-hover hover:text-ink xl:hidden"
+				>
+					{translate("panel.toggle")}
+				</CommandLink>
 				<ThreadTaskView threadId={thread.id} />
 				{target?.kind === "channel" && <HandoffRequestView key={thread.id} threadId={thread.id} />}
 				<SpaceLinkView
@@ -108,7 +116,7 @@ export function ThreadView({
 									"mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0",
 							)}
 						>
-							<MessageView message={message} approval={approval} />
+							<MessageView message={message} approval={approval} repo={thread.repo} />
 						</li>
 					))}
 					{thread.pending.map((message) => (
