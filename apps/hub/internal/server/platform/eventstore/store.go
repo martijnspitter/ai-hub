@@ -198,6 +198,18 @@ func Execute[R any](ctx context.Context, s *Store, cmd Command, decide func(ctx 
 	return out, nil
 }
 
+// LockAppends takes the append lock early, in a decide func, for a decision that must see the log as it will be when its
+// events are appended: no other command commits between the reads and the append (Execute takes the same lock again
+// later, which costs nothing). Hold it only for a few reads through tx: every write in the hub waits meanwhile. Use it
+// when the state read is changed by commands that don't lock their row first (the timers that close threads, #287);
+// commands that lock their own row first (LockMessage, LockSession) don't need it.
+func LockAppends(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", int64(appendLockKey)); err != nil {
+		return fmt.Errorf("acquire append lock: %w", err)
+	}
+	return nil
+}
+
 type pending struct {
 	event       NewEvent
 	actorID     string

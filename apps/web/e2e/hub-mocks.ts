@@ -415,6 +415,8 @@ export function thread(root: Message, replyCount: number, lastActivityAt: string
 		root,
 		reply_count: replyCount,
 		last_activity_at: lastActivityAt,
+		state: "open",
+		nothing_open: false,
 	};
 }
 

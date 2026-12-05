@@ -26,6 +26,43 @@ WHERE t.id = ANY(sqlc.arg(thread_ids)::text[]);
 -- name: BumpThread :exec
 UPDATE threads SET reply_count = reply_count + 1, last_activity_at = $2, last_seq = $3 WHERE id = $1;
 
+-- name: CloseThread :exec
+-- Projected from thread.closed (#287).
+UPDATE threads SET state = 'closed', close_reason = sqlc.arg(reason)::text, closed_at = sqlc.arg(closed_at)::timestamptz, archived_at = NULL
+WHERE id = sqlc.arg(id)::text;
+
+-- name: ReopenThread :exec
+-- Projected from thread.reopened: open again; the quiet counts from reopened_at.
+UPDATE threads SET state = 'open', close_reason = '', closed_at = NULL, archived_at = NULL, reopened_at = sqlc.arg(reopened_at)::timestamptz
+WHERE id = sqlc.arg(id)::text;
+
+-- name: ArchiveThread :exec
+-- Projected from thread.archived.
+UPDATE threads SET state = 'archived', archived_at = sqlc.arg(archived_at)::timestamptz WHERE id = sqlc.arg(id)::text;
+
+-- name: UnarchiveThread :exec
+-- Projected from thread.unarchived: closed again, and reopened by the event that follows.
+UPDATE threads SET state = 'closed', archived_at = NULL WHERE id = sqlc.arg(id)::text;
+
+-- name: ThreadState :one
+SELECT * FROM threads WHERE id = $1;
+
+-- name: QuietThreads :many
+-- Open threads nobody wrote in or reopened since the cutoff, quietest first: candidates for the quiet rule (#287).
+-- Only candidates: the rule decides again on the locked thread, and asks the other modules what is open in it.
+SELECT id FROM threads
+WHERE state = 'open' AND last_activity_at < sqlc.arg(cutoff)::timestamptz
+  AND coalesce(reopened_at, '-infinity'::timestamptz) < sqlc.arg(cutoff)::timestamptz
+ORDER BY last_activity_at
+LIMIT sqlc.arg(max_rows);
+
+-- name: ThreadsClosedBefore :many
+-- Threads closed before the cutoff and not archived yet, longest closed first: candidates for the archive timer (#287).
+SELECT id FROM threads
+WHERE state = 'closed' AND closed_at < sqlc.arg(cutoff)::timestamptz
+ORDER BY closed_at
+LIMIT sqlc.arg(max_rows);
+
 -- name: TouchSpace :exec
 UPDATE spaces SET last_activity_at = $2, last_seq = $3 WHERE id = $1;
 
@@ -68,6 +105,8 @@ WHERE t.id = $1;
 SELECT sqlc.embed(t), sqlc.embed(m), s.name AS channel_name
 FROM threads t JOIN messages m ON m.id = t.id JOIN spaces s ON s.id = t.space_id
 WHERE t.space_id = sqlc.arg(space_id)::text AND t.last_seq < sqlc.arg(before_seq)::bigint
+  -- archived threads are hidden unless asked for (#287); asked for, only they are listed
+  AND (t.state = 'archived') = sqlc.arg(archived)::bool
 ORDER BY t.last_seq DESC
 LIMIT sqlc.arg(max_rows);
 
@@ -165,7 +204,7 @@ WHERE m.thread_id = sqlc.arg(thread_id)::text AND m.author_id LIKE 'agt\_%' AND 
 
 -- name: ThreadSummaries :many
 -- What a work overview shows of threads: the root message's body and where it is.
-SELECT t.id AS thread_id, m.body, m.deleted_at, s.id AS space_id, s.kind, s.name
+SELECT t.id AS thread_id, t.state, m.body, m.deleted_at, s.id AS space_id, s.kind, s.name
 FROM threads t
 JOIN messages m ON m.id = t.id
 JOIN spaces s ON s.id = t.space_id
@@ -238,12 +277,13 @@ WITH visible AS MATERIALIZED (
 )
 SELECT f.thread_id::text AS thread_id, f.matches, f.score, f.best_id::text AS best_id,
        t.space_id::text AS space_id, t.last_activity_at, t.last_seq, t.reply_count,
-       s.kind::text AS space_kind, s.name AS space_name, left(root.body, 400)::text AS root_body
+       t.state::text AS state, s.kind::text AS space_kind, s.name AS space_name, left(root.body, 400)::text AS root_body
 FROM found f
 JOIN threads t ON t.id = f.thread_id
 JOIN spaces s ON s.id = t.space_id
 JOIN messages root ON root.id = t.id
-WHERE NOT sqlc.arg(has_cursor)::bool OR (f.score, t.last_seq) < (sqlc.arg(cursor_score)::float4, sqlc.arg(cursor_seq)::bigint)
+WHERE (sqlc.arg(state)::text = '' OR t.state = sqlc.arg(state)::text)
+  AND (NOT sqlc.arg(has_cursor)::bool OR (f.score, t.last_seq) < (sqlc.arg(cursor_score)::float4, sqlc.arg(cursor_seq)::bigint))
 ORDER BY f.score DESC, t.last_seq DESC
 LIMIT sqlc.arg(max_rows);
 

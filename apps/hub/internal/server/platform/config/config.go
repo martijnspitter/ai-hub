@@ -42,6 +42,12 @@ type Limits struct {
 	// SessionIdleEnd is how long a thread session may sit idle before the hub ends it as a safety net for runners that
 	// are off or gone (HUB_SESSION_IDLE_END, #286). 0 turns the sweep off.
 	SessionIdleEnd time.Duration `yaml:"session_idle_end"`
+	// ThreadInactiveClose is how long an open thread with nothing open in it may stay quiet before the hub closes it
+	// (HUB_THREAD_INACTIVE_CLOSE, #287). 0 turns the rule off.
+	ThreadInactiveClose time.Duration `yaml:"thread_inactive_close"`
+	// ThreadArchiveAfter is how long a thread stays closed before the hub archives it (HUB_THREAD_ARCHIVE_AFTER, #287).
+	// 0 turns archiving off.
+	ThreadArchiveAfter time.Duration `yaml:"thread_archive_after"`
 }
 
 // Auth configures how people sign in (ADR-0011). Dev login (email only, no real authentication) exists in dev
@@ -124,9 +130,10 @@ type LoadOptions struct {
 // Defaults returns the built-in defaults.
 func Defaults() Config {
 	return Config{
-		HTTP:   HTTP{Addr: "127.0.0.1:8080"},
-		Log:    Log{Level: "info"},
-		Limits: Limits{AgentWritesPerMinute: 60, MaxSubAgents: 4, SessionIdleEnd: 7 * 24 * time.Hour},
+		HTTP: HTTP{Addr: "127.0.0.1:8080"},
+		Log:  Log{Level: "info"},
+		Limits: Limits{AgentWritesPerMinute: 60, MaxSubAgents: 4, SessionIdleEnd: 7 * 24 * time.Hour,
+			ThreadInactiveClose: 14 * 24 * time.Hour, ThreadArchiveAfter: 48 * time.Hour},
 	}
 }
 
@@ -235,6 +242,20 @@ func applyEnv(cfg *Config, lookup func(string) (string, bool)) error {
 			return fmt.Errorf("HUB_SESSION_IDLE_END=%q is not a duration like 168h (how long an idle session lives before the hub ends it; 0 turns it off)", v)
 		}
 		cfg.Limits.SessionIdleEnd = d
+	}
+	if v, ok := lookup("HUB_THREAD_INACTIVE_CLOSE"); ok && strings.TrimSpace(v) != "" {
+		d, err := time.ParseDuration(strings.TrimSpace(v))
+		if err != nil || d < 0 {
+			return fmt.Errorf("HUB_THREAD_INACTIVE_CLOSE=%q is not a duration like 336h (how long a thread with nothing open stays quiet before the hub closes it; 0 turns it off)", v)
+		}
+		cfg.Limits.ThreadInactiveClose = d
+	}
+	if v, ok := lookup("HUB_THREAD_ARCHIVE_AFTER"); ok && strings.TrimSpace(v) != "" {
+		d, err := time.ParseDuration(strings.TrimSpace(v))
+		if err != nil || d < 0 {
+			return fmt.Errorf("HUB_THREAD_ARCHIVE_AFTER=%q is not a duration like 48h (how long a thread stays closed before the hub archives it; 0 turns it off)", v)
+		}
+		cfg.Limits.ThreadArchiveAfter = d
 	}
 	if v, ok := lookup("HUB_DEV_LOGIN"); ok && strings.TrimSpace(v) != "" {
 		b, err := strconv.ParseBool(strings.TrimSpace(v))

@@ -164,11 +164,18 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - S4: the `/setup` wizard (#263).
 
 ### D4 · The thread
-- **Done:** the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+- **Done:** closing and archiving threads, server and CLI (#287): a thread is open, closed or archived; `close_thread` and
+  `reopen_thread` (anyone who can see it; agents only in turns their owner started, `x-session-scope: agent`); a new message
+  reopens (and unarchives); the derived "nothing open" suggestion (`nothing_open` on the thread: no live session, open ask,
+  task or handoff); timers close a thread quiet for `HUB_THREAD_INACTIVE_CLOSE` (14 days, nothing open) and archive one closed
+  for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
+  reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
+  the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
 - pull requests, issues and comments become links (#267);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
-- closing and archiving threads (#287);
+- closing and archiving threads, web part (#352): the Close/Reopen action, a "Closed" mark, the "Nothing open here · Close"
+  suggestion, the Archived filter (the server and CLI are done, below);
 - reactions (#300).
 
 ## M1 retro: what we changed
