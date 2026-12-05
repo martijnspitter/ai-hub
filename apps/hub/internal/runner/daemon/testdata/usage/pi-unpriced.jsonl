@@ -1,0 +1,2 @@
+{"type":"session","version":3,"id":"x","timestamp":"2026-12-05T10:35:25.238Z","cwd":"/work"}
+{"type":"message_end","message":{"role":"assistant","content":[{"type":"text","text":"ok"}],"model":"local-llama","usage":{"input":10,"output":5,"cacheRead":0,"cacheWrite":0,"totalTokens":15,"cost":{"total":0}},"stopReason":"stop"}}

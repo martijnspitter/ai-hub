@@ -11,7 +11,7 @@ import (
 // `x-session-scope`. A new operation must be classified (the marker) or listed here: TestEveryOperationDeclaresSessionScopeOrIsDenied.
 var deniedToSessions = []string{
 	"revoke_current_token", "stream_events",
-	"list_thread_sessions", "start_thread_session", "hold_thread_session", "release_thread_session",
+	"list_thread_sessions", "start_thread_session", "hold_thread_session", "release_thread_session", "report_thread_session_usage",
 	"list_runners", "report_runner_status", "create_session_token",
 }
 

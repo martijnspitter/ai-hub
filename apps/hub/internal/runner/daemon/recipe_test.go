@@ -8,7 +8,7 @@ import (
 
 func TestRecipesStartAndResumeTheSessionInTalkMode(t *testing.T) {
 	const id, prompt = "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93", "There's new activity in hub thread msg_1."
-	piArgs := []string{"-p", "--session-id", id, "--no-mcp", "--no-extensions", "--tools", "read,grep,find,ls,bash", "--", prompt}
+	piArgs := []string{"-p", "--mode", "json", "--session-id", id, "--no-mcp", "--no-extensions", "--tools", "read,grep,find,ls,bash", "--", prompt}
 	cases := []struct {
 		recipe Recipe
 		resume bool
@@ -70,8 +70,8 @@ func TestWorkModeRecipes(t *testing.T) {
 		mode   string
 		want   []string
 	}{
-		{Pi, false, "", []string{"-p", "--session-id", id, "--", prompt}},
-		{Pi, true, PermissionBypassPermissions, []string{"-p", "--session-id", id, "--", prompt}},
+		{Pi, false, "", []string{"-p", "--mode", "json", "--session-id", id, "--", prompt}},
+		{Pi, true, PermissionBypassPermissions, []string{"-p", "--mode", "json", "--session-id", id, "--", prompt}},
 		{ClaudeCode, false, "", []string{"-p", prompt, "--session-id", id, "--permission-mode", "acceptEdits", "--output-format", "json"}},
 		{ClaudeCode, true, PermissionBypassPermissions, []string{"-p", prompt, "--resume", id, "--permission-mode", "bypassPermissions", "--output-format", "json"}},
 	}
