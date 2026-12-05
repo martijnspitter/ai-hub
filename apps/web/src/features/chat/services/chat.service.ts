@@ -6,6 +6,7 @@ import { ChangeDraftCommand } from "../commands/change-draft.command";
 import { ListDirectConversationThreadsCommand } from "../commands/list-direct-conversation-threads.command";
 import { ListDirectConversationsCommand } from "../commands/list-direct-conversations.command";
 import { ListUsersCommand } from "../commands/list-users.command";
+import { RestoreDraftCommand } from "../commands/restore-draft.command";
 import type { Draft } from "../types/chat.types";
 
 /**
@@ -37,7 +38,9 @@ export interface IChatService {
 	loadSpace(channel: string | null, conversationId: string | null): Promise<CommandResult<void>>;
 	loadThread(threadId: string): Promise<CommandResult<void>>;
 	/** The person typed into the composer of a view scope, moved its caret or picked a suggestion. */
-	changeDraft(scope: string, change: Partial<Draft>): Promise<void>;
+	changeDraft(scope: string, change: Partial<Draft>, persistKey?: string): Promise<void>;
+	/** A composer opened: brings back the text kept for its key before a reload. */
+	loadSavedDraft(scope: string, persistKey: string): Promise<void>;
 }
 
 export const ChatServiceToken = createToken<IChatService>("ChatService");
@@ -83,7 +86,13 @@ export class ChatService implements IChatService {
 		return this.#bus.execute(GetThreadCommand({ threadId }));
 	}
 
-	async changeDraft(scope: string, change: Partial<Draft>): Promise<void> {
-		await this.#bus.execute(ChangeDraftCommand({ scope, change }));
+	async changeDraft(scope: string, change: Partial<Draft>, persistKey?: string): Promise<void> {
+		await this.#bus.execute(
+			ChangeDraftCommand(persistKey ? { scope, change, persistKey } : { scope, change }),
+		);
+	}
+
+	async loadSavedDraft(scope: string, persistKey: string): Promise<void> {
+		await this.#bus.execute(RestoreDraftCommand({ scope, persistKey }));
 	}
 }

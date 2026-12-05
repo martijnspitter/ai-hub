@@ -38,6 +38,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.notifications` | Go to notification settings | `g n` | `open_settings` |
 | `settings.agent` | Go to my agent's settings | `g e` | `open_settings` |
 | `settings.about` | Go to the hub's about page | `g o` | `open_settings` |
+| `app.reload` | Reload the app |  | `reload_app` |
 | `code.copy` | Copy a code block |  | `copy_text` |
 | `nav.open` | Open a page |  | `navigate` |
 | `nav.work` | Go to work in progress | `g w` | `navigate` |

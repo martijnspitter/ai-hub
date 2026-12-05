@@ -29,12 +29,23 @@ describe("startAppViewAdapter", () => {
 		const { page, change, state } = fakePage();
 		const dispatched: UnknownAction[] = [];
 
-		const stop = startAppViewAdapter((action) => dispatched.push(action), page);
+		let clock = 1000;
+		const stop = startAppViewAdapter(
+			(action) => dispatched.push(action),
+			page,
+			() => clock,
+		);
+		clock = 2000;
 		change({ focused: false });
 		change({ visible: false }); // still not in view: nothing new to report
+		clock = 3000;
 		change({ visible: true, focused: true });
 
-		expect(dispatched).toEqual([appViewChanged(true), appViewChanged(false), appViewChanged(true)]);
+		expect(dispatched).toEqual([
+			appViewChanged({ inView: true, at: 1000 }),
+			appViewChanged({ inView: false, at: 2000 }),
+			appViewChanged({ inView: true, at: 3000 }),
+		]);
 
 		stop();
 		expect(state.callbacks.size).toBe(0);

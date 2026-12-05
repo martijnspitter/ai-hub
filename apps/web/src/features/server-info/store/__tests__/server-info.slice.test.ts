@@ -11,7 +11,14 @@ const info: ServerInfo = {
 
 describe("server info slice", () => {
 	it("stores the received server info", () => {
-		expect(serverInfoReducer(undefined, { type: "init" })).toEqual({ info: null });
-		expect(serverInfoReducer(undefined, serverInfoReceived(info))).toEqual({ info });
+		expect(serverInfoReducer(undefined, { type: "init" })).toEqual({ info: null, loaded: null });
+		expect(serverInfoReducer(undefined, serverInfoReceived(info))).toEqual({ info, loaded: info });
+	});
+
+	it("remembers the first info as the build this page runs", () => {
+		const newer = { ...info, version: "0.2.0" };
+		let state = serverInfoReducer(undefined, serverInfoReceived(info));
+		state = serverInfoReducer(state, serverInfoReceived(newer));
+		expect(state).toEqual({ info: newer, loaded: info });
 	});
 });
