@@ -72,11 +72,13 @@ var (
 	}
 )
 
+// pi's `--mode json` writes its events as JSON lines instead of the answer's text: the daemon reads only the usage
+// out of them (usageScanner, #297); what pi says is for the thread, which the session writes with the hub CLI.
 var piArgs = []string{
-	"-p", "--session-id", "{session}", "--no-mcp", "--no-extensions", "--tools", "read,grep,find,ls,bash", "--", "{prompt}",
+	"-p", "--mode", "json", "--session-id", "{session}", "--no-mcp", "--no-extensions", "--tools", "read,grep,find,ls,bash", "--", "{prompt}",
 }
 
-var piWorkArgs = []string{"-p", "--session-id", "{session}", "--", "{prompt}"}
+var piWorkArgs = []string{"-p", "--mode", "json", "--session-id", "{session}", "--", "{prompt}"}
 
 // Recipes are the harnesses hub daemon runs, by name.
 var Recipes = map[string]Recipe{Pi.Harness: Pi, ClaudeCode.Harness: ClaudeCode}

@@ -1910,6 +1910,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/thread-sessions/{session_id}/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report what one turn of a session used (numbers only)
+         * @description The daemon reports the usage of the turn it just ran, before it releases the session (#297): the model, the
+         *     tokens and, when the harness says, the cost. **Numbers only** (ADR-0012): the request has no field for a prompt,
+         *     an output, a file name or any text, and `model` is an identifier (letters, digits and `. _ : / @ + -`), so
+         *     content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
+         *     number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
+         *     (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
+         *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`).
+         */
+        post: operations["report_thread_session_usage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage of my agent's sessions, per day, session and swarm
+         * @description What your agent's sessions used (#297), summed from the turns the daemon reported: in total, per UTC day, per
+         *     session and per swarm. Visible only to the agent and its owner: with an agent token you see its own, with a
+         *     person token your agent's. Numbers only: tokens and cost, never content. A number nobody reported (pi reports no
+         *     cost without a price for its model; a turn that failed) is missing, not zero: `cost_usd` sums the turns that
+         *     reported one, and `turns_without_cost` counts the others.
+         */
+        get: operations["get_usage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runner/session-tokens": {
         parameters: {
             query?: never;
@@ -3604,6 +3654,77 @@ export interface components {
              *     characters. Omitting it clears the note.
              */
             note?: string;
+        };
+        ReportThreadSessionUsageRequest: {
+            holder: components["schemas"]["ThreadSessionHolder"];
+            /** @description The model the harness says it ran on (an identifier, never text). */
+            model?: string;
+            /** Format: int64 */
+            input_tokens?: number;
+            /** Format: int64 */
+            output_tokens?: number;
+            /** Format: int64 */
+            cache_read_tokens?: number;
+            /** Format: int64 */
+            cache_write_tokens?: number;
+            /**
+             * Format: double
+             * @description What the harness says the turn cost, in US dollars. Absent when it doesn't say.
+             */
+            cost_usd?: number;
+            /** @description The swarm the turn worked for (`swm_…`), for a sub-agent's turn. */
+            swarm_id?: string;
+        };
+        UsageTotals: {
+            /**
+             * Format: int64
+             * @description How many turns were reported.
+             */
+            turns: number;
+            /** Format: int64 */
+            input_tokens: number;
+            /** Format: int64 */
+            output_tokens: number;
+            /** Format: int64 */
+            cache_read_tokens: number;
+            /** Format: int64 */
+            cache_write_tokens: number;
+            /**
+             * Format: double
+             * @description The sum of the costs the harness reported.
+             */
+            cost_usd: number;
+            /**
+             * Format: int64
+             * @description Turns whose harness reported no cost, so `cost_usd` doesn't include them.
+             */
+            turns_without_cost: number;
+        };
+        Usage: {
+            agent: components["schemas"]["Actor"];
+            /** Format: date-time */
+            since: string;
+            /** Format: date-time */
+            until: string;
+            total: components["schemas"]["UsageTotals"];
+            /** @description Per UTC day, newest first. */
+            by_day: components["schemas"]["UsageDay"][];
+            /** @description Per thread session, the most recent first. */
+            by_session: components["schemas"]["UsageSession"][];
+            /** @description Per swarm (only turns that said which), the most recent first. */
+            by_swarm: components["schemas"]["UsageSwarm"][];
+        };
+        UsageDay: components["schemas"]["UsageTotals"] & {
+            /** Format: date */
+            day: string;
+        };
+        UsageSession: components["schemas"]["UsageTotals"] & {
+            session_id: string;
+            thread_id: string;
+            harness: string;
+        };
+        UsageSwarm: components["schemas"]["UsageTotals"] & {
+            swarm_id: string;
         };
         ReleaseThreadSessionRequest: {
             holder?: components["schemas"]["ThreadSessionHolder"];
@@ -8650,6 +8771,148 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    report_thread_session_usage: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Thread session id (`ses_…`). */
+                session_id: components["parameters"]["ThreadSessionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "holder": "hub-daemon@annas-laptop/4711",
+                 *       "model": "claude-sonnet-4-5",
+                 *       "input_tokens": 81000,
+                 *       "output_tokens": 6400,
+                 *       "cache_read_tokens": 120000,
+                 *       "cache_write_tokens": 9000,
+                 *       "cost_usd": 0.42
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReportThreadSessionUsageRequest"];
+            };
+        };
+        responses: {
+            /** @description Recorded. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_usage: {
+        parameters: {
+            query?: {
+                /** @description Only turns reported at or after this time (RFC 3339). Defaults to seven days ago. */
+                since?: string;
+                /** @description Only turns reported before this time (RFC 3339). Defaults to now. */
+                until?: string;
+                /** @description Only the turns of this swarm (`swm_…`). */
+                swarm_id?: string;
+            };
+            header?: {
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The usage, newest first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "agent": {
+                     *         "type": "agent",
+                     *         "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *         "handle": "anna/agent",
+                     *         "display_name": "Anna's agent"
+                     *       },
+                     *       "since": "2026-11-28T00:00:00Z",
+                     *       "until": "2026-12-05T10:40:00Z",
+                     *       "total": {
+                     *         "turns": 3,
+                     *         "input_tokens": 162000,
+                     *         "output_tokens": 12800,
+                     *         "cache_read_tokens": 240000,
+                     *         "cache_write_tokens": 18000,
+                     *         "cost_usd": 0.84,
+                     *         "turns_without_cost": 0
+                     *       },
+                     *       "by_day": [
+                     *         {
+                     *           "day": "2026-12-05",
+                     *           "turns": 3,
+                     *           "input_tokens": 162000,
+                     *           "output_tokens": 12800,
+                     *           "cache_read_tokens": 240000,
+                     *           "cache_write_tokens": 18000,
+                     *           "cost_usd": 0.84,
+                     *           "turns_without_cost": 0
+                     *         }
+                     *       ],
+                     *       "by_session": [
+                     *         {
+                     *           "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hd",
+                     *           "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *           "harness": "claude-code",
+                     *           "turns": 3,
+                     *           "input_tokens": 162000,
+                     *           "output_tokens": 12800,
+                     *           "cache_read_tokens": 240000,
+                     *           "cache_write_tokens": 18000,
+                     *           "cost_usd": 0.84,
+                     *           "turns_without_cost": 0
+                     *         }
+                     *       ],
+                     *       "by_swarm": [
+                     *         {
+                     *           "swarm_id": "swm_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *           "turns": 2,
+                     *           "input_tokens": 100000,
+                     *           "output_tokens": 8000,
+                     *           "cache_read_tokens": 150000,
+                     *           "cache_write_tokens": 10000,
+                     *           "cost_usd": 0.5,
+                     *           "turns_without_cost": 0
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
             default: components["responses"]["Problem"];

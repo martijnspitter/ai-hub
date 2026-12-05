@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -181,5 +183,39 @@ func TestAReleaseMayNameWhySessionEnded(t *testing.T) {
 		if _, err := Release(idle, daemon, c.state, c.reason, now); err == nil {
 			t.Errorf("Release(%s, %q) was accepted", c.state, c.reason)
 		}
+	}
+}
+
+func TestAHolderReportsWhatATurnUsedAndOnlyNumbers(t *testing.T) {
+	sess := Session{Exists: true, ID: "ses_1", AgentID: agent, ThreadID: thread, Harness: "claude-code", State: StateWorking, Holder: daemon, HeldUntil: now.Add(time.Minute)}
+	n := func(v int64) *int64 { return &v }
+	cost := 0.42
+	in := Usage{Model: "claude-sonnet-4-5", InputTokens: n(81000), OutputTokens: n(6400), CostUSD: &cost, SwarmID: "swm_01jd7k6n9fexbr5q2w8y3zt4hs"}
+	// The report names what it used, and nothing is made up for what the harness didn't say.
+	kerneltest.Given(t, sess, apply).When(func(s Session) ([]kernel.Event, error) { return ReportUsage(s, daemon, in, now) }).Then(SessionUsageReported{
+		SessionID: "ses_1", AgentID: agent, ThreadID: thread, Harness: "claude-code", SwarmID: "swm_01jd7k6n9fexbr5q2w8y3zt4hs", Model: "claude-sonnet-4-5",
+		InputTokens: n(81000), OutputTokens: n(6400), CostUSD: &cost,
+	})
+	// Another process's hold refuses it; an ended session still takes it (the turn happened).
+	kerneltest.Given(t, sess, apply).When(func(s Session) ([]kernel.Event, error) { return ReportUsage(s, another, in, now) }).ThenError("thread_session_held")
+	ended := sess
+	ended.State, ended.Holder = StateEnded, ""
+	kerneltest.Given(t, ended, apply).When(func(s Session) ([]kernel.Event, error) { return ReportUsage(s, daemon, Usage{InputTokens: n(1)}, now) }).
+		Then(SessionUsageReported{SessionID: "ses_1", AgentID: agent, ThreadID: thread, Harness: "claude-code", InputTokens: n(1)})
+	kerneltest.Given(t, Session{}, apply).When(func(s Session) ([]kernel.Event, error) { return ReportUsage(s, daemon, in, now) }).ThenError("thread_session_not_found")
+	// Text where an identifier goes, negative or absurd numbers: refused.
+	nan := math.NaN()
+	neg := -1.0
+	for _, bad := range []Usage{
+		{Model: "fix the failing billing test"},
+		{Model: "/Users/anna/src/web-app"},
+		{Model: strings.Repeat("a", 101)},
+		{SwarmID: "billing"},
+		{OutputTokens: n(-5)},
+		{InputTokens: n(1 << 50)},
+		{CostUSD: &neg},
+		{CostUSD: &nan},
+	} {
+		kerneltest.Given(t, sess, apply).When(func(s Session) ([]kernel.Event, error) { return ReportUsage(s, daemon, bad, now) }).ThenError("invalid_usage")
 	}
 }
