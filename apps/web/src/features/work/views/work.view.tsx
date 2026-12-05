@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { GetStartedCardView } from "@/features/onboarding";
+import { UsageLineView, UsageSummaryView } from "@/features/usage";
 import { paths } from "@/shared/lib/paths";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -54,6 +55,7 @@ function ItemBody({
 					{item.statusText}
 				</p>
 			)}
+			{item.usageSessionId && <UsageLineView kind="session" id={item.usageSessionId} />}
 			{item.note && (
 				<p className="whitespace-pre-line text-sm" data-testid="session-note">
 					{item.note}
@@ -90,6 +92,7 @@ export function WorkView() {
 					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
 				</div>
 			)}
+			<UsageSummaryView />
 			<section aria-label={translate("work.swarms.title")} className="flex flex-col gap-2">
 				<h2 className="font-semibold text-lg">{translate("work.swarms.title")}</h2>
 				{viewModel.status === "ready" && viewModel.swarms.length === 0 && (
@@ -129,6 +132,7 @@ export function WorkView() {
 									</Selectable>
 								))}
 							</ul>
+							<UsageLineView kind="swarm" id={swarm.id} />
 							<CommandLink
 								href={paths.swarm(swarm.id)}
 								className="font-medium text-accent-strong text-sm hover:underline"

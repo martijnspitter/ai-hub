@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
+import { ActivityLineView } from "@/features/activity";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -36,9 +37,17 @@ function Section({ id, title, children }: { id: string; title: string; children:
 	);
 }
 
-function Specimen({ label, children }: { label: string; children: ReactNode }) {
+function Specimen({
+	label,
+	wide,
+	children,
+}: {
+	label: string;
+	wide?: boolean;
+	children: ReactNode;
+}) {
 	return (
-		<div className="flex w-56 flex-col gap-1.5">
+		<div className={`flex flex-col gap-1.5 ${wide ? "w-full max-w-xl" : "w-56"}`}>
 			<span className="text-ink-muted text-xs">{label}</span>
 			{children}
 		</div>
@@ -393,6 +402,28 @@ export function WorkshopView() {
 							))}
 						</List>
 					</div>
+				</Section>
+
+				<Section id="ws-activity" title={translate("workshop.activity")}>
+					<Specimen wide label={translate("workshop.activity.states")}>
+						<ul className="flex flex-col gap-2" data-specimen="activity-states">
+							{viewModel.activity.lines.map((line) => (
+								<ActivityLineView
+									key={`${line.kind}-${line.text}-${line.note}`}
+									line={line}
+									onTryAgain={() => undefined}
+								/>
+							))}
+						</ul>
+					</Specimen>
+					<Specimen wide label={translate("workshop.activity.more")}>
+						<ul className="flex flex-col gap-2">
+							{viewModel.activity.more.lines.map((line) => (
+								<ActivityLineView key={line.id} line={line} onTryAgain={() => undefined} />
+							))}
+							<li className="text-ink-muted text-sm">{viewModel.activity.more.more}</li>
+						</ul>
+					</Specimen>
 				</Section>
 
 				<Section id="ws-panel" title={translate("workshop.panel")}>

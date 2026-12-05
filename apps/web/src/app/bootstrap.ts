@@ -47,6 +47,7 @@ import { ActionService, ActionServiceToken } from "@/core/services/action.servic
 import { SelectionService, SelectionServiceToken } from "@/core/services/selection.service";
 import { SidebarService, SidebarServiceToken } from "@/core/services/sidebar.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { activityEventTypes, registerActivityFeature } from "@/features/activity";
 import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
 import { channelActions, channelEventTypes, registerChannelsFeature } from "@/features/channels";
 import {
@@ -67,6 +68,7 @@ import {
 	registerOnboardingFeature,
 } from "@/features/onboarding";
 import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
+import { registerSearchFeature, searchActions } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
 import { registerSettingsFeature, settingsActions } from "@/features/settings";
@@ -80,6 +82,7 @@ import {
 import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
+import { registerUsageFeature, usageEventTypes } from "@/features/usage";
 import {
 	registerWorkFeature,
 	subAgentActions,
@@ -103,6 +106,7 @@ export function bootstrapApp() {
 		...channelActions,
 		...messageActions,
 		...handoffActions,
+		...searchActions,
 		...profileActions,
 		...swarmSettingsActions,
 		...grantActions,
@@ -153,8 +157,10 @@ export function bootstrapApp() {
 					...profilesEventTypes,
 					...swarmsEventTypes,
 					...tasksEventTypes,
+					...activityEventTypes,
 					...onboardingEventTypes,
 					...workEventTypes,
+					...usageEventTypes,
 				],
 			}),
 		)
@@ -202,6 +208,9 @@ export function bootstrapApp() {
 	registerSwarmsFeature(container, bus);
 	registerHandoffsFeature(container, bus);
 	registerTasksFeature(container, bus);
+	registerSearchFeature(container, bus);
+	registerActivityFeature(container, bus);
+	registerUsageFeature(container, bus);
 	registerWorkFeature(container, bus);
 	registerOnboardingFeature(container, bus);
 	registerThemeFeature(container, bus);

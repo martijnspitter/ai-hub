@@ -137,7 +137,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 			defer stop()
 			d := daemon.New(daemon.Config{
-				API: s.api, Server: s.server, TokenFile: creds.tokenFile, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
+				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
 				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
 				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
@@ -174,6 +174,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 type daemonCreds struct {
 	session   *session
 	tokenFile string
+	tokenDir  string // a runner's private directory for its sessions' own token files (removed with cleanup)
 	runnerID  string // the tokens come from this machine's runner key, so the daemon reports as that runner
 	cleanup   func()
 }
@@ -215,7 +216,8 @@ func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) 
 		cleanup()
 		return daemonCreds{}, &exitError{code: ExitUsage, msg: err.Error()}
 	}
-	tokens := daemon.NewRunnerTokens(key, public, filepath.Join(dir, "agent-token"))
+	// No token file: the runner token never reaches a session. Each turn's session gets a token of its own from the hub.
+	tokens := daemon.NewRunnerTokens(key, public, "")
 	if _, err := tokens.Token(ctx); err != nil {
 		cleanup()
 		if errors.Is(err, daemon.ErrRunnerRefused) {
@@ -233,7 +235,7 @@ func daemonCredentials(ctx context.Context, opts *options) (daemonCreds, error) 
 		cleanup()
 		return daemonCreds{}, err
 	}
-	return daemonCreds{session: s, tokenFile: filepath.Join(dir, "agent-token"), runnerID: key.RunnerID, cleanup: cleanup}, nil
+	return daemonCreds{session: s, tokenDir: dir, runnerID: key.RunnerID, cleanup: cleanup}, nil
 }
 
 // daemonTokenFile is the file holding the agent token for woken sessions: HUB_TOKEN_FILE, or a private copy of

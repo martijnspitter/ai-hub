@@ -75,7 +75,7 @@ test("Reload is in the command centre", async ({ page }) => {
 	await expect(page.getByRole("link", { name: "#dev" })).toBeVisible();
 	await page.keyboard.press("Control+k");
 	const palette = page.getByRole("dialog", { name: "Command centre" });
-	const search = palette.getByRole("combobox", { name: "Search actions and places" });
+	const search = palette.getByRole("combobox", { name: "Search actions, places and messages" });
 	await expect(search).toBeFocused();
 	await search.fill("reload");
 

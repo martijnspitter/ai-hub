@@ -628,6 +628,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What agents are doing in a thread
+         * @description Which agents are answering in the thread right now, and in what state (#279), for anyone who can read the thread:
+         *     a person asked something of an agent and sees at once that it is going to respond, then that it is working, until
+         *     the reply arrives. Idle agents are left out, so `[]` means nobody is. It says nothing about an agent's other threads.
+         *
+         *     States: `queued` (the wake is approved, no runner picked the message up yet; `runner_offline` says none is connected),
+         *     `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
+         *     (for an answer) and `failed` (the turn failed). `since` is when the state began.
+         *
+         *     This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
+         *     plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+         *     for `get_thread`. Not for session tokens.
+         */
+        get: operations["get_thread_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/replies": {
         parameters: {
             query?: never;
@@ -2004,21 +2034,52 @@ export interface paths {
          * Mint the token one session runs with (runner only)
          * @description ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
          *     `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
-         *     Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
-         *     the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
-         *     actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
-         *     minted before for the same session stops working at once, and a re-mint never widens the scope of the
-         *     session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
-         *     ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
-         *     credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
-         *     session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
-         *     nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
-         *     409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
-         *     `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
-         *     no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+         *     Name the session (`session_id`) and what its turn is for: the inbox items it runs for (`item_ids`), or the swarm
+         *     whose sub-agent ended (`swarm_id`, a lead wake). **The scope is never in the request.** The hub derives it from
+         *     its own records of what triggered each item, when it mints: an approved wake or handoff of someone else is
+         *     `thread`, the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief` (it needs
+         *     neither items nor a swarm). With several items the scope is the narrowest of them, and the token carries every
+         *     distinct trigger actor: it reads what the agent and each of them can see. A lead wake is `agent` with the owner as
+         *     trigger, and only while the swarm is the agent's, is working, was started from this session's thread, and a
+         *     sub-agent of it ended since the previous lead-wake mint (a runner can't replay a wake); with items too, the
+         *     narrowest of both. A token that was minted before for the same session stops working at once. 409
+         *     `session_scope_narrower` when the session's previous token is narrower than what this turn warrants: end the
+         *     session and start a new one. The token lives one hour, ends with its session (released, stopped, hold expired,
+         *     ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner
+         *     (deactivated, credentials revoked), and is shown once; the runner ends it itself when the turn ends
+         *     (revoke_session_token). 403 `runner_only` for any token that isn't a runner's; 404 when the session isn't one of
+         *     this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session nobody holds any
+         *     more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted; 409
+         *     `session_trigger_unknown` when an item isn't the agent's, isn't in the session's thread or has no approved wake or
+         *     handoff, or the swarm doesn't allow a lead wake; 422 `session_turn_required` for a thread that isn't a
+         *     sub-agent's and names neither items nor a swarm; 422 `invalid_repo` when the session's repo isn't in the runner's
+         *     inventory. Credential-issuing operations take no Idempotency-Key: a replay would have to store the token, so a
+         *     retry mints a new token and ends the first.
          */
         post: operations["create_session_token"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runner/session-tokens/{token_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * End a session token when its turn ends (runner only)
+         * @description The daemon ends the token of a session when the turn ends, with its runner token (ADR-0034 decision 8). Only
+         *     tokens of this runner's own sessions: another runner's, a person's or an agent's token is 404, and
+         *     `revoke_token` stays person-only. Revoking a token that is already revoked is a no-op.
+         */
+        delete: operations["revoke_session_token"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3214,6 +3275,25 @@ export interface components {
             /** @description Personal agents only. The person the agent acts for (ADR-0027), e.g. "Anna's agent · on behalf of Anna". */
             on_behalf_of?: components["schemas"]["Actor"];
         };
+        /** @description What one agent is doing in a thread (#279). */
+        AgentActivity: {
+            agent: components["schemas"]["Actor"];
+            /**
+             * @description `queued`: its wake is approved and no runner picked the message up. `needs_approval`: its owner is asked to let it
+             *     wake up. `starting`, `working`, `waiting`: its session's turn. `failed`: the turn failed.
+             * @enum {string}
+             */
+            state: "queued" | "needs_approval" | "starting" | "working" | "waiting" | "failed";
+            /** @description With `queued`, none of the agent's runners was connected when the hub decided. */
+            runner_offline: boolean;
+            /** @description With `needs_approval`, the wake ask the owner answers. */
+            ask_id?: string;
+            /**
+             * Format: date-time
+             * @description When the state began.
+             */
+            since: string;
+        };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
         NextCursor: string | null;
         /** @description A thread that matches a search, with its best matching message as a snippet. */
@@ -3642,10 +3722,17 @@ export interface components {
              */
             repo?: string;
         };
-        /** @description Names the session to mint for. Never a scope, a mode or a thread: the hub decides those. */
+        /** @description Names the session to mint for and what its turn is for. Never a scope, a mode or a thread: the hub decides those. */
         CreateSessionTokenRequest: {
             /** @description A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included. */
             session_id: string;
+            /**
+             * @description The agent's inbox items (`inb_…`) the turn runs for: each in the session's thread, with an approved wake or
+             *     handoff. Not for a sub-agent's session.
+             */
+            item_ids?: string[];
+            /** @description A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record. */
+            swarm_id?: string;
         };
         SessionTokenResponse: {
             /** @description Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs. */
@@ -3668,8 +3755,10 @@ export interface components {
             session_id: string;
             /** @description The session's thread; a sub-agent's brief thread. */
             thread_id: string;
-            /** @description Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off. */
+            /** @description Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off. The first of trigger_actor_ids. */
             trigger_actor_id?: string;
+            /** @description Every distinct actor that triggered the turn's items (`thread` tokens): the token reads what the agent and each of them can see. */
+            trigger_actor_ids?: string[];
         };
         HoldThreadSessionRequest: {
             holder: components["schemas"]["ThreadSessionHolder"];
@@ -3767,13 +3856,15 @@ export interface components {
             reason?: components["schemas"]["ThreadSessionEndReason"];
         };
         /**
-         * @description Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. The daemon ends
+         * @description Why a session ended on its own (#286): `idle_timeout`, it sat idle with nobody to resume it. `turn_failed` (#279):
+         *     the runner's turn failed; a runner sends it with `idle` (a resumable session) or `ended`, and everyone who can read
+         *     the thread is told the agent couldn't finish. The daemon ends
          *     its own runner's sessions idle past its `--fresh-for` (12 h); the hub ends any session idle for `HUB_SESSION_IDLE_END`
-         *     (7 days), for runners that are off or gone. Only with `state: ended`. Sessions that end any other way (replaced,
+         *     (7 days), for runners that are off or gone. `idle_timeout` only with `state: ended`. Sessions that end any other way (replaced,
          *     restarted, stopped) have no reason.
          * @enum {string}
          */
-        ThreadSessionEndReason: "idle_timeout";
+        ThreadSessionEndReason: "idle_timeout" | "turn_failed";
         /** @description Who holds the session, e.g. `hub-daemon@<host>/<pid>`. One process, one holder. */
         ThreadSessionHolder: string;
         /**
@@ -5429,6 +5520,58 @@ export interface operations {
                         skipped?: number;
                         /** @description With `skipped` above 0, the cursor to pass as `after` to read the left-out replies, oldest first. */
                         skipped_after?: string | null;
+                    };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_thread_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The agents active in the thread. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "agents": [
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent",
+                     *             "on_behalf_of": {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *               "handle": "anna",
+                     *               "display_name": "Anna"
+                     *             }
+                     *           },
+                     *           "state": "working",
+                     *           "runner_offline": false,
+                     *           "since": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": {
+                        /** @description The thread's id (its root message). */
+                        thread_id: string;
+                        agents: components["schemas"]["AgentActivity"][];
                     };
                 };
             };
@@ -9018,7 +9161,10 @@ export interface operations {
             content: {
                 /**
                  * @example {
-                 *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hq"
+                 *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hq",
+                 *       "item_ids": [
+                 *         "inb_01jd7k6n9fexbr5q2w8y3zt4hp"
+                 *       ]
                  *     }
                  */
                 "application/json": components["schemas"]["CreateSessionTokenRequest"];
@@ -9041,11 +9187,36 @@ export interface operations {
                      *       "mode": "talk",
                      *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hq",
                      *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
-                     *       "trigger_actor_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hc"
+                     *       "trigger_actor_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hc",
+                     *       "trigger_actor_ids": [
+                     *         "usr_01jd7k6n9fexbr5q2w8y3zt4hc"
+                     *       ]
                      *     }
                      */
                     "application/json": components["schemas"]["SessionTokenResponse"];
                 };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    revoke_session_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description The session token's id (`tok_…`) from create_session_token. */
+                token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Problem"];
         };

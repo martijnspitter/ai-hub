@@ -23,9 +23,43 @@ func (s *Service) ThreadOf(ctx context.Context, messageID string) (string, error
 	return m.ThreadID, err
 }
 
+// ThreadScope resolves a message id (any message in a thread, or its root) to the id of its thread and the scope of
+// the events that happen in it (#279): "org" for a channel, "space:<id>" for the rest. ErrThreadNotFound for none.
+func (s *Service) ThreadScope(ctx context.Context, messageID string) (threadID, scope string, err error) {
+	m, err := s.q.MessageByID(ctx, messageID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", "", domain.ErrThreadNotFound
+	}
+	if err != nil {
+		return "", "", err
+	}
+	sp, err := s.q.SpaceByID(ctx, m.SpaceID)
+	if err != nil {
+		return "", "", err
+	}
+	return m.ThreadID, scopeOf(sp), nil
+}
+
+// ScopeOfThread is the scope of the events of a thread, read through tx (#279); ok is false for an unknown thread.
+func (TxThreads) ScopeOfThread(ctx context.Context, tx pgx.Tx, threadID string) (scope string, ok bool, err error) {
+	q := store.New(tx)
+	m, err := q.MessageByID(ctx, threadID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	sp, err := q.SpaceByID(ctx, m.SpaceID)
+	if err != nil {
+		return "", false, err
+	}
+	return scopeOf(sp), true, nil
+}
+
 // SessionMayRead reports whether a session token a may read the thread of a message, or the direct conversation
-// spc_…: it is in the token's own threads, or the space is visible to the agent and to the trigger of the turn
-// (ADR-0034 Amendment 1: visible(agent) ∩ visible(trigger)). Everything else, such as the owner's other direct
+// spc_…: it is in the token's own threads, or the space is visible to the agent and to every trigger of the turn
+// (ADR-0034 Amendment 1: visible(agent) ∩ visible(trigger), for each trigger actor of the turn's items). Everything else, such as the owner's other direct
 // conversations, is closed. An `agent` token has no filter. A ref that names nothing is true: the operation then
 // answers not found, and nothing was read.
 func (s *Service) SessionMayRead(ctx context.Context, a auth.Actor, ref string) (bool, error) {
@@ -61,10 +95,10 @@ func (s *Service) SessionMayRead(ctx context.Context, a auth.Actor, ref string) 
 // visibleToAgentAndTrigger is the read intersection of a `thread` token. A `brief` token has no trigger and reads
 // nothing beyond its own threads.
 func (s *Service) visibleToAgentAndTrigger(ctx context.Context, sp store.Space, a auth.Actor) (bool, error) {
-	if a.Session.Scope != auth.ScopeThread || a.Session.TriggerID == "" {
+	if a.Session.Scope != auth.ScopeThread || len(a.Session.TriggerIDs) == 0 {
 		return false, nil
 	}
-	for _, id := range []string{a.ID, a.Session.TriggerID} {
+	for _, id := range append([]string{a.ID}, a.Session.TriggerIDs...) {
 		if ok, err := s.visibleTo(ctx, sp, id); err != nil || !ok {
 			return false, err
 		}

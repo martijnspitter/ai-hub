@@ -22,22 +22,24 @@ type Agent struct {
 }
 
 type ApiToken struct {
-	ID             string
-	UserID         string
-	TokenHash      string
-	Name           string
-	CreatedAt      time.Time
-	ExpiresAt      time.Time
-	LastUsedAt     *time.Time
-	RevokedAt      *time.Time
-	Kind           string
-	AgentID        *string
-	RunnerID       *string
-	Scope          *string
-	ThreadID       *string
-	TriggerActorID *string
-	SessionID      *string
-	Mode           *string
+	ID              string
+	UserID          string
+	TokenHash       string
+	Name            string
+	CreatedAt       time.Time
+	ExpiresAt       time.Time
+	LastUsedAt      *time.Time
+	RevokedAt       *time.Time
+	Kind            string
+	AgentID         *string
+	RunnerID        *string
+	Scope           *string
+	ThreadID        *string
+	TriggerActorID  *string
+	SessionID       *string
+	Mode            *string
+	TriggerActorIds []string
+	SwarmID         *string
 }
 
 type DeviceLogin struct {

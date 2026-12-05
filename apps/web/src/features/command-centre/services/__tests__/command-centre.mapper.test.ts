@@ -110,3 +110,63 @@ describe("toCommandCentreGroups with a search", () => {
 		);
 	});
 });
+
+describe("toCommandCentreGroups with messages", () => {
+	const messages = {
+		state: "ready" as const,
+		hits: [
+			{
+				path: "/channels/dev/threads/msg_1?message=msg_2",
+				title: "Which migration?",
+				hint: "#dev · …",
+			},
+		],
+	};
+
+	it("puts the hub's messages after the local matches, with Search messages first", () => {
+		const groups = toCommandCentreGroups({ ...base, query: "inb", messages });
+		expect(ids(groups)).toEqual([
+			["actions", ["action:nav.inbox"]],
+			["messages", ["search:/search?q=inb", "result:/channels/dev/threads/msg_1?message=msg_2"]],
+		]);
+	});
+
+	it("still offers Search messages when nothing local matches, so Enter searches", () => {
+		const groups = toCommandCentreGroups({
+			...base,
+			query: "zzzq",
+			messages: { state: "loading", hits: [] },
+		});
+		expect(ids(groups)).toEqual([["messages", ["search:/search?q=zzzq"]]]);
+	});
+
+	it("says in the first item whether the search is on its way, failed, found nothing or found some", () => {
+		const hintOf = (state: "loading" | "ready" | "failed", hits: typeof messages.hits) =>
+			toCommandCentreGroups({ ...base, query: "x", messages: { state, hits } }).at(-1)?.items[0]
+				?.hint;
+		expect(hintOf("loading", [])).toBe(translate("commandCentre.messages.loading"));
+		expect(hintOf("failed", [])).toBe(translate("commandCentre.messages.failed"));
+		expect(hintOf("ready", [])).toBe(translate("commandCentre.messages.none"));
+		expect(hintOf("ready", messages.hits)).toBe(translate("commandCentre.messages.more"));
+	});
+
+	it("encodes the query in the results path and shows it as typed, trimmed", () => {
+		const [group] = toCommandCentreGroups({
+			...base,
+			query: " a b&c ",
+			messages,
+			actions: [],
+			places: [],
+		});
+		expect(group?.items[0]).toMatchObject({
+			id: "search:/search?q=a%20b%26c",
+			label: translate("commandCentre.messages.search", { query: "a b&c" }),
+		});
+	});
+
+	it("lists no messages without a query", () => {
+		expect(ids(toCommandCentreGroups({ ...base, messages })).map(([kind]) => kind)).not.toContain(
+			"messages",
+		);
+	});
+});

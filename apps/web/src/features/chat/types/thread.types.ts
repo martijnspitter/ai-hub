@@ -35,6 +35,8 @@ export interface OpenThreadViewModel {
 	readonly listHidden: boolean;
 	/** Where closing the thread goes: its space. */
 	readonly closePath: string;
+	/** The message the thread opens at (`?message=`, a search result), empty when it opens at its newest. */
+	readonly focusedMessageId: string;
 	/** The view scope the list is hidden by (the toggle action's payload). */
 	readonly listScope: string;
 	/** Where `j`, `k`, `g g` and `G` go through the list. */

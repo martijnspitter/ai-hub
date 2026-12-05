@@ -53,6 +53,7 @@ describe("workItemViewModel", () => {
 			statusText: "Fix the flaky sync test: working",
 			link: { kind: "channel", channel: "dev", threadId: "msg_1" },
 			openLabel: "Open thread",
+			usageSessionId: "ses_1",
 			stopSessionId: "ses_1",
 		});
 	});

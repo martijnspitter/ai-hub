@@ -222,11 +222,17 @@ func TestARestartedDaemonStillKnowsItsSwarmKeys(t *testing.T) {
 // The lead stops a running sub-agent: the daemon stops its harness and the sub-agent ends as stopped.
 func TestStoppingASubAgentStopsItsHarness(t *testing.T) {
 	r := newRig(t)
-	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s")
+	ready := filepath.Join(t.TempDir(), "sub-agent-ready")
+	cfg := r.config(daemon.ClaudeCode, "FAKE_HARNESS_SWARM=start", "FAKE_HARNESS_SUB_SLEEP=60s", "FAKE_HARNESS_READY="+ready)
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
 	swarm, _ := leadASwarm(t, r, cfg)
 
-	eventually(t, "the sub-agent runs", func() bool { return swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning })
+	// "Running" on the hub only means the daemon took the sub-agent; wait until its harness is really up, so this
+	// proves that a stop ends a running harness (the early stop has its own test below), however slow the machine.
+	eventually(t, "the sub-agent's harness runs", func() bool {
+		_, err := os.Stat(ready)
+		return err == nil && swarmOf(t, r.anna, swarm.Id).SubAgents[0].State == client.SubAgentStateRunning
+	})
 	stopped, err := r.agent.StopSwarmWithResponse(context.Background(), swarm.Id, &client.StopSwarmParams{IdempotencyKey: uuid.NewString()}, client.StopSwarmJSONRequestBody{SubAgent: ptr(1)})
 	if err != nil || stopped.JSON200 == nil {
 		t.Fatalf("stop_swarm: %v %s", err, stopped.Body)

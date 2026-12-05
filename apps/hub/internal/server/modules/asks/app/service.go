@@ -53,6 +53,8 @@ type Actors interface {
 	Unit(ctx context.Context, tx pgx.Tx, actorID string) ([]string, error)
 	// HasRunner reports whether the agent has a runner that isn't revoked (#167): only then can a wake ask be acted on.
 	HasRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error)
+	// HasOnlineRunner reports whether one of the agent's runners is connected (#279).
+	HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) (bool, error)
 }
 
 // Items reads the inbox item a wake request is about. The inbox module implements it (inboxapp.TxItems).

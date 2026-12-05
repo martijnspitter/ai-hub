@@ -218,6 +218,8 @@ type WakeRequested struct {
 	TriggerAuthorID string `json:"trigger_author_id"`
 	GrantID         string `json:"grant_id,omitempty"`   // the thread grant that approved it (#156)
 	HandoffID       string `json:"handoff_id,omitempty"` // the handoff whose accepted brief decided it (#173)
+	// RunnerOffline: as the hub decided, none of the agent's runners was connected (#279). Optional, so version 1 stays.
+	RunnerOffline bool `json:"runner_offline,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -266,6 +268,9 @@ type WakeRequest struct {
 	// runner (#167): nothing can act on a wake ask, so an ask_owner decision stays pending (ReasonNoRunner) without
 	// one, until ResumeWake.
 	NoRunner bool
+	// RunnerOffline says none of the agent's runners was connected as the hub decided (#279): the readers of the
+	// thread are told the message waits for a runner.
+	RunnerOffline bool
 }
 
 // RequestWake decides a wake request with the agent's policy: it records the request, and with ask_owner a wake ask
@@ -295,7 +300,7 @@ func RequestWake(p Policy, r WakeRequest) (WakeRequested, *NewAsk, Outcome, erro
 	requested := WakeRequested{
 		RequestID: r.RequestID, AgentID: r.Agent.AgentID, ItemID: r.Trigger.ItemID, Mode: r.Mode,
 		Decision: out.Decision, Reason: out.Reason, MessageID: r.Trigger.MessageID, ThreadID: r.Trigger.ThreadID,
-		SpaceID: r.Trigger.SpaceID, TriggerAuthorID: r.Trigger.AuthorID,
+		SpaceID: r.Trigger.SpaceID, TriggerAuthorID: r.Trigger.AuthorID, RunnerOffline: r.RunnerOffline,
 	}
 	if granted && r.LoopGuard == "" {
 		requested.GrantID = r.GrantID

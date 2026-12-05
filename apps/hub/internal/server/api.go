@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	activityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/activity/httpapi"
 	askshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/httpapi"
 	identityapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/app"
 	identityhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/identity/httpapi"
@@ -44,6 +45,7 @@ type apiHandlers struct {
 	*taskshttp.Tasks
 	*swarmshttp.Swarms
 	*workhttp.Work
+	*activityhttp.Activity
 }
 
 var _ api.StrictServerInterface = apiHandlers{}

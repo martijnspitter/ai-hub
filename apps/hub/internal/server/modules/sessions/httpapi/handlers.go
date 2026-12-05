@@ -200,7 +200,11 @@ func (h *Sessions) CreateSessionToken(ctx context.Context, req api.CreateSession
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.MintSessionToken(ctx, a, req.Body.SessionId)
+	mint := app.MintRequest{SessionID: req.Body.SessionId, SwarmID: deref(req.Body.SwarmId)}
+	if req.Body.ItemIds != nil {
+		mint.ItemIDs = *req.Body.ItemIds
+	}
+	m, err := h.svc.MintSessionToken(ctx, a, mint)
 	if err != nil {
 		return nil, err
 	}
@@ -209,10 +213,29 @@ func (h *Sessions) CreateSessionToken(ctx context.Context, req api.CreateSession
 		Scope: api.SessionTokenResponseScope(m.Scope), Mode: api.WakeMode(m.Mode), ThreadId: m.ThreadID,
 	}
 	out.SessionId = m.SessionID
-	if m.TriggerID != "" && m.Scope == auth.ScopeThread {
-		out.TriggerActorId = &m.TriggerID
+	if len(m.TriggerIDs) > 0 && m.Scope == auth.ScopeThread {
+		out.TriggerActorId, out.TriggerActorIds = &m.TriggerIDs[0], &m.TriggerIDs
 	}
 	return out, nil
+}
+
+// RevokeSessionToken implements revoke_session_token (x-runner-only).
+func (h *Sessions) RevokeSessionToken(ctx context.Context, req api.RevokeSessionTokenRequestObject) (api.RevokeSessionTokenResponseObject, error) {
+	a, err := auth.RequireRunner(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := h.svc.RevokeSessionToken(ctx, a, req.TokenId); err != nil {
+		return nil, err
+	}
+	return api.RevokeSessionToken204Response{}, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
 }
 
 func seconds(n *int) time.Duration {
@@ -241,13 +264,6 @@ func toSession(v app.SessionView) api.ThreadSession {
 	// A stop request matters while someone holds the session; a hold that expired took it with it.
 	out.StopRequested = s.StopRequestedAt != nil && v.HeldBy() != ""
 	return out
-}
-
-func deref(s *string) string {
-	if s == nil {
-		return ""
-	}
-	return *s
 }
 
 func toActor(p auth.Profile) api.Actor {

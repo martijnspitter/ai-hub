@@ -26,6 +26,18 @@ function setup() {
 			where: "global",
 			command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
 		}),
+		defineAction({
+			id: "search.results",
+			label: "nav.work",
+			where: "global",
+			command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
+		}),
+		defineAction({
+			id: "search.openResult",
+			label: "nav.work",
+			where: "global",
+			command: ({ data }) => (data.path ? NavigateCommand({ path: `${data.path}#open` }) : null),
+		}),
 		defineAction({ id: "ping", label: "nav.work", where: "global", command: () => Ping() }),
 		defineAction({
 			id: "needs.ask",
@@ -64,6 +76,28 @@ describe("CommandCentreService.run", () => {
 			ChangeCommandCentreCommand({ panel: null }),
 			NavigateCommand({ path: "/channels/dev" }),
 			RememberRecentCommand("place:/channels/dev"),
+		]);
+	});
+
+	it("shows all results of a search through the search.results action, remembering nothing", async () => {
+		const { executed, service } = setup();
+
+		await service.run("search:/search?q=a%3Ab", context);
+
+		expect(executed).toEqual([
+			ChangeCommandCentreCommand({ panel: null }),
+			NavigateCommand({ path: "/search?q=a%3Ab" }),
+		]);
+	});
+
+	it("opens a message result through the search.openResult action, remembering nothing", async () => {
+		const { executed, service } = setup();
+
+		await service.run("result:/channels/dev/threads/msg_1?message=msg_2", context);
+
+		expect(executed).toEqual([
+			ChangeCommandCentreCommand({ panel: null }),
+			NavigateCommand({ path: "/channels/dev/threads/msg_1?message=msg_2#open" }),
 		]);
 	});
 

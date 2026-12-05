@@ -40,7 +40,7 @@ Research (Dec 2026):
    4. a team beyond people who all know each other.
    Isolation then means: the harness process runs inside an OS or VM boundary that limits reads to the repo (and the
    harness's own config), writes to the session's worktree, and network to the model provider and the hub; plus
-   per-session hub tokens scoped to the thread (#149).
+   per-session hub tokens scoped to the thread (#149; built by ADR-0034, #275: a runner's daemon mints each session's token).
 
 ## Options for when a trigger fires (researched Dec 2026)
 | Where | Candidates | Notes |

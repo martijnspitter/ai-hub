@@ -74,7 +74,7 @@ func TestSearchLatencyOnGeneratedData(t *testing.T) {
 	exec(`ANALYZE`)
 	t.Logf("generated %d messages in %s", rows, time.Since(start).Round(time.Second))
 
-	person := store.SearchThreadsParams{Broad: true, UnitA: []string{"usr_a"}, UnitB: []string{"usr_a"}, OwnThreads: []string{}, AuthorIds: []string{}, Code1: "%", Code2: "%", Code3: "%", MaxRows: 11, Candidates: app.SearchCandidates}
+	person := store.SearchThreadsParams{Broad: true, UnitA: []string{"usr_a"}, UnitB: []string{"usr_a"}, MoreUnits: []string{}, OwnThreads: []string{}, AuthorIds: []string{}, Code1: "%", Code2: "%", Code3: "%", MaxRows: 11, Candidates: app.SearchCandidates}
 	stranger := person
 	stranger.UnitA, stranger.UnitB = []string{"usr_s"}, []string{"usr_s"}
 	session := person // a `thread` session: the agent's unit and a trigger who can't see the direct conversations

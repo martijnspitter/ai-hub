@@ -30,6 +30,9 @@ link, with the values its command needs; it appears in the command centre only w
 | `notifications.closeThread` | Close the browser notifications of a thread you read |  | `close_thread_notifications` |
 | `onboarding.dismiss` | Hide the Get started checklist |  | `dismiss_onboarding` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
+| `search.open` | Search messages | `/` | `navigate` |
+| `search.results` | Show all results of a search |  | `navigate` |
+| `search.openResult` | Open a search result at its message |  | `navigate` |
 | `session.devSignIn` | Sign in with the dev login |  | `create_dev_session` |
 | `session.signOut` | Sign out |  | `delete_session` |
 | `settings.profile` | Go to profile settings | `g s` | `open_settings` |

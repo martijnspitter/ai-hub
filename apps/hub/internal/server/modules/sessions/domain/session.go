@@ -32,6 +32,9 @@ const (
 	// ReasonIdleTimeout: the session sat idle until nobody would resume it: the daemon past its FreshFor, or the
 	// hub's safety net after HUB_SESSION_IDLE_END.
 	ReasonIdleTimeout = "idle_timeout"
+	// ReasonTurnFailed: the runner's turn failed (#279), with state idle (a resumed session) or ended. The thread's
+	// readers are told the agent couldn't finish.
+	ReasonTurnFailed = "turn_failed"
 )
 
 // States of a session. ended is final.
@@ -138,15 +141,18 @@ func (SessionUsageReported) EventType() string { return TypeSessionUsageReported
 // SessionTokenIssued is the audit trail of a minted session token (ADR-0034 decision 10): who it acts for, what it is
 // bound to and how far it reaches, as the hub derived them. Ids only: never the token, never its hash.
 type SessionTokenIssued struct {
-	TokenID   string    `json:"token_id"`
-	AgentID   string    `json:"agent_id"`
-	RunnerID  string    `json:"runner_id"`
-	SessionID string    `json:"session_id"`
-	ThreadID  string    `json:"thread_id"`
-	Scope     string    `json:"scope"`
-	Mode      string    `json:"mode"`
-	TriggerID string    `json:"trigger_actor_id,omitempty"`
-	ExpiresAt time.Time `json:"expires_at"`
+	TokenID   string `json:"token_id"`
+	AgentID   string `json:"agent_id"`
+	RunnerID  string `json:"runner_id"`
+	SessionID string `json:"session_id"`
+	ThreadID  string `json:"thread_id"`
+	Scope     string `json:"scope"`
+	Mode      string `json:"mode"`
+	TriggerID string `json:"trigger_actor_id,omitempty"` // what events before the list carry
+	// TriggerIDs are all the distinct actors that triggered the turn's items; SwarmID is set for a lead wake.
+	TriggerIDs []string  `json:"trigger_actor_ids,omitempty"`
+	SwarmID    string    `json:"swarm_id,omitempty"`
+	ExpiresAt  time.Time `json:"expires_at"`
 }
 
 // EventType implements kernel.Event.
@@ -194,6 +200,10 @@ var (
 		"A session runs in the mode its wake or handoff was approved for (ADR-0034 decision 3): ask for the wake in that mode (request_wake), or leave mode out to take the wake's.")
 	ErrTriggerUnknown = kernel.Conflict("session_trigger_unknown", "the hub has no approved wake or handoff for this session's thread",
 		"A session token's scope comes from what triggered the turn: request the wake for the thread's inbox item (request_wake) and wait for it to be approved.")
+	ErrScopeNarrower = kernel.Conflict("session_scope_narrower", "this session's token is narrower than what the turn's items warrant",
+		"A session never gets a wider token than it started with: end it and start a new session for the thread, then mint again.")
+	ErrTurnRequired = kernel.Invalid("session_turn_required", "name the inbox items (item_ids) or the swarm (swarm_id) this turn is for",
+		"A session's token is bound to the items of its turn: pass the ids of the inbox items the turn runs for, or for a lead wake the swarm whose sub-agent ended. A sub-agent's session needs neither.")
 	errInvalidHarness = kernel.Invalid("invalid_harness", "the harness must be a short lowercase name",
 		"Use e.g. pi or claude-code: lowercase letters, digits and dashes, up to 32 characters.")
 	errInvalidResumeID = kernel.Invalid("invalid_resume_id", "the resume id must be 1–200 printable characters",
@@ -204,7 +214,7 @@ var (
 	errInvalidRepo = kernel.Invalid("invalid_repo", "a session's repo must be a normalised git remote (host/owner/name)",
 		"Send e.g. github.com/acme/web-app: never a local path, a URL scheme, user info or a .git suffix (ADR-0013).")
 	errInvalidReason = kernel.Invalid("invalid_end_reason", "unknown end reason, or one given for a session that doesn't end",
-		"Leave reason out, or send idle_timeout together with state ended.")
+		"Leave reason out, send turn_failed, or send idle_timeout together with state ended.")
 	errInvalidState = kernel.Invalid("invalid_thread_session_state", "this state can't be reported here",
 		"Holding reports starting, working, waiting or idle; releasing leaves idle or ended.")
 	errInvalidHold = kernel.Invalid("invalid_hold_seconds", fmt.Sprintf("a hold lasts %s to %s", MinHold, MaxHold),
@@ -360,7 +370,7 @@ func Hold(s Session, holder, state, note string, hold time.Duration, now time.Ti
 }
 
 // Release ends holder's hold and leaves the session in state (idle or ended), with the reason it ended on its own
-// (empty, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
+// (empty, ReasonTurnFailed, or ReasonIdleTimeout with state ended). Someone else's unexpired hold refuses it; an ended session stays as it is.
 func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.Event, error) {
 	if !s.Exists {
 		return nil, ErrNotFound
@@ -368,7 +378,7 @@ func Release(s Session, holder, state, reason string, now time.Time) ([]kernel.E
 	if !slices.Contains(ReleasedStates, state) {
 		return nil, errInvalidState
 	}
-	if reason != "" && (reason != ReasonIdleTimeout || state != StateEnded) {
+	if reason != "" && reason != ReasonTurnFailed && (reason != ReasonIdleTimeout || state != StateEnded) {
 		return nil, errInvalidReason
 	}
 	if s.State == StateEnded {

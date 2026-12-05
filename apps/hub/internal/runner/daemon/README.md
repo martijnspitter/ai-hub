@@ -25,8 +25,8 @@ HUB_TOKEN_FILE=~/.config/ai-hub/daemon-token hub daemon --harness claude-code
 `hub` must be on the harness's `PATH` (`make install`): every harness reaches the hub through the `hub` CLI only
 ([ADR-0029](../../../../docs/adr/0029-harness-agnostic-access-isolation-later.md)), so a harness is a recipe of
 flags and `hub daemon --harness pi` needs no other flag. Woken sessions get the token through `HUB_TOKEN_FILE`
-(never in argv or the prompt; with `HUB_TOKEN` or a runner key the daemon writes a private copy and removes it on
-exit), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the home folder's repo), so
+(never in argv or the prompt; with `HUB_TOKEN` the daemon writes a private copy and removes it on exit; a runner gives
+each session a token of its own, below), plus `HUB_SERVER`, `HUB_HARNESS`, `HUB_SESSION_LABEL=thread msg_…` and `HUB_REPO` (the home folder's repo), so
 their replies say which harness answered and in which repo (`via.repo`, "Anna's agent · claude-code · acme/web-app"),
 and `HUB_TRIGGER` for the loop guard (below).
 
@@ -36,8 +36,24 @@ and `HUB_TRIGGER` for the loop guard (below).
   (`register_runner`, owner-only). Logging in again replaces the machine's runner and revokes the old one.
 - **Tokens:** the daemon signs a short assertion (a compact JWT, `alg` EdDSA, `aud` = the hub's `instance_id`, a
   one-time `jti`, valid a minute; `internal/shared/runnerauth`) and trades it for an agent token valid an hour
-  (`create_runner_token`), renewed 20 minutes before it expires. Each new token is written to the sessions' token
-  file. The tokens act only as your agent, and every event they write records the runner (`via.runner_id`).
+  (`create_runner_token`), renewed 20 minutes before it expires. The runner token stays in the daemon: it is never
+  written to a file, and never reaches a session. The tokens act only as your agent, and every event they write
+  records the runner (`via.runner_id`).
+- **Session tokens (#275, [ADR-0034](../../../../docs/adr/0034-session-tokens.md)):** for each turn a runner's daemon
+  mints the session's token (`create_session_token`, with the runner token) and points the session's `HUB_TOKEN_FILE` at
+  it: a file of its own (`<session id>` in a private directory, `0600`, replaced by rename), never argv, logs or the
+  prompt. The request names the session and what its turn is for: the ids of the inbox items it runs for, or, for a
+  lead woken by its sub-agents (#195), the swarm (`swarm_id`); a sub-agent's session names neither (its token is
+  `brief`). The hub decides the scope from its own records, never from the daemon: the narrowest across the items
+  (someone else's words `thread`, the owner's `agent`), with every distinct author as a trigger the token reads
+  through; a lead wake is `agent` and only while the swarm is the agent's, working, started from that thread, and a
+  sub-agent of it ended since the previous lead-wake mint (a daemon can't replay a wake: a lead wake whose harness
+  crashed after the mint waits for the next sub-agent that ends). While the turn runs the token is minted again every
+  40 minutes (it lives an hour; the file is rewritten). When the turn ends the daemon revokes it
+  (`revoke_session_token`, only for this runner's sessions) and removes the file. A resumed session never gets a wider
+  token than it started with: when the next turn warrants one (`409 session_scope_narrower`) the daemon ends the
+  session and starts a new one, which catches up. A daemon on a plain agent token has no runner to mint with and
+  hands its sessions the agent token file, as before. After upgrading, restart the daemon.
 - **Presence:** every 30 seconds and whenever turns start or end, the daemon reports `working` (a turn runs) or
   `idle`, and `offline` when it stops (`report_runner_status`), with its inventory: the harnesses on `PATH` and the
   home folder's git remotes, normalised (`github.com/acme/web-app`, `NormalizeRemote`); local paths never leave the
@@ -208,8 +224,8 @@ runner of the agent reports isolation (#182).
 own work mode (talk turns, and work mode for someone else: the brief of a handoff its owner accepted as work, #173)
 in an OS sandbox, built per turn (`sandbox.go`):
 - **Files:** nono denies reads and writes by default (see its groups below); srt reads everywhere, so the user's home is denied and the plan's
-  paths re-allowed. Readable: the system, the harness and node, `hub`, git, the home folder (talk) and the agent token
-  file. Writable: the harness's own HOME (`<user cache dir>/ai-hub/sandbox/<harness>`, holding its sessions so they resume) and,
+  paths re-allowed. Readable: the system, the harness and node, `hub`, git, the home folder (talk) and the session's own
+  token file (a plain-agent-token daemon: the agent token file). Writable: the harness's own HOME (`<user cache dir>/ai-hub/sandbox/<harness>`, holding its sessions so they resume) and,
   in work mode, the session's worktree. The owner's `~/.ssh`, keychain, `~/.config` and harness config are not reachable.
 - **Network:** the harness's model providers, the hub (HUB_SERVER's host, or its loopback port) and `--isolation-allow-domain`.
 - **Environment:** built from scratch (`env`), not the daemon's. pi gets a copy of its `auth.json` in its own config dir
@@ -235,7 +251,7 @@ in an OS sandbox, built per turn (`sandbox.go`):
   Landlock (kernel 5.13+); native TCP rules need ABI v4 (kernel 6.7+), older kernels fall back to seccomp for the network
   (nono's `auto` mode). Not tried: those older kernels, and the daemon's whole loop on Linux (CI has no nono).
 - **srt and loopback:** srt 0.0.83 has no per-port loopback rule (`allowLocalBinding` opens every port; its proxy can't help because srt sets `NO_PROXY` for loopback), hence the rule above: srt only with a hub that isn't on this machine (owner's decision, #183).
-- Other gaps: the model login of pi is a copy, not nono's credential proxy; per-session hub tokens (#149) and the hub-side
+- Other gaps: the model login of pi is a copy, not nono's credential proxy; the hub-side
   guard ("requires a runner that reports isolation") are not built.
 
 ## Limits

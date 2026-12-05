@@ -9,6 +9,7 @@ import { type RequestsRootState, requestsReducer } from "@/core/store/requests.s
 import { type SelectionRootState, selectionReducer } from "@/core/store/selection.slice";
 import { type SidebarRootState, sidebarReducer } from "@/core/store/sidebar.slice";
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
+import { type ActivityRootState, activityReducer } from "@/features/activity";
 import { type AgentRootState, agentReducer } from "@/features/agent";
 import {
 	type ChannelsRootState,
@@ -41,6 +42,7 @@ import {
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
 import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
 import { type ProfilesRootState, profilesReducer } from "@/features/profiles";
+import { type SearchRootState, searchReducer } from "@/features/search";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
 import {
 	type DevLoginRootState,
@@ -52,6 +54,7 @@ import { type SettingsRootState, settingsReducer } from "@/features/settings";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
 import { type ThemeRootState, themeReducer } from "@/features/theme";
+import { type UsageRootState, usageReducer } from "@/features/usage";
 import { type WorkRootState, workReducer } from "@/features/work";
 
 /**
@@ -82,8 +85,11 @@ export type RootState = SyncRootState &
 	ProfilesRootState &
 	SwarmsRootState &
 	HandoffsRootState &
+	SearchRootState &
 	TasksRootState &
+	ActivityRootState &
 	OnboardingRootState &
+	UsageRootState &
 	WorkRootState &
 	ActionContextRootState &
 	SelectionRootState &
@@ -117,8 +123,11 @@ export function createAppStore() {
 			profiles: profilesReducer,
 			swarms: swarmsReducer,
 			handoffs: handoffsReducer,
+			search: searchReducer,
 			tasks: tasksReducer,
+			activity: activityReducer,
 			onboarding: onboardingReducer,
+			usage: usageReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,
 			selection: selectionReducer,

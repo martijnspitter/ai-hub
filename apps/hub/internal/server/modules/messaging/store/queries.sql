@@ -172,8 +172,8 @@ ORDER BY thread_id, seq DESC;
 -- Threads with messages matching a search (#288), best first: relevance, then latest activity. The visibility rule is
 -- part of the query, so limit, match counts and snippets never include a thread the searcher may not read:
 --   a thread of the session's own (own_threads), or a space that every one of the two units may see
---   (vis(unit_a) AND vis(unit_b); a person or an `agent` token passes their unit twice, a `thread` token the agent's
---   and the trigger's). `broad` false (a `brief` token) leaves only own_threads. The Go side of the same rule is
+--   (vis(unit_a) AND vis(unit_b) AND vis(each of more_units); a person or an `agent` token passes their unit twice, a
+--   `thread` token the agent's and the triggers'). `broad` false (a `brief` token) leaves only own_threads. The Go side of the same rule is
 --   Service.visibleTo; a test holds the two together (TestSearchUsesTheSameIntersection).
 -- The spaces the rule lets through are found first (few: channels and conversations), so the scan of messages is a plain
 -- filter that Postgres can walk newest first. A deleted message has no body, cards or search text, and is left out anyway.
@@ -187,6 +187,12 @@ WITH visible AS MATERIALIZED (
       AND (s.kind = 'channel'
            OR (s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY(sqlc.arg(unit_b)::text[])))
            OR (s.kind = 'swarm' AND s.created_by = ANY(sqlc.arg(unit_b)::text[])))
+      -- a token bound to several triggers (a batch with several authors, ADR-0034) needs every one of them to see it:
+      -- each further trigger's unit is a comma-joined list of actor ids
+      AND NOT EXISTS (SELECT 1 FROM unnest(sqlc.arg(more_units)::text[]) AS u(ids)
+                      WHERE s.kind <> 'channel'
+                        AND NOT ((s.kind = 'direct' AND EXISTS (SELECT 1 FROM space_members x WHERE x.space_id = s.id AND x.actor_id = ANY(string_to_array(u.ids, ','))))
+                                 OR (s.kind = 'swarm' AND s.created_by = ANY(string_to_array(u.ids, ',')))))
 ), narrowed AS MATERIALIZED (
     SELECT coalesce(array_agg(s.id), '{}')::text[] AS ids
     FROM spaces s

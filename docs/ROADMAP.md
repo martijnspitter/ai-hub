@@ -61,6 +61,9 @@ behind keeps working.
   the hub from the recorded trigger (someone else's wake or handoff `thread`, the owner's own `agent`, a sub-agent's
   brief thread `brief`), the mode decided by the hub (`mode_not_granted`), and the token ends with its session, runner
   or owner (#274);
+- session tokens, slice 3: a runner's daemon gives each session a token of its own (`create_session_token` per turn,
+  bound to the turn's items, or to the swarm for a lead wake; renewed while the turn runs; revoked with
+  `revoke_session_token` when it ends), and a session whose token would have to widen starts anew (#275);
 - the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
 - idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
   in progress folds idle sessions (#286);
@@ -71,6 +74,11 @@ behind keeps working.
 - cost visibility, daemon, hub and CLI: the daemon reports each turn's model, tokens and cost (pi's `--mode json` stream,
   Claude Code's JSON result) before it releases the session, `thread_session.usage_reported` projects into a usage read
   model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297);
+- cost visibility in the web app (#322): tokens and cost per session and per swarm on Work in progress (the Sessions place
+  of #281 follows) and per day and week in Settings → My agent; a turn without a reported cost is "no cost reported", never $0;
+- search in the web app: `⌘K` lists local matches first, then a "Search messages for …" group from `search` (after a
+  pause in typing, cancelled by the next key); Enter opens `/search?q=` with `in:`/`from:`/`after:`/`before:`/`is:`/`has:`
+  as removable chips; a result opens its thread scrolled to the matching message (`?message=`) (#314);
 - observability, server and CLI: Prometheus `/metrics` on an internal listener (`HUB_METRICS_ADDR`, off by default;
   requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
   log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
@@ -78,10 +86,8 @@ behind keeps working.
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
-  can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
+  can see): the rest of slice #290 (#276–#277: `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
-- **Search in the web app:** `⌘K` server results and `/search` (#314).
-- **Cost visibility in the web app** (#322), and a daily budget per agent if the owner wants one (decision pending, #297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
@@ -156,9 +162,8 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - S4: the `/setup` wizard (#263).
 
 ### D4 · The thread
-- **Done:** replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+- **Done:** the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
 - pull requests, issues and comments become links (#267);
-- the agent visibly responding (#279);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
 - closing and archiving threads (#287);

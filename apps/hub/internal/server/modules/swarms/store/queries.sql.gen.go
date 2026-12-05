@@ -98,6 +98,36 @@ func (q *Queries) InsertSwarm(ctx context.Context, arg InsertSwarmParams) error 
 	return err
 }
 
+const leadWakeAllowed = `-- name: LeadWakeAllowed :one
+SELECT EXISTS (
+    SELECT 1 FROM swarms w
+    WHERE w.id = $1 AND w.agent_id = $2 AND w.state = 'working' AND w.thread_id = $3
+      AND EXISTS (SELECT 1 FROM swarm_sub_agents s WHERE s.swarm_id = w.id AND s.state IN ('done', 'failed')
+                  AND ($4::timestamptz IS NULL OR s.updated_at > $4::timestamptz))
+) AS allowed
+`
+
+type LeadWakeAllowedParams struct {
+	ID       string
+	AgentID  string
+	ThreadID *string
+	Since    *time.Time
+}
+
+// Whether a lead wake may be minted for a swarm (ADR-0034): it is the agent's, working, was started from this thread, and
+// a sub-agent of it ended (done or failed) after `since` (the previous lead-wake mint; NULL for none).
+func (q *Queries) LeadWakeAllowed(ctx context.Context, arg LeadWakeAllowedParams) (bool, error) {
+	row := q.db.QueryRow(ctx, leadWakeAllowed,
+		arg.ID,
+		arg.AgentID,
+		arg.ThreadID,
+		arg.Since,
+	)
+	var allowed bool
+	err := row.Scan(&allowed)
+	return allowed, err
+}
+
 const listSwarms = `-- name: ListSwarms :many
 SELECT id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq, thread_id FROM swarms
 WHERE agent_id = $1::text AND state = ANY($2::text[]) AND seq < $3::bigint

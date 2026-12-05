@@ -1,6 +1,8 @@
 import type { ActionDefinition } from "@/core/actions/action";
 import { translate } from "@/core/i18n/translate";
+import type { SearchPreview } from "@/features/search";
 import { fuzzyScore } from "@/shared/lib/fuzzy";
+import { paths } from "@/shared/lib/paths";
 import type {
 	CommandCentreGroupViewModel,
 	CommandCentreItemViewModel,
@@ -17,6 +19,11 @@ export interface CommandCentreInput {
 	readonly recents: readonly string[];
 	readonly query: string;
 	readonly mac: boolean;
+	/** What the hub finds in messages for the query (the group after the local ones); none while nothing is typed. */
+	readonly messages?: {
+		readonly state: "loading" | "ready" | "failed";
+		readonly hits: readonly SearchPreview[];
+	};
 }
 
 /** Places shown without a search, and at most for one. */
@@ -35,7 +42,7 @@ const actionId = (action: ActionDefinition) => `action:${action.id}`;
  * items, then the global actions and a few places. With one: the actions and places that fuzzy-match, best first.
  */
 export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreGroupViewModel[] {
-	const { actions, sequenceOf, places, recents, query, mac } = input;
+	const { actions, sequenceOf, places, recents, query, mac, messages } = input;
 	const actionItem = (action: ActionDefinition): CommandCentreItemViewModel => ({
 		id: actionId(action),
 		label: translate(action.label),
@@ -55,7 +62,7 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 		keys: [],
 	});
 	const group = (
-		kind: "suggested" | "recent" | "actions" | "places",
+		kind: "suggested" | "recent" | "actions" | "places" | "messages",
 		items: readonly CommandCentreItemViewModel[],
 	): CommandCentreGroupViewModel[] =>
 		items.length === 0
@@ -63,6 +70,33 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 			: [{ value: kind, label: translate(`commandCentre.group.${kind}`), items }];
 
 	if (query.trim() !== "") {
+		// Local matches are instant and come first; the hub's answer follows, and "search messages" is always there.
+		const messageItems = (): CommandCentreItemViewModel[] => {
+			const state = messages?.state ?? "loading";
+			const hits = messages?.hits ?? [];
+			const searchHint = {
+				loading: translate("commandCentre.messages.loading"),
+				failed: translate("commandCentre.messages.failed"),
+				ready:
+					hits.length === 0
+						? translate("commandCentre.messages.none")
+						: translate("commandCentre.messages.more"),
+			}[state];
+			return [
+				{
+					id: `search:${paths.searchFor(query.trim())}`,
+					label: translate("commandCentre.messages.search", { query: query.trim() }),
+					hint: searchHint,
+					keys: [],
+				},
+				...hits.map((hit) => ({
+					id: `result:${hit.path}`,
+					label: hit.title,
+					hint: hit.hint,
+					keys: [],
+				})),
+			];
+		};
 		const found = <T>(
 			list: readonly T[],
 			toItem: (value: T) => CommandCentreItemViewModel,
@@ -94,7 +128,8 @@ export function toCommandCentreGroups(input: CommandCentreInput): CommandCentreG
 					kind,
 					scored.map((entry) => entry.item),
 				),
-			);
+			)
+			.concat(messages ? group("messages", messageItems()) : []);
 	}
 
 	const items = new Map<string, CommandCentreItemViewModel>([

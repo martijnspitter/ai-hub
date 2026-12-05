@@ -289,7 +289,7 @@ func (s *Service) Authenticate(ctx context.Context, token, harness, label, repo 
 		if !ok || a.Credential != auth.CredentialAgent {
 			return auth.Actor{}, fmt.Errorf("token %s has an invalid session scope %q", t.ID, *t.Scope)
 		}
-		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerID: deref(t.TriggerActorID), SessionID: deref(t.SessionID), Mode: deref(t.Mode)}
+		a.Session = &auth.Session{Scope: scope, ThreadID: deref(t.ThreadID), TriggerIDs: triggerActors(t), SessionID: deref(t.SessionID), Mode: deref(t.Mode)}
 	}
 	return a, nil
 }
