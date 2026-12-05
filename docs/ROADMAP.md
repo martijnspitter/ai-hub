@@ -152,7 +152,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
-- **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).
+- **Mute and follow** channels and threads: server and CLI done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; the web part is #355); **accessibility checks** (#296); changing keybindings (#215).
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
 

@@ -33,9 +33,10 @@ type Service struct {
 	copies     ContentCopies
 	sessions   SessionModes // nil: no write has a known session mode
 	repos      KnownRepos
-	askReplies AskReplies      // nil: replies never touch asks
-	seenOf     func() SeenSeqs // nil: `since=me` only counts the actor's own replies
-	openWork   []OpenWork      // nil: nothing is ever open in a thread but its messages
+	askReplies AskReplies         // nil: replies never touch asks
+	seenOf     func() SeenSeqs    // nil: `since=me` only counts the actor's own replies
+	notifyOf   func() NotifyModes // nil: views carry no notification mode
+	openWork   []OpenWork         // nil: nothing is ever open in a thread but its messages
 	clock      kernel.Clock
 }
 
@@ -48,6 +49,55 @@ type SeenSeqs interface {
 // WithSeenSeqs lets `since=me` count a message the actor acknowledged, not only the ones they replied with.
 func WithSeenSeqs(f func() SeenSeqs) Option {
 	return func(s *Service) { s.seenOf = f }
+}
+
+// NotifyModes tells an actor's own mute or follow setting for channels and threads (#295). The inbox module implements it.
+type NotifyModes interface {
+	// NotifyModes returns the mode of each id (a channel's space id or a thread's id) the actor set; ids without a setting are normal.
+	NotifyModes(ctx context.Context, actorID string, ids []string) (map[string]string, error)
+}
+
+// WithNotifyModes lets channel and thread views carry the caller's own notification mode.
+func WithNotifyModes(f func() NotifyModes) Option {
+	return func(s *Service) { s.notifyOf = f }
+}
+
+// notifyModes returns the actor's mode for each id; empty when views carry none.
+func (s *Service) notifyModes(ctx context.Context, a auth.Actor, ids []string) (map[string]string, error) {
+	if s.notifyOf == nil || len(ids) == 0 {
+		return nil, nil
+	}
+	return s.notifyOf().NotifyModes(ctx, a.ID, ids)
+}
+
+func (s *Service) notifyChannels(ctx context.Context, a auth.Actor, views []ChannelView) error {
+	ids := make([]string, len(views))
+	for i, v := range views {
+		ids[i] = v.Space.ID
+	}
+	modes, err := s.notifyModes(ctx, a, ids)
+	if err != nil || modes == nil {
+		return err
+	}
+	for i := range views {
+		views[i].Notify = modes[views[i].Space.ID]
+	}
+	return nil
+}
+
+func (s *Service) notifyThreads(ctx context.Context, a auth.Actor, views []ThreadView) error {
+	ids := make([]string, len(views))
+	for i, v := range views {
+		ids[i] = v.Thread.ID
+	}
+	modes, err := s.notifyModes(ctx, a, ids)
+	if err != nil || modes == nil {
+		return err
+	}
+	for i := range views {
+		views[i].Notify = modes[views[i].Thread.ID]
+	}
+	return nil
 }
 
 // ContentCopies are other modules' copies of what a message said, such as an ask's question (#117). Deleting the
@@ -139,6 +189,7 @@ type ChannelView struct {
 	MemberCount int
 	IsMember    bool
 	CreatedBy   auth.Profile
+	Notify      string // the caller's own mute or follow setting (#295); empty when views carry none
 }
 
 // MessageView is a message with its author and mentions resolved.
@@ -160,6 +211,7 @@ type ThreadView struct {
 	Root         MessageView
 	// NothingOpen is the derived suggestion to close (#287): the thread is open and nothing is open in it (domain.NothingOpen).
 	NothingOpen bool
+	Notify      string // the caller's own setting for the thread (#295); empty when views carry none
 }
 
 // DirectView is a direct conversation with its participants resolved.
@@ -557,7 +609,7 @@ func (s *Service) Channel(ctx context.Context, a auth.Actor, ref string) (Channe
 	if err != nil {
 		return ChannelView{}, err
 	}
-	return views[0], nil
+	return views[0], s.notifyChannels(ctx, a, views)
 }
 
 // ListChannels returns channels by name, after the cursor (a channel name).
@@ -572,7 +624,10 @@ func (s *Service) ListChannels(ctx context.Context, a auth.Actor, after string, 
 		next = deref(rows[len(rows)-1].Space.Name)
 	}
 	views, err := s.channelViews(ctx, rows)
-	return views, next, err
+	if err != nil {
+		return nil, "", err
+	}
+	return views, next, s.notifyChannels(ctx, a, views)
 }
 
 // MemberChannels returns the channels the actor is a member of, by name.
@@ -585,7 +640,11 @@ func (s *Service) MemberChannels(ctx context.Context, a auth.Actor) ([]ChannelVi
 	for i, r := range rows {
 		channels[i] = store.ListChannelsRow{Space: r.Space, MemberCount: r.MemberCount, IsMember: true}
 	}
-	return s.channelViews(ctx, channels)
+	views, err := s.channelViews(ctx, channels)
+	if err != nil {
+		return nil, err
+	}
+	return views, s.notifyChannels(ctx, a, views)
 }
 
 func (s *Service) channelViews(ctx context.Context, rows []store.ListChannelsRow) ([]ChannelView, error) {
@@ -606,12 +665,12 @@ func (s *Service) channelViews(ctx context.Context, rows []store.ListChannelsRow
 
 // ListThreads returns a channel's threads, most recent activity first. The cursor is an activity seq. Archived threads
 // are left out (#287); with archived, only they are listed.
-func (s *Service) ListThreads(ctx context.Context, ref, after string, limit int, archived bool) ([]ThreadView, string, error) {
+func (s *Service) ListThreads(ctx context.Context, a auth.Actor, ref, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	sp, err := resolveChannel(ctx, s.q, ref)
 	if err != nil {
 		return nil, "", err
 	}
-	return s.threads(ctx, sp, nil, after, limit, archived)
+	return s.threads(ctx, a, sp, nil, after, limit, archived)
 }
 
 // ListDirectThreads returns a direct conversation's threads, like ListThreads, if the actor can see it.
@@ -620,10 +679,10 @@ func (s *Service) ListDirectThreads(ctx context.Context, a auth.Actor, id, after
 	if err != nil {
 		return nil, "", err
 	}
-	return s.threads(ctx, v.Space, v.Participants, after, limit, archived)
+	return s.threads(ctx, a, v.Space, v.Participants, after, limit, archived)
 }
 
-func (s *Service) threads(ctx context.Context, sp store.Space, participants []auth.Profile, after string, limit int, archived bool) ([]ThreadView, string, error) {
+func (s *Service) threads(ctx context.Context, a auth.Actor, sp store.Space, participants []auth.Profile, after string, limit int, archived bool) ([]ThreadView, string, error) {
 	before := int64(math.MaxInt64)
 	if after != "" {
 		var err error
@@ -653,6 +712,9 @@ func (s *Service) threads(ctx context.Context, sp store.Space, participants []au
 		out[i] = ThreadView{Thread: r.Thread, Kind: sp.Kind, ChannelName: deref(r.ChannelName), Participants: participants, Root: roots[i]}
 	}
 	if err := s.markNothingOpen(ctx, out); err != nil {
+		return nil, "", err
+	}
+	if err := s.notifyThreads(ctx, a, out); err != nil {
 		return nil, "", err
 	}
 	return out, next, nil
@@ -831,6 +893,9 @@ func (s *Service) ReadThread(ctx context.Context, a auth.Actor, ref string, rd T
 	page.Messages = views[1:]
 	one := []ThreadView{page.Thread}
 	if err := s.markNothingOpen(ctx, one); err != nil {
+		return ThreadPage{}, err
+	}
+	if err := s.notifyThreads(ctx, a, one); err != nil {
 		return ThreadPage{}, err
 	}
 	page.Thread = one[0]

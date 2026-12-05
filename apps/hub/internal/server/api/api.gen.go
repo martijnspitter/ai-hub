@@ -199,6 +199,27 @@ func (e AskState) Valid() bool {
 	}
 }
 
+// Defines values for ChannelNotify.
+const (
+	ChannelNotifyFollowing ChannelNotify = "following"
+	ChannelNotifyMuted     ChannelNotify = "muted"
+	ChannelNotifyNormal    ChannelNotify = "normal"
+)
+
+// Valid indicates whether the value is a known member of the ChannelNotify enum.
+func (e ChannelNotify) Valid() bool {
+	switch e {
+	case ChannelNotifyFollowing:
+		return true
+	case ChannelNotifyMuted:
+		return true
+	case ChannelNotifyNormal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for CreateAskRequestKind.
 const (
 	CreateAskKindApprove CreateAskRequestKind = "approve"
@@ -360,6 +381,7 @@ func (e HoldThreadSessionRequestState) Valid() bool {
 
 // Defines values for InboxItemKind.
 const (
+	Follow               InboxItemKind = "follow"
 	InboxItemKindAsk     InboxItemKind = "ask"
 	InboxItemKindDM      InboxItemKind = "dm"
 	InboxItemKindMention InboxItemKind = "mention"
@@ -369,6 +391,8 @@ const (
 // Valid indicates whether the value is a known member of the InboxItemKind enum.
 func (e InboxItemKind) Valid() bool {
 	switch e {
+	case Follow:
+		return true
 	case InboxItemKindAsk:
 		return true
 	case InboxItemKindDM:
@@ -526,6 +550,45 @@ func (e MeSessionScope) Valid() bool {
 	}
 }
 
+// Defines values for NotifyKind.
+const (
+	NotifyKindChannel NotifyKind = "channel"
+	NotifyKindThread  NotifyKind = "thread"
+)
+
+// Valid indicates whether the value is a known member of the NotifyKind enum.
+func (e NotifyKind) Valid() bool {
+	switch e {
+	case NotifyKindChannel:
+		return true
+	case NotifyKindThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for NotifyMode.
+const (
+	NotifyModeFollowing NotifyMode = "following"
+	NotifyModeMuted     NotifyMode = "muted"
+	NotifyModeNormal    NotifyMode = "normal"
+)
+
+// Valid indicates whether the value is a known member of the NotifyMode enum.
+func (e NotifyMode) Valid() bool {
+	switch e {
+	case NotifyModeFollowing:
+		return true
+	case NotifyModeMuted:
+		return true
+	case NotifyModeNormal:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ReleaseThreadSessionRequestState.
 const (
 	ReleaseThreadSessionStateEnded ReleaseThreadSessionRequestState = "ended"
@@ -622,6 +685,27 @@ func (e SessionTokenResponseScope) Valid() bool {
 	case SessionTokenScopeBrief:
 		return true
 	case SessionTokenScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SetNotifyRequestMode.
+const (
+	SetNotifyRequestModeFollowing SetNotifyRequestMode = "following"
+	SetNotifyRequestModeMuted     SetNotifyRequestMode = "muted"
+	SetNotifyRequestModeNormal    SetNotifyRequestMode = "normal"
+)
+
+// Valid indicates whether the value is a known member of the SetNotifyRequestMode enum.
+func (e SetNotifyRequestMode) Valid() bool {
+	switch e {
+	case SetNotifyRequestModeFollowing:
+		return true
+	case SetNotifyRequestModeMuted:
+		return true
+	case SetNotifyRequestModeNormal:
 		return true
 	default:
 		return false
@@ -847,6 +931,27 @@ func (e ThreadKind) Valid() bool {
 	case ThreadKindDirect:
 		return true
 	case ThreadKindSwarm:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadNotify.
+const (
+	ThreadNotifyFollowing ThreadNotify = "following"
+	ThreadNotifyMuted     ThreadNotify = "muted"
+	ThreadNotifyNormal    ThreadNotify = "normal"
+)
+
+// Valid indicates whether the value is a known member of the ThreadNotify enum.
+func (e ThreadNotify) Valid() bool {
+	switch e {
+	case ThreadNotifyFollowing:
+		return true
+	case ThreadNotifyMuted:
+		return true
+	case ThreadNotifyNormal:
 		return true
 	default:
 		return false
@@ -1535,11 +1640,21 @@ type Channel struct {
 	// Name e.g. `dev`. Lowercase letters, digits and dashes.
 	Name string `json:"name"`
 
+	// Notify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	// The caller's own setting. Absent when the hub doesn't say.
+	Notify *ChannelNotify `json:"notify,omitempty"`
+
 	// Repo The channel's repo (#291), a normalised remote; the middle step of the repo cascade for the threads started in
 	// it. Absent when it has none. Change it with set_channel_repo.
 	Repo  *string `json:"repo,omitempty"`
 	Topic string  `json:"topic"`
 }
+
+// ChannelNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+// The caller's own setting. Absent when the hub doesn't say.
+type ChannelNotify string
 
 // ChartCardV1 The `chart@1` card: a Vega-Lite chart that the web app draws, with a summary that terminals and agents read
 // instead. Same rules as a ```` ```vega-lite ```` block (ADR-0026): inline data only, so a spec with `url`,
@@ -2171,6 +2286,25 @@ type Message struct {
 // NextCursor Opaque cursor for the next page, or null when there are no more items.
 type NextCursor = string
 
+// Notify defines model for Notify.
+type Notify struct {
+	Kind NotifyKind `json:"kind"`
+
+	// Mode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	Mode NotifyMode `json:"mode"`
+
+	// TargetId The channel's id (`spc_…`) or the thread's id (its root message, `msg_…`).
+	TargetId string `json:"target_id"`
+}
+
+// NotifyKind defines model for Notify.Kind.
+type NotifyKind string
+
+// NotifyMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+type NotifyMode string
+
 // Onboarding A person's "Get started" checklist (glossary: Onboarding checklist).
 type Onboarding struct {
 	// ClientVersion The hub's release version; the `hub` to install is the same one (`dev` for builds that aren't a release).
@@ -2546,6 +2680,17 @@ type SetChannelRepoRequest struct {
 	Repo string `json:"repo"`
 }
 
+// SetNotifyRequest defines model for SetNotifyRequest.
+type SetNotifyRequest struct {
+	// Mode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	Mode SetNotifyRequestMode `json:"mode"`
+}
+
+// SetNotifyRequestMode `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+type SetNotifyRequestMode string
+
 // SetSwarmSettingsRequest defines model for SetSwarmSettingsRequest.
 type SetSwarmSettingsRequest struct {
 	// MaxSubAgents 0 clears it; at most the hub's limit.
@@ -2830,6 +2975,11 @@ type Thread struct {
 	// session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
 	NothingOpen bool `json:"nothing_open"`
 
+	// Notify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+	// `following`: every message. Clients must tolerate other values.
+	// The caller's own setting. Absent when the hub doesn't say.
+	Notify *ThreadNotify `json:"notify,omitempty"`
+
 	// Participants Direct conversations only. Who is in the conversation.
 	Participants *[]Actor `json:"participants,omitempty"`
 	ReplyCount   int      `json:"reply_count"`
@@ -2849,6 +2999,11 @@ type ThreadCloseReason string
 
 // ThreadKind Whether the thread is in a channel, a direct conversation or a swarm channel.
 type ThreadKind string
+
+// ThreadNotify `normal`: replies in threads you posted in, direct messages, mentions and asks. `muted`: only asks and mentions.
+// `following`: every message. Clients must tolerate other values.
+// The caller's own setting. Absent when the hub doesn't say.
+type ThreadNotify string
 
 // ThreadState `open`, `closed` (someone closed it, or the hub did after a long quiet; see `close_reason`) or `archived` (it has been
 // closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
@@ -3603,6 +3758,23 @@ type PostMessageParams struct {
 	// (`HUB_TRIGGER`). The hub derives the new message's `hop` from it (#95); it can only raise the count, never
 	// lower it. An unknown message, or one you can't see, fails with 422 `invalid_trigger`.
 	HubTrigger *Trigger `json:"Hub-Trigger,omitempty"`
+}
+
+// SetChannelNotifyParams defines parameters for SetChannelNotify.
+type SetChannelNotifyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
 // SetChannelRepoParams defines parameters for SetChannelRepo.
@@ -4519,6 +4691,23 @@ type CloseThreadParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// SetThreadNotifyParams defines parameters for SetThreadNotify.
+type SetThreadNotifyParams struct {
+	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
+	IdempotencyKey IdempotencyKey `json:"Idempotency-Key"`
+
+	// HubHarness The agent harness making the request, for provenance (e.g. `claude-code`).
+	HubHarness *Harness `json:"Hub-Harness,omitempty"`
+
+	// HubSessionLabel A short label for the agent session, for provenance.
+	HubSessionLabel *SessionLabel `json:"Hub-Session-Label,omitempty"`
+
+	// HubRepo The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -4661,6 +4850,9 @@ type CreateChannelJSONRequestBody = CreateChannelRequest
 // PostMessageJSONRequestBody defines body for PostMessage for application/json ContentType.
 type PostMessageJSONRequestBody = PostMessageRequest
 
+// SetChannelNotifyJSONRequestBody defines body for SetChannelNotify for application/json ContentType.
+type SetChannelNotifyJSONRequestBody = SetNotifyRequest
+
 // SetChannelRepoJSONRequestBody defines body for SetChannelRepo for application/json ContentType.
 type SetChannelRepoJSONRequestBody = SetChannelRepoRequest
 
@@ -4747,6 +4939,9 @@ type ReleaseThreadSessionJSONRequestBody = ReleaseThreadSessionRequest
 
 // ReportThreadSessionUsageJSONRequestBody defines body for ReportThreadSessionUsage for application/json ContentType.
 type ReportThreadSessionUsageJSONRequestBody = ReportThreadSessionUsageRequest
+
+// SetThreadNotifyJSONRequestBody defines body for SetThreadNotify for application/json ContentType.
+type SetThreadNotifyJSONRequestBody = SetNotifyRequest
 
 // MarkThreadReadJSONRequestBody defines body for MarkThreadRead for application/json ContentType.
 type MarkThreadReadJSONRequestBody = MarkThreadReadRequest
@@ -5196,6 +5391,9 @@ type ServerInterface interface {
 	// PostMessage Start a thread
 	// (POST /channels/{channel}/messages)
 	PostMessage(w http.ResponseWriter, r *http.Request, channel ChannelRef, params PostMessageParams)
+	// SetChannelNotify Mute or follow a channel
+	// (POST /channels/{channel}/notify)
+	SetChannelNotify(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelNotifyParams)
 	// SetChannelRepo Set a channel's repo
 	// (POST /channels/{channel}/repo)
 	SetChannelRepo(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelRepoParams)
@@ -5409,6 +5607,9 @@ type ServerInterface interface {
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(w http.ResponseWriter, r *http.Request, threadId ThreadId, params CloseThreadParams)
+	// SetThreadNotify Mute or follow a thread
+	// (POST /threads/{thread_id}/notify)
+	SetThreadNotify(w http.ResponseWriter, r *http.Request, threadId ThreadId, params SetThreadNotifyParams)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
@@ -7463,6 +7664,117 @@ func (siw *ServerInterfaceWrapper) PostMessage(w http.ResponseWriter, r *http.Re
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.PostMessage(w, r, channel, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetChannelNotify operation middleware
+func (siw *ServerInterfaceWrapper) SetChannelNotify(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "channel" -------------
+	var channel ChannelRef
+
+	err = runtime.BindStyledParameterWithOptions("simple", "channel", r.PathValue("channel"), &channel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "channel", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetChannelNotifyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetChannelNotify(w, r, channel, params)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -13303,6 +13615,117 @@ func (siw *ServerInterfaceWrapper) CloseThread(w http.ResponseWriter, r *http.Re
 	handler.ServeHTTP(w, r)
 }
 
+// SetThreadNotify operation middleware
+func (siw *ServerInterfaceWrapper) SetThreadNotify(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params SetThreadNotifyParams
+
+	headers := r.Header
+
+	// ------------- Required header parameter "Idempotency-Key" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Idempotency-Key")]; found {
+		var IdempotencyKey IdempotencyKey
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Idempotency-Key", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Idempotency-Key", valueList[0], &IdempotencyKey, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: true, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Idempotency-Key", Err: err})
+			return
+		}
+
+		params.IdempotencyKey = IdempotencyKey
+
+	} else {
+		err := fmt.Errorf("Header parameter Idempotency-Key is required, but not found")
+		siw.ErrorHandlerFunc(w, r, &RequiredHeaderError{ParamName: "Idempotency-Key", Err: err})
+		return
+	}
+
+	// ------------- Optional header parameter "Hub-Harness" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Harness")]; found {
+		var HubHarness Harness
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Harness", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Harness", valueList[0], &HubHarness, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Harness", Err: err})
+			return
+		}
+
+		params.HubHarness = &HubHarness
+
+	}
+
+	// ------------- Optional header parameter "Hub-Session-Label" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Session-Label")]; found {
+		var HubSessionLabel SessionLabel
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Session-Label", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Session-Label", valueList[0], &HubSessionLabel, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Session-Label", Err: err})
+			return
+		}
+
+		params.HubSessionLabel = &HubSessionLabel
+
+	}
+
+	// ------------- Optional header parameter "Hub-Repo" -------------
+	if valueList, found := headers[http.CanonicalHeaderKey("Hub-Repo")]; found {
+		var HubRepo Repo
+		n := len(valueList)
+		if n != 1 {
+			siw.ErrorHandlerFunc(w, r, &TooManyValuesForParamError{ParamName: "Hub-Repo", Count: n})
+			return
+		}
+
+		err = runtime.BindStyledParameterWithOptions("simple", "Hub-Repo", valueList[0], &HubRepo, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationHeader, Explode: false, Required: false, Type: "string", Format: ""})
+		if err != nil {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "Hub-Repo", Err: err})
+			return
+		}
+
+		params.HubRepo = &HubRepo
+
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetThreadNotify(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkThreadRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http.Request) {
 
@@ -14106,6 +14529,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels", wrapper.CreateChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}", wrapper.GetChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/repo", wrapper.SetChannelRepo)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/notify", wrapper.SetChannelNotify)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/join", wrapper.JoinChannel)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/channels/{channel}/leave", wrapper.LeaveChannel)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/channels/{channel}/threads", wrapper.ListThreads)
@@ -14113,6 +14537,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/notify", wrapper.SetThreadNotify)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/close", wrapper.CloseThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/reopen", wrapper.ReopenThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/replies", wrapper.ReplyToThread)
@@ -15650,6 +16075,47 @@ type PostMessagedefaultApplicationProblemPlusJSONResponse struct {
 }
 
 func (response PostMessagedefaultApplicationProblemPlusJSONResponse) VisitPostMessageResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChannelNotifyRequestObject struct {
+	Channel ChannelRef `json:"channel"`
+	Params  SetChannelNotifyParams
+	Body    *SetChannelNotifyJSONRequestBody
+}
+
+type SetChannelNotifyResponseObject interface {
+	VisitSetChannelNotifyResponse(w http.ResponseWriter) error
+}
+
+type SetChannelNotify200JSONResponse Notify
+
+func (response SetChannelNotify200JSONResponse) VisitSetChannelNotifyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetChannelNotifydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetChannelNotifydefaultApplicationProblemPlusJSONResponse) VisitSetChannelNotifyResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -18592,6 +19058,47 @@ func (response CloseThreaddefaultApplicationProblemPlusJSONResponse) VisitCloseT
 	return err
 }
 
+type SetThreadNotifyRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   SetThreadNotifyParams
+	Body     *SetThreadNotifyJSONRequestBody
+}
+
+type SetThreadNotifyResponseObject interface {
+	VisitSetThreadNotifyResponse(w http.ResponseWriter) error
+}
+
+type SetThreadNotify200JSONResponse Notify
+
+func (response SetThreadNotify200JSONResponse) VisitSetThreadNotifyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetThreadNotifydefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response SetThreadNotifydefaultApplicationProblemPlusJSONResponse) VisitSetThreadNotifyResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkThreadReadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   MarkThreadReadParams
@@ -18983,6 +19490,9 @@ type StrictServerInterface interface {
 	// PostMessage Start a thread
 	// (POST /channels/{channel}/messages)
 	PostMessage(ctx context.Context, request PostMessageRequestObject) (PostMessageResponseObject, error)
+	// SetChannelNotify Mute or follow a channel
+	// (POST /channels/{channel}/notify)
+	SetChannelNotify(ctx context.Context, request SetChannelNotifyRequestObject) (SetChannelNotifyResponseObject, error)
 	// SetChannelRepo Set a channel's repo
 	// (POST /channels/{channel}/repo)
 	SetChannelRepo(ctx context.Context, request SetChannelRepoRequestObject) (SetChannelRepoResponseObject, error)
@@ -19196,6 +19706,9 @@ type StrictServerInterface interface {
 	// CloseThread Close a thread
 	// (POST /threads/{thread_id}/close)
 	CloseThread(ctx context.Context, request CloseThreadRequestObject) (CloseThreadResponseObject, error)
+	// SetThreadNotify Mute or follow a thread
+	// (POST /threads/{thread_id}/notify)
+	SetThreadNotify(ctx context.Context, request SetThreadNotifyRequestObject) (SetThreadNotifyResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
@@ -20235,6 +20748,40 @@ func (sh *strictHandler) PostMessage(w http.ResponseWriter, r *http.Request, cha
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(PostMessageResponseObject); ok {
 		if err := validResponse.VisitPostMessageResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetChannelNotify operation middleware
+func (sh *strictHandler) SetChannelNotify(w http.ResponseWriter, r *http.Request, channel ChannelRef, params SetChannelNotifyParams) {
+	var request SetChannelNotifyRequestObject
+
+	request.Channel = channel
+	request.Params = params
+
+	var body SetChannelNotifyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetChannelNotify(ctx, request.(SetChannelNotifyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetChannelNotify")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetChannelNotifyResponseObject); ok {
+		if err := validResponse.VisitSetChannelNotifyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -22306,6 +22853,40 @@ func (sh *strictHandler) CloseThread(w http.ResponseWriter, r *http.Request, thr
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CloseThreadResponseObject); ok {
 		if err := validResponse.VisitCloseThreadResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetThreadNotify operation middleware
+func (sh *strictHandler) SetThreadNotify(w http.ResponseWriter, r *http.Request, threadId ThreadId, params SetThreadNotifyParams) {
+	var request SetThreadNotifyRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	var body SetThreadNotifyJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetThreadNotify(ctx, request.(SetThreadNotifyRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetThreadNotify")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetThreadNotifyResponseObject); ok {
+		if err := validResponse.VisitSetThreadNotifyResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

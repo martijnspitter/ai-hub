@@ -246,6 +246,7 @@ func TestMarkThreadRead(t *testing.T) {
 		open("inb_a", KindMention, "msg_t", bob, 10, StatePending),
 		open("inb_b", KindDM, "msg_t", bob, 11, StateDelivered),
 		open("inb_c", KindReply, "msg_t", bob, 12, StateAcked),
+		open("inb_follow", KindFollow, "msg_t", bob, 11, StatePending),      // reading what you follow is seeing it (#295)
 		open("inb_ask", KindAsk, "msg_t", bob, 10, StatePending),            // an ask needs an answer
 		open("inb_other", KindMention, "msg_other", bob, 10, StatePending),  // another thread
 		open("inb_late", KindReply, "msg_t", bob, 13, StatePending),         // arrived after what was read
@@ -254,7 +255,7 @@ func TestMarkThreadRead(t *testing.T) {
 		open("inb_dismissed", KindMention, "msg_t", bob, 10, StateDismissed),
 	}
 	got := MarkThreadRead(items, bob, "msg_t", 12)
-	want := []kernel.Event{doneOf("inb_a", bob), doneOf("inb_b", bob), doneOf("inb_c", bob)}
+	want := []kernel.Event{doneOf("inb_a", bob), doneOf("inb_b", bob), doneOf("inb_c", bob), doneOf("inb_follow", bob)}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v, want %+v", got, want)
 	}
