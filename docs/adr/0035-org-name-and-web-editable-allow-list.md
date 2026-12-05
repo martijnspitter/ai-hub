@@ -59,7 +59,7 @@ Each slice is usable end to end (ADR-0022). Spec first (ADR-0016): `operationId`
 - Two sources of truth need a visible `source`; "env wins" can surprise an admin who edits the DB list while env is set, hence the 409 and the read-only state instead of a silent ignore.
 - The allow-list is now data in the event log (emails, not secrets). Admin-only audit, no redaction needed.
 - No master key, no encrypted store and no Google credentials move in this ADR; S4 owns those.
-- ADR-0011 stays as written; its status gains "Amended by ADR-0035" and its README row is updated.
+- ADR-0011 stays as written; its status line points here (as other amended ADRs do).
 
 ## Decisions the owner is asked to make
 1. Accept the DB + env split with **env wins per setting** (not merge, not DB wins)? (decision 3)
