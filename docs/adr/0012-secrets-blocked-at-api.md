@@ -1,6 +1,6 @@
 # ADR-0012: Secrets are blocked at the API
 
-- **Status:** Accepted
+- **Status:** Accepted (amendment proposed: [ADR-0037](0037-setup-wizard-setup-code-and-stored-sign-in-config.md))
 - **Date:** 2026-12-01
 - **Design ids:** D16
 

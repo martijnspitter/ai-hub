@@ -40,3 +40,4 @@ Canonical decisions for AI Hub. Process: [ADR-0001](0001-record-architecture-dec
 | [0033](0033-design-system-foundations.md) | Design system foundations: Linear-like, Base UI, generated themes, keyboard first (amends 0018) | — |
 | [0034](0034-session-tokens.md) | Session tokens: one token per session, scoped by who triggered the turn, plus scope asks (amends 0030 and 0006); amended: a `thread` session reads what its trigger can see | — |
 | [0035](0035-org-name-and-web-editable-allow-list.md) | Org name and a web-editable allow-list, env wins when set (amends 0011; accepted, #261) | — |
+| [0037](0037-setup-wizard-setup-code-and-stored-sign-in-config.md) | The /setup wizard, the setup code and stored sign-in configuration (amends 0011 and 0012; proposed, #263) | — |

@@ -1,6 +1,6 @@
 # ADR-0011: Authentication: Google login behind a provider interface, plus dev mode
 
-- **Status:** Accepted (amended by [ADR-0035](0035-org-name-and-web-editable-allow-list.md))
+- **Status:** Accepted (amended by [ADR-0035](0035-org-name-and-web-editable-allow-list.md); amendment proposed: [ADR-0037](0037-setup-wizard-setup-code-and-stored-sign-in-config.md))
 - **Date:** 2026-12-01
 - **Design ids:** D13, D21
 
