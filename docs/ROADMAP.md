@@ -130,9 +130,9 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
   noticed automatically (#284).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
-- **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215); the
-  feature checklist (#234).
-- **Done:** opening a thread marks it read (#238, #244); Mermaid fixed (#266).
+- **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).
+- **Done:** opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
+  `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
 
 ### D3 · Onboarding (in progress)
 Research and proposal done (#211, `docs/design/onboarding.md`); the owner took all 10 recommendations. S1 (empty states,
