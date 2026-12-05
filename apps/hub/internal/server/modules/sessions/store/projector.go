@@ -36,7 +36,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.SetHeld(ctx, SetHeldParams{ID: ev.SessionID, Holder: &ev.Holder, HeldUntil: &ev.HeldUntil, State: ev.State, Note: optional(ev.Note), UpdatedAt: e.OccurredAt})
+		return q.SetHeld(ctx, SetHeldParams{ID: ev.SessionID, Holder: &ev.Holder, HeldUntil: &ev.HeldUntil, State: ev.State, Note: optional(ev.Note), UpdatedAt: e.OccurredAt, HoldSeq: e.Seq})
 	case domain.TypeSessionReleased:
 		var ev domain.SessionReleased
 		if err := e.Decode(&ev); err != nil {

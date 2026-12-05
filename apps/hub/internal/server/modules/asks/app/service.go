@@ -76,7 +76,11 @@ type Deps struct {
 	// work for someone else needs a connected isolated runner.
 	ThreadOf  ThreadOf
 	Isolation Isolation
-	Clock     kernel.Clock
+	// Holds and ScopeTargets are for scope asks (ADR-0034, #277): which hold of a session is current, and what a scope
+	// ask names (a thread both the agent and its owner can see, a channel).
+	Holds        Holds
+	ScopeTargets ScopeTargets
+	Clock        kernel.Clock
 }
 
 // Service is the asks module's application service.
@@ -275,6 +279,16 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 		return AskView{}, err
 	}
 	now := s.Clock.Now()
+	// A scope request's card (#277): whether the turn it was made in is over, read before the command (no pool reads
+	// while it holds the append lock).
+	turnOver := false
+	if sr, err := s.q.ScopeRequestOfAsk(ctx, askID); err == nil {
+		if turnOver, err = s.turnOver(ctx, sr); err != nil {
+			return AskView{}, err
+		}
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return AskView{}, err
+	}
 	replyID, noticeID := kernel.NewID("msg"), kernel.NewID("msg")
 	_, err = eventstore.Execute(ctx, s.events, a.Command("answer_ask", idemKey, eventstore.HashRequest(askID, answer)),
 		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
@@ -303,6 +317,20 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				}
 				events = append(events, decided...)
 			}
+			// A scope request's approval card (#277): the answer decides it. Nothing is posted in the conversation, so
+			// the owner's answer doesn't wake the agent.
+			scopeReq, err := store.New(tx).LockScopeRequestOfAsk(ctx, row.ID)
+			isScope := err == nil
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return eventstore.Decision[string]{}, err
+			}
+			if isScope {
+				decided, err := domain.DecideScope(toScope(scopeReq), a.ID, answered.Answer, kernel.NewID("sgr"), turnOver, now)
+				if err != nil {
+					return eventstore.Decision[string]{}, err
+				}
+				events = append(events, scopeEvent(scopeReq.ID, scopeReq.AgentID, decided))
+			}
 			if row.Kind == domain.KindWake {
 				// Approve for this thread (#156): the sender's follow-ups in the thread wake the agent without an ask.
 				if grant, ok := domain.GrantThread(answered, wakeContextOfRow(row), kernel.NewID("wgr"), a.UserID, now); ok {
@@ -319,7 +347,7 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 				return eventstore.Decision[string]{}, err
 			}
 			events = append(events, updated...)
-			if row.Kind != domain.KindWake && !isHandoff {
+			if row.Kind != domain.KindWake && !isHandoff && !isScope {
 				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID, answerBody(row.Kind, answered.Answer), nil, nil)
 				if err != nil {
 					return eventstore.Decision[string]{}, err
@@ -587,7 +615,9 @@ func (s *Service) ExpireDue(ctx context.Context) (int, error) {
 			expired++
 		}
 	}
-	return expired, nil
+	// Scope requests whose turn is over, or whose grant ended (#277).
+	ended, err := s.expireScopes(ctx)
+	return expired + ended, err
 }
 
 // RunExpiry expires due asks every interval until ctx is cancelled.

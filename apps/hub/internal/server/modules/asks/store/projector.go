@@ -139,6 +139,44 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		return q.SetHandoffFinished(ctx, SetHandoffFinishedParams{
 			ID: ev.HandoffID, State: ev.Outcome, PrUrl: ev.PRURL, Summary: ev.Summary, UpdatedAt: e.OccurredAt,
 		})
+	case domain.TypeScopeRequested:
+		var ev domain.ScopeRequested
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.InsertScopeRequest(ctx, InsertScopeRequestParams{
+			ID: ev.RequestID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, SessionID: ev.SessionID, RunnerID: ev.RunnerID,
+			ThreadID: ev.ThreadID, HoldSeq: ev.HoldSeq, Kind: ev.Kind, Target: ev.Target, Duration: ev.Duration,
+			TriggerActorIds: nonNil(ev.TriggerActorIDs), AskID: ev.AskID, At: e.OccurredAt, Seq: e.Seq,
+		})
+	case domain.TypeScopeGranted:
+		var ev domain.ScopeGrantedEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		if err := q.InsertScopeGrant(ctx, InsertScopeGrantParams{
+			ID: ev.GrantID, RequestID: ev.RequestID, AgentID: ev.AgentID, OwnerID: ev.OwnerID, SessionID: ev.SessionID,
+			RunnerID: ev.RunnerID, ThreadID: ev.ThreadID, HoldSeq: ev.HoldSeq, Kind: ev.Kind, Target: ev.Target, Duration: ev.Duration,
+			CreatedAt: e.OccurredAt, ExpiresAt: ev.ExpiresAt, Seq: e.Seq,
+		}); err != nil {
+			return err
+		}
+		return q.SetScopeRequestState(ctx, SetScopeRequestStateParams{ID: ev.RequestID, State: domain.ScopeGranted, GrantedDuration: ev.Duration, UpdatedAt: e.OccurredAt})
+	case domain.TypeScopeDenied:
+		var ev domain.ScopeDeniedEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetScopeRequestState(ctx, SetScopeRequestStateParams{ID: ev.RequestID, State: domain.ScopeDenied, UpdatedAt: e.OccurredAt})
+	case domain.TypeScopeExpired:
+		var ev domain.ScopeExpiredEvent
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		if err := q.RevokeScopeGrantOfRequest(ctx, RevokeScopeGrantOfRequestParams{RequestID: ev.RequestID, RevokedAt: &e.OccurredAt}); err != nil {
+			return err
+		}
+		return q.SetScopeRequestStateKeepingGrant(ctx, SetScopeRequestStateKeepingGrantParams{ID: ev.RequestID, State: domain.ScopeExpired, UpdatedAt: e.OccurredAt})
 	case domain.TypePolicyChanged:
 		var ev domain.PolicyChanged
 		if err := e.Decode(&ev); err != nil {
@@ -168,7 +206,9 @@ func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
 		DELETE FROM wake_requests;
 		DELETE FROM agent_policies;
 		DELETE FROM wake_grants;
-		DELETE FROM handoffs`)
+		DELETE FROM handoffs;
+		DELETE FROM scope_requests;
+		DELETE FROM scope_grants`)
 	return err
 }
 

@@ -5,6 +5,8 @@ import (
 	"errors"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/api"
+	asksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/app"
+	asksdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	messagingdomain "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/domain"
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
@@ -78,14 +80,27 @@ var sessionTargets = map[string]sessionTarget{
 	"CompleteTask": {}, "FailTask": {}, "CancelTask": {},
 	"ListMemory": {}, "AddMemoryEntry": {}, "EditMemoryEntry": {}, "DeleteMemoryEntry": {},
 	"ListAsks": {}, "GetAsk": {},
+	// Scope asks: the session's own, answered by its owner with a person token (never a session's).
+	"RequestScope": {}, "GetScopeRequest": {}, "ListScopeRequests": {},
 	"GetMe": {}, "GetAgent": {}, "ListAgents": {}, "GetAgentProfile": {}, "GetAgentPresence": {},
 }
 
-// sessionGuard enforces the scope of session tokens. It reads the hub's own records through messaging and swarms.
+// sessionGuard enforces the scope of session tokens. It reads the hub's own records through messaging, swarms and, for
+// what the owner approved by a scope ask (ADR-0034), asks.
 type sessionGuard struct {
 	messaging *messagingapp.Service
 	swarms    *swarmsapp.Service
+	scopes    *asksapp.Service
 }
+
+// Scope asks widen exactly two things, each by a live grant that names the very thread or channel, looked up from the
+// hub's records on every request that misses the token's scope (a token carries no grant):
+//   - read_thread: GetThread and GetMessage of that thread (accessRead misses), and Search finds it too, so reading
+//     and search widen together;
+//   - post_in_channel: PostMessage to that channel, and ReplyToThread in a thread of it.
+//
+// Nothing else is ever widened: editing, deleting, marking read, asks, administration stay with the token's scope.
+var grantableReads = map[string]bool{"GetThread": true, "GetMessage": true}
 
 // enforce decides whether the session token behind a may call the operation with this request, and returns the
 // context to run it in: the actor carries the threads the token reaches, for the services that filter by them.
@@ -96,6 +111,9 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 		return ctx, auth.ErrTokenScope(s, "call this operation: session tokens can't use it")
 	}
 	if s.Scope.Rank() < scope.Rank() {
+		if operation == "PostMessage" {
+			return g.postInChannel(ctx, a, req.(api.PostMessageRequestObject).Channel)
+		}
 		return ctx, auth.ErrTokenScope(s, "call this operation: it needs a wider scope than "+string(s.Scope))
 	}
 	if s.Scope == auth.ScopeAgent { // the owner's own turn: no thread filter
@@ -107,6 +125,11 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 	}
 	scoped := *s
 	scoped.Threads = threads
+	if operation == "Search" { // search finds what the session may read, owner-approved threads included
+		if scoped.ReadGrants, err = g.scopes.GrantedThreads(ctx, a); err != nil {
+			return ctx, err
+		}
+	}
 	a.Session = &scoped
 	ctx = auth.WithActor(ctx, a)
 
@@ -129,7 +152,7 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 			return ctx, err
 		}
 		if !ok {
-			return ctx, auth.ErrTokenScope(s, "read that thread or conversation")
+			return g.readGrant(ctx, a, operation, ref)
 		}
 	case accessWrite:
 		thread, err := g.messaging.ThreadOf(ctx, ref)
@@ -140,8 +163,70 @@ func (g *sessionGuard) enforce(ctx context.Context, a auth.Actor, operation stri
 			return ctx, err
 		}
 		if !scoped.InThreads(thread) {
+			if operation == "ReplyToThread" {
+				return g.replyGrant(ctx, a, ref)
+			}
 			return ctx, auth.ErrTokenScope(s, "write in that thread")
 		}
+	}
+	return ctx, nil
+}
+
+// readGrant is what a read of a thread outside the token's reach comes to: allowed when a live read_thread grant names
+// that very thread, refused (with the command to ask for it) otherwise.
+func (g *sessionGuard) readGrant(ctx context.Context, a auth.Actor, operation, ref string) (context.Context, error) {
+	s := a.Session
+	if !grantableReads[operation] {
+		return ctx, auth.ErrTokenScope(s, "read that thread or conversation")
+	}
+	thread, err := g.messaging.ThreadOf(ctx, ref)
+	if err != nil {
+		return ctx, auth.ErrTokenScope(s, "read that thread or conversation")
+	}
+	ok, err := g.scopes.ScopeAllows(ctx, a, asksdomain.ScopeReadThread, thread)
+	if err != nil {
+		return ctx, err
+	}
+	if !ok {
+		return ctx, auth.ErrTokenScopeAsk(s, "read that thread or conversation", "hub scope ask --read-thread "+thread+` --reason "why you need it"`)
+	}
+	return ctx, nil
+}
+
+// postInChannel decides PostMessage for a token whose scope is too narrow for it: only a live post_in_channel grant
+// for that channel lets it through.
+func (g *sessionGuard) postInChannel(ctx context.Context, a auth.Actor, channel string) (context.Context, error) {
+	s := a.Session
+	id, name, err := g.messaging.ChannelOf(ctx, channel)
+	if err != nil {
+		return ctx, auth.ErrTokenScope(s, "call this operation: it needs a wider scope than "+string(s.Scope))
+	}
+	ok, err := g.scopes.ScopeAllows(ctx, a, asksdomain.ScopePostInChannel, id)
+	if err != nil {
+		return ctx, err
+	}
+	if !ok {
+		return ctx, auth.ErrTokenScopeAsk(s, "post in that channel", "hub scope ask --post-channel "+name+` --reason "why you need to post there"`)
+	}
+	return ctx, nil
+}
+
+// replyGrant decides a reply outside the token's threads: allowed in a thread of a channel with a live post_in_channel grant.
+func (g *sessionGuard) replyGrant(ctx context.Context, a auth.Actor, ref string) (context.Context, error) {
+	s := a.Session
+	space, err := g.messaging.SpaceOf(ctx, ref)
+	if err != nil {
+		return ctx, auth.ErrTokenScope(s, "write in that thread")
+	}
+	ok, err := g.scopes.ScopeAllows(ctx, a, asksdomain.ScopePostInChannel, space)
+	if err != nil {
+		return ctx, err
+	}
+	if !ok {
+		if _, name, cerr := g.messaging.ChannelOf(ctx, space); cerr == nil {
+			return ctx, auth.ErrTokenScopeAsk(s, "write in that thread", "hub scope ask --post-channel "+name+` --reason "why you need to post there"`)
+		}
+		return ctx, auth.ErrTokenScope(s, "write in that thread")
 	}
 	return ctx, nil
 }
