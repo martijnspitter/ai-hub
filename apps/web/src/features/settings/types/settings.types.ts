@@ -5,6 +5,7 @@ export const settingsSectionIds = [
 	"notifications",
 	"agent",
 	"about",
+	"audit",
 ] as const;
 export type SettingsSectionId = (typeof settingsSectionIds)[number];
 

@@ -12,6 +12,7 @@ import { type SidebarRootState, sidebarReducer } from "@/core/store/sidebar.slic
 import { type SyncRootState, syncReducer } from "@/core/store/sync.slice";
 import { type ActivityRootState, activityReducer } from "@/features/activity";
 import { type AgentRootState, agentReducer } from "@/features/agent";
+import { type AuditRootState, auditReducer } from "@/features/audit";
 import {
 	type ChannelsRootState,
 	channelsReducer,
@@ -91,6 +92,7 @@ export type RootState = SyncRootState &
 	ActivityRootState &
 	OnboardingRootState &
 	UsageRootState &
+	AuditRootState &
 	WorkRootState &
 	ActionContextRootState &
 	SelectionRootState &
@@ -130,6 +132,7 @@ export function createAppStore() {
 			activity: activityReducer,
 			onboarding: onboardingReducer,
 			usage: usageReducer,
+			audit: auditReducer,
 			work: workReducer,
 			actionContext: actionContextReducer,
 			selection: selectionReducer,

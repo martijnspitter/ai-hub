@@ -51,6 +51,13 @@ export const settingsActions = [
 		keybinding: "g o",
 		command: () => OpenSettingsCommand({ section: "about" }),
 	}),
+	defineAction({
+		id: "settings.audit",
+		label: "actions.settings.audit",
+		where: "global",
+		keybinding: "g u",
+		command: () => OpenSettingsCommand({ section: "audit" }),
+	}),
 	// `returnTo` is published by the settings sidebar, so the key only exists while Settings is on screen.
 	defineAction({
 		id: "settings.back",
