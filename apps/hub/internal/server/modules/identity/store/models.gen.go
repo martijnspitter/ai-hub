@@ -42,6 +42,7 @@ type ApiToken struct {
 	SwarmID         *string
 	Harness         *string
 	Repo            *string
+	Label           *string
 }
 
 type DeviceLogin struct {

@@ -177,7 +177,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 			}
 		}
 		for attempt := 0; ; attempt++ {
-			tok, err = d.openSessionToken(ctx, c.session.Id, itemIDs, swarmID)
+			tok, err = d.openSessionToken(ctx, c.session.Id, itemIDs, swarmID, "thread "+threadID)
 			var refused *mintError
 			if err == nil || !errors.As(err, &refused) || refused.Code != codeScopeNarrower || attempt > 0 {
 				break

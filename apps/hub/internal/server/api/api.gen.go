@@ -1573,6 +1573,10 @@ type CreateSessionTokenRequest struct {
 	// handoff. Not for a sub-agent's session.
 	ItemIds *[]string `json:"item_ids,omitempty"`
 
+	// Label How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
+	// writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
+	Label *string `json:"label,omitempty"`
+
 	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
 	SessionId string `json:"session_id"`
 

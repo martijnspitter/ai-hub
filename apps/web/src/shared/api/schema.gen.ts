@@ -1957,7 +1957,7 @@ export interface paths {
          *     content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
          *     number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
          *     (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-         *     `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+         *     `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
          */
         post: operations["report_thread_session_usage"];
         delete?: never;
@@ -3725,6 +3725,11 @@ export interface components {
             item_ids?: string[];
             /** @description A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record. */
             swarm_id?: string;
+            /**
+             * @description How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
+             *     writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
+             */
+            label?: string;
         };
         SessionTokenResponse: {
             /** @description Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs. */

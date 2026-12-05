@@ -1571,6 +1571,10 @@ type CreateSessionTokenRequest struct {
 	// handoff. Not for a sub-agent's session.
 	ItemIds *[]string `json:"item_ids,omitempty"`
 
+	// Label How the runner names the session (`thread msg_…`, `sub-agent 2`): shown as `via.label` of what the token
+	// writes. Only the runner sets it, here; the `Hub-Session-Label` header of a session token is ignored.
+	Label *string `json:"label,omitempty"`
+
 	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
 	SessionId string `json:"session_id"`
 
@@ -6581,7 +6585,7 @@ type ClientInterface interface {
 	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-	// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 	//
 	// Takes any type of body and a specified content type.
 	//
@@ -6596,7 +6600,7 @@ type ClientInterface interface {
 	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-	// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 	//
 	// Takes a body of the `application/json` content type.
 	//
@@ -9784,7 +9788,7 @@ func (c *Client) StopThreadSession(ctx context.Context, sessionId ThreadSessionI
 // content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 // number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 // (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 //
 // Takes any type of body and a specified content type.
 //
@@ -9809,7 +9813,7 @@ func (c *Client) ReportThreadSessionUsageWithBody(ctx context.Context, sessionId
 // content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 // number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 // (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 //
 // Takes a body of the `application/json` content type.
 //
@@ -19617,7 +19621,7 @@ type ClientWithResponsesInterface interface {
 	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-	// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 	//
 	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -19632,7 +19636,7 @@ type ClientWithResponsesInterface interface {
 	// content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 	// number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 	// (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-	// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+	// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 	//
 	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 	//
@@ -27805,7 +27809,7 @@ func (c *ClientWithResponses) StopThreadSessionWithResponse(ctx context.Context,
 // content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 // number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 // (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 //
 // Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
 //
@@ -27826,7 +27830,7 @@ func (c *ClientWithResponses) ReportThreadSessionUsageWithBodyWithResponse(ctx c
 // content has nowhere to go; unknown fields are refused. A harness that reports nothing sends nothing: leave a
 // number out rather than sending a made-up zero. `swarm_id` says which of the agent's swarms the turn worked for
 // (a sub-agent's turn). The holder reports what it ran: another holder's unexpired hold refuses it (409
-// `thread_session_held`). Runner only (403 `runner_only`): the daemon reports with its runner's token, never a session's (ADR-0034).
+// `thread_session_held`). Agent tokens only (403 `thread_sessions_agents_only`); a session token never reaches it (no `x-session-scope`), the daemon reports with its own token.
 //
 // Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
 //

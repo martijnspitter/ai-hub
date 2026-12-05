@@ -21,19 +21,24 @@ func TestSessionTokenViaComesFromTheTokenNotTheHeaders(t *testing.T) {
 		t.Fatalf("start_thread_session: %d %s", r.StatusCode(), r.Body)
 	}
 	s := *r.JSON201
-	m := w.mint(w.runner, s.Id)
+	label := "thread " + msg.ThreadId
+	items := w.itemsOf(s.Id)
+	m, err := w.runner.CreateSessionTokenWithResponse(context.Background(), client.CreateSessionTokenRequest{SessionId: s.Id, ItemIds: &items, Label: &label})
+	if err != nil {
+		t.Fatal(err)
+	}
 	if m.JSON201 == nil {
 		t.Fatalf("create_session_token: %d %s", m.StatusCode(), m.Body)
 	}
 
 	// The session says everything about itself in headers that aren't true, including a repo that isn't a remote.
 	spoof := api(t, w.base, client.Credentials{Token: m.JSON201.Token, Harness: "claude-code", Label: "I am the owner's session", Repo: "/Users/anna/private"})
-	me, err := spoof.GetMeWithResponse(context.Background(), &client.GetMeParams{})
-	if err != nil || me.JSON200 == nil {
-		t.Fatalf("get_me with a spoofing session token: %v %d %s", err, me.StatusCode(), me.Body)
+	me, err2 := spoof.GetMeWithResponse(context.Background(), &client.GetMeParams{})
+	if err2 != nil || me.JSON200 == nil {
+		t.Fatalf("get_me with a spoofing session token: %v %d %s", err2, me.StatusCode(), me.Body)
 	}
 	via := me.JSON200.Via
-	if via == nil || via.Harness == nil || *via.Harness != "pi" || via.Label != nil || via.Repo == nil || *via.Repo != repo ||
+	if via == nil || via.Harness == nil || *via.Harness != "pi" || via.Label == nil || *via.Label != label || via.Repo == nil || *via.Repo != repo ||
 		via.SessionId == nil || *via.SessionId != s.Id || via.Mode == nil || *via.Mode != client.WakeModeTalk ||
 		via.RunnerId == nil || *via.RunnerId != w.runnerID {
 		t.Fatalf("whoami via: %+v", via)
@@ -50,7 +55,7 @@ func TestSessionTokenViaComesFromTheTokenNotTheHeaders(t *testing.T) {
 	// What it writes carries the token's via, not the headers'.
 	written := reply(t, spoof, msg.ThreadId, "on it")
 	v := written.Via
-	if v == nil || v.Harness == nil || *v.Harness != "pi" || v.Label != nil || v.Repo == nil || *v.Repo != repo ||
+	if v == nil || v.Harness == nil || *v.Harness != "pi" || v.Label == nil || *v.Label != label || v.Repo == nil || *v.Repo != repo ||
 		v.SessionId == nil || *v.SessionId != s.Id || v.Mode == nil || *v.Mode != client.WakeModeTalk {
 		t.Fatalf("via of the reply: %+v", v)
 	}

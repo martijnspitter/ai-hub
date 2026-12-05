@@ -200,7 +200,7 @@ func (h *Sessions) CreateSessionToken(ctx context.Context, req api.CreateSession
 	if err != nil {
 		return nil, err
 	}
-	mint := app.MintRequest{SessionID: req.Body.SessionId, SwarmID: deref(req.Body.SwarmId)}
+	mint := app.MintRequest{SessionID: req.Body.SessionId, SwarmID: deref(req.Body.SwarmId), Label: deref(req.Body.Label)}
 	if req.Body.ItemIds != nil {
 		mint.ItemIDs = *req.Body.ItemIds
 	}

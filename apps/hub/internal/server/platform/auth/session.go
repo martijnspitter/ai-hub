@@ -56,6 +56,7 @@ type Session struct {
 	Mode       string   // the session's mode, copied at mint (talk or work)
 	Harness    string   // the session's harness and repo, copied at mint: `via` comes from the token, never from headers
 	Repo       string
+	Label      string
 
 	// Threads are the threads the token may write in and whose inbox items it sees: its own thread, and for a
 	// `thread` token the brief threads of the swarms started from it. The scope check fills it in for each request,
@@ -111,6 +112,7 @@ type SessionTokenSpec struct {
 	Mode       string
 	Harness    string // the session's harness and repo, from the hub's record of it: `via` of everything the token writes
 	Repo       string
+	Label      string // what the runner named the session when it minted the token
 	ThreadID   string
 	TriggerIDs []string // thread tokens: every distinct actor that triggered the turn's items
 	SwarmID    string   // a lead wake's token: the swarm whose sub-agent ended
