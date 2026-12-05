@@ -14,15 +14,15 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 	await expect(page.getByRole("heading", { level: 1, name: "Work in progress" })).toBeVisible();
 	await page
 		.getByRole("navigation", { name: "Levels" })
-		.getByRole("link", { name: "Anna's agent" })
+		.getByRole("link", { name: "My agent" })
 		.click();
 	await expect(page).toHaveURL(/\/me$/);
-	await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
+	await expect(page.getByRole("heading", { level: 1, name: "My agent" })).toBeVisible();
 	await expect(
 		page.getByText("Say hello to your agent. It answers here, from your machine."),
 	).toBeVisible();
 	const levels = page.getByRole("navigation", { name: "Levels" });
-	await expect(levels.getByRole("link", { name: "Anna's agent" })).toHaveAttribute(
+	await expect(levels.getByRole("link", { name: "My agent" })).toHaveAttribute(
 		"aria-current",
 		"page",
 	);
@@ -30,8 +30,8 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 	await expect(levels.getByRole("link")).toHaveText([
 		"Inbox",
 		"Work in progress",
-		"Anna's agent",
 		"My agent",
+		"Sessions",
 	]);
 	await expect(page.getByRole("link", { name: /Teams|Overview/ })).toHaveCount(0);
 });
@@ -61,6 +61,11 @@ test("unknown paths show a way back", async ({ page }) => {
 	await expect(
 		page.getByRole("heading", { level: 1, name: "There's nothing here." }),
 	).toBeVisible();
-	await page.getByRole("link", { name: "Go to Me & my agent" }).click();
+	await page.getByRole("link", { name: "Go to My agent" }).click();
 	await expect(page).toHaveURL(/\/me$/);
+});
+
+test("the old /agent path leads to Sessions", async ({ page }) => {
+	await page.goto("/agent");
+	await expect(page).toHaveURL(/\/sessions$/);
 });

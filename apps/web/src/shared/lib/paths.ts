@@ -9,7 +9,7 @@ export const paths = {
 	inbox: "/inbox",
 	channels: "/channels",
 	direct: "/direct",
-	agent: "/agent",
+	sessions: "/sessions",
 	agentSettings: "/settings/agent",
 	settings: (section: string) => `/settings/${enc(section)}`,
 	getStarted: "/get-started",
