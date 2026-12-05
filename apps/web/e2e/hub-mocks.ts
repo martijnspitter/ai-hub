@@ -896,3 +896,37 @@ export function activityChanged(
 		...extra,
 	});
 }
+
+type SearchHit = components["schemas"]["SearchHit"];
+
+/**
+ * Answers `GET /v1/search` (search) with what `hits` says for the query, `{ problem }` as a failure; records the queries
+ * asked (`q`, and `after` of a further page).
+ */
+export async function mockSearch(
+	page: Page,
+	hits: (
+		query: string,
+		after: string | null,
+	) => { data: readonly SearchHit[]; nextCursor?: string } | { problem: Problem },
+) {
+	const asked: string[] = [];
+	await page.route(
+		(url) => url.pathname === "/v1/search",
+		(route) => {
+			const url = new URL(route.request().url());
+			const query = url.searchParams.get("q") ?? "";
+			asked.push(query);
+			const answer = hits(query, url.searchParams.get("after"));
+			if ("problem" in answer) {
+				return route.fulfill({
+					status: answer.problem.status,
+					contentType: "application/problem+json",
+					json: answer.problem,
+				});
+			}
+			return route.fulfill({ json: { data: answer.data, next_cursor: answer.nextCursor ?? null } });
+		},
+	);
+	return asked;
+}

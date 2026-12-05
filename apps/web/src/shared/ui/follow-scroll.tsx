@@ -12,6 +12,11 @@ export interface FollowScrollProps {
 	readonly tailKey: string;
 	/** Changes when the person adds something themselves: always scrolls to it, wherever they were. */
 	readonly ownKey: string;
+	/**
+	 * An element inside to open at instead of the end (`data-focus-id` is this value), e.g. the message a search found.
+	 * Missing (not loaded, deleted), it opens at the end as usual.
+	 */
+	readonly focusId?: string;
 	/** The label of the "new messages" button (already translated). */
 	readonly newLabel: string;
 	readonly className?: string;
@@ -28,6 +33,7 @@ export function FollowScroll({
 	resetKey,
 	tailKey,
 	ownKey,
+	focusId = "",
 	newLabel,
 	className,
 	children,
@@ -37,6 +43,7 @@ export function FollowScroll({
 	const stuck = useRef(true);
 	const opening = useRef(true);
 	const seen = useRef({ tail: tailKey, own: ownKey });
+	const focused = useRef("");
 	const [unseen, setUnseen] = useState(false);
 
 	const toBottom = () => {
@@ -48,8 +55,26 @@ export function FollowScroll({
 		setUnseen(false);
 	};
 
+	// Scrolls to the element to focus, if it is there; reading goes on from it, so it stops following the end.
+	const toFocus = (): boolean => {
+		const target =
+			focusId === ""
+				? null
+				: content.current?.querySelector(
+						`[data-focus-id="${focusId.replace(/["\\]/g, (char) => `\\${char}`)}"]`,
+					);
+		if (!target) {
+			return false;
+		}
+		target.scrollIntoView?.({ block: "center" });
+		stuck.current = false;
+		focused.current = focusId;
+		return true;
+	};
+
 	// biome-ignore lint/correctness/useExhaustiveDependencies: a new thread starts over
 	useLayoutEffect(() => {
+		focused.current = "";
 		opening.current = true;
 		stuck.current = true;
 		seen.current = { tail: "", own: ownKey };
@@ -63,7 +88,9 @@ export function FollowScroll({
 		if (opening.current) {
 			if (tailKey) {
 				opening.current = false;
-				toBottom();
+				if (!toFocus()) {
+					toBottom();
+				}
 			}
 			return;
 		}
@@ -77,6 +104,14 @@ export function FollowScroll({
 			}
 		}
 	}, [tailKey, ownKey]);
+
+	// Another message to focus in a thread that is already open (a second search result of the same thread).
+	// biome-ignore lint/correctness/useExhaustiveDependencies: reacts to the id, not to the helper
+	useLayoutEffect(() => {
+		if (focusId !== "" && focusId !== focused.current && !opening.current) {
+			toFocus();
+		}
+	}, [focusId]);
 
 	// Content that grows after it arrived (a code block, a card) keeps the bottom in view while you follow it.
 	useEffect(() => {

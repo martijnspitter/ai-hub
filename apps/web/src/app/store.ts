@@ -42,6 +42,7 @@ import {
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
 import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
 import { type ProfilesRootState, profilesReducer } from "@/features/profiles";
+import { type SearchRootState, searchReducer } from "@/features/search";
 import { type ServerInfoRootState, serverInfoReducer } from "@/features/server-info";
 import {
 	type DevLoginRootState,
@@ -83,6 +84,7 @@ export type RootState = SyncRootState &
 	ProfilesRootState &
 	SwarmsRootState &
 	HandoffsRootState &
+	SearchRootState &
 	TasksRootState &
 	ActivityRootState &
 	OnboardingRootState &
@@ -119,6 +121,7 @@ export function createAppStore() {
 			profiles: profilesReducer,
 			swarms: swarmsReducer,
 			handoffs: handoffsReducer,
+			search: searchReducer,
 			tasks: tasksReducer,
 			activity: activityReducer,
 			onboarding: onboardingReducer,

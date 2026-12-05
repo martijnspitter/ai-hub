@@ -70,13 +70,15 @@ behind keeps working.
   rule in the skill (#288);
 - cost visibility, daemon, hub and CLI: the daemon reports each turn's model, tokens and cost (pi's `--mode json` stream,
   Claude Code's JSON result) before it releases the session, `thread_session.usage_reported` projects into a usage read
-  model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297).
+  model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297);
+- search in the web app: `⌘K` lists local matches first, then a "Search messages for …" group from `search` (after a
+  pause in typing, cancelled by the next key); Enter opens `/search?q=` with `in:`/`from:`/`after:`/`before:`/`is:`/`has:`
+  as removable chips; a result opens its thread scrolled to the matching message (`?message=`) (#314).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#275–#277: the daemon switch, `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
-- **Search in the web app:** `⌘K` server results and `/search` (#314).
 - **Cost visibility in the web app** (#322), and a daily budget per agent if the owner wants one (decision pending, #297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).

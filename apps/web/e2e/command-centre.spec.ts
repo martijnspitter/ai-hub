@@ -56,7 +56,7 @@ const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre
 async function openPalette(page: Page) {
 	await page.keyboard.press("Control+k");
 	await expect(
-		palette(page).getByRole("combobox", { name: "Search actions and places" }),
+		palette(page).getByRole("combobox", { name: "Search actions, places and messages" }),
 	).toBeFocused();
 }
 
@@ -72,7 +72,11 @@ test("Ctrl+K opens the command centre; an action is found, run with enter, and r
 	await page.screenshot({ path: screenshotPath("213-command-centre.png") });
 
 	await page.keyboard.type("inbox");
-	await expect(palette(page).getByRole("option")).toHaveCount(1);
+	// The one action, then "Search messages for …" under it (the hub's messages come last).
+	await expect(palette(page).getByRole("option")).toHaveText([
+		/Go to the inbox/,
+		/Search messages for/,
+	]);
 	await page.keyboard.press("Enter");
 	await expect(page).toHaveURL(/\/inbox$/);
 	await expect(palette(page)).toBeHidden();
