@@ -2,11 +2,11 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { useNotifications } from "../use-cases/use-notifications.use-case";
 
-/** The opt-in for browser notifications; rendering it also shows them while they are on. */
+/** The opt-in for browser notifications (Settings → Notifications). */
 export function NotificationsToggleView() {
 	const { viewModel, handlers } = useNotifications();
 	if (viewModel.status === "unsupported") {
-		return null;
+		return <p className="text-ink-muted text-sm">{translate("notifications.unsupported")}</p>;
 	}
 	return (
 		<section aria-labelledby="notifications-title" className="flex flex-col gap-1 text-sm">

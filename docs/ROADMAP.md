@@ -126,12 +126,12 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
 - **Information architecture** decided (#231, `docs/design/05-information-architecture.md`), as amended by the owner:
   - "My agent" is your conversation with your agent, with **Sessions** nested under it (#281);
   - the sidebar holds direct conversations and channels, with no "All" pages (#282);
-  - **settings are their own place**, with their own sidebar (#283).
+  - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
 - **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
   noticed automatically (#284).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
 - **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).
-- **Done:** opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
+- **Done:** Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
 
 ### D3 · Onboarding (in progress)

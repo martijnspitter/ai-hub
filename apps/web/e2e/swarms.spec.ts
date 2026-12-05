@@ -164,7 +164,8 @@ test("the owner sets how the agent's swarms run", async ({ page }) => {
 
 	await page.goto("/agent");
 	await page.getByRole("link", { name: "Swarm settings" }).click();
-	await expect(page.getByRole("heading", { level: 1, name: "Swarm settings" })).toBeVisible();
+	await expect(page).toHaveURL(/\/settings\/agent$/);
+	await expect(page.getByRole("heading", { level: 1, name: "Agent" })).toBeVisible();
 
 	const save = page.getByRole("button", { name: "Save" });
 	await expect(save).toBeDisabled();

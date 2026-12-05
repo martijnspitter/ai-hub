@@ -13,6 +13,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	"inbox-item": "keyboard.where.inboxItem",
 	ask: "keyboard.where.ask",
 	"sub-agent": "keyboard.where.subAgent",
+	settings: "keyboard.where.settings",
 };
 
 export function hasWhereLabel(where: string): boolean {

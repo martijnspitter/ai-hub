@@ -32,12 +32,17 @@ link, with the values its command needs; it appears in the command centre only w
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |
 | `session.devSignIn` | Sign in with the dev login |  | `create_dev_session` |
 | `session.signOut` | Sign out |  | `delete_session` |
+| `settings.profile` | Go to profile settings | `g s` | `open_settings` |
+| `settings.open` | Open settings | `mod+,` | `open_settings` |
+| `settings.appearance` | Go to appearance settings | `g l` | `open_settings` |
+| `settings.notifications` | Go to notification settings | `g n` | `open_settings` |
+| `settings.agent` | Go to my agent's settings | `g e` | `open_settings` |
+| `settings.about` | Go to the hub's about page | `g o` | `open_settings` |
 | `code.copy` | Copy a code block |  | `copy_text` |
 | `nav.open` | Open a page |  | `navigate` |
 | `nav.work` | Go to work in progress | `g w` | `navigate` |
 | `nav.inbox` | Go to the inbox | `g i` | `navigate` |
 | `nav.agent` | Go to my agent | `g a` | `navigate` |
-| `nav.agentSettings` | Go to swarm settings | `g s` | `navigate` |
 | `nav.me` | Go to my agent's conversation | `g m` | `navigate` |
 | `nav.channels` | Go to the channels | `g c` | `navigate` |
 | `nav.newDirect` | Start a direct conversation | `g d` | `navigate` |
@@ -81,6 +86,12 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `inbox.open` | Open the thread of the selected inbox item | `o` | `navigate` |
 | `inbox.done` | Mark the selected inbox item done | `e` | `complete_inbox_item` |
+
+## In settings
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `settings.back` | Leave settings and go back to the app | `escape` | `navigate` |
 
 ## In a list
 

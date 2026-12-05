@@ -27,11 +27,17 @@ const reply = message("msg_reply", "msg_root", bob, "Fine.", "2026-12-01T10:30:0
 const pane = (page: Page) => page.getByRole("region", { name: "Thread" });
 
 async function openThread(page: Page, { notice = false } = {}) {
-	// An unreachable hub raises a toast while the composer is on screen.
-	await mockServerInfo(page, ...(notice ? (["unreachable"] as const) : []));
+	await mockServerInfo(page);
 	await mockSession(page);
 	await mockEventStream(page);
 	await mockThreadSessions(page, []);
+	if (notice) {
+		// An unreachable hub raises a toast while the composer is on screen.
+		await page.route(
+			(url) => url.pathname === "/v1/thread-sessions",
+			(route) => route.abort("connectionrefused"),
+		);
+	}
 	await mockChannels(page, [dev]);
 	await mockChannelThreads(page, dev, [thread(root, 1, reply.created_at)]);
 	await mockThread(page, thread(root, 1, reply.created_at), [root, reply]);
@@ -191,6 +197,8 @@ test("system theme follows prefers-contrast: more; a chosen theme wins", async (
 
 	await page.emulateMedia({ colorScheme: "light", contrast: "more" });
 	await expect.poll(canvas).not.toBe(normal);
+	await page.keyboard.press("g");
+	await page.keyboard.press("l");
 	// High contrast is the darkest canvas: pure black.
 	await expect.poll(canvas).toMatch(/^(rgb\(0, 0, 0\)|oklch\(0 0 262\)|color\(srgb 0 0 0\))/);
 
