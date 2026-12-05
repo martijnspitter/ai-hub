@@ -602,6 +602,19 @@ export interface paths {
          * Reply in a thread
          * @description Adds a reply to the thread (any message id in the thread works) and joins you to its channel.
          *     Like `post_message`, a reply may carry up to 5 typed cards (`cards`, ADR-0026).
+         *
+         *     **Replying to an ask (#271).** A person's reply in the thread of an ask for them responds to it, in the same write
+         *     (one message, never two):
+         *     - With `answers_ask_id` (the open `text` ask for you, asked in this thread) the reply **is the answer**: the ask
+         *       becomes `answered` with the reply's text as its answer and its inbox item becomes `done`. It fails, and posts nothing,
+         *       when the ask is not for you (403 `not_asked`), is closed (409 `ask_closed`), was asked in another thread (422
+         *       `ask_not_in_thread`), is not a `text` ask (422 `reply_cannot_answer`: choose an option with `answer_ask`; a wake ask is only ever
+         *       approved explicitly, ADR-0029) or the text is not a valid answer (4,000 characters at most).
+         *     - Without it, a reply in the thread of an open `choice` or `approve` ask for you marks **your inbox item of the newest such ask**
+         *       `done` (you responded). The ask itself stays open, because free text is not one of its options, and the asker
+         *       sees your reply. Wake asks are never touched.
+         *     - **Only the person the ask is for** (ADR-0027): with an agent token (a session token included) `answers_ask_id` is
+         *       refused with 403 `person_only`, and an agent's reply never answers or clears anything, not even its owner's ask.
          */
         post: operations["reply_to_thread"];
         delete?: never;
@@ -1031,7 +1044,7 @@ export interface paths {
          * @description Answers an open ask that is for you. Owner-only: an agent token gets 403 `person_only`, even for its owner's
          *     ask (ADR-0027), and someone the ask isn't for gets 403 `not_asked`. An answered, expired or cancelled ask
          *     fails with 409 `ask_closed`. Choice, approve and wake asks take one of their `options` (`approve-talk` is read as
-         *     `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread. A wake ask
+         *     `approve_talk`). The answer of a text, choice or approve ask is posted as your reply in its thread (a text ask is also answered by replying in its thread, one write: `reply_to_thread` with `answers_ask_id`). A wake ask
          *     answered `deny` is reported in the thread that would have woken the agent. A talk wake ask answered
          *     `approve_thread` (approve for this thread, #156) also makes a thread grant: the same sender's follow-ups in
          *     that thread wake your agent without a new ask for 24 hours, until you revoke it (revoke_wake_grant). The ask's `approval@1` card, if it
@@ -2264,6 +2277,17 @@ export interface components {
             body: string;
             /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
             cards?: components["schemas"]["CardInput"][];
+        };
+        ReplyToThreadRequest: {
+            /** @description Markdown. With cards, the summary line that clients without the card type show. When it answers an ask, this text is the answer. */
+            body: string;
+            /** @description Typed cards from the hub's catalog (ADR-0026), shown below the body. */
+            cards?: components["schemas"]["CardInput"][];
+            /**
+             * @description `ask_…`: the open `text` ask for you in this thread that this reply answers (#271). Owner-only: an agent token gets
+             *     403 `person_only`. Leave it out to reply without answering.
+             */
+            answers_ask_id?: string;
         };
         /** @description What changes; what you leave out stays. At least one of the two. */
         EditMessageRequest: {
@@ -5157,7 +5181,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["PostMessageRequest"];
+                "application/json": components["schemas"]["ReplyToThreadRequest"];
             };
         };
         responses: {

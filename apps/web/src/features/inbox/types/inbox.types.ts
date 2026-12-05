@@ -16,6 +16,12 @@ export interface InboxAsk {
 	/** Answering it (other than deny) can't be undone: it is confirmed first (#90). */
 	readonly irreversible: boolean;
 }
+/** An open text ask for you in a thread: replying there answers it (#271). */
+export interface ThreadTextAsk {
+	readonly askId: string;
+	/** The question, posted as this message. */
+	readonly messageId: string;
+}
 export type InboxItemState = "pending" | "delivered" | "acked" | "done" | "dismissed";
 
 /** Something that needs your attention: an ask, a message that mentions you, a direct message, or a reply. */

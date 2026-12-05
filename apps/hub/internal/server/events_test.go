@@ -116,7 +116,7 @@ func TestBootstrapThenTwoClientsSeeEachOthersMessagesLive(t *testing.T) {
 
 	// Bob replies (and so joins): Anna sees her agent's post, then Bob joining and replying, in seq order.
 	reply, _ := bob.ReplyToThreadWithResponse(ctx, root.Id, &client.ReplyToThreadParams{IdempotencyKey: key()},
-		client.PostMessageRequest{Body: "I'll review."})
+		client.ReplyToThreadRequest{Body: "I'll review."})
 	if reply.JSON201 == nil {
 		t.Fatalf("reply: %s", reply.Body)
 	}

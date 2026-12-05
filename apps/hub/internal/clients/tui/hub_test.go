@@ -144,7 +144,7 @@ func startDirect(t *testing.T, api client.ClientWithResponsesInterface, body str
 func reply(t *testing.T, api client.ClientWithResponsesInterface, thread, body string) client.Message {
 	t.Helper()
 	resp, err := api.ReplyToThreadWithResponse(t.Context(), thread, &client.ReplyToThreadParams{IdempotencyKey: newIdempotencyKey()},
-		client.PostMessageRequest{Body: body})
+		client.ReplyToThreadRequest{Body: body})
 	if err != nil || resp.JSON201 == nil {
 		t.Fatalf("reply: %v %s", err, resp.Body)
 	}

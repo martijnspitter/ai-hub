@@ -1,12 +1,14 @@
 package cli
 
 import (
+	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -220,11 +222,16 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 	var (
 		key       string
 		cardFlags []string
+		noAnswer  bool
 	)
 	cmd := &cobra.Command{
-		Use:   "reply <thread> [text... | -] [--card facts=@file.json]",
+		Use:   "reply <thread> [text... | -] [--card facts=@file.json] [--no-answer]",
 		Short: "Reply in a thread (any message id in it; text from args or stdin)",
-		Long:  "Reply in a thread (any message id in it; text from args or stdin).\n\n" + markdownTextHelp,
+		Long: "Reply in a thread (any message id in it; text from args or stdin).\n\n" + markdownTextHelp + `
+
+Signed in as yourself (not with an agent token), a reply in the thread of an open text ask for you is your answer to it:
+the ask is answered with your reply, in one write. Pass --no-answer to reply without answering. With a choice or
+approve ask your reply only clears it from your inbox; the ask stays open until you choose an option (hub ask answer).`,
 		Example: `  hub reply msg_… "PR is up, ready for review."
   hub reply msg_… - <<'EOF'
   The fix:
@@ -247,7 +254,15 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
+			var answers *client.Ask
+			if !noAnswer {
+				answers = openTextAskForMe(cmd.Context(), s, args[0])
+			}
+			req := client.ReplyToThreadRequest{Body: text, Cards: attached}
+			if answers != nil {
+				req.AnswersAskId = &answers.Id
+			}
+			resp, err := s.api.ReplyToThreadWithResponse(cmd.Context(), args[0], &client.ReplyToThreadParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, req)
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -258,12 +273,43 @@ func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Comman
 				return encode(stdout, resp.JSON201)
 			}
 			_, err = fmt.Fprintf(stdout, "Replied in thread %s as %s\n", resp.JSON201.ThreadId, resp.JSON201.Author.DisplayName)
+			if err == nil && answers != nil {
+				_, err = fmt.Fprintf(stdout, "Answered %s's question %s\n", answers.AskedBy.DisplayName, answers.Id)
+			}
 			return err
 		},
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
+	cmd.Flags().BoolVar(&noAnswer, "no-answer", false, "reply without answering an open text ask for you in the thread")
 	return cmd
+}
+
+// openTextAskForMe is the newest open text ask for the signed-in person that was asked in the thread of ref, which a
+// reply there answers (#271), or nil: with an agent token (agents never answer asks, ADR-0027), without such an ask,
+// or when the hub can't be asked. It is a convenience; the server decides, and a failed lookup is a plain reply.
+func openTextAskForMe(ctx context.Context, s *session, ref string) *client.Ask {
+	me, err := s.api.GetMeWithResponse(ctx, &client.GetMeParams{})
+	if err != nil || me.JSON200 == nil || me.JSON200.ActingAs.Type != client.ActorTypeUser {
+		return nil
+	}
+	msg, err := s.api.GetMessageWithResponse(ctx, ref)
+	if err != nil || msg.JSON200 == nil {
+		return nil
+	}
+	asks, err := s.api.ListAsksWithResponse(ctx, &client.ListAsksParams{})
+	if err != nil || asks.JSON200 == nil {
+		return nil
+	}
+	for i, a := range asks.JSON200.Data { // newest first
+		if a.Kind != client.AskKindText || a.State != client.AskStateOpen || a.ThreadId != msg.JSON200.ThreadId {
+			continue
+		}
+		if slices.ContainsFunc(a.AskedFor, func(p client.Actor) bool { return p.Id == me.JSON200.User.Id }) {
+			return &asks.JSON200.Data[i]
+		}
+	}
+	return nil
 }
 
 func newDeleteCmd(opts *options, stdout io.Writer) *cobra.Command {

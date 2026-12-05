@@ -7,6 +7,8 @@ export interface SendContextInput {
 	readonly threadId: string | null;
 	readonly body: string;
 	readonly author: Actor;
+	/** The open text ask for you in the thread this reply answers (#271). */
+	readonly answersAskId?: string;
 	/** A refused message sent again keeps its first idempotency key. */
 	readonly clientId?: string;
 }
@@ -22,6 +24,7 @@ export function toSendContext(input: SendContextInput): Record<string, string> {
 		authorId: input.author.id,
 		authorHandle: input.author.handle,
 		authorName: input.author.display_name,
+		...(input.answersAskId ? { answersAskId: input.answersAskId } : {}),
 		...(input.clientId ? { clientId: input.clientId } : {}),
 	};
 }

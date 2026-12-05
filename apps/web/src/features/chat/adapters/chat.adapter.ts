@@ -16,7 +16,12 @@ export interface IChatAdapter {
 	/** Starts a thread in a direct conversation (`post_direct_message`). */
 	postDirectMessage(conversationId: string, body: string, key: string): Promise<string>;
 	/** Replies in a thread of a channel or a direct conversation (`reply_to_thread`). */
-	replyToThread(threadId: string, body: string, key: string): Promise<string>;
+	replyToThread(
+		threadId: string,
+		body: string,
+		key: string,
+		answersAskId?: string,
+	): Promise<string>;
 	/** Everyone in the org (`list_users`, all pages), for @ autocomplete. */
 	listUsers(): Promise<Person[]>;
 }
@@ -89,11 +94,11 @@ export function createChatAdapter(client: HubApiClient): IChatAdapter {
 			);
 			return message.id;
 		},
-		async replyToThread(threadId, body, key) {
+		async replyToThread(threadId, body, key, answersAskId) {
 			const message = await unwrap(
 				client.POST("/threads/{thread_id}/replies", {
 					params: { path: { thread_id: threadId }, header: { "Idempotency-Key": key } },
-					body: { body },
+					body: answersAskId ? { body, answers_ask_id: answersAskId } : { body },
 				}),
 			);
 			return message.id;

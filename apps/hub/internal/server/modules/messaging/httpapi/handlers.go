@@ -182,7 +182,7 @@ func (h *Messaging) ReplyToThread(ctx context.Context, req api.ReplyToThreadRequ
 	if err != nil {
 		return nil, err
 	}
-	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Params.HubTrigger))
+	m, err := h.svc.Reply(ctx, a, req.Params.IdempotencyKey, req.ThreadId, req.Body.Body, attached, deref(req.Params.HubTrigger), deref(req.Body.AnswersAskId))
 	if err != nil {
 		return nil, err
 	}

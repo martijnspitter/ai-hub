@@ -10,6 +10,7 @@ import type {
 	InboxItem,
 	InboxItemChangedPayload,
 	InboxItemCreatedPayload,
+	ThreadTextAsk,
 } from "../types/inbox.types";
 import {
 	ASK_ANSWERED,
@@ -211,3 +212,23 @@ export const selectInboxItemCountByThread = createSelector([selectInboxItems], (
 	}
 	return out as Readonly<Record<string, number>>;
 });
+
+/**
+ * The open text asks for you in each thread, newest first (#271): a reply there answers the newest one. Choice, approve
+ * and wake asks aren't among them: a reply never answers those (the hub only clears your item of a choice or approve ask).
+ */
+export const selectOpenTextAsksByThread = createSelector(
+	[selectInboxItems, (state: InboxRootState) => state.inbox.asks],
+	(all, asks) => {
+		const out: Record<string, ThreadTextAsk[]> = {};
+		for (const item of all) {
+			const ask = item.kind === "ask" ? asks[item.messageId] : undefined;
+			if (ask?.kind === "text" && ask.state === "open") {
+				const here = out[item.threadId] ?? [];
+				here.push({ askId: ask.id, messageId: ask.messageId });
+				out[item.threadId] = here;
+			}
+		}
+		return out as Readonly<Record<string, readonly ThreadTextAsk[]>>;
+	},
+);

@@ -37,7 +37,7 @@ func (s *seeder) post(c api, channelID, name, body string, cards ...client.CardI
 
 // reply answers in a thread.
 func (s *seeder) reply(c api, thread, name, body string, cards ...client.CardInput) client.Message {
-	req := client.PostMessageRequest{Body: body}
+	req := client.ReplyToThreadRequest{Body: body}
 	if len(cards) > 0 {
 		req.Cards = &cards
 	}

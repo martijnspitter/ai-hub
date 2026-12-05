@@ -10,13 +10,15 @@ import { contextOf } from "@/core/actions/action";
 import { useInjected } from "@/core/di/use-injected";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
-import { useUnreadRepository } from "@/features/inbox";
+import { useThreadTextAsksRepository, useUnreadRepository } from "@/features/inbox";
 import { completeMention, mentionQueryAt } from "@/shared/lib/mentions";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
 import { useDraftRepository } from "../repositories/use-draft.repository";
 import { usePeopleRepository } from "../repositories/use-people.repository";
+import { useThreadRepository } from "../repositories/use-thread.repository";
 import { ChatServiceToken, type SendTarget } from "../services/chat.service";
 import { draftKeyOf } from "../services/draft-key.mapper";
+import { answersAskIdOf, toReplyAnswers } from "../services/reply-answers.mapper";
 import { toSendContext } from "../services/send-context.mapper";
 import { suggest } from "../services/suggestions.mapper";
 import type { Draft } from "../types/chat.types";
@@ -42,9 +44,13 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const me = useChatMeRepository();
 	const people = usePeopleRepository();
 	const unread = useUnreadRepository();
+	// A reply to the thread of an open text ask for you answers the newest one (#271), unless you say it doesn't.
+	const asksHere = useThreadTextAsksRepository(threadId);
+	const { messages: threadMessages } = useThreadRepository(threadId);
 	// The composer's view scope, which keeps its draft, doubles as the id of its suggestions.
 	const listboxId = useId();
-	const { text, caret, active, dismissedAt, caretAfterRender } = useDraftRepository(listboxId);
+	const { text, caret, active, dismissedAt, caretAfterRender, withoutAnswer } =
+		useDraftRepository(listboxId);
 
 	useEffect(() => {
 		void service.loadPeople();
@@ -58,6 +64,19 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 			void service.loadSavedDraft(listboxId, draftKey);
 		}
 	}, [service, listboxId, draftKey]);
+
+	const openAsk = asksHere[0] ?? null;
+	const asker = threadMessages.find((message) => message.id === openAsk?.messageId)?.author;
+	const answersAskId = answersAskIdOf(asksHere, withoutAnswer);
+	// While a reply could answer an ask, the composer tells the action system (`message.toggleAnswer`).
+	useEffect(() => {
+		if (openAsk) {
+			void actions.publish(listboxId, ["composer-ask"], {
+				scope: listboxId,
+				withoutAnswer: String(withoutAnswer),
+			});
+		}
+	}, [actions, listboxId, openAsk, withoutAnswer]);
 
 	const query = mentionQueryAt(text, caret);
 	const suggestions = query && query.start !== dismissedAt ? suggest(people, query.prefix) : [];
@@ -78,7 +97,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 		if (!target || !me || body.trim() === "") {
 			return;
 		}
-		change({ text: "", caret: 0 });
+		change({ text: "", caret: 0, withoutAnswer: false });
 		for (const itemId of spaceId ? (unread[spaceId] ?? []) : []) {
 			void actions.runById("inbox.done", contextOf({ itemId }));
 		}
@@ -109,6 +128,7 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 					threadId,
 					body,
 					author: me.actor,
+					...(threadId && answersAskId ? { answersAskId } : {}),
 				}),
 			),
 		);
@@ -160,8 +180,14 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 				active: index === activeIndex,
 			})),
 			activeId: suggestions.length > 0 ? `${listboxId}-${activeIndex}` : undefined,
+			answers: toReplyAnswers(asksHere, asker?.display_name ?? null, withoutAnswer),
 		},
 		handlers: {
+			onToggleAnswer: () =>
+				void actions.runById(
+					"message.toggleAnswer",
+					contextOf({ scope: listboxId, withoutAnswer: String(withoutAnswer) }),
+				),
 			onChange: (event: ChangeEvent<HTMLTextAreaElement>) =>
 				change({ text: event.target.value, caret: event.target.selectionStart, active: 0 }),
 			onSelect: (event: SyntheticEvent<HTMLTextAreaElement>) =>
