@@ -39,6 +39,7 @@ type Actor struct {
 	Harness    string     // provenance, e.g. "claude-code"
 	Label      string     // provenance, a short session label
 	Repo       string     // provenance, the repo the session works in (Hub-Repo): a normalised remote
+	Session    *Session   // set for a session token (ADR-0034): what it is scoped to. Nil for every other token.
 }
 
 // Command builds the eventstore command for this actor.
@@ -93,6 +94,24 @@ func RequirePerson(ctx context.Context) (Actor, error) {
 	}
 	if a.Credential != CredentialPerson {
 		return Actor{}, ErrPersonOnly
+	}
+	return a, nil
+}
+
+// ErrRunnerOnly is returned when a token that isn't a runner's calls an operation only a runner may (`x-runner-only`).
+var ErrRunnerOnly = kernel.Forbidden("runner_only",
+	"this operation is for runners only: this token can't use it",
+	"Only a runner (hub daemon), with the token it got for its key, calls this.")
+
+// RequireRunner returns the actor if the request came with a runner's token: an agent token issued to a runner, not
+// a session token (ADR-0034 decision 2: session tokens can't touch runners).
+func RequireRunner(ctx context.Context) (Actor, error) {
+	a, err := Require(ctx)
+	if err != nil {
+		return Actor{}, err
+	}
+	if a.Credential != CredentialAgent || a.RunnerID == "" || a.Session != nil {
+		return Actor{}, ErrRunnerOnly
 	}
 	return a, nil
 }

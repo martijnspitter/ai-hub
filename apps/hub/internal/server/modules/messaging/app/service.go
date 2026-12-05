@@ -816,6 +816,19 @@ func (s *Service) ListDirect(ctx context.Context, a auth.Actor, after string, li
 		rows = rows[:limit]
 		next = strconv.FormatInt(rows[len(rows)-1].LastSeq, 10)
 	}
+	if a.Session.Filtered() { // a session token lists what the trigger sees too (ADR-0034 Amendment 1); a short page is fine
+		var kept []store.Space
+		for _, sp := range rows {
+			ok, err := s.visibleToAgentAndTrigger(ctx, sp, a)
+			if err != nil {
+				return nil, "", err
+			}
+			if ok {
+				kept = append(kept, sp)
+			}
+		}
+		rows = kept
+	}
 	views, err := s.directViews(ctx, rows)
 	return views, next, err
 }
@@ -865,18 +878,24 @@ func (s *Service) CanSeeScope(ctx context.Context, a auth.Actor, scope string) (
 	if err != nil {
 		return false, err
 	}
+	return s.visibleTo(ctx, sp, a.ID)
+}
+
+// visibleTo is the one visibility predicate (ADR-0007): whether the actor (and so their unit) may see a space. A
+// channel is visible to everyone, a swarm channel to its agent's unit, a direct conversation to its participants'
+// units. Reads, listings, the event stream and a session token's read intersection (ADR-0034 Amendment 1) all ask it.
+func (s *Service) visibleTo(ctx context.Context, sp store.Space, actorID string) (bool, error) {
 	if sp.Kind == kindChannel {
 		return true, nil
 	}
-	if sp.Kind == kindSwarm {
-		unit, err := s.unit(ctx, a)
-		return swarmOf(sp).VisibleTo(unit), err
-	}
-	d, err := directState(ctx, s.q, sp)
+	unit, err := s.directory.Unit(ctx, actorID)
 	if err != nil {
 		return false, err
 	}
-	unit, err := s.unit(ctx, a)
+	if sp.Kind == kindSwarm {
+		return swarmOf(sp).VisibleTo(unit), nil
+	}
+	d, err := directState(ctx, s.q, sp)
 	if err != nil {
 		return false, err
 	}

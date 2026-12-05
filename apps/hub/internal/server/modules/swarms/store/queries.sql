@@ -1,6 +1,6 @@
 -- name: InsertSwarm :exec
-INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq)
-VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8);
+INSERT INTO swarms (id, agent_id, title, channel_id, state, max_sub_agents, key_hash, created_at, updated_at, seq, thread_id)
+VALUES ($1, $2, $3, $4, 'working', $5, $6, $7, $7, $8, sqlc.narg(thread_id));
 
 -- name: SetSwarmStopped :exec
 UPDATE swarms SET state = 'stopped', updated_at = $2 WHERE id = $1;
@@ -45,3 +45,9 @@ SELECT * FROM swarm_settings WHERE agent_id = $1;
 
 -- name: LockSettingsOfAgent :one
 SELECT * FROM swarm_settings WHERE agent_id = $1 FOR UPDATE;
+
+-- name: BriefThreadsStartedFrom :many
+-- The brief threads of the agent's swarms that were started from this thread (a session's thread, ADR-0034).
+SELECT s.thread_id FROM swarm_sub_agents s JOIN swarms w ON w.id = s.swarm_id
+WHERE w.agent_id = $1 AND w.thread_id = $2
+ORDER BY s.created_at;
