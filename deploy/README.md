@@ -6,6 +6,7 @@
 |---|---|
 | `Dockerfile` | Minimal non-root image with the `hub-server` binary, web app embedded (distroless; ADR-0031). Build with `make docker`. |
 | `docker-compose.yml` | **Local evaluation/development in dev mode**: hub + Postgres, published on localhost only. |
+| `backup-cronjob.yaml` | A Kubernetes CronJob that backs up the hub's database nightly (`pg_dump`). See "Backups and restore". |
 | `install.sh` | Installs `hub` from a release, checksum-verified, into `~/.local/bin`. See the README, "Join your team's hub". |
 
 ```sh
@@ -29,3 +30,50 @@ changes themselves (`packages/api/AGENTS.md`); clients send it as `Hub-Client-Ve
 **Upgrading a hub: the server first, then the clients.** `hub-server` (or the image) serves its own API version and the
 previous one, so clients one version behind keep working while people upgrade (`hub` warns that it is older); a client
 newer than the hub, or two versions behind, is refused (`client_incompatible`, exit code 12). See `RELEASING.md`.
+
+## Backups and restore
+
+The hub's data is **one Postgres database** (the event log and the read models, ADR-0015) plus, once attachments land,
+the attachments folder in the data directory (ADR-0020; today the hub stores none). A backup is both, taken together.
+Nothing is deleted automatically: not old backups, not old data, not by an upgrade. Retention is yours.
+
+**Back up** with `pg_dump` in its custom format; `backup-cronjob.yaml` does it nightly on Kubernetes. By hand:
+
+```sh
+export PGHOST=… PGPORT=5432 PGUSER=hub PGDATABASE=hub PGPASSFILE=~/.pgpass   # or PGPASSWORD in the environment
+pg_dump --format=custom --file=ai-hub-$(date -u +%Y%m%dT%H%M%SZ).dump
+```
+
+Credentials go through `PGPASSFILE` or the environment, never into command-line arguments or logs (ADR-0012). Use a
+`pg_dump` at least as new as the server. (`hub-server` itself ships no `pg_dump`: the image is distroless.)
+
+**Restore** onto an **empty** database, then start a hub on it and rebuild the read models:
+
+```sh
+createdb hub-restored
+pg_restore --no-owner --exit-on-error --dbname=hub-restored ai-hub-….dump
+HUB_DATABASE_URL=postgres://…/hub-restored hub-server serve      # migrates forward if the dump is from an older hub
+hub admin rebuild all                                              # optional: replay the event log into the read models
+```
+
+The rebuild is a safety net, not a step the restore needs: the dump holds the read models too. `TestBackupRestoreAndRebuild`
+(`apps/hub/internal/server/backup_test.go`, part of `make test`) runs exactly these steps against a real Postgres: write
+events, `pg_dump`, `pg_restore` into a new database, compare every table, start a hub, rebuild, compare again. Restore
+the attachments folder next to it. **Practise a restore before you rely on the backups.**
+
+## Upgrading a hub with data
+
+1. **Back up** (above).
+2. **Upgrade the server** (the image or `hub-server`). It applies its migrations on start; migrations are forward-only and
+   keep data (`apps/hub/migrations/README.md`). The server serves its own API version and the previous one (ADR-0032).
+3. **Upgrade the clients** (`hub update`).
+
+**A hub-server never starts on a database newer than itself.** If a newer hub already migrated the database, an older
+binary exits with code 4 and:
+
+```
+error: the database is at schema version 40, newer than this hub-server, which knows up to version 39
+hint: run a hub-server at least as new as the one that last started on this database, or restore a backup taken before that upgrade; nothing was changed
+```
+
+There is no downgrade: to go back, restore the backup from before the upgrade.

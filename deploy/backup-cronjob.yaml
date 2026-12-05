@@ -1,0 +1,51 @@
+# A nightly backup of the hub's Postgres database (docs: deploy/README.md, "Backups and restore").
+#
+# Needs two things in the hub's namespace:
+#   - a Secret "ai-hub-backup" with the libpq variables PGHOST, PGPORT, PGUSER, PGPASSWORD and PGDATABASE (the
+#     password reaches pg_dump through its environment, never its arguments, ADR-0012), e.g.
+#       kubectl create secret generic ai-hub-backup --from-literal=PGHOST=postgres --from-literal=PGPORT=5432 \
+#         --from-literal=PGUSER=hub --from-literal=PGDATABASE=hub --from-file=PGPASSWORD=./pgpassword
+#   - a PersistentVolumeClaim "ai-hub-backups" to write to (ideally on other storage than the database's).
+#
+# Keep the image's major version equal to (or newer than) the database server's: pg_dump refuses an older client.
+# Nothing here deletes anything: old dumps stay until you remove them (or add your own retention).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: ai-hub-backup
+spec:
+  schedule: "17 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 70 # postgres in the alpine image
+            fsGroup: 70
+          containers:
+            - name: pg-dump
+              image: postgres:18-alpine
+              envFrom:
+                - secretRef:
+                    name: ai-hub-backup
+              command:
+                - sh
+                - -ec
+                - |
+                  out="/backups/ai-hub-$(date -u +%Y%m%dT%H%M%SZ).dump"
+                  pg_dump --format=custom --file="$out.partial"
+                  mv "$out.partial" "$out"
+                  echo "wrote $out"
+              volumeMounts:
+                - name: backups
+                  mountPath: /backups
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: ai-hub-backups
