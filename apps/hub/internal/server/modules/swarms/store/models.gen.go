@@ -19,6 +19,7 @@ type Swarm struct {
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 	Seq          int64
+	ThreadID     *string
 }
 
 type SwarmSetting struct {

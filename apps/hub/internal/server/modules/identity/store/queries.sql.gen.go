@@ -11,7 +11,7 @@ import (
 )
 
 const activeTokenByHash = `-- name: ActiveTokenByHash :one
-SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id, api_tokens.runner_id FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id, api_tokens.runner_id, api_tokens.scope, api_tokens.thread_id, api_tokens.trigger_actor_id FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
 LEFT JOIN runners r ON r.id = api_tokens.runner_id
 WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
   AND r.revoked_at IS NULL
@@ -34,12 +34,15 @@ func (q *Queries) ActiveTokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.Kind,
 		&i.AgentID,
 		&i.RunnerID,
+		&i.Scope,
+		&i.ThreadID,
+		&i.TriggerActorID,
 	)
 	return i, err
 }
 
 const activeTokensOfUser = `-- name: ActiveTokensOfUser :many
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id FROM api_tokens
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id FROM api_tokens
 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() AND id > $2::text
 ORDER BY id LIMIT $3
 `
@@ -72,6 +75,9 @@ func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUser
 			&i.Kind,
 			&i.AgentID,
 			&i.RunnerID,
+			&i.Scope,
+			&i.ThreadID,
+			&i.TriggerActorID,
 		); err != nil {
 			return nil, err
 		}
@@ -577,7 +583,7 @@ func (q *Queries) TakeWebLogin(ctx context.Context, state string) (WebLogin, err
 }
 
 const tokenOfUser = `-- name: TokenOfUser :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id FROM api_tokens WHERE id = $1 AND user_id = $2
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id FROM api_tokens WHERE id = $1 AND user_id = $2
 `
 
 type TokenOfUserParams struct {
@@ -600,6 +606,9 @@ func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (ApiTo
 		&i.Kind,
 		&i.AgentID,
 		&i.RunnerID,
+		&i.Scope,
+		&i.ThreadID,
+		&i.TriggerActorID,
 	)
 	return i, err
 }
