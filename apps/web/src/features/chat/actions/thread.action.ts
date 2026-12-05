@@ -3,7 +3,8 @@ import { NavigateCommand } from "@/core/commands/navigate.command";
 import { ToggleThreadListCommand } from "../commands/toggle-thread-list.command";
 
 /**
- * While a thread is open: the chat publishes `closePath` (its space), `listScope` (its view scope) and where moving
+ * While a thread is open: the chat publishes `closePath` (its space, or the thread itself while its details panel is
+ * open, so `Esc` closes the panel first), `panelPath` (the panel toggled), `listScope` (its view scope) and where moving
  * through the thread list goes (`previousPath`, `nextPath`, `firstPath`, `lastPath`; absent at the ends).
  */
 export const threadActions = [
@@ -42,6 +43,14 @@ export const threadActions = [
 		where: "thread",
 		keybinding: "shift+g",
 		command: ({ data }) => (data.lastPath ? NavigateCommand({ path: data.lastPath }) : null),
+	}),
+	// `panelPath` is the open thread with its details panel shown, or without it while it is shown (`?panel=thread`).
+	defineAction({
+		id: "thread.panel",
+		label: "actions.thread.panel",
+		where: "thread",
+		keybinding: "]",
+		command: ({ data }) => (data.panelPath ? NavigateCommand({ path: data.panelPath }) : null),
 	}),
 	defineAction({
 		id: "thread.toggleList",

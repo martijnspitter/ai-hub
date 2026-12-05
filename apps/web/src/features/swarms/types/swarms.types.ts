@@ -81,3 +81,6 @@ export interface SwarmSubAgentViewModel {
 	readonly reason: string | null;
 	readonly messages: readonly SwarmMessageViewModel[];
 }
+
+/** The swarms list's tabs (`/swarms?tab=`): the ones at work, or the archived ones. */
+export type SwarmListTab = "live" | "archived";

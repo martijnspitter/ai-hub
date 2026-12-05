@@ -5,14 +5,16 @@ import { useThreadActions } from "../use-cases/use-thread-actions.use-case";
 export function ThreadActionsView({
 	threadId,
 	closePath,
+	panelPath,
 	listScope,
 	moves,
 }: {
 	threadId: string;
 	closePath: string;
+	panelPath: string;
 	listScope: string;
 	moves: ThreadMoves;
 }) {
-	useThreadActions(threadId, closePath, listScope, moves);
+	useThreadActions(threadId, closePath, panelPath, listScope, moves);
 	return null;
 }

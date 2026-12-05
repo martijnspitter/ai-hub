@@ -1,7 +1,12 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Tabs } from "@/shared/ui/tabs";
+import type { SwarmListTab } from "../types/swarms.types";
 import { useSwarmList } from "../use-cases/use-swarm-list.use-case";
+
+const liveTab: SwarmListTab = "live";
+const archivedTab: SwarmListTab = "archived";
 
 interface RowViewModel {
 	readonly id: string;
@@ -36,8 +41,8 @@ function Group({ title, empty, rows }: { title: string; empty: string; rows: Row
 }
 
 /** Your agent's swarms: the live ones, then the archived (docs/design/05, `/swarms`). */
-export function SwarmListView() {
-	const { viewModel, handlers } = useSwarmList();
+export function SwarmListView({ tab }: { tab: SwarmListTab }) {
+	const { viewModel, handlers } = useSwarmList(tab);
 	return (
 		<div className="flex max-w-4xl flex-col gap-6">
 			<header className="flex flex-col gap-1">
@@ -54,18 +59,35 @@ export function SwarmListView() {
 				</div>
 			)}
 			{viewModel.status === "ready" && (
-				<>
-					<Group
-						title={translate("swarms.list.live")}
-						empty={translate("swarms.list.liveEmpty")}
-						rows={viewModel.live}
-					/>
-					<Group
-						title={translate("swarms.list.archived")}
-						empty={translate("swarms.list.archivedEmpty")}
-						rows={viewModel.archived}
-					/>
-				</>
+				<Tabs
+					aria-label={translate("swarms.list.title")}
+					value={viewModel.tab}
+					onValueChange={handlers.onTab}
+					tabs={[
+						{
+							value: liveTab,
+							label: translate("swarms.list.live"),
+							content: (
+								<Group
+									title={translate("swarms.list.live")}
+									empty={translate("swarms.list.liveEmpty")}
+									rows={viewModel.live}
+								/>
+							),
+						},
+						{
+							value: archivedTab,
+							label: translate("swarms.list.archived"),
+							content: (
+								<Group
+									title={translate("swarms.list.archived")}
+									empty={translate("swarms.list.archivedEmpty")}
+									rows={viewModel.archived}
+								/>
+							),
+						},
+					]}
+				/>
 			)}
 		</div>
 	);

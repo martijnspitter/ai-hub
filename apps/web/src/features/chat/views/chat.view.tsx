@@ -26,19 +26,23 @@ export function ChatView({
 	space,
 	threadId,
 	messageId,
+	panel,
 }: {
 	space: ChatSpace;
 	threadId: string | null;
 	/** The message to open the thread at (`?message=`). */
 	messageId?: string;
+	/** The side panel the URL shows (`?panel=`). */
+	panel?: string;
 }) {
-	const { viewModel, handlers } = useChat(space, threadId, messageId);
+	const { viewModel, handlers } = useChat(space, threadId, messageId, panel);
 	if (viewModel.thread) {
 		return (
 			<div className="flex h-full min-h-0">
 				<ThreadActionsView
 					threadId={viewModel.thread.id}
 					closePath={viewModel.thread.closePath}
+					panelPath={viewModel.thread.panelPath}
 					listScope={viewModel.thread.listScope}
 					moves={viewModel.thread.moves}
 				/>
@@ -63,7 +67,12 @@ export function ChatView({
 					onDiscard={handlers.onDiscard}
 					onToggleList={handlers.onToggleThreadList}
 				/>
-				<ThreadSidePanelView threadId={viewModel.thread.id} panel={viewModel.thread.panel} />
+				<ThreadSidePanelView
+					threadId={viewModel.thread.id}
+					panel={viewModel.thread.panel}
+					open={viewModel.thread.panelOpen}
+					closeHref={viewModel.thread.panelPath}
+				/>
 			</div>
 		);
 	}

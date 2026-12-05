@@ -17,6 +17,17 @@ const moves = {
 	lastPath: "/channels/dev/threads/d",
 };
 
+describe("the details panel", () => {
+	it("] goes to the thread with its panel toggled", () => {
+		expect(
+			find("thread.panel").command(
+				contextOf({ panelPath: "/channels/dev/threads/a?panel=thread" }),
+			),
+		).toEqual(NavigateCommand({ path: "/channels/dev/threads/a?panel=thread" }));
+		expect(find("thread.panel").command(emptyActionContext)).toBeNull();
+	});
+});
+
 describe("moving through the thread list", () => {
 	it("j and k, g g and G navigate to where the open thread says they go", () => {
 		expect(find("thread.next").command(contextOf(moves))).toEqual(

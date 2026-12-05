@@ -71,7 +71,12 @@ import {
 	onboardingEventTypes,
 	registerOnboardingFeature,
 } from "@/features/onboarding";
-import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
+import {
+	agentsActions,
+	profileActions,
+	profilesEventTypes,
+	registerProfilesFeature,
+} from "@/features/profiles";
 import { registerSearchFeature, searchActions } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
@@ -84,7 +89,12 @@ import {
 	navigationActions,
 	sidebarActions,
 } from "@/features/shell";
-import { registerSwarmsFeature, swarmSettingsActions, swarmsEventTypes } from "@/features/swarms";
+import {
+	registerSwarmsFeature,
+	swarmSettingsActions,
+	swarmsEventTypes,
+	swarmTabActions,
+} from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
 import { registerUsageFeature, usageEventTypes } from "@/features/usage";
@@ -114,7 +124,9 @@ export function bootstrapApp() {
 		...handoffActions,
 		...searchActions,
 		...profileActions,
+		...agentsActions,
 		...swarmSettingsActions,
+		...swarmTabActions,
 		...grantActions,
 		...workSessionActions,
 		...notificationsActions,

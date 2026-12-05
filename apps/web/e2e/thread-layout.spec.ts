@@ -15,6 +15,7 @@ import {
 	mockThreadSessions,
 	thread,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 const dev = channel("dev", "Building the hub with the hub");
 const root = message(
@@ -139,4 +140,70 @@ test("the side panel lists the participants and your agent's session, and says w
 	// Below xl the thread keeps the room.
 	await page.setViewportSize({ width: 1100, height: 900 });
 	await expect(panel).toBeHidden();
+});
+
+test.describe("the details panel is in the URL (#232)", () => {
+	const details = (page: Page) => page.getByRole("complementary", { name: "Thread details" });
+	const toggle = (page: Page) => pane(page).getByRole("link", { name: "Details" });
+
+	test.beforeEach(async ({ page }) => {
+		await mockThreadSessions(page, []);
+		await page.setViewportSize({ width: 1000, height: 900 });
+	});
+
+	test("below xl it is a sheet: the link, ] and the command centre open it, Esc closes it before the thread", async ({
+		page,
+	}) => {
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(details(page)).toBeHidden();
+
+		// Mouse: the Details link in the thread's header, and the sheet's own close link.
+		await toggle(page).click();
+		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=thread$/);
+		await expect(details(page)).toBeVisible();
+		await expect(details(page)).toContainText("Participants");
+		await page.screenshot({ path: screenshotPath("232-thread-panel-sheet.png") });
+		await details(page).getByRole("link", { name: "Close details" }).click();
+		await expect(page).toHaveURL(/\/threads\/msg_root$/);
+		await expect(details(page)).toBeHidden();
+
+		// Key: ] toggles.
+		await page.keyboard.press("]");
+		await expect(page).toHaveURL(/\?panel=thread$/);
+		await expect(details(page)).toBeVisible();
+
+		// A reload keeps it; Esc closes the panel first, a second Esc the thread.
+		await page.reload();
+		await expect(details(page)).toBeVisible();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/\/threads\/msg_root$/);
+		await expect(details(page)).toBeHidden();
+		await page.keyboard.press("Escape");
+		await expect(page).toHaveURL(/\/channels\/dev$/);
+
+		// Command centre.
+		await page.goto("/channels/dev/threads/msg_root");
+		await expect(pane(page)).toBeVisible();
+		await page.keyboard.press("Control+k");
+		const palette = page.getByRole("dialog", { name: "Command centre" });
+		await expect(
+			palette.getByRole("combobox", { name: "Search actions, places and messages" }),
+		).toBeFocused();
+		await page.keyboard.type("thread details");
+		await palette.getByRole("option", { name: /Show or hide the thread details/ }).click();
+		await expect(page).toHaveURL(/\?panel=thread$/);
+		await expect(details(page)).toBeVisible();
+	});
+
+	test("an unknown ?panel= is ignored; from xl up the panel is beside the thread either way", async ({
+		page,
+	}) => {
+		await page.goto("/channels/dev/threads/msg_root?panel=nope");
+		await expect(pane(page)).toBeVisible();
+		await expect(details(page)).toBeHidden();
+
+		await page.setViewportSize({ width: 1440, height: 900 });
+		await expect(details(page)).toBeVisible();
+		await expect(toggle(page)).toBeHidden();
+	});
 });
