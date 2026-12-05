@@ -47,6 +47,10 @@ func toItem(it app.Item) api.WorkItem {
 		mode := api.WakeMode(it.Mode)
 		out.Mode = &mode
 	}
+	if it.EndReason != "" {
+		reason := api.ThreadSessionEndReason(it.EndReason)
+		out.EndReason = &reason
+	}
 	for i, p := range it.Who {
 		out.Who[i] = toActor(p)
 	}

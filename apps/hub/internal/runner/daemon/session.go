@@ -124,11 +124,16 @@ func (d *Daemon) holdWithNote(ctx context.Context, id string, state client.HoldT
 // release gives up this process's hold, leaving the session idle or ended. It uses its own context: a turn
 // cancelled by a shutdown still releases its session.
 func (d *Daemon) release(id string, state client.ReleaseThreadSessionRequestState) {
+	d.releaseWithReason(id, state, nil)
+}
+
+// releaseWithReason is release that also says why the session ended on its own (#286).
+func (d *Daemon) releaseWithReason(id string, state client.ReleaseThreadSessionRequestState, reason *client.ThreadSessionEndReason) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	holder := d.cfg.Holder
 	resp, err := d.cfg.API.ReleaseThreadSessionWithResponse(ctx, id, &client.ReleaseThreadSessionParams{IdempotencyKey: uuid.NewString()},
-		client.ReleaseThreadSessionRequest{Holder: &holder, State: state})
+		client.ReleaseThreadSessionRequest{Holder: &holder, State: state, Reason: reason})
 	if err == nil && resp.JSON200 == nil {
 		err = problemError("release_thread_session", resp.StatusCode(), resp.ApplicationproblemJSONDefault)
 	}

@@ -104,11 +104,16 @@ export function workItemViewModel(item: WorkItem, now: number): WorkItemViewMode
 		].filter((detail): detail is string => detail !== null),
 		statusText: item.statusText,
 		note: item.note,
+		endNote: item.endReason === "idle_timeout" ? translate("work.endReason.idleTimeout") : null,
+		resumeNote: item.state === "idle" ? translate("work.idle.resumes") : null,
 		link: link(item),
 		openLabel: translate(item.section === "waiting_for_me" ? "work.answer" : "work.open"),
 		stopSessionId: item.stoppable && !item.stopRequested ? item.sessionId : null,
 	};
 }
+
+/** An idle session: between turns, resumable by the thread's next message. The view folds those away (#286). */
+const isIdleSession = (item: WorkItem) => item.kind === "session" && item.state === "idle";
 
 /** The overview's sections, each with its items; an empty section says so. */
 export function workSectionsViewModel(status: WorkStatus, now: number): WorkSectionViewModel[] {
@@ -117,8 +122,14 @@ export function workSectionsViewModel(status: WorkStatus, now: number): WorkSect
 		title: translate(title, { agent: status.agent.displayName }),
 		empty: translate(empty, { agent: status.agent.displayName }),
 		items: status.items
-			.filter((item) => item.section === section)
+			.filter((item) => item.section === section && !isIdleSession(item))
 			.map((item) => workItemViewModel(item, now)),
+		idleItems: status.items
+			.filter((item) => item.section === section && isIdleSession(item))
+			.map((item) => workItemViewModel(item, now)),
+		idleTitle: translate("work.idle.title", {
+			count: status.items.filter((item) => item.section === section && isIdleSession(item)).length,
+		}),
 	}));
 }
 

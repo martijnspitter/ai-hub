@@ -9,10 +9,15 @@ UPDATE thread_sessions SET holder = $2, held_until = $3, state = $4, updated_at 
 WHERE id = $1;
 
 -- name: SetReleased :exec
-UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_requested_at = NULL, note = NULL, updated_at = $3 WHERE id = $1;
+UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_requested_at = NULL, note = NULL, updated_at = $3, end_reason = $4 WHERE id = $1;
 
 -- name: SetStopRequested :exec
 UPDATE thread_sessions SET stop_requested_at = $2 WHERE id = $1;
+
+-- name: IdleSessionsBefore :many
+-- Idle sessions last updated before the cutoff, oldest first: candidates for the hub's idle sweep (#286). Only
+-- candidates: the sweep decides again on the locked session.
+SELECT id FROM thread_sessions WHERE state = 'idle' AND updated_at < $1 ORDER BY updated_at LIMIT $2;
 
 -- name: HeldSessionOfThread :one
 -- The agent's open session of the thread, for who wrote a message there (no lock: a read).

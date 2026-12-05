@@ -11,7 +11,7 @@ import (
 )
 
 const heldSessionOfThread = `-- name: HeldSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended'
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended'
 `
 
 type HeldSessionOfThreadParams struct {
@@ -40,8 +40,40 @@ func (q *Queries) HeldSessionOfThread(ctx context.Context, arg HeldSessionOfThre
 		&i.RunnerID,
 		&i.StopRequestedAt,
 		&i.Note,
+		&i.EndReason,
 	)
 	return i, err
+}
+
+const idleSessionsBefore = `-- name: IdleSessionsBefore :many
+SELECT id FROM thread_sessions WHERE state = 'idle' AND updated_at < $1 ORDER BY updated_at LIMIT $2
+`
+
+type IdleSessionsBeforeParams struct {
+	UpdatedAt time.Time
+	Limit     int32
+}
+
+// Idle sessions last updated before the cutoff, oldest first: candidates for the hub's idle sweep (#286). Only
+// candidates: the sweep decides again on the locked session.
+func (q *Queries) IdleSessionsBefore(ctx context.Context, arg IdleSessionsBeforeParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, idleSessionsBefore, arg.UpdatedAt, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const insertSession = `-- name: InsertSession :exec
@@ -83,7 +115,7 @@ func (q *Queries) InsertSession(ctx context.Context, arg InsertSessionParams) er
 }
 
 const listSessions = `-- name: ListSessions :many
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note FROM thread_sessions
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions
 WHERE agent_id = $1::text AND state = ANY($2::text[])
   AND ($3::text IS NULL OR thread_id = $3::text)
   AND seq < $4::bigint
@@ -132,6 +164,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 			&i.RunnerID,
 			&i.StopRequestedAt,
 			&i.Note,
+			&i.EndReason,
 		); err != nil {
 			return nil, err
 		}
@@ -144,7 +177,7 @@ func (q *Queries) ListSessions(ctx context.Context, arg ListSessionsParams) ([]T
 }
 
 const lockOpenSessionOfThread = `-- name: LockOpenSessionOfThread :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE agent_id = $1 AND thread_id = $2 AND state <> 'ended' FOR UPDATE
 `
 
 type LockOpenSessionOfThreadParams struct {
@@ -173,12 +206,13 @@ func (q *Queries) LockOpenSessionOfThread(ctx context.Context, arg LockOpenSessi
 		&i.RunnerID,
 		&i.StopRequestedAt,
 		&i.Note,
+		&i.EndReason,
 	)
 	return i, err
 }
 
 const lockSession = `-- name: LockSession :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note FROM thread_sessions WHERE id = $1 FOR UPDATE
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE id = $1 FOR UPDATE
 `
 
 // Locks the session for a change, before the append lock, so two changes to one session queue up.
@@ -202,6 +236,7 @@ func (q *Queries) LockSession(ctx context.Context, id string) (ThreadSession, er
 		&i.RunnerID,
 		&i.StopRequestedAt,
 		&i.Note,
+		&i.EndReason,
 	)
 	return i, err
 }
@@ -245,7 +280,7 @@ func (q *Queries) OpenSessionRunners(ctx context.Context, arg OpenSessionRunners
 }
 
 const sessionByID = `-- name: SessionByID :one
-SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note FROM thread_sessions WHERE id = $1
+SELECT id, agent_id, thread_id, harness, resume_id, mode, state, holder, held_until, created_at, updated_at, seq, repo, runner_id, stop_requested_at, note, end_reason FROM thread_sessions WHERE id = $1
 `
 
 func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, error) {
@@ -268,6 +303,7 @@ func (q *Queries) SessionByID(ctx context.Context, id string) (ThreadSession, er
 		&i.RunnerID,
 		&i.StopRequestedAt,
 		&i.Note,
+		&i.EndReason,
 	)
 	return i, err
 }
@@ -301,17 +337,23 @@ func (q *Queries) SetHeld(ctx context.Context, arg SetHeldParams) error {
 }
 
 const setReleased = `-- name: SetReleased :exec
-UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_requested_at = NULL, note = NULL, updated_at = $3 WHERE id = $1
+UPDATE thread_sessions SET holder = NULL, held_until = NULL, state = $2, stop_requested_at = NULL, note = NULL, updated_at = $3, end_reason = $4 WHERE id = $1
 `
 
 type SetReleasedParams struct {
 	ID        string
 	State     string
 	UpdatedAt time.Time
+	EndReason *string
 }
 
 func (q *Queries) SetReleased(ctx context.Context, arg SetReleasedParams) error {
-	_, err := q.db.Exec(ctx, setReleased, arg.ID, arg.State, arg.UpdatedAt)
+	_, err := q.db.Exec(ctx, setReleased,
+		arg.ID,
+		arg.State,
+		arg.UpdatedAt,
+		arg.EndReason,
+	)
 	return err
 }
 

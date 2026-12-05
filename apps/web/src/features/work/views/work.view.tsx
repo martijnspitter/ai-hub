@@ -27,6 +27,50 @@ function OpenLink({ item }: { item: WorkItemViewModel }) {
 	);
 }
 
+/** What a work item shows, in a selectable row and in the folded idle sessions alike. */
+function ItemBody({
+	item,
+	onStop,
+}: {
+	item: WorkItemViewModel;
+	onStop: (sessionId: string) => void;
+}) {
+	return (
+		<>
+			<div className="flex flex-wrap items-center gap-2">
+				<span className="font-medium">{item.title}</span>
+				<Badge tone={item.tone}>{item.stateLabel}</Badge>
+				<span className="text-ink-muted text-sm">{item.elapsed}</span>
+			</div>
+			{item.who && <p className="text-ink-muted text-sm">{item.who}</p>}
+			{item.details.length > 0 && (
+				<p className="text-ink-muted text-sm">{item.details.join(" · ")}</p>
+			)}
+			{item.resumeNote && <p className="text-ink-muted text-sm">{item.resumeNote}</p>}
+			{item.endNote && <p className="text-ink-muted text-sm">{item.endNote}</p>}
+			{item.statusText && (
+				<p className="text-sm">
+					<span className="text-ink-muted">{translate("work.status")} </span>
+					{item.statusText}
+				</p>
+			)}
+			{item.note && (
+				<p className="whitespace-pre-line text-sm" data-testid="session-note">
+					{item.note}
+				</p>
+			)}
+			<div className="flex items-center gap-3 text-sm">
+				<OpenLink item={item} />
+				{item.stopSessionId && (
+					<Button onClick={() => item.stopSessionId && onStop(item.stopSessionId)}>
+						{translate("work.stop")}
+					</Button>
+				)}
+			</div>
+		</>
+	);
+}
+
 /** Work in progress at a glance: the home page once you're signed in (#176). */
 export function WorkView() {
 	const { viewModel, handlers } = useWorkStatus();
@@ -107,39 +151,24 @@ export function WorkView() {
 								onSelect={() => handlers.onSelect(item.id)}
 								className={`${cardClass} flex flex-col gap-1`}
 							>
-								<div className="flex flex-wrap items-center gap-2">
-									<span className="font-medium">{item.title}</span>
-									<Badge tone={item.tone}>{item.stateLabel}</Badge>
-									<span className="text-ink-muted text-sm">{item.elapsed}</span>
-								</div>
-								{item.who && <p className="text-ink-muted text-sm">{item.who}</p>}
-								{item.details.length > 0 && (
-									<p className="text-ink-muted text-sm">{item.details.join(" · ")}</p>
-								)}
-								{item.statusText && (
-									<p className="text-sm">
-										<span className="text-ink-muted">{translate("work.status")} </span>
-										{item.statusText}
-									</p>
-								)}
-								{item.note && (
-									<p className="whitespace-pre-line text-sm" data-testid="session-note">
-										{item.note}
-									</p>
-								)}
-								<div className="flex items-center gap-3 text-sm">
-									<OpenLink item={item} />
-									{item.stopSessionId && (
-										<Button
-											onClick={() => item.stopSessionId && handlers.onStop(item.stopSessionId)}
-										>
-											{translate("work.stop")}
-										</Button>
-									)}
-								</div>
+								<ItemBody item={item} onStop={handlers.onStop} />
 							</Selectable>
 						))}
 					</ul>
+					{section.idleItems.length > 0 && (
+						<details className="group flex flex-col gap-2" data-testid="idle-sessions">
+							<summary className="w-fit cursor-pointer text-ink-muted text-sm hover:text-ink">
+								{section.idleTitle}
+							</summary>
+							<ul className="mt-2 flex flex-col gap-2">
+								{section.idleItems.map((item) => (
+									<li key={item.id} className={`${cardClass} flex flex-col gap-1`}>
+										<ItemBody item={item} onStop={handlers.onStop} />
+									</li>
+								))}
+							</ul>
+						</details>
+					)}
 				</section>
 			))}
 			<section aria-label={translate("work.tasks.title")} className="flex flex-col gap-2">

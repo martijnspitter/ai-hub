@@ -53,6 +53,7 @@ type Config struct {
 	SwarmKeyFile           string        // where it remembers the swarm keys it issued (their SHA-256, mode 0600), so a restart keeps them; "" keeps them in memory only
 	MaxParallel            int           // turns that run at once, in different threads (default 2)
 	FreshFor               time.Duration // resume a thread's session idle up to this long, else start a new one (default 12h)
+	IdleSweep              time.Duration // how often the daemon ends the sessions it started that sat idle past FreshFor (default 10m; also at start)
 	Hold                   time.Duration // how long a hold on a session lasts; renewed while a turn runs (default 2m)
 	Poll                   time.Duration // the inbox long-poll (default 30s)
 	StopPoll               time.Duration // how often a running turn looks for the owner's request to stop it (default 5s)
@@ -94,6 +95,9 @@ func (c Config) withDefaults() Config {
 	}
 	if c.FreshFor <= 0 {
 		c.FreshFor = 12 * time.Hour
+	}
+	if c.IdleSweep <= 0 {
+		c.IdleSweep = 10 * time.Minute
 	}
 	if c.Hold <= 0 {
 		c.Hold = 2 * time.Minute
@@ -195,11 +199,17 @@ func (d *Daemon) Run(ctx context.Context) error {
 		stopReporting()
 		d.log.Info("hub daemon stopped")
 	}()
+	d.endIdleSessions(ctx)
 	d.cleanWorktrees(ctx)
 	d.wg.Add(1)
 	go func() {
 		defer d.wg.Done()
 		d.watchSwarms(swarmCtx)
+	}()
+	d.wg.Add(1)
+	go func() {
+		defer d.wg.Done()
+		d.sweepIdleSessions(swarmCtx)
 	}()
 	retry := time.Second
 	for ctx.Err() == nil {

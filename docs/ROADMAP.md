@@ -55,13 +55,13 @@ behind keeps working.
 - session mode and why a turn stalled (#184);
 - a new session on an existing thread catches up: `hub read --tail/--new`, a prompt for a resumed and one for a new
   session (#285);
-- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264).
+- the owner can direct an idle swarm: their reply in its lead thread gets the swarm's key (#264);
+- idle sessions end on their own: the daemon after `FreshFor`, the hub after `HUB_SESSION_IDLE_END` (7 days), and Work
+  in progress folds idle sessions (#286).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): slice #290 (#273–#277). This is the precondition for search and for isolation that relies on the hub.
-- **Sessions that come and go well:**
-  - idle sessions end on their own (#286).
 - **Search** for people and agents, scoped like reading and economical with tokens (#288).
 - **Cost visibility** per session, swarm, agent and day (#297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
