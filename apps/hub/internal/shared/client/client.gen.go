@@ -533,6 +533,27 @@ func (e RunnerPresence) Valid() bool {
 	}
 }
 
+// Defines values for SessionTokenResponseScope.
+const (
+	SessionTokenScopeAgent  SessionTokenResponseScope = "agent"
+	SessionTokenScopeBrief  SessionTokenResponseScope = "brief"
+	SessionTokenScopeThread SessionTokenResponseScope = "thread"
+)
+
+// Valid indicates whether the value is a known member of the SessionTokenResponseScope enum.
+func (e SessionTokenResponseScope) Valid() bool {
+	switch e {
+	case SessionTokenScopeAgent:
+		return true
+	case SessionTokenScopeBrief:
+		return true
+	case SessionTokenScopeThread:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for SetUserRoleRequestRole.
 const (
 	SetRoleAdmin  SetUserRoleRequestRole = "admin"
@@ -1467,6 +1488,12 @@ type CreateHandoffRequest struct {
 	What string `json:"what"`
 }
 
+// CreateSessionTokenRequest Names the session to mint for. Never a scope, a mode or a thread: the hub decides those.
+type CreateSessionTokenRequest struct {
+	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
+	SessionId string `json:"session_id"`
+}
+
 // CreateTaskRequest defines model for CreateTaskRequest.
 type CreateTaskRequest struct {
 	// AssigneeHint A handle (`bob`, `bob/agent`).
@@ -2185,6 +2212,39 @@ type Session struct {
 	Me        Me        `json:"me"`
 }
 
+// SessionTokenResponse defines model for SessionTokenResponse.
+type SessionTokenResponse struct {
+	// ExpiresAt One hour from now; the daemon re-mints before then.
+	ExpiresAt time.Time `json:"expires_at"`
+
+	// Id `tok_…`.
+	Id string `json:"id"`
+
+	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
+	Mode WakeMode `json:"mode"`
+
+	// Scope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+	Scope SessionTokenResponseScope `json:"scope"`
+
+	// SessionId The thread session it is bound to.
+	SessionId string `json:"session_id"`
+
+	// ThreadId The session's thread; a sub-agent's brief thread.
+	ThreadId string `json:"thread_id"`
+
+	// Token Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs.
+	Token string `json:"token"`
+
+	// TokenType How to send the token: `Authorization: Bearer <token>`.
+	TokenType TokenType `json:"token_type"`
+
+	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off.
+	TriggerActorId *string `json:"trigger_actor_id,omitempty"`
+}
+
+// SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+type SessionTokenResponseScope string
+
 // SetAgentPolicyRequest defines model for SetAgentPolicyRequest.
 type SetAgentPolicyRequest struct {
 	AgentThreadBudget *int `json:"agent_thread_budget,omitempty"`
@@ -2239,7 +2299,9 @@ type StartSwarmRequest struct {
 	Title string `json:"title"`
 }
 
-// StartThreadSessionRequest defines model for StartThreadSessionRequest.
+// StartThreadSessionRequest The hub decides the mode (ADR-0034 decision 3): leave `mode` out to take the mode the thread's wake or handoff was
+// approved for (`work` when approved for work, else `talk`). A `work` the hub didn't grant is 403
+// `mode_not_granted`; `talk` is always granted.
 type StartThreadSessionRequest struct {
 	// Harness The harness that runs it, e.g. `pi` or `claude-code`.
 	Harness string `json:"harness"`
@@ -2251,7 +2313,7 @@ type StartThreadSessionRequest struct {
 	Holder ThreadSessionHolder `json:"holder"`
 
 	// Mode `talk`: a read-only session. `work`: a session that may change code (ADR-0008).
-	Mode WakeMode `json:"mode"`
+	Mode *WakeMode `json:"mode,omitempty"`
 
 	// Repo The repo the session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
 	// ADR-0013). With a runner's token it must be one of the repos that runner reported; 422 `invalid_repo`
@@ -4097,6 +4159,9 @@ type SetSwarmSettingsJSONRequestBody = SetSwarmSettingsRequest
 // EditMessageJSONRequestBody defines body for EditMessage for application/json ContentType.
 type EditMessageJSONRequestBody = EditMessageRequest
 
+// CreateSessionTokenJSONRequestBody defines body for CreateSessionToken for application/json ContentType.
+type CreateSessionTokenJSONRequestBody = CreateSessionTokenRequest
+
 // RegisterRunnerJSONRequestBody defines body for RegisterRunner for application/json ContentType.
 type RegisterRunnerJSONRequestBody = RegisterRunnerRequest
 
@@ -5594,6 +5659,50 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSessionTokenWithBody Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	//
+	// Takes any type of body and a specified content type.
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// CreateSessionToken Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	//
+	// Takes a body of the `application/json` content type.
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionToken(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// ListRunners List my agent's runners
 	//
@@ -8137,6 +8246,70 @@ func (c *Client) EditMessage(ctx context.Context, messageId MessageId, params *E
 // Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 func (c *Client) GetOpenapiSpec(ctx context.Context, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewGetOpenapiSpecRequest(c.Server)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSessionTokenWithBody Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+//
+// Takes any type of body and a specified content type.
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *Client) CreateSessionTokenWithBody(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSessionTokenRequestWithBody(c.Server, contentType, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// CreateSessionToken Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+//
+// Takes a body of the `application/json` content type.
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *Client) CreateSessionToken(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewCreateSessionTokenRequest(c.Server, body)
 	if err != nil {
 		return nil, err
 	}
@@ -13905,6 +14078,46 @@ func NewGetOpenapiSpecRequest(server string) (*http.Request, error) {
 	return req, nil
 }
 
+// NewCreateSessionTokenRequest calls the generic CreateSessionToken builder with application/json body
+func NewCreateSessionTokenRequest(server string, body CreateSessionTokenJSONRequestBody) (*http.Request, error) {
+	var bodyReader io.Reader
+	buf, err := runtime.JSONMarshal(body)
+	if err != nil {
+		return nil, err
+	}
+	bodyReader = bytes.NewReader(buf)
+	return NewCreateSessionTokenRequestWithBody(server, "application/json", bodyReader)
+}
+
+// NewCreateSessionTokenRequestWithBody constructs an http.Request for the CreateSessionToken method, with any body, and a specified content type
+func NewCreateSessionTokenRequestWithBody(server string, contentType string, body io.Reader) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/runner/session-tokens"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequest(http.MethodPost, queryURL.String(), body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Add("Content-Type", contentType)
+
+	return req, nil
+}
+
 // NewListRunnersRequest constructs an http.Request for the ListRunners method
 func NewListRunnersRequest(server string, params *ListRunnersParams) (*http.Request, error) {
 	var err error
@@ -17759,6 +17972,50 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /openapi.json (the `GetOpenapiSpec` operationId).
 	GetOpenapiSpecWithResponse(ctx context.Context, reqEditors ...RequestEditorFn) (*GetOpenapiSpecResponse, error)
+
+	// CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	//
+	// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error)
+
+	// CreateSessionTokenWithResponse Mint the token one session runs with (runner only)
+	//
+	// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+	// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+	// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+	// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+	// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+	// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+	// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+	// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+	// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+	// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+	// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+	// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+	// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+	// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+	//
+	// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+	CreateSessionTokenWithResponse(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error)
 
 	// ListRunnersWithResponse List my agent's runners
 	//
@@ -21853,6 +22110,54 @@ func (r GetOpenapiSpecResponse) ContentType() string {
 	return ""
 }
 
+type CreateSessionTokenResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON201 the response for an HTTP 201 `application/json` response
+	JSON201 *SessionTokenResponse
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON201 returns the response for an HTTP 201 `application/json` response
+func (r CreateSessionTokenResponse) GetJSON201() *SessionTokenResponse {
+	return r.JSON201
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r CreateSessionTokenResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r CreateSessionTokenResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r CreateSessionTokenResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r CreateSessionTokenResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r CreateSessionTokenResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type ListRunnersResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -25181,6 +25486,62 @@ func (c *ClientWithResponses) GetOpenapiSpecWithResponse(ctx context.Context, re
 		return nil, err
 	}
 	return ParseGetOpenapiSpecResponse(rsp)
+}
+
+// CreateSessionTokenWithBodyWithResponse Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+//
+// Takes any type of body and a specified content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *ClientWithResponses) CreateSessionTokenWithBodyWithResponse(ctx context.Context, contentType string, body io.Reader, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error) {
+	rsp, err := c.CreateSessionTokenWithBody(ctx, contentType, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSessionTokenResponse(rsp)
+}
+
+// CreateSessionTokenWithResponse Mint the token one session runs with (runner only)
+//
+// ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+// `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+// Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+// the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+// actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+// minted before for the same session stops working at once, and a re-mint never widens the scope of the
+// session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+// ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+// credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+// session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+// nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+// 409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+// `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+// no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+//
+// Takes a body of the `application/json` content type, and returns a wrapper object for the known response body format(s).
+//
+// Corresponds with POST /runner/session-tokens (the `CreateSessionToken` operationId).
+func (c *ClientWithResponses) CreateSessionTokenWithResponse(ctx context.Context, body CreateSessionTokenJSONRequestBody, reqEditors ...RequestEditorFn) (*CreateSessionTokenResponse, error) {
+	rsp, err := c.CreateSessionToken(ctx, body, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseCreateSessionTokenResponse(rsp)
 }
 
 // ListRunnersWithResponse List my agent's runners
@@ -28530,6 +28891,39 @@ func ParseGetOpenapiSpecResponse(rsp *http.Response) (*GetOpenapiSpecResponse, e
 			return nil, err
 		}
 		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseCreateSessionTokenResponse parses an HTTP response from a CreateSessionTokenWithResponse call
+func ParseCreateSessionTokenResponse(rsp *http.Response) (*CreateSessionTokenResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &CreateSessionTokenResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 201:
+		var dest SessionTokenResponse
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON201 = &dest
 
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
 		var dest Problem

@@ -10,7 +10,7 @@ import (
 func startSession(t *testing.T, c *client.ClientWithResponses, threadID, harness, resumeID, holder string) client.ThreadSession {
 	t.Helper()
 	r, err := c.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
-		client.StartThreadSessionRequest{ThreadId: threadID, Harness: harness, ResumeId: resumeID, Mode: client.WakeModeTalk, Holder: holder})
+		client.StartThreadSessionRequest{ThreadId: threadID, Harness: harness, ResumeId: resumeID, Mode: ptr(client.WakeModeTalk), Holder: holder})
 	if err != nil || r.JSON201 == nil {
 		t.Fatalf("start_thread_session: %v %s", err, r.Body)
 	}
@@ -63,7 +63,7 @@ func TestAThreadIsBoundToOneSessionHeldByOneProcess(t *testing.T) {
 		t.Fatalf("holding a held session: %d %s", r.StatusCode(), r.Body)
 	}
 	if r, _ := annasAgent.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
-		client.StartThreadSessionRequest{ThreadId: thread.Id, Harness: "pi", ResumeId: "other", Mode: client.WakeModeTalk, Holder: "daemon-2"}); r.StatusCode() != 409 {
+		client.StartThreadSessionRequest{ThreadId: thread.Id, Harness: "pi", ResumeId: "other", Mode: ptr(client.WakeModeTalk), Holder: "daemon-2"}); r.StatusCode() != 409 {
 		t.Fatalf("starting over a held session: %d %s", r.StatusCode(), r.Body)
 	}
 	if r := releaseSession(anna, first.Id, "", client.ReleaseThreadSessionStateEnded); r.StatusCode() != 409 {
@@ -127,6 +127,6 @@ func TestAThreadIsBoundToOneSessionHeldByOneProcess(t *testing.T) {
 
 func startSessionResponse(c *client.ClientWithResponses, threadID string) *client.StartThreadSessionResponse {
 	r, _ := c.StartThreadSessionWithResponse(context.Background(), &client.StartThreadSessionParams{IdempotencyKey: key()},
-		client.StartThreadSessionRequest{ThreadId: threadID, Harness: "pi", ResumeId: "r", Mode: client.WakeModeTalk, Holder: "daemon-1"})
+		client.StartThreadSessionRequest{ThreadId: threadID, Harness: "pi", ResumeId: "r", Mode: ptr(client.WakeModeTalk), Holder: "daemon-1"})
 	return r
 }

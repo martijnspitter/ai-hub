@@ -1858,6 +1858,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runner/session-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Mint the token one session runs with (runner only)
+         * @description ADR-0034 decision 2. The daemon, with its runner token, mints the token a harness session reads from its own
+         *     `HUB_TOKEN_FILE`, after it started the session (`start_thread_session`).
+         *     Name the session (`session_id`) and nothing else. **The scope is never in the request.** The hub derives it from its own records of what triggered
+         *     the session's turn, when it mints: an approved wake or handoff of someone else is `thread` (the trigger's
+         *     actor is copied into the token), the owner's own wake is `agent`, a session on a running sub-agent's brief thread is `brief`. A token that was
+         *     minted before for the same session stops working at once, and a re-mint never widens the scope of the
+         *     session's previous token. The token lives one hour, ends with its session (released, stopped, hold expired,
+         *     ended; for a sub-agent also when it isn't running any more), with its runner (revoked) and with its owner (deactivated,
+         *     credentials revoked), and is shown once. 403 `runner_only` for any token that isn't a runner's; 404 when the
+         *     session isn't one of this runner's sessions; 409 `thread_session_not_held` or `thread_session_ended` for a session
+         *     nobody holds any more; 403 `mode_not_granted` when the session's mode isn't what its trigger was granted;
+         *     409 `session_trigger_unknown` when the hub has no approved wake or handoff to derive a scope from; 422
+         *     `invalid_repo` when the session's repo isn't in the runner's inventory. Credential-issuing operations take
+         *     no Idempotency-Key: a replay would have to store the token, so a retry mints a new token and ends the first.
+         */
+        post: operations["create_session_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/runners": {
         parameters: {
             query?: never;
@@ -3414,6 +3447,11 @@ export interface components {
              */
             updated_at: string;
         };
+        /**
+         * @description The hub decides the mode (ADR-0034 decision 3): leave `mode` out to take the mode the thread's wake or handoff was
+         *     approved for (`work` when approved for work, else `talk`). A `work` the hub didn't grant is 403
+         *     `mode_not_granted`; `talk` is always granted.
+         */
         StartThreadSessionRequest: {
             /** @description Any message in the thread; the session is bound to the thread. */
             thread_id: string;
@@ -3421,7 +3459,7 @@ export interface components {
             harness: string;
             /** @description The harness's session id you start it with. */
             resume_id: string;
-            mode: components["schemas"]["WakeMode"];
+            mode?: components["schemas"]["WakeMode"];
             holder: components["schemas"]["ThreadSessionHolder"];
             hold_seconds?: components["schemas"]["ThreadSessionHoldSeconds"];
             /**
@@ -3430,6 +3468,35 @@ export interface components {
              *     otherwise.
              */
             repo?: string;
+        };
+        /** @description Names the session to mint for. Never a scope, a mode or a thread: the hub decides those. */
+        CreateSessionTokenRequest: {
+            /** @description A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included. */
+            session_id: string;
+        };
+        SessionTokenResponse: {
+            /** @description Shown once. The daemon writes it to the session's own `HUB_TOKEN_FILE`; never to argv or logs. */
+            token: string;
+            token_type: components["schemas"]["TokenType"];
+            /** @description `tok_…`. */
+            id: string;
+            /**
+             * Format: date-time
+             * @description One hour from now; the daemon re-mints before then.
+             */
+            expires_at: string;
+            /**
+             * @description How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
+             * @enum {string}
+             */
+            scope: "brief" | "thread" | "agent";
+            mode: components["schemas"]["WakeMode"];
+            /** @description The thread session it is bound to. */
+            session_id: string;
+            /** @description The session's thread; a sub-agent's brief thread. */
+            thread_id: string;
+            /** @description Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off. */
+            trigger_actor_id?: string;
         };
         HoldThreadSessionRequest: {
             holder: components["schemas"]["ThreadSessionHolder"];
@@ -8426,6 +8493,49 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ThreadSession"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    create_session_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hq"
+                 *     }
+                 */
+                "application/json": components["schemas"]["CreateSessionTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description The session's token, shown once. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "token": "hubt_<redacted>",
+                     *       "token_type": "bearer",
+                     *       "id": "tok_01jd7k6n9fexbr5q2w8y3zt4hs",
+                     *       "expires_at": "2026-12-01T11:00:00Z",
+                     *       "scope": "thread",
+                     *       "mode": "talk",
+                     *       "session_id": "ses_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "trigger_actor_id": "usr_01jd7k6n9fexbr5q2w8y3zt4hc"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["SessionTokenResponse"];
                 };
             };
             default: components["responses"]["Problem"];

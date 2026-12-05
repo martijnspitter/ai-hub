@@ -1,0 +1,199 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/jackc/pgx/v5"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/domain"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/store"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
+)
+
+// Session tokens (ADR-0034, slice 2): the hub mints the token a session runs with, and decides its scope and mode
+// from its own records of what triggered the turn, never from the request.
+
+// grantedMode is the mode a session on the thread may run in. The hub decides it from the thread's approved wake or
+// handoff (asks): a mode that is absent takes the wake's (work when it was approved for work, else talk), and a work
+// session needs a work approval, or it is 403 mode_not_granted. Talk is read-only and always granted: asking for
+// less than was approved narrows, never widens. A sub-agent's brief thread is work: the lead started the swarm in an
+// owner work-mode turn, and the sub-agent runs while the hub's record says it does.
+func (s *Service) grantedMode(ctx context.Context, agentID, threadID, asked string) (string, error) {
+	var modes []string
+	if s.subAgents != nil {
+		isBrief, running, err := s.subAgents.BriefOfThread(ctx, agentID, threadID)
+		if err != nil {
+			return "", err
+		}
+		if isBrief {
+			if !running {
+				return "", domain.ErrModeNotGranted
+			}
+			modes = []string{domain.ModeTalk, domain.ModeWork}
+		}
+	}
+	if modes == nil && s.triggers != nil {
+		trigger, err := s.triggers.SessionTrigger(ctx, agentID, threadID)
+		if err != nil {
+			return "", err
+		}
+		modes = trigger.Modes
+	}
+	switch {
+	case asked == "":
+		if slices.Contains(modes, domain.ModeWork) {
+			return domain.ModeWork, nil
+		}
+		return domain.ModeTalk, nil
+	case asked == domain.ModeWork && !slices.Contains(modes, domain.ModeWork):
+		return "", domain.ErrModeNotGranted
+	}
+	return asked, nil // talk, or work with a work approval; an unknown mode is the domain's to refuse
+}
+
+// Minted is a new session token with what the hub bound it to.
+type Minted struct {
+	Token     auth.IssuedSessionToken
+	Scope     auth.SessionScope
+	Mode      string
+	SessionID string
+	ThreadID  string
+	TriggerID string
+}
+
+// MintSessionToken mints the token for a session of the runner a. Runner tokens only. The session must be one of a's
+// agent that a started and someone holds, its repo (if any) one the runner reported, and its mode one that was granted.
+// The scope is derived from the hub's records of the session's thread: a sub-agent's brief thread is `brief`; otherwise
+// from the trigger, the owner's own turn is `agent`, anyone else's `thread` (the trigger's actor is copied into the
+// token). A new mint for the same session ends the previous token and never widens its scope.
+func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, sessionID string) (Minted, error) {
+	if a.Kind != auth.KindAgent || a.RunnerID == "" || a.Session != nil {
+		return Minted{}, auth.ErrRunnerOnly
+	}
+	if s.triggers == nil || s.tokens == nil || s.subAgents == nil {
+		return Minted{}, errors.New("session tokens are not configured")
+	}
+	row, err := s.q.SessionByID(ctx, sessionID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (row.AgentID != a.ID || row.RunnerID == nil || *row.RunnerID != a.RunnerID)) {
+		return Minted{}, domain.ErrNotFound // not this runner's session
+	}
+	if err != nil {
+		return Minted{}, err
+	}
+	if row.Repo != nil {
+		repos, err := s.runners.RunnerRepos(ctx, a.RunnerID)
+		if err != nil {
+			return Minted{}, err
+		}
+		if !slices.Contains(repos, *row.Repo) {
+			return Minted{}, errRepoNotReported
+		}
+	}
+	spec := auth.SessionTokenSpec{
+		UserID: a.UserID, AgentID: a.ID, RunnerID: a.RunnerID, Ref: auth.SessionRef{AgentID: a.ID, SessionID: row.ID},
+		Mode: row.Mode, ThreadID: row.ThreadID, Name: "session " + row.ID,
+	}
+	if spec.Scope, spec.TriggerID, err = s.scopeOf(ctx, a.ID, row); err != nil {
+		return Minted{}, err
+	}
+	if prev, err := s.tokens.LatestSessionToken(ctx, spec.Ref); err != nil {
+		return Minted{}, err
+	} else if prev != nil && prev.Scope.Rank() < spec.Scope.Rank() {
+		spec.Scope, spec.TriggerID = prev.Scope, prev.TriggerID // a re-mint never widens
+	}
+	return s.mint(ctx, a, spec, row.ID)
+}
+
+// scopeOf is the scope of the token for session row, and who triggered it. A sub-agent's brief thread is `brief`
+// (and the sub-agent must run). Otherwise the hub's record of the thread's latest approved turn decides: `agent` for
+// the owner's own words, `thread` for anyone else's, including the agent's own (a session someone else steers can write
+// a message that wakes its agent: that must not widen it). No record, no token. The mode must be one the trigger was
+// granted.
+func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadSession) (auth.SessionScope, string, error) {
+	isBrief, running, err := s.subAgents.BriefOfThread(ctx, agentID, row.ThreadID)
+	if err != nil {
+		return "", "", err
+	}
+	if isBrief {
+		if !running {
+			return "", "", domain.ErrNotHeld
+		}
+		return auth.ScopeBrief, "", nil
+	}
+	trigger, err := s.triggers.SessionTrigger(ctx, agentID, row.ThreadID)
+	if err != nil {
+		return "", "", err
+	}
+	if !trigger.Found {
+		return "", "", domain.ErrTriggerUnknown
+	}
+	if row.Mode == domain.ModeWork && !slices.Contains(trigger.Modes, domain.ModeWork) {
+		return "", "", domain.ErrModeNotGranted
+	}
+	profiles, err := s.directory.Profiles(ctx, []string{agentID})
+	if err != nil {
+		return "", "", err
+	}
+	if p := profiles[agentID]; p.OnBehalfOf != nil && p.OnBehalfOf.ID == trigger.ActorID {
+		return auth.ScopeAgent, trigger.ActorID, nil
+	}
+	return auth.ScopeThread, trigger.ActorID, nil
+}
+
+// mint stores the token and the session.token_issued event in one transaction, with the session locked and held. No
+// Idempotency-Key: a replay would have to store the token, so a retry mints a new one, which ends the first.
+func (s *Service) mint(ctx context.Context, a auth.Actor, spec auth.SessionTokenSpec, sessionID string) (Minted, error) {
+	var issued auth.IssuedSessionToken
+	_, err := eventstore.Execute(ctx, s.events, a.Command("create_session_token", "", ""),
+		func(ctx context.Context, tx pgx.Tx) (eventstore.Decision[string], error) {
+			locked, err := store.New(tx).LockSession(ctx, sessionID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			switch {
+			case locked.State == domain.StateEnded:
+				return eventstore.Decision[string]{}, domain.ErrEnded
+			case toSession(locked).HeldBy(s.clock.Now()) == "":
+				return eventstore.Decision[string]{}, domain.ErrNotHeld
+			}
+			if issued, err = s.tokens.IssueSessionToken(ctx, tx, spec); err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			ev := domain.SessionTokenIssued{
+				TokenID: issued.ID, AgentID: spec.AgentID, RunnerID: spec.RunnerID, SessionID: sessionID, ThreadID: spec.ThreadID,
+				Scope: string(spec.Scope), Mode: spec.Mode, TriggerID: spec.TriggerID, ExpiresAt: issued.ExpiresAt,
+			}
+			return eventstore.Decision[string]{
+				Events: []eventstore.NewEvent{{Subject: "thread_session:" + sessionID, Scope: ActorScope(spec.AgentID), Data: ev}}, Result: issued.ID,
+			}, nil
+		})
+	if err != nil {
+		return Minted{}, err
+	}
+	return Minted{Token: issued, Scope: spec.Scope, Mode: spec.Mode, SessionID: sessionID, ThreadID: spec.ThreadID, TriggerID: spec.TriggerID}, nil
+}
+
+// TokenLive reports whether what a session token is bound to still lives: a thread session of the agent that isn't
+// ended and that someone holds (release, stop, an expired hold and the end of a session all end its token); for a
+// sub-agent's session also a sub-agent that still runs (ADR-0034 decision 8). The identity module asks on every
+// request with a session token.
+func (s *Service) TokenLive(ctx context.Context, ref auth.SessionRef) (bool, error) {
+	row, err := s.q.SessionByID(ctx, ref.SessionID)
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && row.AgentID != ref.AgentID) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	if row.State == domain.StateEnded || toSession(row).HeldBy(s.clock.Now()) == "" {
+		return false, nil
+	}
+	if s.subAgents == nil {
+		return true, nil
+	}
+	isBrief, running, err := s.subAgents.BriefOfThread(ctx, ref.AgentID, row.ThreadID)
+	return !isBrief || running, err
+}

@@ -76,10 +76,11 @@ func TestSessionsListsAndRestartsThreadSessions(t *testing.T) {
 	}
 	thread := threadID.FindString(out)
 	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	talk := client.WakeModeTalk
 	started, _ := agentClient(t).StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: "start-1"},
 		client.StartThreadSessionRequest{
 			ThreadId: thread, Harness: "claude-code", ResumeId: "3f0c2a8e-6b1d-4c57-9a2e-0d4b7e1f5c93",
-			Mode: client.WakeModeTalk, Holder: "hub-daemon@laptop/1",
+			Mode: &talk, Holder: "hub-daemon@laptop/1",
 		})
 	if started.JSON201 == nil {
 		t.Fatalf("start_thread_session: %s", started.Body)

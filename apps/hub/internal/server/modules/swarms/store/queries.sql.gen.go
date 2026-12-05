@@ -312,6 +312,39 @@ func (q *Queries) SettingsOfAgent(ctx context.Context, agentID string) (SwarmSet
 	return i, err
 }
 
+const subAgentOfThread = `-- name: SubAgentOfThread :one
+SELECT s.swarm_id, s.number, s.state, s.runner_id, w.state AS swarm_state
+FROM swarm_sub_agents s JOIN swarms w ON w.id = s.swarm_id
+WHERE w.agent_id = $1 AND s.thread_id = $2
+`
+
+type SubAgentOfThreadParams struct {
+	AgentID  string
+	ThreadID string
+}
+
+type SubAgentOfThreadRow struct {
+	SwarmID    string
+	Number     int32
+	State      string
+	RunnerID   *string
+	SwarmState string
+}
+
+// The sub-agent of an agent's swarm whose brief is this thread, if any (ADR-0034: a session on a brief thread is a sub-agent's).
+func (q *Queries) SubAgentOfThread(ctx context.Context, arg SubAgentOfThreadParams) (SubAgentOfThreadRow, error) {
+	row := q.db.QueryRow(ctx, subAgentOfThread, arg.AgentID, arg.ThreadID)
+	var i SubAgentOfThreadRow
+	err := row.Scan(
+		&i.SwarmID,
+		&i.Number,
+		&i.State,
+		&i.RunnerID,
+		&i.SwarmState,
+	)
+	return i, err
+}
+
 const subAgentsOfSwarms = `-- name: SubAgentsOfSwarms :many
 SELECT swarm_id, number, thread_id, brief, reason, state, runner_id, cost_usd, input_tokens, output_tokens, created_at, updated_at FROM swarm_sub_agents WHERE swarm_id = ANY($1::text[]) ORDER BY swarm_id, number
 `

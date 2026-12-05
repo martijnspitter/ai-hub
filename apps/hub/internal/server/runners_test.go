@@ -281,7 +281,7 @@ func TestSessionsAndPostsSayWhichRepoTheyWorkedIn(t *testing.T) {
 	}
 	start := func(c *client.ClientWithResponses, repo string) *client.StartThreadSessionResponse {
 		r, err := c.StartThreadSessionWithResponse(ctx, &client.StartThreadSessionParams{IdempotencyKey: key()}, client.StartThreadSessionRequest{
-			ThreadId: thread.Id, Harness: "pi", ResumeId: "r-" + key(), Mode: client.WakeModeTalk, Holder: "daemon-1", Repo: &repo,
+			ThreadId: thread.Id, Harness: "pi", ResumeId: "r-" + key(), Mode: ptr(client.WakeModeTalk), Holder: "daemon-1", Repo: &repo,
 		})
 		if err != nil {
 			t.Fatal(err)

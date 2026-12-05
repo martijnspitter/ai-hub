@@ -105,3 +105,14 @@ WHERE owner_id = sqlc.arg(owner_id) AND revoked_at IS NULL AND expires_at > sqlc
   AND seq < sqlc.arg(before_seq)::bigint
 ORDER BY seq DESC
 LIMIT sqlc.arg(max_rows);
+
+-- name: ApprovedWakesOfThread :many
+-- The agent's wake requests in a thread that came to "approved" (WakeStateOf: auto, or a wake ask the owner approved),
+-- newest first, with the wake ask's answer: the hub's own record of what triggered the agent's turns there (ADR-0034).
+SELECT w.id, w.item_id, w.mode, w.message_id, w.trigger_author_id, a.answer AS ask_answer
+FROM wake_requests w LEFT JOIN asks a ON a.id = w.ask_id
+WHERE w.agent_id = $1 AND w.thread_id = $2
+  AND (w.decision = 'auto'
+       OR (w.decision = 'ask_owner' AND a.state = 'answered' AND a.answer IN ('approve', 'approve_talk', 'approve_thread')))
+ORDER BY w.created_at DESC, w.id DESC
+LIMIT 20;
