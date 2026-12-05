@@ -8,12 +8,17 @@ import remarkGfm from "remark-gfm";
 import { fenceLanguage } from "../lib/code-languages";
 import { cx } from "../lib/cx";
 import { splitMentions } from "../lib/mentions";
+import { referenceFromUrl, splitReferences } from "../lib/references";
 import { visualizationKind } from "../lib/visualizations";
 import { CodeBlock, type CodeBlockLabels } from "./code-block";
+import { ReferenceLink, referenceText } from "./reference-link";
 import { Visualization, type VisualizationLabels } from "./visualization";
 
 /** Translated copy for what a body draws: diagrams and charts, and code blocks. */
-export interface MarkdownLabels extends VisualizationLabels, CodeBlockLabels {}
+export interface MarkdownLabels extends VisualizationLabels, CodeBlockLabels {
+	/** The link text of a comment on a pull request or issue: "acme/web-app#12 (comment)". */
+	readonly commentOn: (label: string) => string;
+}
 
 /** The parts of a hast tree the mention plugin touches. */
 interface HastText {
@@ -59,6 +64,41 @@ function rehypeMentions() {
 	return (tree: HastNode) => visit(tree);
 }
 
+/**
+ * Turns pull request, issue, comment and commit references in text into `<a data-reference>` (#267); runs after
+ * sanitizing, so only it (and the autolinker, which the `a` component below checks) creates those. Never inside code
+ * or an existing link. The href is rebuilt from the parsed parts when drawn, not taken from the text.
+ */
+function rehypeReferences(repo: string | null | undefined, labels: MarkdownLabels) {
+	const visit = (node: HastNode) => {
+		if (!("children" in node) || !node.children) {
+			return;
+		}
+		if (node.type === "element" && noMentionsInside.has((node as HastElement).tagName)) {
+			return;
+		}
+		node.children = node.children.flatMap((child): HastNode[] => {
+			if (child.type !== "text") {
+				visit(child);
+				return [child];
+			}
+			return splitReferences((child as HastText).value, { repo }).map((segment) =>
+				segment.kind === "text"
+					? { type: "text", value: segment.text }
+					: {
+							type: "element",
+							tagName: "a",
+							properties: { href: segment.reference.url, dataReference: "" },
+							children: [
+								{ type: "text", value: referenceText(segment.reference, labels.commentOn) },
+							],
+						},
+			);
+		});
+	};
+	return () => (tree: HastNode) => visit(tree);
+}
+
 /** The text of a hast subtree, such as the code inside a fenced block. */
 function textOf(node: HastNode): string {
 	if (node.type === "text") {
@@ -80,14 +120,6 @@ const components: Components = {
 		) : (
 			<span {...props} />
 		),
-	a: ({ node: _node, ...props }) => (
-		<a
-			{...props}
-			target="_blank"
-			rel="noopener noreferrer"
-			className="text-accent-strong underline"
-		/>
-	),
 	// Inline code only: fenced blocks are drawn whole by `pre` below.
 	code: ({ node: _node, className, ...props }) => (
 		<code
@@ -129,6 +161,35 @@ const components: Components = {
 function componentsWithBlocks(labels: MarkdownLabels): Components {
 	return {
 		...components,
+		a: ({ node: _node, children, ...props }) => {
+			// A reference the plugin made, or a bare pull request URL the autolinker made: the short form, opened through
+			// the app. A link with its own text stays as written.
+			const reference = props.href ? referenceFromUrl(props.href) : null;
+			const bare = typeof children === "string" && children === props.href;
+			if (reference && ("data-reference" in props || bare)) {
+				return (
+					<ReferenceLink
+						reference={reference}
+						text={
+							typeof children === "string" && !bare
+								? children
+								: referenceText(reference, labels.commentOn)
+						}
+						className="text-accent-strong underline"
+					/>
+				);
+			}
+			return (
+				<a
+					{...props}
+					target="_blank"
+					rel="noopener noreferrer"
+					className="text-accent-strong underline"
+				>
+					{children}
+				</a>
+			);
+		},
 		pre: ({ node }) => {
 			const code = node?.children[0];
 			const className =
@@ -156,18 +217,21 @@ export interface MarkdownProps extends Omit<ComponentProps<"div">, "children"> {
 	readonly body: string;
 	/** Translated notes for diagrams and charts that can't be drawn, and the code blocks' copy. */
 	readonly labels: MarkdownLabels;
+	/** The thread's repo (`github.com/acme/web-app`), which a bare `#12` refers to. Without one it stays text. */
+	readonly repo?: string | null;
 }
 
 /** A message body: sanitized Markdown with mention chips, diagrams and charts. */
-export function Markdown({ body, labels, className, ...props }: MarkdownProps) {
+export function Markdown({ body, labels, repo, className, ...props }: MarkdownProps) {
 	// Stable while the labels are (markdownLabels() gives the same object every time): a new `pre` component would
 	// redraw every diagram and code block on each render.
 	const withBlocks = useMemo(() => componentsWithBlocks(labels), [labels]);
+	const references = useMemo(() => rehypeReferences(repo, labels), [repo, labels]);
 	return (
 		<div className={cx("flex flex-col gap-2 break-words", className)} {...props}>
 			<ReactMarkdown
 				remarkPlugins={[remarkGfm]}
-				rehypePlugins={[rehypeSanitize, rehypeMentions]}
+				rehypePlugins={[rehypeSanitize, rehypeMentions, references]}
 				components={withBlocks}
 			>
 				{body}

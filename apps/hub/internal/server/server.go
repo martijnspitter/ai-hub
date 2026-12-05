@@ -67,6 +67,10 @@ const taskLeaseSweepInterval = 30 * time.Second
 // sessionIdleSweepInterval is how often the hub looks for idle sessions past HUB_SESSION_IDLE_END (#286).
 const sessionIdleSweepInterval = 10 * time.Minute
 
+// threadTimerInterval is how often the hub looks for threads to close (HUB_THREAD_INACTIVE_CLOSE) and archive
+// (HUB_THREAD_ARCHIVE_AFTER, #287).
+const threadTimerInterval = 10 * time.Minute
+
 // cleanUpInterval is how often the hub forgets what it no longer needs (#139): idempotency keys past their
 // retention and runner tokens long expired.
 const cleanUpInterval = time.Hour
@@ -84,6 +88,8 @@ type Server struct {
 	// tasks opens tasks whose lease ended in the background.
 	tasks    *tasksapp.Service
 	sessions *sessionsapp.Service
+	// messaging closes quiet threads and archives closed ones in the background (#287).
+	messaging *messagingapp.Service
 	// identity marks stale runners offline in the background.
 	identity *identityapp.Service
 
@@ -127,6 +133,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 			asksapp.NewPolicy(asksapp.TxDeps{Threads: messagingapp.TxThreads{}, Items: inboxapp.TxItems{}, Actors: identityapp.TxActors{}}),
 			// Every change of what an agent does in a thread is announced to the thread's own scope (#279).
 			activityapp.NewPolicy(messagingapp.TxThreads{}, identityapp.TxActors{}),
+			// A new message reopens a closed or archived thread (#287).
+			messagingapp.ReopenPolicy{},
 		},
 		Upcasters: inboxstore.Upcasters(),
 		Logger:    logger,
@@ -147,18 +155,26 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	var inbox *inboxapp.Service
 	var asks *asksapp.Service
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}),
-		messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
+		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
+		// What is open in a thread (#287): a live session, an open ask or handoff, an open task keeps it from closing by itself.
+		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork), openWork(tasksapp.ThreadsWithOpenWork)), messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
 		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }))
 	wake := eventstore.NewListener(pool, logger)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	// The session's mode and the scope of its token come from the hub's wake and handoff records (asks): bound late,
 	// asks is built after the services it reads through.
 	sessions = sessionsapp.New(events, pool, identity, identity, threadRoot(messaging), nil,
-		sessionsapp.WithSessionTokens(sessionTriggers{func() *asksapp.Service { return asks }}, identity, swarms))
+		sessionsapp.WithSessionTokens(sessionTriggers{func() *asksapp.Service { return asks }}, identity, swarms),
+		// A new thread goes to the runner that has its repo (#291): the thread's, else its channel's, else the one the
+		// agent's owner prefers.
+		sessionsapp.WithRepoCascade(sessionsapp.RepoCascade{ThreadRepos: messaging.ThreadRepos, PreferredRepo: func(ctx context.Context, agentID string) (string, error) {
+			p, err := identity.AgentProfile(ctx, agentID)
+			return p.Agent.PreferredRepo, err
+		}}))
 	memory := memoryapp.New(events, pool, identity)
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
-	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners),
+	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners), inboxapp.WithThreadsForOtherRunners(sessions.ThreadsForOtherRunners),
 		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
@@ -213,7 +229,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 
 	runner := eventstore.NewRunner(events, nil, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, identity: identity, InstanceID: instanceID, obs: obs}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, messaging: messaging, identity: identity, InstanceID: instanceID, obs: obs}, nil
 }
 
 // sessionTriggers gives sessions the asks module's record of what triggered a thread's turns.
@@ -267,7 +283,7 @@ type swarmChannels struct{ *messagingapp.Service }
 
 // PostBrief starts a thread in the swarm channel and returns its id.
 func (c swarmChannels) PostBrief(ctx context.Context, a auth.Actor, idemKey, channelID, body string) (string, error) {
-	m, err := c.Post(ctx, a, idemKey, channelID, body, nil, "")
+	m, err := c.Post(ctx, a, idemKey, channelID, body, nil, "", "")
 	return m.Message.ThreadID, err
 }
 
@@ -342,8 +358,21 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	if s.cfg.Limits.SessionIdleEnd > 0 {
 		go s.sessions.RunIdleSweep(bg, s.cfg.Limits.SessionIdleEnd, sessionIdleSweepInterval, s.logger)
 	}
+	go s.messaging.RunThreadTimers(bg, s.cfg.Limits.ThreadInactiveClose, s.cfg.Limits.ThreadArchiveAfter, threadTimerInterval, s.logger)
 	go s.cleanUp(bg, cleanUpInterval)
 	return s.http.Serve(ctx, ln)
+}
+
+// openWork adapts a module's "which of these threads have something open" query to messaging's port. Every module's
+// store has its own (identical) DBTX type, and what messaging passes (the pool or a transaction) satisfies them all.
+func openWork[D any](f func(ctx context.Context, db D, threadIDs []string) ([]string, error)) messagingapp.OpenWork {
+	return func(ctx context.Context, db messagingstore.DBTX, threadIDs []string) ([]string, error) {
+		d, ok := db.(D)
+		if !ok {
+			return nil, fmt.Errorf("a %T can't run the open-work query", db)
+		}
+		return f(ctx, d, threadIDs)
+	}
 }
 
 // cleanUp deletes idempotency keys past eventstore.IdempotencyKeyRetention and runner tokens past

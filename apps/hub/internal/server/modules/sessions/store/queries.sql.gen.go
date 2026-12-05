@@ -413,6 +413,64 @@ func (q *Queries) SetStopRequested(ctx context.Context, arg SetStopRequestedPara
 	return err
 }
 
+const threadsWithLiveSession = `-- name: ThreadsWithLiveSession :many
+SELECT DISTINCT thread_id FROM thread_sessions WHERE state <> 'ended' AND thread_id = ANY($1::text[])
+`
+
+// Which of these threads have a session that isn't ended, of any agent (#287): a live session keeps a thread from
+// closing by itself.
+func (q *Queries) ThreadsWithLiveSession(ctx context.Context, threadIds []string) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsWithLiveSession, threadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const threadsWithOpenSession = `-- name: ThreadsWithOpenSession :many
+SELECT DISTINCT thread_id FROM thread_sessions
+WHERE agent_id = $1::text AND state <> 'ended' AND thread_id = ANY($2::text[])
+`
+
+type ThreadsWithOpenSessionParams struct {
+	AgentID   string
+	ThreadIds []string
+}
+
+// Which of these threads have an open session of the agent, by any runner (or none): routing by repo (#291) only
+// decides where a thread with none starts.
+func (q *Queries) ThreadsWithOpenSession(ctx context.Context, arg ThreadsWithOpenSessionParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, threadsWithOpenSession, arg.AgentID, arg.ThreadIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const usageByDay = `-- name: UsageByDay :many
 SELECT (at AT TIME ZONE 'UTC')::date AS day, count(*)::bigint AS turns,
        coalesce(sum(input_tokens), 0)::bigint AS input_tokens, coalesce(sum(output_tokens), 0)::bigint AS output_tokens,

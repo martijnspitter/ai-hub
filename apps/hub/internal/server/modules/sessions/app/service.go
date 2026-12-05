@@ -49,6 +49,7 @@ type Service struct {
 	triggers  auth.SessionTriggers // what triggered a thread's turns: the hub's wake and handoff records (asks)
 	tokens    auth.SessionTokens   // the token store (identity)
 	subAgents SubAgents            // sub-agents' state, for their tokens (swarms)
+	cascade   RepoCascade          // where a new thread's repo comes from (#291)
 }
 
 // SubAgents is what the sessions module knows about swarms' sub-agents: a session on a sub-agent's brief thread is the
@@ -181,6 +182,81 @@ func (s *Service) ThreadsOfOtherRunners(ctx context.Context, agentID, runnerID s
 		}
 	}
 	return threads, nil
+}
+
+// RepoCascade is what choosing a runner for a new thread by its repo needs from other modules (#291).
+type RepoCascade struct {
+	// ThreadRepos gives, for each thread, the repo it or else its channel has (messaging); threads with none are left out.
+	ThreadRepos func(ctx context.Context, threadIDs []string) (map[string]string, error)
+	// PreferredRepo is the repo the agent's owner prefers new threads to work in (identity), "" for none.
+	PreferredRepo func(ctx context.Context, agentID string) (string, error)
+}
+
+// WithRepoCascade lets ThreadsForOtherRunners route new threads by their repo.
+func WithRepoCascade(c RepoCascade) Option { return func(s *Service) { s.cascade = c } }
+
+// ThreadsForOtherRunners lists, of the agent's threads in threadIDs, those a connected runner other than runnerID
+// should take because it has the thread's repo and runnerID doesn't (#291): the inbox skips them for runnerID's
+// next_inbox_item. A thread's repo is the first that is set of its own, its channel's and the agent's preferred repo;
+// only the agent's own runners are looked at, so nothing of another person's runners or repos matters. Threads with no
+// repo, a repo no other connected runner has, or a repo runnerID has are anyone's (whoever polls first), and so is a
+// thread that has an open session: that is routed to the runner that holds it (ThreadsOfOtherRunners).
+func (s *Service) ThreadsForOtherRunners(ctx context.Context, agentID, runnerID string, threadIDs []string) ([]string, error) {
+	if len(threadIDs) == 0 || s.cascade.ThreadRepos == nil {
+		return nil, nil
+	}
+	connected, err := s.runners.ConnectedRunners(ctx, agentID)
+	if err != nil {
+		return nil, err
+	}
+	others := slices.DeleteFunc(slices.Clone(connected), func(id string) bool { return id == runnerID })
+	if len(others) == 0 {
+		return nil, nil
+	}
+	mine, err := s.runners.RunnerRepos(ctx, runnerID)
+	if err != nil {
+		return nil, err
+	}
+	var othersRepos []string
+	for _, id := range others {
+		repos, err := s.runners.RunnerRepos(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		othersRepos = append(othersRepos, repos...)
+	}
+	if len(othersRepos) == 0 {
+		return nil, nil
+	}
+	open, err := s.q.ThreadsWithOpenSession(ctx, store.ThreadsWithOpenSessionParams{AgentID: agentID, ThreadIds: threadIDs})
+	if err != nil {
+		return nil, err
+	}
+	repoOf, err := s.cascade.ThreadRepos(ctx, threadIDs)
+	if err != nil {
+		return nil, err
+	}
+	preferred, preferredKnown := "", false
+	var skip []string
+	for _, id := range threadIDs {
+		if slices.Contains(open, id) {
+			continue
+		}
+		repo := repoOf[id]
+		if repo == "" {
+			if !preferredKnown && s.cascade.PreferredRepo != nil {
+				if preferred, err = s.cascade.PreferredRepo(ctx, agentID); err != nil {
+					return nil, err
+				}
+			}
+			preferredKnown = true
+			repo = preferred
+		}
+		if repo != "" && !slices.Contains(mine, repo) && slices.Contains(othersRepos, repo) {
+			skip = append(skip, id)
+		}
+	}
+	return skip, nil
 }
 
 // Start is a request to start a new session for a thread.

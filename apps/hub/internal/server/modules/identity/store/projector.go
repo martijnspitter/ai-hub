@@ -65,7 +65,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if tags == nil {
 			tags = []string{}
 		}
-		return q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags})
+		return q.SetAgentProfile(ctx, SetAgentProfileParams{ID: ev.AgentID, Description: ev.Description, Expertise: ev.Expertise, Tags: tags, PreferredRepo: ev.PreferredRepo})
 	case domain.TypeUserDeactivated:
 		var ev domain.UserDeactivated
 		if err := e.Decode(&ev); err != nil {

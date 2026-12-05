@@ -89,3 +89,31 @@ describe("toThreadPanelViewModel", () => {
 		expect(panel.participants).toEqual([]);
 	});
 });
+
+describe("toThreadPanelViewModel: mentioned items", () => {
+	const withBody = (body: string): MessageViewModel => ({ ...message("m1", "anna"), body });
+
+	it("lists what bodies mention once each, never from code", () => {
+		const panel = toThreadPanelViewModel(
+			[
+				withBody("Fixed in https://github.com/acme/web-app/pull/42 and `acme/api#1`."),
+				withBody("Also acme/web-app#42 and #7\n```\nacme/api#2\n```"),
+			],
+			"github.com/acme/web-app",
+		);
+		expect(panel.linked.map((item) => [item.title, item.kind, item.url])).toEqual([
+			["acme/web-app#42", "Pull request", "https://github.com/acme/web-app/pull/42"],
+			["acme/web-app#7", "Pull request or issue", "https://github.com/acme/web-app/issues/7"],
+		]);
+	});
+
+	it("leaves #7 out without a repo, and a card wins over its mention", () => {
+		const url = "https://github.com/acme/web-app/pull/42";
+		const panel = toThreadPanelViewModel([
+			withBody(`#7 ${url}`),
+			message("m2", "bob", [link(url, "Merged")]),
+		]);
+		expect(panel.linked).toHaveLength(1);
+		expect(panel.linked[0]?.state?.label).toBe("Merged");
+	});
+});

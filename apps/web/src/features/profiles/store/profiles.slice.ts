@@ -60,10 +60,16 @@ const profilesSlice = createSlice({
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
 					if (isEventOfType<AgentProfileUpdatedPayload>(event, AGENT_PROFILE_UPDATED)) {
-						const { agent_id, description, expertise, tags } = event.payload;
+						const { agent_id, description, expertise, tags, preferred_repo } = event.payload;
 						const known = state.profiles[agent_id];
 						if (known) {
-							state.profiles[agent_id] = { ...known, description, expertise, tags };
+							state.profiles[agent_id] = {
+								...known,
+								description,
+								expertise,
+								tags,
+								preferredRepo: preferred_repo ?? "",
+							};
 						}
 					}
 				}

@@ -13,6 +13,7 @@ const profile: AgentProfile = {
 	expertise: "",
 	tags: ["api"],
 	repos: [],
+	preferredRepo: "",
 };
 
 describe("GetAgentProfileCommand handler", () => {

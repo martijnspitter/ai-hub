@@ -21,6 +21,7 @@ const sections = [
 	"Tabs",
 	"Marks",
 	"List",
+	"Navigation section",
 	"Side panel",
 	"Working indicator",
 ];

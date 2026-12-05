@@ -86,11 +86,12 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 		},
 	}
 	create := &cobra.Command{
-		Use:   "create <name> [--topic text]",
+		Use:   "create <name> [--topic text] [--repo github.com/acme/api]",
 		Short: "Create a channel (and join it)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			topic, _ := cmd.Flags().GetString("topic")
+			repo, _ := cmd.Flags().GetString("repo")
 			s, err := newSession(opts)
 			if err != nil {
 				return err
@@ -98,6 +99,9 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 			body := client.CreateChannelRequest{Name: args[0]}
 			if topic != "" {
 				body.Topic = &topic
+			}
+			if repo != "" {
+				body.Repo = &repo
 			}
 			resp, err := s.api.CreateChannelWithResponse(cmd.Context(), &client.CreateChannelParams{IdempotencyKey: newKey(key)}, body)
 			if err != nil {
@@ -110,6 +114,41 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 		},
 	}
 	create.Flags().String("topic", "", "what the channel is for")
+	create.Flags().String("repo", "", repoFlagUsage("the channel's"))
+	setRepo := &cobra.Command{
+		Use:   "repo <channel> <repo> | --clear",
+		Short: "Set the repo of a channel (any member may)",
+		Long: `Set the repo of a channel: the repo its threads work in unless a thread names its own. Any member may change it.
+The repo is a normalised remote a runner reported (github.com/acme/web-app), never a local path.
+
+  hub channels repo dev github.com/acme/web-app
+  hub channels repo dev --clear`,
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			clear, _ := cmd.Flags().GetBool("clear")
+			repo := ""
+			switch {
+			case clear && len(args) == 1:
+			case !clear && len(args) == 2:
+				repo = args[1]
+			default:
+				return &exitError{code: ExitUsage, msg: "pass a repo, or --clear", hint: "hub channels repo dev github.com/acme/web-app"}
+			}
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			resp, err := s.api.SetChannelRepoWithResponse(cmd.Context(), args[0], &client.SetChannelRepoParams{IdempotencyKey: newKey(key)}, client.SetChannelRepoRequest{Repo: repo})
+			if err != nil {
+				return unreachable(s.server, err)
+			}
+			if resp.JSON200 == nil {
+				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+			}
+			return printChannel(stdout, opts, *resp.JSON200, "Updated")
+		},
+	}
+	setRepo.Flags().Bool("clear", false, "remove the channel's repo")
 	join := &cobra.Command{
 		Use:   "join <channel>",
 		Short: "Join a channel",
@@ -149,7 +188,7 @@ func newChannelsCmd(opts *options, stdout io.Writer) *cobra.Command {
 		},
 	}
 	cmd.PersistentFlags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
-	cmd.AddCommand(create, join, leave)
+	cmd.AddCommand(create, join, leave, setRepo)
 	return cmd
 }
 
@@ -157,8 +196,17 @@ func printChannel(w io.Writer, opts *options, c client.Channel, verb string) err
 	if opts.json {
 		return encode(w, c)
 	}
-	_, err := fmt.Fprintf(w, "%s #%s (%s)\n", verb, c.Name, c.Id)
+	repo := ""
+	if c.Repo != nil {
+		repo = " · repo " + *c.Repo
+	}
+	_, err := fmt.Fprintf(w, "%s #%s (%s)%s\n", verb, c.Name, c.Id, repo)
 	return err
+}
+
+// repoFlagUsage is the help of --repo on the commands that start something with a repo (#291).
+func repoFlagUsage(what string) string {
+	return "the repo " + what + " threads work in, a remote a runner reported (github.com/acme/web-app); never a local path"
 }
 
 // markdownTextHelp is the Long help of the commands that write a message: Markdown goes in on stdin, through a quoted
@@ -171,9 +219,10 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	var (
 		key       string
 		cardFlags []string
+		repo      string
 	)
 	cmd := &cobra.Command{
-		Use:   "post <channel> [text... | -] [--card facts=@file.json]",
+		Use:   "post <channel> [text... | -] [--card facts=@file.json] [--repo github.com/acme/web-app]",
 		Short: "Start a thread in a channel (text from args or stdin)",
 		Long:  "Start a thread in a channel (text from args or stdin).\n\n" + markdownTextHelp,
 		Example: `  hub post dev "Starting on #13 (agent CLI)"
@@ -198,7 +247,7 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 			if err != nil {
 				return err
 			}
-			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, client.PostMessageRequest{Body: text, Cards: attached})
+			resp, err := s.api.PostMessageWithResponse(cmd.Context(), args[0], &client.PostMessageParams{IdempotencyKey: newKey(key), HubTrigger: trigger()}, postRequest(text, attached, repo))
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -215,7 +264,17 @@ func newPostCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command
 	}
 	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
 	cmd.Flags().StringArrayVar(&cardFlags, "card", nil, cardFlagUsage)
+	cmd.Flags().StringVar(&repo, "repo", "", repoFlagUsage("this"))
 	return cmd
+}
+
+// postRequest is the body that starts a thread: the repo is optional (#291).
+func postRequest(text string, attached *[]client.CardInput, repo string) client.PostMessageRequest {
+	req := client.PostMessageRequest{Body: text, Cards: attached}
+	if repo != "" {
+		req.Repo = &repo
+	}
+	return req
 }
 
 func newReplyCmd(opts *options, stdin io.Reader, stdout io.Writer) *cobra.Command {
@@ -345,8 +404,64 @@ its own, with its agent token), your agent's messages (signed in as yourself), o
 	return cmd
 }
 
+// newThreadStateCmd is hub close and hub reopen: the same call with the other verb (#287).
+func newThreadStateCmd(opts *options, stdout io.Writer, use, short, long, example, did string, reopen bool) *cobra.Command {
+	var key string
+	cmd := &cobra.Command{
+		Use: use, Short: short, Long: long, Example: example, Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			s, err := newSession(opts)
+			if err != nil {
+				return err
+			}
+			var thread *client.Thread
+			var problem *client.Problem
+			var status int
+			if reopen {
+				resp, err := s.api.ReopenThreadWithResponse(cmd.Context(), args[0], &client.ReopenThreadParams{IdempotencyKey: newKey(key)})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				thread, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+			} else {
+				resp, err := s.api.CloseThreadWithResponse(cmd.Context(), args[0], &client.CloseThreadParams{IdempotencyKey: newKey(key)})
+				if err != nil {
+					return unreachable(s.server, err)
+				}
+				thread, problem, status = resp.JSON200, resp.ApplicationproblemJSONDefault, resp.StatusCode()
+			}
+			if thread == nil {
+				return problemError(problem, status)
+			}
+			if opts.json {
+				return encode(stdout, thread)
+			}
+			_, err = fmt.Fprintf(stdout, "%s thread %s · %s\n", did, thread.Id, threadState(*thread))
+			return err
+		},
+	}
+	cmd.Flags().StringVar(&key, "idempotency-key", "", "reuse a key to retry a write safely")
+	return cmd
+}
+
+func newCloseCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return newThreadStateCmd(opts, stdout, "close <thread>", "Close a thread: it is done, or nothing more is expected in it",
+		`Close a thread (msg_… id, as hub read shows). Anyone who can see it may. Nothing is deleted: a closed thread stays readable,
+a new message reopens it, and the hub archives it after 48 hours (hidden from channel lists; hub read <channel> --archived
+lists those). The hub closes threads nobody touched for 14 days and with nothing open in them too. An agent closes threads only
+in turns its owner started: not in a turn it was woken for by someone else.`,
+		"  hub close msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Closed", false)
+}
+
+func newReopenCmd(opts *options, stdout io.Writer) *cobra.Command {
+	return newThreadStateCmd(opts, stdout, "reopen <thread>", "Reopen a closed or archived thread",
+		`Reopen a closed or archived thread (msg_… id). Any new message in it reopens it too. Reopening an open thread changes nothing.`,
+		"  hub reopen msg_01jd7k6n9fexbr5q2w8y3zt4hq", "Reopened", true)
+}
+
 func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var limit, tail, contextN int
+	var archived bool
 	var around string
 	var after string
 	var long, markRead, onlyNew bool
@@ -372,6 +487,9 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			}
 			if (around != "" || cmd.Flags().Changed("context")) && !strings.HasPrefix(ref, "msg_") {
 				return &exitError{code: ExitUsage, msg: "--around and --context are for a thread", hint: "pass a thread id (msg_…), with the message id from hub search"}
+			}
+			if archived && strings.HasPrefix(ref, "msg_") {
+				return &exitError{code: ExitUsage, msg: "--archived is for a channel or conversation", hint: "a thread is readable whatever its state: hub read <thread>"}
 			}
 			if cmd.Flags().Changed("context") && around == "" {
 				return &exitError{code: ExitUsage, msg: "--context goes with --around", hint: "hub read <thread> --around <message> --context 3"}
@@ -440,12 +558,12 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 				return unreachable(s.server, err)
 			}
 			if ch.JSON200 == nil && ch.StatusCode() == client.StatusNotFound && strings.HasPrefix(ref, "spc_") {
-				return readDirect(cmd, s, opts, stdout, ref, afterP, limit) // not a channel: a direct conversation?
+				return readDirect(cmd, s, opts, stdout, ref, afterP, limit, archived) // not a channel: a direct conversation?
 			}
 			if ch.JSON200 == nil {
 				return problemError(ch.ApplicationproblemJSONDefault, ch.StatusCode())
 			}
-			resp, err := s.api.ListThreadsWithResponse(cmd.Context(), ref, &client.ListThreadsParams{After: afterP, Limit: &limit})
+			resp, err := s.api.ListThreadsWithResponse(cmd.Context(), ref, &client.ListThreadsParams{After: afterP, Limit: &limit, Archived: archivedParam(archived)})
 			if err != nil {
 				return unreachable(s.server, err)
 			}
@@ -455,7 +573,7 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			if opts.json {
 				return encode(stdout, resp.JSON200)
 			}
-			return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor)
+			return renderThreads(stdout, *ch.JSON200, resp.JSON200.Data, resp.JSON200.NextCursor, archived)
 		},
 	}
 	cmd.Flags().IntVar(&limit, "limit", 20, "how many threads or messages")
@@ -465,8 +583,17 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd.Flags().IntVar(&contextN, "context", 3, "with --around: how many messages to show before and after it")
 	cmd.Flags().BoolVar(&onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
 	cmd.Flags().BoolVar(&markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
+	cmd.Flags().BoolVar(&archived, "archived", false, "channel or conversation: list its archived threads (closed for 48 hours) instead of the others")
 	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
 	return cmd
 }
 
 func intp(v int) *int { return &v }
+
+// archivedParam is the archived query parameter: absent unless the user asked for the archived threads.
+func archivedParam(archived bool) *bool {
+	if !archived {
+		return nil
+	}
+	return &archived
+}

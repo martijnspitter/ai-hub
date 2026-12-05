@@ -27,7 +27,13 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
-		return q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "channel", Name: &ev.Name, Topic: ev.Topic, CreatedBy: ev.CreatedBy, CreatedAt: e.OccurredAt, LastSeq: e.Seq})
+		return q.InsertSpace(ctx, InsertSpaceParams{ID: ev.SpaceID, Kind: "channel", Name: &ev.Name, Topic: ev.Topic, CreatedBy: ev.CreatedBy, CreatedAt: e.OccurredAt, LastSeq: e.Seq, Repo: ev.Repo})
+	case domain.TypeChannelRepoSet:
+		var ev domain.ChannelRepoSet
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.SetSpaceRepo(ctx, SetSpaceRepoParams{ID: ev.SpaceID, Repo: ev.Repo})
 	case domain.TypeDirectConversationCreated:
 		var ev domain.DirectConversationCreated
 		if err := e.Decode(&ev); err != nil {
@@ -98,7 +104,7 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		if ev.ThreadID == ev.MessageID {
-			err = q.InsertThread(ctx, InsertThreadParams{ID: ev.ThreadID, SpaceID: ev.SpaceID, LastActivityAt: e.OccurredAt, LastSeq: e.Seq})
+			err = q.InsertThread(ctx, InsertThreadParams{ID: ev.ThreadID, SpaceID: ev.SpaceID, LastActivityAt: e.OccurredAt, LastSeq: e.Seq, Repo: ev.Repo})
 		} else {
 			err = q.BumpThread(ctx, BumpThreadParams{ID: ev.ThreadID, LastActivityAt: e.OccurredAt, LastSeq: e.Seq})
 		}
@@ -106,6 +112,30 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		return q.TouchSpace(ctx, TouchSpaceParams{ID: ev.SpaceID, LastActivityAt: &e.OccurredAt, LastSeq: e.Seq})
+	case domain.TypeThreadClosed:
+		var ev domain.ThreadClosed
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.CloseThread(ctx, CloseThreadParams{ID: ev.ThreadID, Reason: ev.Reason, ClosedAt: e.OccurredAt})
+	case domain.TypeThreadReopened:
+		var ev domain.ThreadReopened
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.ReopenThread(ctx, ReopenThreadParams{ID: ev.ThreadID, ReopenedAt: e.OccurredAt})
+	case domain.TypeThreadArchived:
+		var ev domain.ThreadArchived
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.ArchiveThread(ctx, ArchiveThreadParams{ID: ev.ThreadID, ArchivedAt: e.OccurredAt})
+	case domain.TypeThreadUnarchived:
+		var ev domain.ThreadUnarchived
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return q.UnarchiveThread(ctx, ev.ThreadID)
 	case domain.TypeMessageEdited:
 		var ev domain.MessageEdited
 		if err := e.Decode(&ev); err != nil {

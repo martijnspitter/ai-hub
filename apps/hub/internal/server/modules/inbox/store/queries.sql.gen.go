@@ -21,6 +21,40 @@ func (q *Queries) CountPending(ctx context.Context, recipientID string) (int32, 
 	return column_1, err
 }
 
+const deliverableThreads = `-- name: DeliverableThreads :many
+SELECT DISTINCT thread_id FROM inbox_items
+WHERE recipient_id = $1::text
+  AND (state = 'pending' OR (state = 'delivered' AND (lease_expires_at IS NULL OR lease_expires_at <= $2::timestamptz)))
+  AND thread_id <> ''
+`
+
+type DeliverableThreadsParams struct {
+	RecipientID string
+	Now         time.Time
+}
+
+// The threads of the recipient's deliverable items (the same ones LockNextDeliverable picks from), for routing a new
+// thread to the runner that has its repo (#291).
+func (q *Queries) DeliverableThreads(ctx context.Context, arg DeliverableThreadsParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, deliverableThreads, arg.RecipientID, arg.Now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var thread_id string
+		if err := rows.Scan(&thread_id); err != nil {
+			return nil, err
+		}
+		items = append(items, thread_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertItem = `-- name: InsertItem :exec
 INSERT INTO inbox_items (id, recipient_id, kind, state, message_id, thread_id, space_id, created_at, updated_at, seq)
 VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $7, $8)

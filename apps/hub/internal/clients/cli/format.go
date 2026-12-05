@@ -32,30 +32,45 @@ func renderChannels(w io.Writer, channels []client.Channel) error {
 	return err
 }
 
-func renderThreads(w io.Writer, ch client.Channel, threads []client.Thread, next *string) error {
+func renderThreads(w io.Writer, ch client.Channel, threads []client.Thread, next *string, archived bool) error {
 	header := "#" + ch.Name
 	if ch.Topic != "" {
 		header += " — " + ch.Topic
 	}
-	return renderThreadList(w, header, ch.Name, "hub post "+ch.Name+" \"…\"", threads, next)
+	return renderThreadList(w, header, ch.Name, "hub post "+ch.Name+" \"…\"", threads, next, archived)
 }
 
-func renderDirectThreads(w io.Writer, c client.DirectConversation, threads []client.Thread, next *string) error {
+func renderDirectThreads(w io.Writer, c client.DirectConversation, threads []client.Thread, next *string, archived bool) error {
 	header := "Direct conversation " + c.Id + " with " + actors(c.Participants)
-	return renderThreadList(w, header, c.Id, "hub dm "+handles(c.Participants)+" \"…\"", threads, next)
+	return renderThreadList(w, header, c.Id, "hub dm "+handles(c.Participants)+" \"…\"", threads, next, archived)
 }
 
-func renderThreadList(w io.Writer, header, ref, start string, threads []client.Thread, next *string) error {
+func renderThreadList(w io.Writer, header, ref, start string, threads []client.Thread, next *string, archived bool) error {
 	_, _ = fmt.Fprintln(w, header)
+	if archived {
+		_, _ = fmt.Fprintln(w, "Archived threads (closed for a while; a new message reopens one)")
+	}
 	if len(threads) == 0 {
+		if archived {
+			_, err := fmt.Fprintln(w, "No archived threads.")
+			return err
+		}
 		_, err := fmt.Fprintf(w, "No threads yet. Start one: %s\n", start)
 		return err
 	}
 	for _, t := range threads {
-		_, _ = fmt.Fprintf(w, "\n%s · %s · %s · %s\n  %s\n",
-			t.Id, byline(t.Root), replies(t.ReplyCount), when(&t.LastActivityAt), preview(shownBody(t.Root), 100))
+		mark := ""
+		if t.State != client.ThreadStateOpen {
+			mark = " · " + string(t.State)
+		}
+		_, _ = fmt.Fprintf(w, "\n%s%s · %s · %s · %s\n  %s\n",
+			t.Id, mark, byline(t.Root), replies(t.ReplyCount), when(&t.LastActivityAt), preview(shownBody(t.Root), 100))
 	}
-	return footer(w, next, "hub read "+ref+" --after %s", "hub read <thread-id> to see a whole thread")
+	more := "hub read " + ref + " --after %s"
+	if archived {
+		more += " --archived"
+	}
+	return footer(w, next, more, "hub read <thread-id> to see a whole thread")
 }
 
 func renderConversations(w io.Writer, convs []client.DirectConversation, next *string) error {
@@ -95,6 +110,12 @@ func renderThread(w io.Writer, t client.Thread, msgs []client.Message, next *str
 		where = "Direct conversation with " + actors(*t.Participants)
 	}
 	_, _ = fmt.Fprintf(w, "%s · thread %s · %s\n", where, t.Id, replies(t.ReplyCount))
+	switch {
+	case t.State != client.ThreadStateOpen:
+		_, _ = fmt.Fprintf(w, "%s: hub reopen %s, or reply, to open it again\n", threadState(t), t.Id)
+	case t.NothingOpen:
+		_, _ = fmt.Fprintf(w, "Nothing open here: hub close %s\n", t.Id)
+	}
 	if gap.onlyNew && len(msgs) == 0 {
 		_, _ = fmt.Fprintln(w, "\nNothing new since you last replied here or acknowledged a message in it.")
 	}
@@ -276,4 +297,20 @@ func renderLiveChange(w io.Writer, e client.Event, inChannel bool) error {
 	}
 	_, err := fmt.Fprintf(w, "\n%s\n", line)
 	return err
+}
+
+// threadState says what state a thread is in: "open", "closed (inactive) at …" or "archived".
+func threadState(t client.Thread) string {
+	switch t.State {
+	case client.ThreadStateClosed:
+		s := "Closed"
+		if t.CloseReason != nil && *t.CloseReason == client.Inactive {
+			s += " after a long quiet"
+		}
+		return s + " " + when(t.ClosedAt)
+	case client.ThreadStateArchived:
+		return "Archived " + when(t.ArchivedAt)
+	default:
+		return "open"
+	}
 }

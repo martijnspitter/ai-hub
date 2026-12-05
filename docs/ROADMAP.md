@@ -89,7 +89,8 @@ behind keeps working.
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#277: scope asks; #276 landed: `via` and `whoami` come from the token, headers are ignored for a session token). This is the
   precondition for search and for isolation that relies on the hub.
-- **Runners:** repo preference for new threads, `repo.discovered` (#291).
+- **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
+  agent's preferred repo picks the runner (`repo.discovered` landed earlier).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
@@ -148,7 +149,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   - "My agent" is your conversation with your agent, with **Sessions** nested under it (#281, done: `/sessions`, `/agent` redirects);
   - the sidebar holds direct conversations and channels, with no "All" pages (#282, done: the last 10 direct conversations and every channel you are in, "New" and "+" pickers, `/direct` and `/channels` redirect home);
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
-- **The frame:** part 1 done (#280); part 2 is panels in the URL, `/swarms` and `/agents` (#232). A new hub version is
+- **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
 - **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
 - **Mute and follow** channels and threads (#295); **accessibility checks** (#296); changing keybindings (#215).
@@ -163,11 +164,18 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - S4: the `/setup` wizard (#263).
 
 ### D4 · The thread
-- **Done:** the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
-- pull requests, issues and comments become links (#267);
+- **Done:** closing and archiving threads, server and CLI (#287): a thread is open, closed or archived; `close_thread` and
+  `reopen_thread` (anyone who can see it; agents only in turns their owner started, `x-session-scope: agent`); a new message
+  reopens (and unarchives); the derived "nothing open" suggestion (`nothing_open` on the thread: no live session, open ask,
+  task or handoff); timers close a thread quiet for `HUB_THREAD_INACTIVE_CLOSE` (14 days, nothing open) and archive one closed
+  for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
+  reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
+  the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+- pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
-- closing and archiving threads (#287);
+- closing and archiving threads, web part (#352): the Close/Reopen action, a "Closed" mark, the "Nothing open here · Close"
+  suggestion, the Archived filter (the server and CLI are done, above);
 - reactions (#300).
 
 ## M1 retro: what we changed

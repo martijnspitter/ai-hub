@@ -3,7 +3,7 @@ import { SetAgentProfileCommand } from "../commands/set-agent-profile.command";
 
 /**
  * `profile.save` saves the owner's change to their agent's profile: only the fields that changed are in the context's
- * data (`description`, `expertise`, `tags` as a comma-separated list).
+ * data (`description`, `expertise`, `preferredRepo`, `tags` as a comma-separated list).
  */
 export const profileActions = [
 	defineAction({
@@ -11,7 +11,10 @@ export const profileActions = [
 		label: "actions.profile.save",
 		where: "global",
 		command: ({ data }) =>
-			data.description === undefined && data.expertise === undefined && data.tags === undefined
+			data.description === undefined &&
+			data.expertise === undefined &&
+			data.tags === undefined &&
+			data.preferredRepo === undefined
 				? null
 				: SetAgentProfileCommand({
 						change: {
@@ -20,6 +23,7 @@ export const profileActions = [
 							...(data.tags !== undefined
 								? { tags: data.tags === "" ? [] : data.tags.split(",") }
 								: {}),
+							...(data.preferredRepo !== undefined ? { preferredRepo: data.preferredRepo } : {}),
 						},
 					}),
 	}),

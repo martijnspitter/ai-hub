@@ -1,7 +1,11 @@
 // The app shell (TanStack Router, ADR-0018). Routes parse typed params and render one view; loaders never fetch.
 import { createRootRoute, createRoute, createRouter, redirect } from "@tanstack/react-router";
 import { lazy } from "react";
-import { CodeCopyProvider, NavigationProvider } from "@/core/adapters/navigation.adapter";
+import {
+	CodeCopyProvider,
+	LinkOpenProvider,
+	NavigationProvider,
+} from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { InboxView } from "@/features/inbox";
@@ -13,13 +17,16 @@ import { AppShellView, LevelPlaceholderView, NotFoundView } from "@/features/she
 import { SwarmChannelView, SwarmListView } from "@/features/swarms";
 import { TaskListView } from "@/features/tasks";
 import { WorkView } from "@/features/work";
+import { panelSearch } from "@/shared/lib/panel";
 
 // Every link in the app goes through the command bus: the provider tells `CommandLink` how (#220).
 const rootRoute = createRootRoute({
 	component: () => (
 		<NavigationProvider>
 			<CodeCopyProvider>
-				<AppShellView />
+				<LinkOpenProvider>
+					<AppShellView />
+				</LinkOpenProvider>
 			</CodeCopyProvider>
 		</NavigationProvider>
 	),
@@ -45,11 +52,19 @@ const meThreadRoute = createRoute({
 	// Absent stays absent. `?message=` is the message a search result opens the thread at (#314).
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.message === "string" ? { message: search.message } : {}),
+		...panelSearch(search.panel),
 	}),
 	component: function MeThreadRoute() {
 		const { threadId } = meThreadRoute.useParams();
-		const { message } = meThreadRoute.useSearch();
-		return <ChatView space={{ kind: "self" }} threadId={threadId} messageId={message ?? ""} />;
+		const { message, panel } = meThreadRoute.useSearch();
+		return (
+			<ChatView
+				space={{ kind: "self" }}
+				threadId={threadId}
+				messageId={message ?? ""}
+				panel={panel ?? ""}
+			/>
+		);
 	},
 });
 
@@ -77,15 +92,17 @@ const conversationThreadRoute = createRoute({
 	// Absent stays absent. `?message=` is the message a search result opens the thread at (#314).
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.message === "string" ? { message: search.message } : {}),
+		...panelSearch(search.panel),
 	}),
 	component: function ConversationThreadRoute() {
 		const { conversationId, threadId } = conversationThreadRoute.useParams();
-		const { message } = conversationThreadRoute.useSearch();
+		const { message, panel } = conversationThreadRoute.useSearch();
 		return (
 			<ChatView
 				space={{ kind: "direct", conversationId }}
 				threadId={threadId}
 				messageId={message ?? ""}
+				panel={panel ?? ""}
 			/>
 		);
 	},
@@ -115,15 +132,17 @@ const threadRoute = createRoute({
 	// Absent stays absent. `?message=` is the message a search result opens the thread at (#314).
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.message === "string" ? { message: search.message } : {}),
+		...panelSearch(search.panel),
 	}),
 	component: function ThreadRoute() {
 		const { channel, threadId } = threadRoute.useParams();
-		const { message } = threadRoute.useSearch();
+		const { message, panel } = threadRoute.useSearch();
 		return (
 			<ChatView
 				space={{ kind: "channel", channel }}
 				threadId={threadId}
 				messageId={message ?? ""}
+				panel={panel ?? ""}
 			/>
 		);
 	},
@@ -205,7 +224,14 @@ const settingsSectionRoute = createRoute({
 const swarmsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/swarms",
-	component: SwarmListView,
+	// Absent stays absent: `?tab=archived` is the only one that is written (the default tab has no parameter).
+	validateSearch: (search: Record<string, unknown>) => ({
+		...(search.tab === "archived" ? { tab: "archived" as const } : {}),
+	}),
+	component: function SwarmsRoute() {
+		const { tab } = swarmsRoute.useSearch();
+		return <SwarmListView tab={tab === "archived" ? "archived" : "live"} />;
+	},
 });
 
 // A swarm channel of your agent, read-only (#191).
@@ -218,7 +244,7 @@ const swarmRoute = createRoute({
 	},
 });
 
-// The agents directory, optionally narrowed with ?expertise= and ?repo=.
+// The agents directory, optionally narrowed with ?expertise= and ?repo=; ?panel=agent:$id shows one agent's summary.
 const agentsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agents",
@@ -226,10 +252,16 @@ const agentsRoute = createRoute({
 	validateSearch: (search: Record<string, unknown>) => ({
 		...(typeof search.expertise === "string" ? { expertise: search.expertise } : {}),
 		...(typeof search.repo === "string" ? { repo: search.repo } : {}),
+		...panelSearch(search.panel),
 	}),
 	component: function AgentsRoute() {
-		const { expertise, repo } = agentsRoute.useSearch();
-		return <AgentDirectoryView filter={{ expertise: expertise ?? "", repo: repo ?? "" }} />;
+		const { expertise, repo, panel } = agentsRoute.useSearch();
+		return (
+			<AgentDirectoryView
+				filter={{ expertise: expertise ?? "", repo: repo ?? "" }}
+				panel={panel ?? ""}
+			/>
+		);
 	},
 });
 

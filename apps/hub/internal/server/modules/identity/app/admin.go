@@ -191,6 +191,15 @@ func (TxActors) HasOnlineRunner(ctx context.Context, tx pgx.Tx, agentID string) 
 	return store.New(tx).AgentHasOnlineRunner(ctx, agentID)
 }
 
+// TxRepos answers whether the hub knows a repo through a transaction (messaging's channels and threads, #291).
+type TxRepos struct{}
+
+// KnownRepo reports whether a runner has reported the repo (a normalised remote), read through tx.
+func (TxRepos) KnownRepo(ctx context.Context, tx pgx.Tx, repo string) (bool, error) {
+	known, err := store.New(tx).KnownRepos(ctx, []string{repo})
+	return len(known) > 0, err
+}
+
 // Deactivated returns which of these people and agents are deactivated (a deactivated person's personal agent is
 // too), read through tx.
 func (TxActors) Deactivated(ctx context.Context, tx pgx.Tx, ids []string) (map[string]bool, error) {
