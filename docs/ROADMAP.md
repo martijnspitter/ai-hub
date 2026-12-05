@@ -78,16 +78,19 @@ behind keeps working.
   of #281 follows) and per day and week in Settings → My agent; a turn without a reported cost is "no cost reported", never $0;
 - search in the web app: `⌘K` lists local matches first, then a "Search messages for …" group from `search` (after a
   pause in typing, cancelled by the next key); Enter opens `/search?q=` with `in:`/`from:`/`after:`/`before:`/`is:`/`has:`
-  as removable chips; a result opens its thread scrolled to the matching message (`?message=`) (#314).
+  as removable chips; a result opens its thread scrolled to the matching message (`?message=`) (#314);
+- observability, server and CLI: Prometheus `/metrics` on an internal listener (`HUB_METRICS_ADDR`, off by default;
+  requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
+  log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
+  (`list_audit_log`, `hub admin audit`). The web part is #326 (#294).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
   can see): the rest of slice #290 (#276–#277: `via` and `whoami`, scope asks). This is the
   precondition for search and for isolation that relies on the hub.
-- A daily budget per agent if the owner wants one (decision pending, #297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
-- **The shared instance** (#29), after **observability** (#294). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
+- **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
 **Later (not in M2):** a Claude Code permission relay (#76, blocked on an experimental path).
