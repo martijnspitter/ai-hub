@@ -159,7 +159,7 @@ func TestReactionsNeverWakeAnyoneOrReachAnInbox(t *testing.T) {
 		}
 	}
 	threads, _ = w.anna.GetThreadWithResponse(ctx, w.woke.ThreadId, &client.GetThreadParams{})
-	if len(threads.JSON200.Messages) != messages || threads.JSON200.Thread.ReplyCount != int(len(threads.JSON200.Messages)-1) {
+	if len(threads.JSON200.Messages) != messages || threads.JSON200.Thread.ReplyCount != len(threads.JSON200.Messages)-1 {
 		t.Fatalf("reactions changed the thread: %s", threads.Body)
 	}
 	// The agent's reaction is no reply: the hop of the thread's next agent answer is what it was without it.
