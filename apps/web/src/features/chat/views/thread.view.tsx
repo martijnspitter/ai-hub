@@ -2,6 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { ThreadActivityView } from "@/features/activity";
 import { HandoffRequestView } from "@/features/handoffs";
 import { ThreadTaskView } from "@/features/tasks";
+import { cx } from "@/shared/lib/cx";
 import { Button } from "@/shared/ui/button";
 import { FollowScroll } from "@/shared/ui/follow-scroll";
 import type { ApprovalHandlers } from "../types/card.types";
@@ -83,6 +84,7 @@ export function ThreadView({
 				resetKey={thread.id}
 				tailKey={thread.pending.at(-1)?.clientId ?? thread.messages.at(-1)?.id ?? ""}
 				ownKey={thread.pending.at(-1)?.clientId ?? ""}
+				focusId={thread.focusedMessageId}
 				newLabel={translate("thread.newMessages")}
 				className="px-4 lg:px-6"
 			>
@@ -93,11 +95,13 @@ export function ThreadView({
 					{thread.messages.map((message) => (
 						<li
 							key={message.id}
-							className={
-								message.continued
-									? undefined
-									: "mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0"
-							}
+							data-focus-id={message.id}
+							data-focused={message.id === thread.focusedMessageId}
+							className={cx(
+								"data-[focused=true]:rounded-control data-[focused=true]:bg-selected data-[focused=true]:outline-2 data-[focused=true]:outline-focus data-[focused=true]:outline-offset-4",
+								!message.continued &&
+									"mt-3 border-line border-t pt-3 first:mt-0 first:border-t-0 first:pt-0",
+							)}
 						>
 							<MessageView message={message} approval={approval} />
 						</li>

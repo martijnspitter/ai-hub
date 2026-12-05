@@ -231,7 +231,9 @@ for (const place of places) {
 		await expect(page.getByRole("heading", { level: 1, name: "Anna's agent" })).toBeVisible();
 		await page.keyboard.press("Control+k");
 		const palette = page.getByRole("dialog", { name: "Command centre" });
-		await palette.getByRole("combobox", { name: "Search actions and places" }).fill(place.action);
+		await palette
+			.getByRole("combobox", { name: "Search actions, places and messages" })
+			.fill(place.action);
 		await palette
 			.getByRole("option", { name: new RegExp(place.action) })
 			.first()

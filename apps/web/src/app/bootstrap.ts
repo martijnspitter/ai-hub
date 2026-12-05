@@ -68,6 +68,7 @@ import {
 	registerOnboardingFeature,
 } from "@/features/onboarding";
 import { profileActions, profilesEventTypes, registerProfilesFeature } from "@/features/profiles";
+import { registerSearchFeature, searchActions } from "@/features/search";
 import { registerServerInfoFeature } from "@/features/server-info";
 import { accountActions, registerSessionFeature } from "@/features/session";
 import { registerSettingsFeature, settingsActions } from "@/features/settings";
@@ -104,6 +105,7 @@ export function bootstrapApp() {
 		...channelActions,
 		...messageActions,
 		...handoffActions,
+		...searchActions,
 		...profileActions,
 		...swarmSettingsActions,
 		...grantActions,
@@ -204,6 +206,7 @@ export function bootstrapApp() {
 	registerSwarmsFeature(container, bus);
 	registerHandoffsFeature(container, bus);
 	registerTasksFeature(container, bus);
+	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
 	registerWorkFeature(container, bus);
 	registerOnboardingFeature(container, bus);

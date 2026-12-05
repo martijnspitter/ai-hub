@@ -52,9 +52,10 @@ const done: Promise<CommandResult<void>> = Promise.resolve({ ok: true, value: un
 /**
  * A channel or direct conversation as a chat: top-level messages oldest first (each starts a thread) and messages on
  * their way; with a thread open, a compact list of the threads (`[` hides it) and the thread filling the rest (`Esc`
- * closes it). Loaded on open, then live from the event stream.
+ * closes it). Loaded on open, then live from the event stream. `messageId` is the message a link to it asks to open at
+ * (a search result, #314).
  */
-export function useChat(space: ChatSpace, threadId: string | null) {
+export function useChat(space: ChatSpace, threadId: string | null, messageId = "") {
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
@@ -180,6 +181,7 @@ export function useChat(space: ChatSpace, threadId: string | null) {
 				backLabel: translate("thread.back", { space: title }),
 				status: threadLoad,
 				listHidden,
+				focusedMessageId: messageId,
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
 				closePath: spacePath(link),
 				listScope: scope,
