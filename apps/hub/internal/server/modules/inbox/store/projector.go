@@ -10,7 +10,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
-// Projector keeps inbox_items in step with the log (in the command's transaction).
+// Projector keeps inbox_items and notify_settings in step with the log (in the command's transaction).
 type Projector struct{}
 
 var _ eventstore.Projector = Projector{}
@@ -29,6 +29,20 @@ var stateAfter = map[string]string{
 // Project implements eventstore.Projector.
 func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) error {
 	q := New(tx)
+	switch e.Type {
+	case domain.TypeSpaceNotifySet:
+		var ev domain.SpaceNotifySet
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return setNotify(ctx, q, ev.ActorID, ev.SpaceID, "space", ev.Mode, e)
+	case domain.TypeThreadNotifySet:
+		var ev domain.ThreadNotifySet
+		if err := e.Decode(&ev); err != nil {
+			return err
+		}
+		return setNotify(ctx, q, ev.ActorID, ev.ThreadID, "thread", ev.Mode, e)
+	}
 	if e.Type == domain.TypeItemCreated {
 		var ev domain.ItemCreated
 		if err := e.Decode(&ev); err != nil {
@@ -57,8 +71,19 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 	return q.SetItemState(ctx, params)
 }
 
+// setNotify keeps one actor's setting for a target: normal is no row.
+func setNotify(ctx context.Context, q *Queries, actorID, targetID, kind, mode string, e eventstore.Recorded) error {
+	if mode == domain.ModeNormal {
+		return q.DeleteNotify(ctx, DeleteNotifyParams{ActorID: actorID, TargetID: targetID})
+	}
+	return q.UpsertNotify(ctx, UpsertNotifyParams{ActorID: actorID, TargetID: targetID, Kind: kind, Mode: mode, UpdatedAt: e.OccurredAt})
+}
+
 // Reset implements eventstore.Projector.
 func (Projector) Reset(ctx context.Context, tx pgx.Tx) error {
+	if _, err := tx.Exec(ctx, `DELETE FROM notify_settings`); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `DELETE FROM inbox_items`)
 	return err
 }

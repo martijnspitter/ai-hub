@@ -158,7 +158,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
 		// What is open in a thread (#287): a live session, an open ask or handoff, an open task keeps it from closing by itself.
 		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork), openWork(tasksapp.ThreadsWithOpenWork)), messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
-		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }))
+		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }),
+		messagingapp.WithNotifyModes(func() messagingapp.NotifyModes { return inbox }))
 	wake := eventstore.NewListener(pool, logger)
 	swarms := swarmsapp.New(events, pool, identity, swarmChannels{messaging}, cfg.Limits.MaxSubAgents)
 	// The session's mode and the scope of its token come from the hub's wake and handoff records (asks): bound late,
@@ -175,7 +176,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
 	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners), inboxapp.WithThreadsForOtherRunners(sessions.ThreadsForOtherRunners),
-		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
+		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), ChannelID: channelID(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
 	system, err := newSystemHandlers(instanceID, cfg.Dev)
 	if err != nil {
@@ -290,6 +291,14 @@ func (c swarmChannels) PostBrief(ctx context.Context, a auth.Actor, idemKey, cha
 var _ swarmsapp.Channels = swarmChannels{}
 
 // threadRoot resolves a message to its thread's id for the sessions module, through messaging.
+// channelID resolves a channel's id or name to its space id for the inbox's notification settings (#295).
+func channelID(messaging *messagingapp.Service) func(ctx context.Context, a auth.Actor, ref string) (string, error) {
+	return func(ctx context.Context, a auth.Actor, ref string) (string, error) {
+		v, err := messaging.Channel(ctx, a, ref)
+		return v.Space.ID, err
+	}
+}
+
 func threadRoot(messaging *messagingapp.Service) sessionsapp.ThreadRoot {
 	return func(ctx context.Context, a auth.Actor, ref string) (string, error) {
 		t, _, _, err := messaging.Thread(ctx, a, ref, "", 1)

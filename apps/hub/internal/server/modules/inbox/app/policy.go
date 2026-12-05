@@ -123,7 +123,11 @@ func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([
 	if err != nil {
 		return nil, err
 	}
-	deactivated, err := p.actors.Deactivated(ctx, tx, slices.Concat(m.Mentions, participants, authors))
+	threadModes, spaceModes, err := notifyModes(ctx, tx, m.ThreadID, m.SpaceID)
+	if err != nil {
+		return nil, err
+	}
+	deactivated, err := p.actors.Deactivated(ctx, tx, slices.Concat(m.Mentions, participants, authors, domain.Followers(threadModes, spaceModes)))
 	if err != nil {
 		return nil, err
 	}
@@ -134,6 +138,7 @@ func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([
 	posted := domain.Posted{
 		AuthorID: m.AuthorID, Notice: m.AuthorID == eventstore.SystemActor, Asked: asked, Mentions: m.Mentions,
 		Direct: participants != nil, Participants: participants, ThreadAuthors: authors, Deactivated: deactivated,
+		ThreadModes: threadModes, SpaceModes: spaceModes,
 	}
 	var out []eventstore.NewEvent
 	for _, r := range domain.Recipients(posted) {
@@ -144,6 +149,23 @@ func (p Policy) posted(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) ([
 		out = append(out, itemEvent(item.ItemID, item.RecipientID, item))
 	}
 	return out, nil
+}
+
+// notifyModes reads everybody's settings for the message's thread and channel (#295), in the posting transaction.
+func notifyModes(ctx context.Context, tx pgx.Tx, threadID, spaceID string) (thread, space map[string]string, err error) {
+	rows, err := store.New(tx).NotifyForTargets(ctx, []string{threadID, spaceID})
+	if err != nil {
+		return nil, nil, err
+	}
+	thread, space = map[string]string{}, map[string]string{}
+	for _, r := range rows {
+		if r.Kind == "thread" {
+			thread[r.ActorID] = r.Mode
+		} else {
+			space[r.ActorID] = r.Mode
+		}
+	}
+	return thread, space, nil
 }
 
 // closeAskItems marks the open ask items of an answered, expired or cancelled ask done: nobody needs to answer it any

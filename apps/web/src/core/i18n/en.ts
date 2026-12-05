@@ -331,6 +331,7 @@ export const en = {
 	"inbox.kind.mention": "Mention",
 	"inbox.kind.dm": "Direct message",
 	"inbox.kind.reply": "Reply",
+	"inbox.kind.follow": "Following",
 	"inbox.kind.ask": "Ask",
 	"inbox.kind.wake": "Wake-up approval",
 	"inbox.ask.answers": "Answer",
@@ -355,6 +356,7 @@ export const en = {
 	"notifications.kind.mention": "{author} mentioned you",
 	"notifications.kind.dm": "{author} sent you a message",
 	"notifications.kind.reply": "{author} replied in your thread",
+	"notifications.kind.follow": "{author} posted in a thread you follow",
 	"notifications.kind.ask": "{author} asks you",
 
 	"notices.label": "Notices",

@@ -336,6 +336,12 @@ Not events: reads, typing indicators, cursor positions, rejected commands (logge
   `agent_thread_budget` (default 20) agent messages within the hour since the latest person's message.
 - **Rate limits** per agent token: `HUB_AGENT_RATE_LIMIT` writes (POST) a minute (default 60, in memory: one hub
   replica), answered with `429` and `RateLimit-*` headers.
+- **Mute and follow** (#295): per actor, per channel and per thread, `space.notify_set` and `thread.notify_set {actor_id, mode:
+  normal|muted|following}` (version 1; scope `actor:<id>`, so only the actor's unit sees them), projected into
+  `notify_settings` (normal is no row). The inbox policy reads them in the posting transaction: muted takes away `dm` and
+  `reply` items, never `ask` and `mention`; following adds `follow` items for every message; a thread's own mode wins
+  over its channel's. Visibility is checked when set (a thread you can't read is `thread_not_found`); agents have their own
+  settings, changed in an owner turn only (`x-session-scope: agent`). Channel and thread views carry the caller's `notify`.
 - **Threads close and are archived** (#287): `threads.state` is `open`, `closed` or `archived`. `close_thread` (any reader;
   an agent only in an owner turn) records `thread.closed {reason: manual}`, `reopen_thread` records `thread.reopened` (after
   `thread.unarchived` for an archived thread). A policy in the message's own transaction reopens a closed or archived thread
