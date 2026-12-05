@@ -56,6 +56,8 @@ type Options struct {
 	Upcasters  []Upcaster // every event type's version chain; see Upcaster
 	Clock      kernel.Clock
 	Logger     *slog.Logger
+	// OnAppend is called with the number of events after each command that committed some (metrics). Optional.
+	OnAppend func(events int)
 }
 
 // Store is the event log plus the write path.
@@ -67,6 +69,7 @@ type Store struct {
 	versions   versions
 	clock      kernel.Clock
 	logger     *slog.Logger
+	onAppend   func(events int)
 }
 
 // New creates a Store. It panics if opts.Upcasters don't form a chain from version 1 for every type: that is a
@@ -78,7 +81,7 @@ func New(pool *pgxpool.Pool, opts Options) *Store {
 	}
 	s := &Store{
 		pool: pool, projectors: opts.Projectors, policies: opts.Policies, guard: opts.Guard, versions: versions,
-		clock: opts.Clock, logger: opts.Logger,
+		clock: opts.Clock, logger: opts.Logger, onAppend: opts.OnAppend,
 	}
 	if s.clock == nil {
 		s.clock = kernel.SystemClock{}
@@ -188,6 +191,9 @@ func Execute[R any](ctx context.Context, s *Store, cmd Command, decide func(ctx 
 	})
 	if err != nil {
 		return Outcome[R]{}, err
+	}
+	if len(out.Events) > 0 && s.onAppend != nil {
+		s.onAppend(len(out.Events))
 	}
 	return out, nil
 }
@@ -385,9 +391,22 @@ type querier interface {
 }
 
 func (s *Store) readAfter(ctx context.Context, q querier, after int64, limit int) ([]Recorded, error) {
-	rows, err := q.Query(ctx, `
+	return s.readRows(ctx, q, `
 		SELECT seq, id, type, version, occurred_at, actor_id, via, subject, scope, coalesce(causation_id, ''), correlation_id, payload
 		FROM events WHERE seq > $1 ORDER BY seq LIMIT $2`, after, limit)
+}
+
+// ReadTypesBefore returns up to limit events of the given types, newest first, with seq < before (0: from the
+// newest), upcast to their current versions. It ignores scopes: callers decide who may see what (the admin audit
+// log, #294).
+func (s *Store) ReadTypesBefore(ctx context.Context, types []string, before int64, limit int) ([]Recorded, error) {
+	return s.readRows(ctx, s.pool, `
+		SELECT seq, id, type, version, occurred_at, actor_id, via, subject, scope, coalesce(causation_id, ''), correlation_id, payload
+		FROM events WHERE type = ANY($1) AND ($2::bigint = 0 OR seq < $2) ORDER BY seq DESC LIMIT $3`, types, before, limit)
+}
+
+func (s *Store) readRows(ctx context.Context, q querier, sql string, args ...any) ([]Recorded, error) {
+	rows, err := q.Query(ctx, sql, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read events: %w", err)
 	}

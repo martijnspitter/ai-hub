@@ -40,3 +40,47 @@ func TestAdminRebuild(t *testing.T) {
 		t.Fatalf("rebuild with an agent token: %d %q", code, errOut)
 	}
 }
+
+// #294: `hub admin audit` lists what changed who can do what, newest first; admins with a person token only.
+func TestAdminAudit(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, out, _ := run(t, "admin", "audit"); code != ExitOK || strings.TrimSpace(out) != "No audit entries." {
+		t.Fatalf("an empty audit log: %d %q", code, out)
+	}
+	if code, _, errOut := run(t, "login", "--email", "bob@acme.test", "--name", "Bob"); code != ExitOK {
+		t.Fatalf("login bob: %s", errOut)
+	}
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login anna: %s", errOut)
+	}
+	if code, _, errOut := runAtTerminal(t, "yes\n", "admin", "role", "bob", "admin"); code != ExitOK {
+		t.Fatalf("admin role: %s", errOut)
+	}
+
+	code, out, errOut := run(t, "admin", "audit")
+	lines := strings.Split(strings.TrimSpace(out), "\n")
+	if code != ExitOK || len(lines) != 2 || !strings.HasPrefix(lines[0], "WHEN") ||
+		!strings.Contains(lines[1], "user.role_changed") || !strings.Contains(lines[1], "@anna") || !strings.Contains(lines[1], "role=admin") {
+		t.Fatalf("hub admin audit: %d %q %q", code, out, errOut)
+	}
+	code, out, _ = run(t, "admin", "audit", "--json", "--type", "user.role_changed", "--limit", "5")
+	var entries []struct {
+		Type string `json:"type"`
+	}
+	if code != ExitOK || json.Unmarshal([]byte(out), &entries) != nil || len(entries) != 1 || entries[0].Type != "user.role_changed" {
+		t.Fatalf("hub admin audit --json: %d %q", code, out)
+	}
+	if code, _, errOut = run(t, "admin", "audit", "--type", "message.posted"); code == ExitOK || !strings.Contains(errOut, "invalid_audit_type") {
+		t.Fatalf("an unaudited type: %d %q", code, errOut)
+	}
+	// An agent never reads the audit log, not even the admin's own agent (ADR-0027).
+	t.Setenv("HUB_TOKEN", mintAgentToken(t))
+	if code, _, errOut = run(t, "admin", "audit"); code != ExitForbidden || !strings.Contains(errOut, "person_only") {
+		t.Fatalf("audit with an agent token: %d %q", code, errOut)
+	}
+}

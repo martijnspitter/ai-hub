@@ -33,6 +33,7 @@ type Service struct {
 	clock     kernel.Clock
 	routed    ThreadsOfOtherRunners
 	threads   ThreadReads
+	waiters   func(delta int)
 }
 
 // ThreadReads is what marking a thread read needs from messaging, which implements it.
@@ -53,6 +54,11 @@ type Option func(*Service)
 // WithThreadsOfOtherRunners lets Next route threads between an agent's runners; without it, any runner gets any item.
 func WithThreadsOfOtherRunners(routed ThreadsOfOtherRunners) Option {
 	return func(s *Service) { s.routed = routed }
+}
+
+// WithWaiters reports +1 when a Next call starts waiting for an item (long poll) and -1 when it returns (metrics).
+func WithWaiters(w func(delta int)) Option {
+	return func(s *Service) { s.waiters = w }
 }
 
 // WithThreadReads lets MarkThreadRead see which threads the actor can see and when their messages were posted.
@@ -179,6 +185,10 @@ func (s *Service) Item(ctx context.Context, a auth.Actor, id string) (ItemView, 
 func (s *Service) Next(ctx context.Context, a auth.Actor, f Filter, wait time.Duration, stop <-chan struct{}) (view ItemView, ok bool, err error) {
 	if f.Kind != "" && !slices.Contains(domain.Kinds, f.Kind) {
 		return ItemView{}, false, errInvalidKind
+	}
+	if wait > 0 && s.waiters != nil {
+		s.waiters(1)
+		defer s.waiters(-1)
 	}
 	var wake <-chan struct{}
 	if s.wake != nil {

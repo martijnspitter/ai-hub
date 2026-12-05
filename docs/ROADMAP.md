@@ -70,7 +70,11 @@ behind keeps working.
   rule in the skill (#288);
 - cost visibility, daemon, hub and CLI: the daemon reports each turn's model, tokens and cost (pi's `--mode json` stream,
   Claude Code's JSON result) before it releases the session, `thread_session.usage_reported` projects into a usage read
-  model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297).
+  model, `get_usage` and `hub usage [--swarm] [--since]` sum it per day, session and swarm. Numbers only (#297);
+- observability, server and CLI: Prometheus `/metrics` on an internal listener (`HUB_METRICS_ADDR`, off by default;
+  requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
+  log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
+  (`list_audit_log`, `hub admin audit`). The web part is #326 (#294).
 
 **Left:**
 - **Session tokens** ([ADR-0034](adr/0034-session-tokens.md), amended: a `thread` session reads what its trigger
@@ -80,7 +84,7 @@ behind keeps working.
 - **Cost visibility in the web app** (#322), and a daily budget per agent if the owner wants one (decision pending, #297).
 - **Runners:** repo preference for new threads, `repo.discovered` (#291).
 - **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298).
-- **The shared instance** (#29), after **observability** (#294). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
+- **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
 **Later (not in M2):** a Claude Code permission relay (#76, blocked on an experimental path).

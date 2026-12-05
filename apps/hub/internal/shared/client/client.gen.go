@@ -3065,6 +3065,18 @@ type Trigger = string
 // UserRef defines model for UserRef.
 type UserRef = string
 
+// ListAuditLogParams defines parameters for ListAuditLog.
+type ListAuditLogParams struct {
+	// Type Only entries of this event type, e.g. `user.role_changed`. An unaudited type is 422 `invalid_audit_type`.
+	Type *string `form:"type,omitempty" json:"type,omitempty"`
+
+	// After Cursor from a previous page's `next_cursor`.
+	After *After `form:"after,omitempty" json:"after,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // RebuildProjectionsParams defines parameters for RebuildProjections.
 type RebuildProjectionsParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -4841,6 +4853,24 @@ func WithRequestEditorFn(fn RequestEditorFn) ClientOption {
 
 // The interface specification for the client above.
 type ClientInterface interface {
+
+	// ListAuditLog Read the admin audit log
+	//
+	// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+	//
+	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+	// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+	// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+	// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+	ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// RebuildProjectionsWithBody Rebuild read models from the event log
 	//
@@ -6619,6 +6649,34 @@ type ClientInterface interface {
 	//
 	// Corresponds with GET /work (the `GetWorkStatus` operationId).
 	GetWorkStatus(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*http.Response, error)
+}
+
+// ListAuditLog Read the admin audit log
+//
+// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+//
+// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+func (c *Client) ListAuditLog(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewListAuditLogRequest(c.Server, params)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
 }
 
 // RebuildProjectionsWithBody Rebuild read models from the event log
@@ -9889,6 +9947,84 @@ func (c *Client) GetWorkStatus(ctx context.Context, params *GetWorkStatusParams,
 		return nil, err
 	}
 	return c.Client.Do(req)
+}
+
+// NewListAuditLogRequest constructs an http.Request for the ListAuditLog method
+func NewListAuditLogRequest(server string, params *ListAuditLogParams) (*http.Request, error) {
+	var err error
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/admin/audit"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.Type != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "type", *params.Type, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.After != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "after", *params.After, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "string", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if params.Limit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "limit", *params.Limit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
 }
 
 // NewRebuildProjectionsRequest calls the generic RebuildProjections builder with application/json body
@@ -17578,6 +17714,26 @@ func WithBaseURL(baseURL string) ClientOption {
 // ClientWithResponsesInterface is the interface specification for the client with responses above.
 type ClientWithResponsesInterface interface {
 
+	// ListAuditLogWithResponse Read the admin audit log
+	//
+	// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+	// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+	// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+	//
+	// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+	// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+	// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+	// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+	// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+	//
+	// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+	// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+	ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error)
+
 	// RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 	//
 	// Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -19485,6 +19641,64 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with GET /work (the `GetWorkStatus` operationId).
 	GetWorkStatusWithResponse(ctx context.Context, params *GetWorkStatusParams, reqEditors ...RequestEditorFn) (*GetWorkStatusResponse, error)
+}
+
+type ListAuditLogResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *struct {
+		Data []Event `json:"data"`
+
+		// NextCursor Opaque cursor for the next page, or null when there are no more items.
+		NextCursor *NextCursor `json:"next_cursor"`
+	}
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r ListAuditLogResponse) GetJSON200() *struct {
+	Data []Event `json:"data"`
+
+	// NextCursor Opaque cursor for the next page, or null when there are no more items.
+	NextCursor *NextCursor `json:"next_cursor"`
+} {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r ListAuditLogResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r ListAuditLogResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r ListAuditLogResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r ListAuditLogResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r ListAuditLogResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
 }
 
 type RebuildProjectionsResponse struct {
@@ -24791,6 +25005,32 @@ func (r GetWorkStatusResponse) ContentType() string {
 	return ""
 }
 
+// ListAuditLogWithResponse Read the admin audit log
+//
+// What changed who can do what on this hub, newest first (#294): a read model over events the hub already
+// records, so it needs no state of its own and always agrees with the event log. Each entry is an `Event` (who,
+// when, from which credential and session, and ids in its payload). Never a token, a hash or a message.
+//
+// Audited event types: `user.role_changed`, `user.deactivated`, `user.reactivated`, `user.tokens_revoked`
+// (tokens revoked by an admin or by deactivation), `user.login_linked` (a sign-in linked to a person),
+// `session.token_issued` (a session token minted for a thread session), `wake.grant_created` and
+// `wake.grant_revoked`, `agent.policy_changed`, `runner.registered` and `runner.revoked`. Person and agent
+// tokens that people mint themselves are credentials, not events, and are not in the log yet.
+//
+// Admins only, with a person token: an agent token gets 403 `person_only` (ADR-0027), a member 403
+// `admin_required`. Session tokens (ADR-0034) are refused: the operation declares no `x-session-scope`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /admin/audit (the `ListAuditLog` operationId).
+func (c *ClientWithResponses) ListAuditLogWithResponse(ctx context.Context, params *ListAuditLogParams, reqEditors ...RequestEditorFn) (*ListAuditLogResponse, error) {
+	rsp, err := c.ListAuditLog(ctx, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseListAuditLogResponse(rsp)
+}
+
 // RebuildProjectionsWithBodyWithResponse Rebuild read models from the event log
 //
 // Empties a projection's read models (or every projection's, with `all`) and replays the whole event log into
@@ -27593,6 +27833,44 @@ func (c *ClientWithResponses) GetWorkStatusWithResponse(ctx context.Context, par
 		return nil, err
 	}
 	return ParseGetWorkStatusResponse(rsp)
+}
+
+// ParseListAuditLogResponse parses an HTTP response from a ListAuditLogWithResponse call
+func ParseListAuditLogResponse(rsp *http.Response) (*ListAuditLogResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &ListAuditLogResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest struct {
+			Data []Event `json:"data"`
+
+			// NextCursor Opaque cursor for the next page, or null when there are no more items.
+			NextCursor *NextCursor `json:"next_cursor"`
+		}
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
 }
 
 // ParseRebuildProjectionsResponse parses an HTTP response from a RebuildProjectionsWithResponse call

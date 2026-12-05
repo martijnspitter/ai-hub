@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"sync"
 	"time"
 )
 
@@ -20,7 +21,37 @@ type ctxKey int
 const (
 	requestIDKey ctxKey = iota
 	requestHostKey
+	requestInfoKey
 )
+
+// Request is what the access log and the observer know about a finished request. Never a body, a header or a query.
+type Request struct {
+	Method    string
+	Path      string
+	Operation string // the API operationId, "" when the request matched none (web app, health, unknown routes)
+	ActorKind string // person, agent, runner, session; "" for anonymous requests
+	Status    int
+	Duration  time.Duration
+	RequestID string
+}
+
+// requestInfo is filled in by whatever knows the operation and the actor while the request runs.
+type requestInfo struct {
+	mu                   sync.Mutex
+	operation, actorKind string
+}
+
+// Annotate says which operation a request is and who calls it, for the access log and the observer. A no-op outside
+// a request served by Server.
+func Annotate(ctx context.Context, operation, actorKind string) {
+	info, _ := ctx.Value(requestInfoKey).(*requestInfo)
+	if info == nil {
+		return
+	}
+	info.mu.Lock()
+	defer info.mu.Unlock()
+	info.operation, info.actorKind = operation, actorKind
+}
 
 var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
 
@@ -82,22 +113,40 @@ func (s *statusRecorder) Write(b []byte) (int, error) {
 
 func (s *statusRecorder) Unwrap() http.ResponseWriter { return s.ResponseWriter }
 
-func accessLog(logger *slog.Logger, next http.Handler) http.Handler {
+func accessLog(logger *slog.Logger, observer func(Request), next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
+		info := &requestInfo{}
+		r = r.WithContext(context.WithValue(r.Context(), requestInfoKey, info))
 		rec := &statusRecorder{ResponseWriter: w}
 		next.ServeHTTP(rec, r)
+		info.mu.Lock()
+		operation, actorKind := info.operation, info.actorKind
+		info.mu.Unlock()
+		status := rec.status
+		if status == 0 {
+			status = http.StatusOK
+		}
+		req := Request{Method: r.Method, Path: r.URL.Path, Operation: operation, ActorKind: actorKind, Status: status,
+			Duration: time.Since(start), RequestID: RequestID(r.Context())}
 		level := slog.LevelInfo
 		if r.URL.Path == "/healthz" || r.URL.Path == "/readyz" {
 			level = slog.LevelDebug
 		}
-		logger.Log(r.Context(), level, "http request",
-			"method", r.Method,
-			"path", r.URL.Path,
-			"status", rec.status,
-			"duration", time.Since(start),
-			"request_id", RequestID(r.Context()),
-		)
+		// Only what is listed here: never the body, headers (Authorization, cookies) or the query string, which
+		// may carry a token.
+		attrs := []any{"method", req.Method, "path", req.Path, "status", req.Status,
+			"duration_ms", float64(req.Duration.Microseconds()) / 1000, "request_id", req.RequestID}
+		if operation != "" {
+			attrs = append(attrs, "operation", operation)
+		}
+		if actorKind != "" {
+			attrs = append(attrs, "actor_kind", actorKind)
+		}
+		logger.Log(r.Context(), level, "http request", attrs...)
+		if observer != nil {
+			observer(req)
+		}
 	})
 }
 

@@ -61,7 +61,7 @@ func mountAPI(h *httpserver.Server, logger *slog.Logger, handlers api.StrictServ
 	}
 	// The last middleware runs first: an incompatible client hears that before anything about its credentials.
 	// Agent tokens' writes are rate limited once they have passed both (#95).
-	middlewares := []api.StrictMiddlewareFunc{limitAgentWrites(limiter), requireAuth(rules, guard), requireCompatibleClient(info)}
+	middlewares := []api.StrictMiddlewareFunc{limitAgentWrites(limiter), requireAuth(rules, guard), requireCompatibleClient(info), annotateRequests()}
 	strict := api.NewStrictHandlerWithOptions(handlers, middlewares, api.StrictHTTPServerOptions{
 		RequestErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
 			problem.Write(w, httpserver.RequestID(r.Context()),

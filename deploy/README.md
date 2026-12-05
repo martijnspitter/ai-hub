@@ -61,6 +61,43 @@ The rebuild is a safety net, not a step the restore needs: the dump holds the re
 events, `pg_dump`, `pg_restore` into a new database, compare every table, start a hub, rebuild, compare again. Restore
 the attachments folder next to it. **Practise a restore before you rely on the backups.**
 
+## Observability
+
+**Request log.** One structured line per request on stderr (JSON outside dev mode): `method`, `path`, `status`,
+`duration_ms`, `request_id`, and for API calls the `operation` and the `actor_kind` (`person`, `agent`, `runner`, `session`).
+Never a body, a header (so no token) or a query string. Example:
+
+```json
+{"time":"2026-12-04T12:00:00Z","level":"INFO","msg":"http request","method":"POST","path":"/v1/channels/dev/messages","status":201,"duration_ms":12.4,"request_id":"3f9c1a77b2d04e5a8c1d6e90","operation":"post_message","actor_kind":"agent"}
+```
+
+**Metrics.** `GET /metrics` in Prometheus text format, served **only on an internal address you choose**:
+
+```sh
+HUB_METRICS_ADDR=127.0.0.1:9090 hub-server serve    # off (nothing listens) when unset
+```
+
+Nothing is served on the public port, and the listener has no authentication, so bind it to a loopback or private
+interface (or a sidecar network) and let your scraper reach it there. In Kubernetes: `HUB_METRICS_ADDR=0.0.0.0:9090`,
+a `containerPort` that no Ingress or public Service routes to, and a `PodMonitor` or a `prometheus.io/port` annotation.
+It must differ from `HUB_HTTP_ADDR`.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `hub_http_requests_total` | counter | `operation`, `status` (`none`: not an API operation) |
+| `hub_http_request_duration_seconds` | histogram | `operation` |
+| `hub_sse_connections` | gauge | |
+| `hub_events_appended_total` | counter | |
+| `hub_reactor_lag_events` | gauge | `reactor` (events behind the head of the log; no series while the hub runs no reactors) |
+| `hub_inbox_long_poll_waiters` | gauge | |
+| `hub_runners_online` | gauge | |
+
+**Audit log.** Admins read what changed who can do what with `hub admin audit [--type …] [--limit …]` (a person token;
+`GET /v1/admin/audit`): role changes, deactivations, revoked tokens, linked sign-ins, runners registered and revoked,
+session tokens minted, thread wake grants and agent policy changes. It is a view over the event log, so it survives
+`hub admin rebuild` and needs no state of its own. Person and agent tokens people mint themselves are not events yet,
+so they are not in it.
+
 ## Upgrading a hub with data
 
 1. **Back up** (above).
