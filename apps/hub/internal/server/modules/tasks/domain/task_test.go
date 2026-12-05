@@ -28,6 +28,10 @@ func applyTask(t Task, e kernel.Event) Task {
 		t.State = StateFailed
 	case TaskCancelled:
 		t.State = StateCancelled
+	case TaskHeld:
+		t.State = StateHeld
+	case TaskResumed:
+		t.State = StateOpen
 	}
 	return t
 }
@@ -207,4 +211,59 @@ func TestCancelIsForTheCreatorsUnit(t *testing.T) {
 	kerneltest.Given(t, Task{}, applyTask, created, cancelled).When(cancel("usr_anna")).ThenNothing()
 	kerneltest.Given(t, Task{}, applyTask, created, claim, TaskCompleted{TaskID: "tsk_1", Result: "ok"}).When(cancel("usr_anna")).ThenError("task_closed")
 	kerneltest.Given(t, Task{}, applyTask).When(cancel("usr_anna")).ThenError("task_not_found")
+}
+
+var annasUnit = []string{"usr_anna", "agt_anna"}
+
+func manager(actor string) Manager { return Manager{ActorID: actor, Unit: annasUnit} }
+
+func TestHoldAndResumeAreForTheCreatorsUnit(t *testing.T) {
+	hold := func(actor string) func(Task) ([]kernel.Event, error) {
+		return func(task Task) ([]kernel.Event, error) { return Hold(task, manager(actor)) }
+	}
+	resume := func(actor string) func(Task) ([]kernel.Event, error) {
+		return func(task Task) ([]kernel.Event, error) { return Resume(task, manager(actor)) }
+	}
+	held, resumed := TaskHeld{TaskID: "tsk_1"}, TaskResumed{TaskID: "tsk_1"}
+	kerneltest.Given(t, Task{}, applyTask, created).When(hold("usr_anna")).Then(held)
+	kerneltest.Given(t, Task{}, applyTask, created).When(hold("agt_anna")).Then(held)
+	kerneltest.Given(t, Task{}, applyTask, created).When(hold("usr_bob")).ThenError("task_manage_forbidden")
+	kerneltest.Given(t, Task{}, applyTask, created, held).When(hold("usr_anna")).ThenNothing()
+	kerneltest.Given(t, Task{}, applyTask, created, claim).When(hold("usr_anna")).ThenError("task_in_progress")
+	kerneltest.Given(t, Task{}, applyTask, created, TaskCancelled{TaskID: "tsk_1"}).When(hold("usr_anna")).ThenError("task_closed")
+	kerneltest.Given(t, Task{}, applyTask).When(hold("usr_anna")).ThenError("task_not_found")
+
+	kerneltest.Given(t, Task{}, applyTask, created, held).When(resume("usr_anna")).Then(resumed)
+	kerneltest.Given(t, Task{}, applyTask, created, held).When(resume("usr_bob")).ThenError("task_manage_forbidden")
+	kerneltest.Given(t, Task{}, applyTask, created).When(resume("usr_anna")).ThenNothing()
+	kerneltest.Given(t, Task{}, applyTask, created, held, TaskCancelled{TaskID: "tsk_1"}).When(resume("usr_anna")).ThenError("task_closed")
+}
+
+func TestHeldTasksAreNeverClaimed(t *testing.T) {
+	held := TaskHeld{TaskID: "tsk_1"}
+	kerneltest.Given(t, Task{}, applyTask, created, held).When(claimBy(bob, 0, t0)).ThenError("task_held")
+	kerneltest.Given(t, Task{}, applyTask, created, held, TaskResumed{TaskID: "tsk_1"}).When(claimBy(bob, 0, t0)).Then(claim)
+	if Claimable(Task{Exists: true, State: StateHeld, DependenciesDone: true}, "agt_bob", t0) {
+		t.Error("a held task is claimable")
+	}
+	// A held task can still be cancelled.
+	kerneltest.Given(t, Task{}, applyTask, created, held).When(func(task Task) ([]kernel.Event, error) {
+		return Cancel(task, Canceller{ActorID: "usr_anna", Unit: annasUnit})
+	}).Then(TaskCancelled{TaskID: "tsk_1"})
+}
+
+func TestMoveNamesOneOtherTask(t *testing.T) {
+	move := func(actor, before, after string) func(Task) ([]kernel.Event, error) {
+		return func(task Task) ([]kernel.Event, error) { return Move(task, manager(actor), before, after) }
+	}
+	kerneltest.Given(t, Task{}, applyTask, created).When(move("usr_anna", "tsk_2", "")).Then(TaskMoved{TaskID: "tsk_1", BeforeID: "tsk_2"})
+	kerneltest.Given(t, Task{}, applyTask, created).When(move("agt_anna", "", "tsk_2")).Then(TaskMoved{TaskID: "tsk_1", AfterID: "tsk_2"})
+	kerneltest.Given(t, Task{}, applyTask, created, TaskHeld{TaskID: "tsk_1"}).When(move("usr_anna", "tsk_2", "")).Then(TaskMoved{TaskID: "tsk_1", BeforeID: "tsk_2"})
+	kerneltest.Given(t, Task{}, applyTask, created, claim).When(move("usr_anna", "tsk_2", "")).Then(TaskMoved{TaskID: "tsk_1", BeforeID: "tsk_2"})
+	kerneltest.Given(t, Task{}, applyTask, created).When(move("usr_anna", "", "")).ThenError("invalid_task_move")
+	kerneltest.Given(t, Task{}, applyTask, created).When(move("usr_anna", "tsk_2", "tsk_3")).ThenError("invalid_task_move")
+	kerneltest.Given(t, Task{}, applyTask, created).When(move("usr_anna", "tsk_1", "")).ThenError("invalid_task_move")
+	kerneltest.Given(t, Task{}, applyTask, created).When(move("usr_bob", "tsk_2", "")).ThenError("task_manage_forbidden")
+	kerneltest.Given(t, Task{}, applyTask, created, TaskCancelled{TaskID: "tsk_1"}).When(move("usr_anna", "tsk_2", "")).ThenError("task_closed")
+	kerneltest.Given(t, Task{}, applyTask).When(move("usr_anna", "tsk_2", "")).ThenError("task_not_found")
 }

@@ -195,6 +195,45 @@ func (h *Tasks) CancelTask(ctx context.Context, req api.CancelTaskRequestObject)
 	return api.CancelTask200JSONResponse(toTask(v)), nil
 }
 
+// HoldTask implements hold_task.
+func (h *Tasks) HoldTask(ctx context.Context, req api.HoldTaskRequestObject) (api.HoldTaskResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.Hold(ctx, a, req.Params.IdempotencyKey, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	return api.HoldTask200JSONResponse(toTask(v)), nil
+}
+
+// ResumeTask implements resume_task.
+func (h *Tasks) ResumeTask(ctx context.Context, req api.ResumeTaskRequestObject) (api.ResumeTaskResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.Resume(ctx, a, req.Params.IdempotencyKey, req.TaskId)
+	if err != nil {
+		return nil, err
+	}
+	return api.ResumeTask200JSONResponse(toTask(v)), nil
+}
+
+// MoveTask implements move_task.
+func (h *Tasks) MoveTask(ctx context.Context, req api.MoveTaskRequestObject) (api.MoveTaskResponseObject, error) {
+	a, err := auth.Require(ctx)
+	if err != nil {
+		return nil, err
+	}
+	v, err := h.svc.Move(ctx, a, req.Params.IdempotencyKey, req.TaskId, deref(req.Body.Before), deref(req.Body.After))
+	if err != nil {
+		return nil, err
+	}
+	return api.MoveTask200JSONResponse(toTask(v)), nil
+}
+
 func toTask(v app.View) api.Task {
 	t := v.Task
 	labels := map[string]string{}
@@ -208,6 +247,10 @@ func toTask(v app.View) api.Task {
 	}
 	for i, e := range evidence {
 		out.Evidence[i] = api.TaskEvidence{Kind: api.TaskEvidenceKind(e.Kind), Ref: e.Ref}
+	}
+	if t.QueuePosition > 0 {
+		pos := int(t.QueuePosition)
+		out.QueuePosition = &pos
 	}
 	if t.Result != "" {
 		out.Result = &t.Result

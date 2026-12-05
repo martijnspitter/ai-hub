@@ -1,4 +1,4 @@
-export type TaskState = "open" | "claimed" | "done" | "failed" | "cancelled";
+export type TaskState = "open" | "claimed" | "held" | "done" | "failed" | "cancelled";
 
 /** A task (ADR-0010): a thread with state that an agent claims with a lease. */
 export interface Task {

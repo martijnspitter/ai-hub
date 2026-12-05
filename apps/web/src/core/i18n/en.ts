@@ -536,6 +536,7 @@ export const en = {
 	"tasks.status.done": "done",
 	"tasks.status.failed": "failed",
 	"tasks.status.cancelled": "cancelled",
+	"tasks.status.held": "on hold",
 	"tasks.dependsOn": "depends on {count} tasks",
 	"tasks.assignee": "meant for {name}",
 	"audit.title": "Audit log",

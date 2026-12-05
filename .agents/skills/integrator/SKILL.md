@@ -37,8 +37,11 @@ Until the owner says the queue has moved, #227 is the source and nothing here ap
   its brief. `hub tasks --channel queue --state open` shows what waits.
 - **Done:** after the merge, `hub tasks complete <tsk> "<what merged>" --evidence pr=martijnspitter/ai-hub#<n>`; a PR
   that can't land: `hub tasks fail` with the reason (dependents stay blocked), or `hub tasks release` to put it back.
-- **Hold or reorder** is the owner's in the web (tasks are visible there); there is no hold state yet, so cancel and
-  re-import, or leave the task blocked by a `--depends-on` another task. Don't invent a convention.
+- **Hold or reorder:** `hub tasks hold <tsk>` (open tasks; claim-ready never takes a held task, `hub tasks resume <tsk>`
+  opens it again) and `hub tasks move <tsk> --before|--after <tsk>`. `claim --ready` takes the first ready task of the
+  queue order (new tasks go last, `hub tasks` lists the queue first with `queue #n`). The creator and their agent may
+  (the owner does it in the web later); a claimed task is held after you release it. Honour the owner's order: don't
+  reorder it yourself, and never claim around a hold.
 - Stop when the channel has no ready task and nothing is claimed, as with the issue.
 
 ## Writing a brief

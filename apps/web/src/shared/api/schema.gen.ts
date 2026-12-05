@@ -1628,7 +1628,7 @@ export interface paths {
         };
         /**
          * List tasks
-         * @description Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+         * @description Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
          *     several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
          *     and `thread_id`. A task shows `ready` itself too.
          */
@@ -1793,6 +1793,72 @@ export interface paths {
          *     Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
          */
         post: operations["fail_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/hold": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Put a task on hold
+         * @description Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
+         *     task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
+         *     A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
+         *     nothing; a closed task gives 409 `task_closed`.
+         */
+        post: operations["hold_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resume a held task
+         * @description Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
+         *     changes nothing; a closed task gives 409 `task_closed`.
+         */
+        post: operations["resume_task"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/tasks/{task_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Move a task in the queue
+         * @description Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+         *     otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+         *     the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+         */
+        post: operations["move_task"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3327,10 +3393,11 @@ export interface components {
         };
         /**
          * @description `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
-         *     `failed`; `cancelled` from `open` or `claimed`. `done`, `failed` and `cancelled` are final.
+         *     `failed`; `open` ⇄ `held` (put on hold, nobody claims it until resumed); `cancelled` from `open`, `claimed` or
+         *     `held`. `done`, `failed` and `cancelled` are final.
          * @enum {string}
          */
-        TaskState: "open" | "claimed" | "done" | "failed" | "cancelled";
+        TaskState: "open" | "claimed" | "held" | "done" | "failed" | "cancelled";
         TaskEvidence: {
             /** @enum {string} */
             kind: "pr" | "commit" | "link";
@@ -3475,6 +3542,11 @@ export interface components {
             state: components["schemas"]["TaskState"];
             /** @description Open and every task it depends on is done. */
             ready: boolean;
+            /**
+             * @description The task's place among the tasks still to do (open, claimed or held), 1 first: the order `claim_ready_task`
+             *     follows. Absent once the task is done, failed or cancelled.
+             */
+            queue_position?: number;
             labels: {
                 [key: string]: string;
             };
@@ -3493,6 +3565,13 @@ export interface components {
             created_at: string;
             /** Format: date-time */
             updated_at: string;
+        };
+        /** @description Exactly one of `before` and `after`. */
+        MoveTaskRequest: {
+            /** @description Put the task right before this one (`tsk_…`). */
+            before?: string;
+            /** @description Put the task right after this one (`tsk_…`). */
+            after?: string;
         };
         CreateTaskRequest: {
             /** @description A message in the thread (its root or any reply) in a channel. */
@@ -9019,6 +9098,207 @@ export interface operations {
                      *         },
                      *         "claimed_at": "2026-12-01T10:00:00Z",
                      *         "lease_expires_at": "2026-12-01T10:15:00Z"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    hold_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "queue",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "held",
+                     *       "ready": false,
+                     *       "queue_position": 3,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    resume_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "queue",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "open",
+                     *       "ready": true,
+                     *       "queue_position": 3,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
+                     *       },
+                     *       "evidence": [],
+                     *       "created_at": "2026-12-01T09:00:00Z",
+                     *       "updated_at": "2026-12-01T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    move_task: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result. */
+                "Idempotency-Key": components["parameters"]["IdempotencyKey"];
+                /** @description The agent harness making the request, for provenance (e.g. `claude-code`). */
+                "Hub-Harness"?: components["parameters"]["Harness"];
+                /** @description A short label for the agent session, for provenance. */
+                "Hub-Session-Label"?: components["parameters"]["SessionLabel"];
+                /**
+                 * @description The repo the agent session works in, as a normalised remote (`github.com/acme/web-app`, never a local path,
+                 *     ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
+                 *     it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
+                 */
+                "Hub-Repo"?: components["parameters"]["Repo"];
+            };
+            path: {
+                /** @description Task id (`tsk_…`). */
+                task_id: components["parameters"]["TaskId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "before": "tsk_01jd7k6n9fexbr5q2w8y3zt4hp"
+                 *     }
+                 */
+                "application/json": components["schemas"]["MoveTaskRequest"];
+            };
+        };
+        responses: {
+            /** @description The task, as it is now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": "tsk_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "channel": "queue",
+                     *       "title": "Add the retry column to the billing table",
+                     *       "state": "open",
+                     *       "ready": true,
+                     *       "queue_position": 1,
+                     *       "labels": {
+                     *         "area": "api"
+                     *       },
+                     *       "depends_on": [],
+                     *       "refs": [
+                     *         "ticket:ENG-1234"
+                     *       ],
+                     *       "created_by": {
+                     *         "type": "user",
+                     *         "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *         "handle": "anna",
+                     *         "display_name": "Anna"
                      *       },
                      *       "evidence": [],
                      *       "created_at": "2026-12-01T09:00:00Z",

@@ -27,6 +27,8 @@ type TasksWithReady struct {
 	Evidence         []byte
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
+	SortKey          float64
 	DependenciesDone bool
 	Ready            *bool
+	QueuePosition    int32
 }

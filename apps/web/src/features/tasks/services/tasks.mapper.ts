@@ -9,6 +9,8 @@ export function taskViewModel(task: Task): TaskViewModel {
 				return task.ready ? translate("tasks.status.ready") : translate("tasks.status.blocked");
 			case "claimed":
 				return translate("tasks.status.claimed", { agent: task.claimedBy ?? "" });
+			case "held":
+				return translate("tasks.status.held");
 			case "done":
 				return translate("tasks.status.done");
 			case "failed":
@@ -23,6 +25,8 @@ export function taskViewModel(task: Task): TaskViewModel {
 				return task.ready ? ("accent" as const) : ("neutral" as const);
 			case "claimed":
 				return "warning" as const;
+			case "held":
+				return "neutral" as const;
 			case "done":
 				return "success" as const;
 			case "failed":

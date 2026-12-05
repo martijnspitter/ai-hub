@@ -1,6 +1,6 @@
 -- name: InsertTask :exec
-INSERT INTO tasks (id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10, $11, $11);
+INSERT INTO tasks (id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, created_at, updated_at, sort_key)
+VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10, $11, $11, (SELECT coalesce(max(sort_key), 0) + 1024 FROM tasks));
 
 -- name: SetTaskClaimed :exec
 UPDATE tasks SET state = 'claimed', claimed_by = $2, claimed_at = $4, lease_expires_at = $3, updated_at = $4 WHERE id = $1;
@@ -20,12 +20,35 @@ UPDATE tasks SET state = 'failed', result = $2, claimed_by = NULL, claimed_at = 
 -- name: SetTaskCancelled :exec
 UPDATE tasks SET state = 'cancelled', claimed_by = NULL, claimed_at = NULL, lease_expires_at = NULL, updated_at = $2 WHERE id = $1;
 
+-- name: SetTaskHeld :exec
+UPDATE tasks SET state = 'held', updated_at = $2 WHERE id = $1;
+
+-- name: SetTaskResumed :exec
+UPDATE tasks SET state = 'open', updated_at = $2 WHERE id = $1 AND state = 'held';
+
+-- name: TaskSortKey :one
+SELECT sort_key FROM tasks WHERE id = $1;
+
+-- name: SortKeyBelow :one
+-- The biggest key under this one, leaving the moving task out (n counts the keys under it: none when 0).
+SELECT coalesce(max(sort_key), 0)::float8 AS key, count(*) AS n FROM tasks WHERE sort_key < sqlc.arg(key)::float8 AND id <> sqlc.arg(moving)::text;
+
+-- name: SortKeyAbove :one
+SELECT coalesce(min(sort_key), 0)::float8 AS key, count(*) AS n FROM tasks WHERE sort_key > sqlc.arg(key)::float8 AND id <> sqlc.arg(moving)::text;
+
+-- name: SetTaskSortKey :exec
+UPDATE tasks SET sort_key = $2, updated_at = $3 WHERE id = $1;
+
+-- name: RenumberTasks :exec
+-- Spreads the keys out again when moves used up the room between two.
+UPDATE tasks SET sort_key = o.n * 1024 FROM (SELECT id, row_number() OVER (ORDER BY sort_key, id) AS n FROM tasks) o WHERE tasks.id = o.id;
+
 -- name: LockTask :one
 -- Locks the task for a change, before the append lock, so two changes to one task queue up.
 SELECT id FROM tasks WHERE id = $1 FOR UPDATE;
 
 -- name: LockReadyTask :one
--- The oldest task the agent may claim next, locked: open (or its lease ended) with its dependencies done, not hinted at
+-- The first task of the queue (manual order, then oldest) the agent may claim next, locked: open (or its lease ended) with its dependencies done, not hinted at
 -- someone else, in the channel and with the label if given. Tasks another transaction holds are skipped.
 SELECT t.id FROM tasks t
 WHERE (t.state = 'open' OR t.state = 'claimed' AND t.lease_expires_at <= sqlc.arg(now)::timestamptz)
@@ -33,7 +56,7 @@ WHERE (t.state = 'open' OR t.state = 'claimed' AND t.lease_expires_at <= sqlc.ar
   AND (t.assignee_hint IS NULL OR t.assignee_hint = sqlc.arg(agent_id)::text)
   AND (sqlc.arg(channel)::text = '' OR t.channel = sqlc.arg(channel)::text)
   AND (sqlc.arg(label_key)::text = '' OR t.labels @> jsonb_build_object(sqlc.arg(label_key)::text, sqlc.arg(label_value)::text))
-ORDER BY t.id
+ORDER BY t.sort_key, t.id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED;
 
@@ -64,4 +87,4 @@ SELECT id FROM tasks WHERE state = 'claimed' AND lease_expires_at <= $1 ORDER BY
 
 -- name: ThreadsWithOpenTask :many
 -- Which of these threads are an open or claimed task (#287): open work keeps a thread from closing by itself.
-SELECT thread_id FROM tasks WHERE state IN ('open', 'claimed') AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
+SELECT thread_id FROM tasks WHERE state IN ('open', 'claimed', 'held') AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);

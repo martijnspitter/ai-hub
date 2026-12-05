@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.19
+  version: 0.3.20
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -3362,7 +3362,7 @@ paths:
       tags: [tasks]
       summary: List tasks
       description: |
-        Tasks, oldest first, as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
+        Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
         several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
         and `thread_id`. A task shows `ready` itself too.
       parameters:
@@ -3919,6 +3919,152 @@ paths:
                     display_name: Bob's agent
                   claimed_at: "2026-12-01T10:00:00Z"
                   lease_expires_at: "2026-12-01T10:15:00Z"
+                evidence: []
+                created_at: "2026-12-01T09:00:00Z"
+                updated_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /tasks/{task_id}/hold:
+    post:
+      operationId: hold_task
+      x-session-scope: agent
+      tags: [tasks]
+      summary: Put a task on hold
+      description: |
+        Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
+        task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
+        A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
+        nothing; a closed task gives 409 `task_closed`.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The task, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+              example:
+                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                channel: queue
+                title: Add the retry column to the billing table
+                state: held
+                ready: false
+                queue_position: 3
+                labels:
+                  area: api
+                depends_on: []
+                refs:
+                  - "ticket:ENG-1234"
+                created_by:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                evidence: []
+                created_at: "2026-12-01T09:00:00Z"
+                updated_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /tasks/{task_id}/resume:
+    post:
+      operationId: resume_task
+      x-session-scope: agent
+      tags: [tasks]
+      summary: Resume a held task
+      description: |
+        Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
+        changes nothing; a closed task gives 409 `task_closed`.
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      responses:
+        "200":
+          description: The task, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+              example:
+                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                channel: queue
+                title: Add the retry column to the billing table
+                state: open
+                ready: true
+                queue_position: 3
+                labels:
+                  area: api
+                depends_on: []
+                refs:
+                  - "ticket:ENG-1234"
+                created_by:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
+                evidence: []
+                created_at: "2026-12-01T09:00:00Z"
+                updated_at: "2026-12-01T10:00:00Z"
+        default:
+          $ref: "#/components/responses/Problem"
+  /tasks/{task_id}/move:
+    post:
+      operationId: move_task
+      x-session-scope: agent
+      tags: [tasks]
+      summary: Move a task in the queue
+      description: |
+        Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
+        otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
+        the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
+      parameters:
+        - $ref: "#/components/parameters/TaskId"
+        - $ref: "#/components/parameters/IdempotencyKey"
+        - $ref: "#/components/parameters/Harness"
+        - $ref: "#/components/parameters/SessionLabel"
+        - $ref: "#/components/parameters/Repo"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MoveTaskRequest"
+            example:
+              before: tsk_01jd7k6n9fexbr5q2w8y3zt4hp
+      responses:
+        "200":
+          description: The task, as it is now.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Task"
+              example:
+                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
+                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
+                channel: queue
+                title: Add the retry column to the billing table
+                state: open
+                ready: true
+                queue_position: 1
+                labels:
+                  area: api
+                depends_on: []
+                refs:
+                  - "ticket:ENG-1234"
+                created_by:
+                  type: user
+                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
+                  handle: anna
+                  display_name: Anna
                 evidence: []
                 created_at: "2026-12-01T09:00:00Z"
                 updated_at: "2026-12-01T10:00:00Z"
@@ -6534,11 +6680,12 @@ components:
           description: Plain text of at most 1000 characters (counted by the hub).
     TaskState:
       type: string
-      enum: [open, claimed, done, failed, cancelled]
-      x-enum-varnames: [TaskStateOpen, TaskStateClaimed, TaskStateDone, TaskStateFailed, TaskStateCancelled]
+      enum: [open, claimed, held, done, failed, cancelled]
+      x-enum-varnames: [TaskStateOpen, TaskStateClaimed, TaskStateHeld, TaskStateDone, TaskStateFailed, TaskStateCancelled]
       description: |
         `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
-        `failed`; `cancelled` from `open` or `claimed`. `done`, `failed` and `cancelled` are final.
+        `failed`; `open` ⇄ `held` (put on hold, nobody claims it until resumed); `cancelled` from `open`, `claimed` or
+        `held`. `done`, `failed` and `cancelled` are final.
     TaskEvidence:
       type: object
       additionalProperties: false
@@ -6769,6 +6916,12 @@ components:
         ready:
           type: boolean
           description: Open and every task it depends on is done.
+        queue_position:
+          type: integer
+          minimum: 1
+          description: |
+            The task's place among the tasks still to do (open, claimed or held), 1 first: the order `claim_ready_task`
+            follows. Absent once the task is done, failed or cancelled.
         labels:
           type: object
           additionalProperties:
@@ -6803,6 +6956,17 @@ components:
         updated_at:
           type: string
           format: date-time
+    MoveTaskRequest:
+      type: object
+      additionalProperties: false
+      description: Exactly one of `before` and `after`.
+      properties:
+        before:
+          type: string
+          description: Put the task right before this one (`tsk_…`).
+        after:
+          type: string
+          description: Put the task right after this one (`tsk_…`).
     CreateTaskRequest:
       type: object
       additionalProperties: false

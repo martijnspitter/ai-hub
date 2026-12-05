@@ -213,3 +213,113 @@ func createTaskFor(t *testing.T, c *client.ClientWithResponses, threadID, title,
 	}
 	return *r.JSON201
 }
+
+func TestTheQueueFollowsTheOwnersOrderAndHold(t *testing.T) {
+	ctx := context.Background()
+	w := newScopeWorld(t)
+	mk := func(title string) client.Task {
+		return createTask(t, w.anna, post(t, w.anna, "dev", title).Id, title)
+	}
+	one, two, three := mk("one"), mk("two"), mk("three")
+	param := func() *client.MoveTaskParams { return &client.MoveTaskParams{IdempotencyKey: key()} }
+	position := func(id string) int {
+		r, _ := w.anna.GetTaskWithResponse(ctx, id)
+		if r.JSON200 == nil || r.JSON200.QueuePosition == nil {
+			t.Fatalf("get_task %s: %s", id, r.Body)
+		}
+		return *r.JSON200.QueuePosition
+	}
+	if position(one.Id) != 1 || position(two.Id) != 2 || position(three.Id) != 3 {
+		t.Fatal("new tasks go last, in the order they were made")
+	}
+
+	// Move three first: claim-ready follows the order, not the age.
+	if r, _ := w.anna.MoveTaskWithResponse(ctx, three.Id, param(), client.MoveTaskRequest{Before: &one.Id}); r.JSON200 == nil || *r.JSON200.QueuePosition != 1 {
+		t.Fatalf("move before: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := w.anna.MoveTaskWithResponse(ctx, one.Id, param(), client.MoveTaskRequest{After: &two.Id}); r.JSON200 == nil || *r.JSON200.QueuePosition != 3 {
+		t.Fatalf("move after: %d %s", r.StatusCode(), r.Body)
+	}
+	if position(three.Id) != 1 || position(two.Id) != 2 || position(one.Id) != 3 {
+		t.Fatalf("order: %d %d %d", position(three.Id), position(two.Id), position(one.Id))
+	}
+	for _, bad := range []client.MoveTaskRequest{{}, {Before: &one.Id, After: &two.Id}, {Before: &one.Id}} {
+		id := one.Id
+		if bad.Before != nil && bad.After == nil {
+			id = "tsk_01h455vb4pex5vsknk084sn02q"
+		}
+		if r, _ := w.anna.MoveTaskWithResponse(ctx, id, param(), bad); r.StatusCode() == http.StatusOK {
+			t.Fatalf("a bad move worked: %+v", bad)
+		}
+	}
+	unknown := "tsk_01h455vb4pex5vsknk084sn02q"
+	if r, _ := w.anna.MoveTaskWithResponse(ctx, one.Id, param(), client.MoveTaskRequest{Before: &unknown}); r.StatusCode() != http.StatusUnprocessableEntity || r.ApplicationproblemJSONDefault.Code != "unknown_task_anchor" {
+		t.Fatalf("an unknown anchor: %d %s", r.StatusCode(), r.Body)
+	}
+
+	// Many moves in one spot use up the room between two keys; the order still holds.
+	for i := 0; i < 60; i++ {
+		target := two.Id
+		if i%2 == 1 {
+			target = three.Id
+		}
+		if r, _ := w.anna.MoveTaskWithResponse(ctx, one.Id, param(), client.MoveTaskRequest{After: &target}); r.JSON200 == nil {
+			t.Fatalf("move %d: %d %s", i, r.StatusCode(), r.Body)
+		}
+	}
+	if position(three.Id) != 1 || position(one.Id) != 2 || position(two.Id) != 3 {
+		t.Fatalf("order after many moves: %d %d %d", position(three.Id), position(one.Id), position(two.Id))
+	}
+
+	// Hold three: it is skipped, and nobody claims it by id.
+	if r, _ := w.anna.HoldTaskWithResponse(ctx, three.Id, &client.HoldTaskParams{IdempotencyKey: key()}); r.JSON200 == nil || r.JSON200.State != client.TaskStateHeld || r.JSON200.Ready {
+		t.Fatalf("hold: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := w.annasAgent.ClaimTaskWithResponse(ctx, three.Id, &client.ClaimTaskParams{IdempotencyKey: key()}, client.ClaimTaskRequest{}); r.StatusCode() != http.StatusConflict || r.ApplicationproblemJSONDefault.Code != "task_held" {
+		t.Fatalf("claim a held task: %d %s", r.StatusCode(), r.Body)
+	}
+	if got := claimReady(t, w.annasAgent); got == nil || got.Id != one.Id {
+		t.Fatalf("claim-ready after the hold: %+v", got)
+	}
+	// A claimed task can't be held; a held one can be resumed and is claimed first again.
+	if r, _ := w.anna.HoldTaskWithResponse(ctx, one.Id, &client.HoldTaskParams{IdempotencyKey: key()}); r.StatusCode() != http.StatusConflict || r.ApplicationproblemJSONDefault.Code != "task_in_progress" {
+		t.Fatalf("hold a claimed task: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := w.annasAgent.ResumeTaskWithResponse(ctx, three.Id, &client.ResumeTaskParams{IdempotencyKey: key()}); r.JSON200 == nil || r.JSON200.State != client.TaskStateOpen || !r.JSON200.Ready {
+		t.Fatalf("resume: %d %s", r.StatusCode(), r.Body)
+	}
+	if got := claimReady(t, w.annasAgent); got == nil || got.Id != three.Id {
+		t.Fatalf("claim-ready after the resume: %+v", got)
+	}
+	// Held tasks show in the list and can be filtered; a held task can be cancelled.
+	if r, _ := w.anna.HoldTaskWithResponse(ctx, two.Id, &client.HoldTaskParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("hold two: %s", r.Body)
+	}
+	states := []client.TaskState{client.TaskStateHeld}
+	if r, _ := w.anna.ListTasksWithResponse(ctx, &client.ListTasksParams{State: &states}); r.JSON200 == nil || len(r.JSON200.Data) != 1 || r.JSON200.Data[0].Id != two.Id {
+		t.Fatalf("list held: %s", r.Body)
+	}
+	if r, _ := w.anna.CancelTaskWithResponse(ctx, two.Id, &client.CancelTaskParams{IdempotencyKey: key()}); r.JSON200 == nil || r.JSON200.QueuePosition != nil {
+		t.Fatalf("cancel a held task: %d %s", r.StatusCode(), r.Body)
+	}
+
+	// Only the creator's unit manages the queue; session tokens below agent scope don't.
+	four := mk("four")
+	if r, _ := w.bob.HoldTaskWithResponse(ctx, four.Id, &client.HoldTaskParams{IdempotencyKey: key()}); r.StatusCode() != http.StatusForbidden || r.ApplicationproblemJSONDefault.Code != "task_manage_forbidden" {
+		t.Fatalf("bob holds: %d %s", r.StatusCode(), r.Body)
+	}
+	if r, _ := w.bob.MoveTaskWithResponse(ctx, four.Id, param(), client.MoveTaskRequest{Before: &one.Id}); r.StatusCode() != http.StatusForbidden {
+		t.Fatalf("bob moves: %d %s", r.StatusCode(), r.Body)
+	}
+	for _, session := range []*client.ClientWithResponses{w.woken(t), w.sessionToken(t, "brief", w.woke.ThreadId, "")} {
+		h, _ := session.HoldTaskWithResponse(ctx, four.Id, &client.HoldTaskParams{IdempotencyKey: key()})
+		wantScopeProblem(t, "hold_task", h.StatusCode(), h.ApplicationproblemJSONDefault)
+		rs, _ := session.ResumeTaskWithResponse(ctx, four.Id, &client.ResumeTaskParams{IdempotencyKey: key()})
+		wantScopeProblem(t, "resume_task", rs.StatusCode(), rs.ApplicationproblemJSONDefault)
+		m, _ := session.MoveTaskWithResponse(ctx, four.Id, param(), client.MoveTaskRequest{Before: &one.Id})
+		wantScopeProblem(t, "move_task", m.StatusCode(), m.ApplicationproblemJSONDefault)
+	}
+	if r, _ := w.sessionToken(t, "agent", "", "").HoldTaskWithResponse(ctx, four.Id, &client.HoldTaskParams{IdempotencyKey: key()}); r.JSON200 == nil {
+		t.Fatalf("an agent-scope session holds: %d %s", r.StatusCode(), r.Body)
+	}
+}

@@ -60,8 +60,8 @@ func (q *Queries) ExpiredTaskLeases(ctx context.Context, leaseExpiresAt *time.Ti
 }
 
 const insertTask = `-- name: InsertTask :exec
-INSERT INTO tasks (id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, created_at, updated_at)
-VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10, $11, $11)
+INSERT INTO tasks (id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, created_at, updated_at, sort_key)
+VALUES ($1, $2, $3, $4, $5, 'open', $6, $7, $8, $9, $10, $11, $11, (SELECT coalesce(max(sort_key), 0) + 1024 FROM tasks))
 `
 
 type InsertTaskParams struct {
@@ -96,7 +96,7 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) error {
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, claimed_by, claimed_at, lease_expires_at, result, evidence, created_at, updated_at, dependencies_done, ready FROM tasks_with_ready
+SELECT id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, claimed_by, claimed_at, lease_expires_at, result, evidence, created_at, updated_at, sort_key, dependencies_done, ready, queue_position FROM tasks_with_ready
 WHERE id > $1::text
   AND ($2::text = '' OR channel = $2::text)
   AND (cardinality($3::text[]) = 0 OR state = ANY ($3::text[]))
@@ -156,8 +156,10 @@ func (q *Queries) ListTasks(ctx context.Context, arg ListTasksParams) ([]TasksWi
 			&i.Evidence,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.SortKey,
 			&i.DependenciesDone,
 			&i.Ready,
+			&i.QueuePosition,
 		); err != nil {
 			return nil, err
 		}
@@ -176,7 +178,7 @@ WHERE (t.state = 'open' OR t.state = 'claimed' AND t.lease_expires_at <= $1::tim
   AND (t.assignee_hint IS NULL OR t.assignee_hint = $2::text)
   AND ($3::text = '' OR t.channel = $3::text)
   AND ($4::text = '' OR t.labels @> jsonb_build_object($4::text, $5::text))
-ORDER BY t.id
+ORDER BY t.sort_key, t.id
 LIMIT 1
 FOR UPDATE OF t SKIP LOCKED
 `
@@ -189,7 +191,7 @@ type LockReadyTaskParams struct {
 	LabelValue string
 }
 
-// The oldest task the agent may claim next, locked: open (or its lease ended) with its dependencies done, not hinted at
+// The first task of the queue (manual order, then oldest) the agent may claim next, locked: open (or its lease ended) with its dependencies done, not hinted at
 // someone else, in the channel and with the label if given. Tasks another transaction holds are skipped.
 func (q *Queries) LockReadyTask(ctx context.Context, arg LockReadyTaskParams) (string, error) {
 	row := q.db.QueryRow(ctx, lockReadyTask,
@@ -214,6 +216,16 @@ func (q *Queries) LockTask(ctx context.Context, id string) (string, error) {
 	var id_2 string
 	err := row.Scan(&id_2)
 	return id_2, err
+}
+
+const renumberTasks = `-- name: RenumberTasks :exec
+UPDATE tasks SET sort_key = o.n * 1024 FROM (SELECT id, row_number() OVER (ORDER BY sort_key, id) AS n FROM tasks) o WHERE tasks.id = o.id
+`
+
+// Spreads the keys out again when moves used up the room between two.
+func (q *Queries) RenumberTasks(ctx context.Context) error {
+	_, err := q.db.Exec(ctx, renumberTasks)
+	return err
 }
 
 const setTaskCancelled = `-- name: SetTaskCancelled :exec
@@ -287,6 +299,20 @@ func (q *Queries) SetTaskFailed(ctx context.Context, arg SetTaskFailedParams) er
 	return err
 }
 
+const setTaskHeld = `-- name: SetTaskHeld :exec
+UPDATE tasks SET state = 'held', updated_at = $2 WHERE id = $1
+`
+
+type SetTaskHeldParams struct {
+	ID        string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) SetTaskHeld(ctx context.Context, arg SetTaskHeldParams) error {
+	_, err := q.db.Exec(ctx, setTaskHeld, arg.ID, arg.UpdatedAt)
+	return err
+}
+
 const setTaskLease = `-- name: SetTaskLease :exec
 UPDATE tasks SET lease_expires_at = $2, updated_at = $3 WHERE id = $1
 `
@@ -316,8 +342,80 @@ func (q *Queries) SetTaskOpen(ctx context.Context, arg SetTaskOpenParams) error 
 	return err
 }
 
+const setTaskResumed = `-- name: SetTaskResumed :exec
+UPDATE tasks SET state = 'open', updated_at = $2 WHERE id = $1 AND state = 'held'
+`
+
+type SetTaskResumedParams struct {
+	ID        string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) SetTaskResumed(ctx context.Context, arg SetTaskResumedParams) error {
+	_, err := q.db.Exec(ctx, setTaskResumed, arg.ID, arg.UpdatedAt)
+	return err
+}
+
+const setTaskSortKey = `-- name: SetTaskSortKey :exec
+UPDATE tasks SET sort_key = $2, updated_at = $3 WHERE id = $1
+`
+
+type SetTaskSortKeyParams struct {
+	ID        string
+	SortKey   float64
+	UpdatedAt time.Time
+}
+
+func (q *Queries) SetTaskSortKey(ctx context.Context, arg SetTaskSortKeyParams) error {
+	_, err := q.db.Exec(ctx, setTaskSortKey, arg.ID, arg.SortKey, arg.UpdatedAt)
+	return err
+}
+
+const sortKeyAbove = `-- name: SortKeyAbove :one
+SELECT coalesce(min(sort_key), 0)::float8 AS key, count(*) AS n FROM tasks WHERE sort_key > $1::float8 AND id <> $2::text
+`
+
+type SortKeyAboveParams struct {
+	Key    float64
+	Moving string
+}
+
+type SortKeyAboveRow struct {
+	Key float64
+	N   int64
+}
+
+func (q *Queries) SortKeyAbove(ctx context.Context, arg SortKeyAboveParams) (SortKeyAboveRow, error) {
+	row := q.db.QueryRow(ctx, sortKeyAbove, arg.Key, arg.Moving)
+	var i SortKeyAboveRow
+	err := row.Scan(&i.Key, &i.N)
+	return i, err
+}
+
+const sortKeyBelow = `-- name: SortKeyBelow :one
+SELECT coalesce(max(sort_key), 0)::float8 AS key, count(*) AS n FROM tasks WHERE sort_key < $1::float8 AND id <> $2::text
+`
+
+type SortKeyBelowParams struct {
+	Key    float64
+	Moving string
+}
+
+type SortKeyBelowRow struct {
+	Key float64
+	N   int64
+}
+
+// The biggest key under this one, leaving the moving task out (n counts the keys under it: none when 0).
+func (q *Queries) SortKeyBelow(ctx context.Context, arg SortKeyBelowParams) (SortKeyBelowRow, error) {
+	row := q.db.QueryRow(ctx, sortKeyBelow, arg.Key, arg.Moving)
+	var i SortKeyBelowRow
+	err := row.Scan(&i.Key, &i.N)
+	return i, err
+}
+
 const taskByID = `-- name: TaskByID :one
-SELECT id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, claimed_by, claimed_at, lease_expires_at, result, evidence, created_at, updated_at, dependencies_done, ready FROM tasks_with_ready WHERE id = $1
+SELECT id, thread_id, space_id, channel, title, state, labels, depends_on, assignee_hint, refs, created_by, claimed_by, claimed_at, lease_expires_at, result, evidence, created_at, updated_at, sort_key, dependencies_done, ready, queue_position FROM tasks_with_ready WHERE id = $1
 `
 
 func (q *Queries) TaskByID(ctx context.Context, id string) (TasksWithReady, error) {
@@ -342,8 +440,10 @@ func (q *Queries) TaskByID(ctx context.Context, id string) (TasksWithReady, erro
 		&i.Evidence,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.SortKey,
 		&i.DependenciesDone,
 		&i.Ready,
+		&i.QueuePosition,
 	)
 	return i, err
 }
@@ -359,8 +459,19 @@ func (q *Queries) TaskIDOfThread(ctx context.Context, threadID string) (string, 
 	return id, err
 }
 
+const taskSortKey = `-- name: TaskSortKey :one
+SELECT sort_key FROM tasks WHERE id = $1
+`
+
+func (q *Queries) TaskSortKey(ctx context.Context, id string) (float64, error) {
+	row := q.db.QueryRow(ctx, taskSortKey, id)
+	var sort_key float64
+	err := row.Scan(&sort_key)
+	return sort_key, err
+}
+
 const threadsWithOpenTask = `-- name: ThreadsWithOpenTask :many
-SELECT thread_id FROM tasks WHERE state IN ('open', 'claimed') AND thread_id = ANY($1::text[])
+SELECT thread_id FROM tasks WHERE state IN ('open', 'claimed', 'held') AND thread_id = ANY($1::text[])
 `
 
 // Which of these threads are an open or claimed task (#287): open work keeps a thread from closing by itself.
