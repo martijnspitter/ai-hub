@@ -56,27 +56,36 @@ func (s *Service) grantedMode(ctx context.Context, agentID, threadID, asked stri
 
 // Minted is a new session token with what the hub bound it to.
 type Minted struct {
-	Token     auth.IssuedSessionToken
-	Scope     auth.SessionScope
-	Mode      string
+	Token      auth.IssuedSessionToken
+	Scope      auth.SessionScope
+	Mode       string
+	SessionID  string
+	ThreadID   string
+	TriggerIDs []string
+}
+
+// MintRequest is what a runner says about a turn: the session, and what the turn is for. Never a scope: the hub derives
+// it from its own records of each item, and of the swarm for a lead wake.
+type MintRequest struct {
 	SessionID string
-	ThreadID  string
-	TriggerID string
+	ItemIDs   []string // the agent's inbox items the turn runs for
+	SwarmID   string   // a lead wake: the swarm whose sub-agent ended
 }
 
 // MintSessionToken mints the token for a session of the runner a. Runner tokens only. The session must be one of a's
 // agent that a started and someone holds, its repo (if any) one the runner reported, and its mode one that was granted.
-// The scope is derived from the hub's records of the session's thread: a sub-agent's brief thread is `brief`; otherwise
-// from the trigger, the owner's own turn is `agent`, anyone else's `thread` (the trigger's actor is copied into the
-// token). A new mint for the same session ends the previous token and never widens its scope.
-func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, sessionID string) (Minted, error) {
+// The scope is derived from the hub's records of what the turn is for (see scopeOf): a sub-agent's brief thread is
+// `brief`; otherwise the narrowest scope across the turn's items, the owner's own words `agent`, anyone else's `thread`
+// (every distinct trigger actor is copied into the token), and a lead wake `agent`. A new mint for the same session ends
+// the previous token, and is refused when the previous token was narrower than this turn warrants.
+func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, req MintRequest) (Minted, error) {
 	if a.Kind != auth.KindAgent || a.RunnerID == "" || a.Session != nil {
 		return Minted{}, auth.ErrRunnerOnly
 	}
 	if s.triggers == nil || s.tokens == nil || s.subAgents == nil {
 		return Minted{}, errors.New("session tokens are not configured")
 	}
-	row, err := s.q.SessionByID(ctx, sessionID)
+	row, err := s.q.SessionByID(ctx, req.SessionID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && (row.AgentID != a.ID || row.RunnerID == nil || *row.RunnerID != a.RunnerID)) {
 		return Minted{}, domain.ErrNotFound // not this runner's session
 	}
@@ -96,51 +105,101 @@ func (s *Service) MintSessionToken(ctx context.Context, a auth.Actor, sessionID 
 		UserID: a.UserID, AgentID: a.ID, RunnerID: a.RunnerID, Ref: auth.SessionRef{AgentID: a.ID, SessionID: row.ID},
 		Mode: row.Mode, ThreadID: row.ThreadID, Name: "session " + row.ID,
 	}
-	if spec.Scope, spec.TriggerID, err = s.scopeOf(ctx, a.ID, row); err != nil {
+	if spec.Scope, spec.TriggerIDs, spec.SwarmID, err = s.scopeOf(ctx, a.ID, row, req); err != nil {
 		return Minted{}, err
 	}
 	if prev, err := s.tokens.LatestSessionToken(ctx, spec.Ref); err != nil {
 		return Minted{}, err
 	} else if prev != nil && prev.Scope.Rank() < spec.Scope.Rank() {
-		spec.Scope, spec.TriggerID = prev.Scope, prev.TriggerID // a re-mint never widens
+		return Minted{}, domain.ErrScopeNarrower // a session's token never widens: a new session takes the wider turn
 	}
 	return s.mint(ctx, a, spec, row.ID)
 }
 
-// scopeOf is the scope of the token for session row, and who triggered it. A sub-agent's brief thread is `brief`
-// (and the sub-agent must run). Otherwise the hub's record of the thread's latest approved turn decides: `agent` for
-// the owner's own words, `thread` for anyone else's, including the agent's own (a session someone else steers can write
-// a message that wakes its agent: that must not widen it). No record, no token. The mode must be one the trigger was
-// granted.
-func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadSession) (auth.SessionScope, string, error) {
+// scopeOf is the scope of the token for session row, who triggered the turn, and the swarm of a lead wake. A
+// sub-agent's brief thread is `brief` (and the sub-agent must run): it needs no items. Any other thread needs the items
+// the turn runs for (each the agent's, in this thread, with an approved wake or handoff, from the hub's records) or a
+// lead wake the hub's swarm record allows. `agent` for the owner's own words (and the lead wake), `thread` for anyone
+// else's, including the agent's own (a session someone else steers can write a message that wakes its agent: that must
+// not widen it): the narrowest across all of them. The mode must be one every item was granted.
+func (s *Service) scopeOf(ctx context.Context, agentID string, row store.ThreadSession, req MintRequest) (auth.SessionScope, []string, string, error) {
 	isBrief, running, err := s.subAgents.BriefOfThread(ctx, agentID, row.ThreadID)
 	if err != nil {
-		return "", "", err
+		return "", nil, "", err
 	}
 	if isBrief {
 		if !running {
-			return "", "", domain.ErrNotHeld
+			return "", nil, "", domain.ErrNotHeld
 		}
-		return auth.ScopeBrief, "", nil
+		return auth.ScopeBrief, nil, "", nil
 	}
-	trigger, err := s.triggers.SessionTrigger(ctx, agentID, row.ThreadID)
-	if err != nil {
-		return "", "", err
-	}
-	if !trigger.Found {
-		return "", "", domain.ErrTriggerUnknown
-	}
-	if row.Mode == domain.ModeWork && !slices.Contains(trigger.Modes, domain.ModeWork) {
-		return "", "", domain.ErrModeNotGranted
+	if len(req.ItemIDs) == 0 && req.SwarmID == "" {
+		return "", nil, "", domain.ErrTurnRequired
 	}
 	profiles, err := s.directory.Profiles(ctx, []string{agentID})
 	if err != nil {
-		return "", "", err
+		return "", nil, "", err
 	}
-	if p := profiles[agentID]; p.OnBehalfOf != nil && p.OnBehalfOf.ID == trigger.ActorID {
-		return auth.ScopeAgent, trigger.ActorID, nil
+	owner := ""
+	if p := profiles[agentID]; p.OnBehalfOf != nil {
+		owner = p.OnBehalfOf.ID
 	}
-	return auth.ScopeThread, trigger.ActorID, nil
+	var actors, modes []string
+	if len(req.ItemIDs) > 0 {
+		trigger, err := s.triggers.TurnTrigger(ctx, agentID, row.ThreadID, req.ItemIDs)
+		if err != nil {
+			return "", nil, "", err
+		}
+		if !trigger.Found {
+			return "", nil, "", domain.ErrTriggerUnknown
+		}
+		actors, modes = trigger.ActorIDs, trigger.Modes
+	}
+	if req.SwarmID != "" {
+		since, err := s.tokens.LastLeadWakeMint(ctx, req.SwarmID)
+		if err != nil {
+			return "", nil, "", err
+		}
+		ok, err := s.subAgents.LeadWakeAllowed(ctx, agentID, req.SwarmID, row.ThreadID, since)
+		if err != nil {
+			return "", nil, "", err
+		}
+		if !ok || owner == "" {
+			return "", nil, "", domain.ErrTriggerUnknown
+		}
+		if !slices.Contains(actors, owner) {
+			actors = append(actors, owner)
+		}
+		if modes == nil {
+			modes = []string{domain.ModeWork} // the lead's wake turn is work mode: it started the swarm in the owner's work turn
+		}
+	}
+	if row.Mode == domain.ModeWork && !slices.Contains(modes, domain.ModeWork) {
+		return "", nil, "", domain.ErrModeNotGranted
+	}
+	scope := auth.ScopeAgent
+	for _, actor := range actors {
+		if actor != owner {
+			scope = auth.ScopeThread // the narrowest across the turn's items
+		}
+	}
+	return scope, actors, req.SwarmID, nil
+}
+
+// RevokeSessionToken ends a session token of a session of the runner a when its turn ends. Runner tokens only; a token
+// of another runner's session, or one that isn't a session token, is not found.
+func (s *Service) RevokeSessionToken(ctx context.Context, a auth.Actor, tokenID string) error {
+	if a.Kind != auth.KindAgent || a.RunnerID == "" || a.Session != nil {
+		return auth.ErrRunnerOnly
+	}
+	ok, err := s.tokens.RevokeRunnersSessionToken(ctx, a.RunnerID, tokenID)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return domain.ErrNotFound
+	}
+	return nil
 }
 
 // mint stores the token and the session.token_issued event in one transaction, with the session locked and held. No
@@ -164,7 +223,7 @@ func (s *Service) mint(ctx context.Context, a auth.Actor, spec auth.SessionToken
 			}
 			ev := domain.SessionTokenIssued{
 				TokenID: issued.ID, AgentID: spec.AgentID, RunnerID: spec.RunnerID, SessionID: sessionID, ThreadID: spec.ThreadID,
-				Scope: string(spec.Scope), Mode: spec.Mode, TriggerID: spec.TriggerID, ExpiresAt: issued.ExpiresAt,
+				Scope: string(spec.Scope), Mode: spec.Mode, TriggerID: first(spec.TriggerIDs), TriggerIDs: spec.TriggerIDs, SwarmID: spec.SwarmID, ExpiresAt: issued.ExpiresAt,
 			}
 			return eventstore.Decision[string]{
 				Events: []eventstore.NewEvent{{Subject: "thread_session:" + sessionID, Scope: ActorScope(spec.AgentID), Data: ev}}, Result: issued.ID,
@@ -173,7 +232,7 @@ func (s *Service) mint(ctx context.Context, a auth.Actor, spec auth.SessionToken
 	if err != nil {
 		return Minted{}, err
 	}
-	return Minted{Token: issued, Scope: spec.Scope, Mode: spec.Mode, SessionID: sessionID, ThreadID: spec.ThreadID, TriggerID: spec.TriggerID}, nil
+	return Minted{Token: issued, Scope: spec.Scope, Mode: spec.Mode, SessionID: sessionID, ThreadID: spec.ThreadID, TriggerIDs: spec.TriggerIDs}, nil
 }
 
 // TokenLive reports whether what a session token is bound to still lives: a thread session of the agent that isn't
@@ -196,4 +255,11 @@ func (s *Service) TokenLive(ctx context.Context, ref auth.SessionRef) (bool, err
 	}
 	isBrief, running, err := s.subAgents.BriefOfThread(ctx, ref.AgentID, row.ThreadID)
 	return !isBrief || running, err
+}
+
+func first(ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	return ids[0]
 }

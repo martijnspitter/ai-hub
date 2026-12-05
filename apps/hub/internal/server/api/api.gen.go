@@ -1546,10 +1546,17 @@ type CreateHandoffRequest struct {
 	What string `json:"what"`
 }
 
-// CreateSessionTokenRequest Names the session to mint for. Never a scope, a mode or a thread: the hub decides those.
+// CreateSessionTokenRequest Names the session to mint for and what its turn is for. Never a scope, a mode or a thread: the hub decides those.
 type CreateSessionTokenRequest struct {
+	// ItemIds The agent's inbox items (`inb_…`) the turn runs for: each in the session's thread, with an approved wake or
+	// handoff. Not for a sub-agent's session.
+	ItemIds *[]string `json:"item_ids,omitempty"`
+
 	// SessionId A thread session of this runner's agent that the runner started (`ses_…`), a sub-agent's included.
 	SessionId string `json:"session_id"`
+
+	// SwarmId A lead wake: the swarm (`swm_…`) whose sub-agent ended. The hub checks its own swarm record.
+	SwarmId *string `json:"swarm_id,omitempty"`
 }
 
 // CreateTaskRequest defines model for CreateTaskRequest.
@@ -2366,8 +2373,11 @@ type SessionTokenResponse struct {
 	// TokenType How to send the token: `Authorization: Bearer <token>`.
 	TokenType TokenType `json:"token_type"`
 
-	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off.
+	// TriggerActorId Who triggered the turn (`thread` tokens): the author of the waking message, or who handed off. The first of trigger_actor_ids.
 	TriggerActorId *string `json:"trigger_actor_id,omitempty"`
+
+	// TriggerActorIds Every distinct actor that triggered the turn's items (`thread` tokens): the token reads what the agent and each of them can see.
+	TriggerActorIds *[]string `json:"trigger_actor_ids,omitempty"`
 }
 
 // SessionTokenResponseScope How far the token reaches, derived by the hub from the session's trigger (ADR-0034 decision 1).
@@ -5049,6 +5059,9 @@ type ServerInterface interface {
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(w http.ResponseWriter, r *http.Request)
+	// RevokeSessionToken End a session token when its turn ends (runner only)
+	// (DELETE /runner/session-tokens/{token_id})
+	RevokeSessionToken(w http.ResponseWriter, r *http.Request, tokenId string)
 	// ListRunners List my agent's runners
 	// (GET /runners)
 	ListRunners(w http.ResponseWriter, r *http.Request, params ListRunnersParams)
@@ -9973,6 +9986,32 @@ func (siw *ServerInterfaceWrapper) CreateSessionToken(w http.ResponseWriter, r *
 	handler.ServeHTTP(w, r)
 }
 
+// RevokeSessionToken operation middleware
+func (siw *ServerInterfaceWrapper) RevokeSessionToken(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "token_id" -------------
+	var tokenId string
+
+	err = runtime.BindStyledParameterWithOptions("simple", "token_id", r.PathValue("token_id"), &tokenId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "token_id", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.RevokeSessionToken(w, r, tokenId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // ListRunners operation middleware
 func (siw *ServerInterfaceWrapper) ListRunners(w http.ResponseWriter, r *http.Request) {
 
@@ -13463,6 +13502,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/thread-sessions/{session_id}/usage", wrapper.ReportThreadSessionUsage)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/usage", wrapper.GetUsage)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runner/session-tokens", wrapper.CreateSessionToken)
+	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runner/session-tokens/{token_id}", wrapper.RevokeSessionToken)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/runners", wrapper.ListRunners)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/runners", wrapper.RegisterRunner)
 	m.HandleFunc(http.MethodDelete+" "+options.BaseURL+"/runners/{runner_id}", wrapper.RevokeRunner)
@@ -16434,6 +16474,39 @@ func (response CreateSessionTokendefaultApplicationProblemPlusJSONResponse) Visi
 	return err
 }
 
+type RevokeSessionTokenRequestObject struct {
+	TokenId string `json:"token_id"`
+}
+
+type RevokeSessionTokenResponseObject interface {
+	VisitRevokeSessionTokenResponse(w http.ResponseWriter) error
+}
+
+type RevokeSessionToken204Response struct {
+}
+
+func (response RevokeSessionToken204Response) VisitRevokeSessionTokenResponse(w http.ResponseWriter) error {
+	w.WriteHeader(204)
+	return nil
+}
+
+type RevokeSessionTokendefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response RevokeSessionTokendefaultApplicationProblemPlusJSONResponse) VisitRevokeSessionTokenResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type ListRunnersRequestObject struct {
 	Params ListRunnersParams
 }
@@ -18174,6 +18247,9 @@ type StrictServerInterface interface {
 	// CreateSessionToken Mint the token one session runs with (runner only)
 	// (POST /runner/session-tokens)
 	CreateSessionToken(ctx context.Context, request CreateSessionTokenRequestObject) (CreateSessionTokenResponseObject, error)
+	// RevokeSessionToken End a session token when its turn ends (runner only)
+	// (DELETE /runner/session-tokens/{token_id})
+	RevokeSessionToken(ctx context.Context, request RevokeSessionTokenRequestObject) (RevokeSessionTokenResponseObject, error)
 	// ListRunners List my agent's runners
 	// (GET /runners)
 	ListRunners(ctx context.Context, request ListRunnersRequestObject) (ListRunnersResponseObject, error)
@@ -20320,6 +20396,32 @@ func (sh *strictHandler) CreateSessionToken(w http.ResponseWriter, r *http.Reque
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(CreateSessionTokenResponseObject); ok {
 		if err := validResponse.VisitCreateSessionTokenResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// RevokeSessionToken operation middleware
+func (sh *strictHandler) RevokeSessionToken(w http.ResponseWriter, r *http.Request, tokenId string) {
+	var request RevokeSessionTokenRequestObject
+
+	request.TokenId = tokenId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.RevokeSessionToken(ctx, request.(RevokeSessionTokenRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "RevokeSessionToken")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(RevokeSessionTokenResponseObject); ok {
+		if err := validResponse.VisitRevokeSessionTokenResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

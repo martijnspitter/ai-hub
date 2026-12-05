@@ -76,7 +76,11 @@ func (d *Daemon) planSandbox(t execTurn, turnHome string) (sandboxPlan, error) {
 		}
 	}
 	p.readDirs = append(p.readDirs, t.dir)
-	p.readFiles = []string{d.cfg.TokenFile}
+	if t.tokenFile != "" {
+		p.readFiles = []string{t.tokenFile} // the session's own token, never the runner's
+	} else if d.cfg.TokenFile != "" {
+		p.readFiles = []string{d.cfg.TokenFile}
+	}
 	p.writeDirs = []string{turnHome}
 	if t.mode == "work" {
 		p.writeDirs = append(p.writeDirs, t.dir) // the session's own worktree

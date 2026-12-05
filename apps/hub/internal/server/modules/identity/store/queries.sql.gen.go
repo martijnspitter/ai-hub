@@ -11,7 +11,7 @@ import (
 )
 
 const activeTokenByHash = `-- name: ActiveTokenByHash :one
-SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id, api_tokens.runner_id, api_tokens.scope, api_tokens.thread_id, api_tokens.trigger_actor_id, api_tokens.session_id, api_tokens.mode FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
+SELECT api_tokens.id, api_tokens.user_id, api_tokens.token_hash, api_tokens.name, api_tokens.created_at, api_tokens.expires_at, api_tokens.last_used_at, api_tokens.revoked_at, api_tokens.kind, api_tokens.agent_id, api_tokens.runner_id, api_tokens.scope, api_tokens.thread_id, api_tokens.trigger_actor_id, api_tokens.session_id, api_tokens.mode, api_tokens.trigger_actor_ids, api_tokens.swarm_id FROM api_tokens JOIN users u ON u.id = api_tokens.user_id
 LEFT JOIN runners r ON r.id = api_tokens.runner_id
 WHERE api_tokens.token_hash = $1 AND api_tokens.revoked_at IS NULL AND api_tokens.expires_at > now() AND u.deactivated_at IS NULL
   AND r.revoked_at IS NULL
@@ -39,12 +39,14 @@ func (q *Queries) ActiveTokenByHash(ctx context.Context, tokenHash string) (ApiT
 		&i.TriggerActorID,
 		&i.SessionID,
 		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
 	)
 	return i, err
 }
 
 const activeTokensOfUser = `-- name: ActiveTokensOfUser :many
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode FROM api_tokens
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens
 WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now() AND id > $2::text
 ORDER BY id LIMIT $3
 `
@@ -82,6 +84,8 @@ func (q *Queries) ActiveTokensOfUser(ctx context.Context, arg ActiveTokensOfUser
 			&i.TriggerActorID,
 			&i.SessionID,
 			&i.Mode,
+			&i.TriggerActorIds,
+			&i.SwarmID,
 		); err != nil {
 			return nil, err
 		}
@@ -307,23 +311,27 @@ func (q *Queries) InsertLoginIdentity(ctx context.Context, arg InsertLoginIdenti
 
 const insertSessionToken = `-- name: InsertSessionToken :exec
 INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name, expires_at, scope, thread_id, trigger_actor_id,
-                        session_id, mode)
-VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, $12, $10, $11)
+                        session_id, mode, trigger_actor_ids, swarm_id, created_at)
+VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, $12, $10, $11, $13::text[],
+        $14, $15::timestamptz)
 `
 
 type InsertSessionTokenParams struct {
-	ID             string
-	UserID         string
-	AgentID        *string
-	RunnerID       *string
-	TokenHash      string
-	Name           string
-	ExpiresAt      time.Time
-	Scope          *string
-	ThreadID       *string
-	SessionID      *string
-	Mode           *string
-	TriggerActorID *string
+	ID              string
+	UserID          string
+	AgentID         *string
+	RunnerID        *string
+	TokenHash       string
+	Name            string
+	ExpiresAt       time.Time
+	Scope           *string
+	ThreadID        *string
+	SessionID       *string
+	Mode            *string
+	TriggerActorID  *string
+	TriggerActorIds []string
+	SwarmID         *string
+	CreatedAt       time.Time
 }
 
 // A session token (ADR-0034): an agent token bound to a session, with the scope the hub derived.
@@ -341,6 +349,9 @@ func (q *Queries) InsertSessionToken(ctx context.Context, arg InsertSessionToken
 		arg.SessionID,
 		arg.Mode,
 		arg.TriggerActorID,
+		arg.TriggerActorIds,
+		arg.SwarmID,
+		arg.CreatedAt,
 	)
 	return err
 }
@@ -425,8 +436,20 @@ func (q *Queries) InsertWebLogin(ctx context.Context, arg InsertWebLoginParams) 
 	return err
 }
 
+const lastLeadWakeMint = `-- name: LastLeadWakeMint :one
+SELECT created_at FROM api_tokens WHERE swarm_id = $1 ORDER BY created_at DESC LIMIT 1
+`
+
+// When a lead wake's token was last minted for a swarm (ADR-0034): a new one needs a sub-agent that ended since.
+func (q *Queries) LastLeadWakeMint(ctx context.Context, swarmID *string) (time.Time, error) {
+	row := q.db.QueryRow(ctx, lastLeadWakeMint, swarmID)
+	var created_at time.Time
+	err := row.Scan(&created_at)
+	return created_at, err
+}
+
 const latestSessionToken = `-- name: LatestSessionToken :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode FROM api_tokens WHERE session_id = $1 ORDER BY id DESC LIMIT 1
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens WHERE session_id = $1 ORDER BY id DESC LIMIT 1
 `
 
 // The latest token minted for a session, live or not.
@@ -450,6 +473,8 @@ func (q *Queries) LatestSessionToken(ctx context.Context, sessionID *string) (Ap
 		&i.TriggerActorID,
 		&i.SessionID,
 		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
 	)
 	return i, err
 }
@@ -538,6 +563,25 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 		&i.Tags,
 	)
 	return i, err
+}
+
+const revokeRunnersSessionToken = `-- name: RevokeRunnersSessionToken :execrows
+UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, now())
+WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL
+`
+
+type RevokeRunnersSessionTokenParams struct {
+	ID       string
+	RunnerID *string
+}
+
+// Ends a session token of a session of this runner (the runner revokes it when its turn ends). Other tokens are not found.
+func (q *Queries) RevokeRunnersSessionToken(ctx context.Context, arg RevokeRunnersSessionTokenParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeRunnersSessionToken, arg.ID, arg.RunnerID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const revokeSessionTokens = `-- name: RevokeSessionTokens :exec
@@ -666,7 +710,7 @@ func (q *Queries) TakeWebLogin(ctx context.Context, state string) (WebLogin, err
 }
 
 const tokenOfUser = `-- name: TokenOfUser :one
-SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode FROM api_tokens WHERE id = $1 AND user_id = $2
+SELECT id, user_id, token_hash, name, created_at, expires_at, last_used_at, revoked_at, kind, agent_id, runner_id, scope, thread_id, trigger_actor_id, session_id, mode, trigger_actor_ids, swarm_id FROM api_tokens WHERE id = $1 AND user_id = $2
 `
 
 type TokenOfUserParams struct {
@@ -694,6 +738,8 @@ func (q *Queries) TokenOfUser(ctx context.Context, arg TokenOfUserParams) (ApiTo
 		&i.TriggerActorID,
 		&i.SessionID,
 		&i.Mode,
+		&i.TriggerActorIds,
+		&i.SwarmID,
 	)
 	return i, err
 }

@@ -57,3 +57,13 @@ ORDER BY s.created_at;
 SELECT s.swarm_id, s.number, s.state, s.runner_id, w.state AS swarm_state
 FROM swarm_sub_agents s JOIN swarms w ON w.id = s.swarm_id
 WHERE w.agent_id = $1 AND s.thread_id = $2;
+
+-- name: LeadWakeAllowed :one
+-- Whether a lead wake may be minted for a swarm (ADR-0034): it is the agent's, working, was started from this thread, and
+-- a sub-agent of it ended (done or failed) after `since` (the previous lead-wake mint; NULL for none).
+SELECT EXISTS (
+    SELECT 1 FROM swarms w
+    WHERE w.id = $1 AND w.agent_id = $2 AND w.state = 'working' AND w.thread_id = $3
+      AND EXISTS (SELECT 1 FROM swarm_sub_agents s WHERE s.swarm_id = w.id AND s.state IN ('done', 'failed')
+                  AND (sqlc.narg(since)::timestamptz IS NULL OR s.updated_at > sqlc.narg(since)::timestamptz))
+) AS allowed;

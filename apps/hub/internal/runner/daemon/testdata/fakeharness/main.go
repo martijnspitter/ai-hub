@@ -45,6 +45,11 @@ type Turn struct {
 	SwarmAdd     int       `json:"swarm_add"`      // the status of `add_sub_agent`: 0 when not tried
 	SwarmKeyHash string    `json:"swarm_key_hash"` // SHA-256 (hex) of $HUB_SWARM_KEY, to compare with a swarm's key_hash
 	SwarmSecret  bool      `json:"swarm_secret"`   // whether the swarm key showed in the arguments or the prompt (it must not)
+	TokenHashEnd string    `json:"token_hash_end"` // the same after the turn's sleep: a renewal rewrote the file when it differs
+	TokenHash    string    `json:"token_hash"`     // SHA-256 (hex) of the token in $HUB_TOKEN_FILE, to tell tokens apart without recording one
+	TokenPerm    uint32    `json:"token_perm"`     // the permission bits of $HUB_TOKEN_FILE
+	ProbeThread  int       `json:"probe_thread"`   // the status of a reply in $FAKE_HARNESS_PROBE_THREAD with its own token: 0 when not tried
+	ProbeRunners int       `json:"probe_runners"`  // the status of list_runners with its own token (runner administration is never a session's)
 	Start        time.Time `json:"start"`
 	End          time.Time `json:"end"`
 }
@@ -83,6 +88,14 @@ func run() error {
 		}
 	}
 	turn.Prompt = prompt(args)
+	if raw, err := os.ReadFile(turn.TokenFile); err == nil {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(string(raw))))
+		turn.TokenHash = hex.EncodeToString(sum[:])
+		if st, err := os.Stat(turn.TokenFile); err == nil {
+			turn.TokenPerm = uint32(st.Mode().Perm())
+		}
+		probe(&turn, strings.TrimSpace(string(raw)))
+	}
 	turn.SwarmKey = os.Getenv("HUB_SWARM_KEY") != ""
 	if k := os.Getenv("HUB_SWARM_KEY"); k != "" {
 		sum := sha256.Sum256([]byte(k))
@@ -94,6 +107,13 @@ func run() error {
 	if out := os.Getenv("FAKE_HARNESS_KEY_OUT"); out != "" { // a leaked key: the test uses it after the turn
 		if err := os.WriteFile(out, []byte(os.Getenv("HUB_SWARM_KEY")), 0o600); err != nil {
 			return err
+		}
+	}
+	if out := os.Getenv("FAKE_HARNESS_TOKEN_OUT"); out != "" { // a leaked token: the test uses it after the turn
+		if raw, err := os.ReadFile(turn.TokenFile); err == nil {
+			if err := os.WriteFile(out, raw, 0o600); err != nil {
+				return err
+			}
 		}
 	}
 	subAgent := strings.HasPrefix(turn.SessionLabel, "sub-agent")
@@ -130,6 +150,10 @@ func run() error {
 			return err
 		}
 		time.Sleep(d)
+	}
+	if raw, err := os.ReadFile(turn.TokenFile); err == nil {
+		sum := sha256.Sum256([]byte(strings.TrimSpace(string(raw))))
+		turn.TokenHashEnd = hex.EncodeToString(sum[:])
 	}
 	code, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_EXIT"))
 	if crash {
@@ -288,4 +312,24 @@ func swarmOfKey(ctx context.Context, api *client.ClientWithResponses, key *strin
 		}
 	}
 	return ""
+}
+
+// probe says what the harness's own token can reach, when $FAKE_HARNESS_PROBE_THREAD asks: a reply in that thread, and
+// the agent's runner administration.
+func probe(turn *Turn, token string) {
+	other := os.Getenv("FAKE_HARNESS_PROBE_THREAD")
+	if other == "" {
+		return
+	}
+	api, err := client.NewClientWithResponses(os.Getenv("HUB_SERVER")+"/v1", client.WithCredentials(client.Credentials{Token: token, Harness: turn.Harness, Label: turn.SessionLabel, Repo: turn.Repo}))
+	if err != nil {
+		return
+	}
+	ctx := context.Background()
+	if r, err := api.ReplyToThreadWithResponse(ctx, other, &client.ReplyToThreadParams{IdempotencyKey: uuid.NewString()}, client.ReplyToThreadRequest{Body: "a probe"}); err == nil {
+		turn.ProbeThread = r.StatusCode()
+	}
+	if r, err := api.ListRunnersWithResponse(ctx, &client.ListRunnersParams{}); err == nil {
+		turn.ProbeRunners = r.StatusCode()
+	}
 }

@@ -140,8 +140,9 @@ DELETE FROM device_logins WHERE expires_at < sqlc.arg(now)::timestamptz;
 -- name: InsertSessionToken :exec
 -- A session token (ADR-0034): an agent token bound to a session, with the scope the hub derived.
 INSERT INTO api_tokens (id, user_id, kind, agent_id, runner_id, token_hash, name, expires_at, scope, thread_id, trigger_actor_id,
-                        session_id, mode)
-VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, sqlc.narg(trigger_actor_id), $10, $11);
+                        session_id, mode, trigger_actor_ids, swarm_id, created_at)
+VALUES ($1, $2, 'agent', $3, $4, $5, $6, $7, $8, $9, sqlc.narg(trigger_actor_id), $10, $11, sqlc.narg(trigger_actor_ids)::text[],
+        sqlc.narg(swarm_id), sqlc.arg(created_at)::timestamptz);
 
 -- name: RevokeSessionTokens :exec
 -- Ends every live token of a session (a re-mint).
@@ -150,3 +151,12 @@ UPDATE api_tokens SET revoked_at = now() WHERE revoked_at IS NULL AND session_id
 -- name: LatestSessionToken :one
 -- The latest token minted for a session, live or not.
 SELECT * FROM api_tokens WHERE session_id = $1 ORDER BY id DESC LIMIT 1;
+
+-- name: LastLeadWakeMint :one
+-- When a lead wake's token was last minted for a swarm (ADR-0034): a new one needs a sub-agent that ended since.
+SELECT created_at FROM api_tokens WHERE swarm_id = $1 ORDER BY created_at DESC LIMIT 1;
+
+-- name: RevokeRunnersSessionToken :execrows
+-- Ends a session token of a session of this runner (the runner revokes it when its turn ends). Other tokens are not found.
+UPDATE api_tokens SET revoked_at = COALESCE(revoked_at, now())
+WHERE id = $1 AND runner_id = $2 AND session_id IS NOT NULL;

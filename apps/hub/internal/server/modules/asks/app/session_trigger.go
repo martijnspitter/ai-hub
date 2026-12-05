@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -42,5 +43,63 @@ func (s *Service) SessionTrigger(ctx context.Context, agentID, threadID string) 
 	if err == nil {
 		out.HandoffID, out.ActorID = handoff.ID, handoff.RequesterID
 	}
+	return out, nil
+}
+
+// TurnTrigger is what triggered the turn that runs for these inbox items of the thread, read from the hub's own wake
+// and handoff records (ADR-0034 decision 1): never from anything a client says. Every item must be one the agent's
+// wake was approved for in this thread, or Found is false. Each item has its trigger actor (a handoff's requester, else
+// the author of the waking message); ActorIDs lists the distinct ones in order. The modes are those every item was
+// approved for: a turn runs in work mode only when each of its items was approved for work.
+func (s *Service) TurnTrigger(ctx context.Context, agentID, threadID string, itemIDs []string) (auth.SessionTrigger, error) {
+	if len(itemIDs) == 0 {
+		return auth.SessionTrigger{}, nil
+	}
+	rows, err := s.q.ApprovedWakesOfItems(ctx, store.ApprovedWakesOfItemsParams{AgentID: agentID, ThreadID: threadID, ItemIds: itemIDs})
+	if err != nil {
+		return auth.SessionTrigger{}, err
+	}
+	out := auth.SessionTrigger{Found: true}
+	for n, id := range itemIDs {
+		if slices.Contains(itemIDs[:n], id) {
+			continue
+		}
+		var modes []string
+		actor, found := "", false
+		for _, r := range rows {
+			if r.ItemID != id {
+				continue
+			}
+			if !found {
+				found, actor = true, r.TriggerAuthorID
+				handoff, err := s.q.HandoffOfBrief(ctx, store.HandoffOfBriefParams{AgentID: agentID, Column2: r.MessageID})
+				if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+					return auth.SessionTrigger{}, err
+				}
+				if err == nil {
+					actor, out.HandoffID = handoff.RequesterID, handoff.ID
+				}
+			}
+			mode := r.Mode
+			if mode == domain.ModeWork && r.AskAnswer != nil && *r.AskAnswer == domain.AnswerApproveTalk {
+				mode = domain.ModeTalk
+			}
+			if !slices.Contains(modes, mode) {
+				modes = append(modes, mode)
+			}
+		}
+		if !found {
+			return auth.SessionTrigger{}, nil // one item with no approved wake: nothing to derive a scope from
+		}
+		if !slices.Contains(out.ActorIDs, actor) {
+			out.ActorIDs = append(out.ActorIDs, actor)
+		}
+		if n == 0 {
+			out.Modes = modes
+		} else {
+			out.Modes = slices.DeleteFunc(out.Modes, func(m string) bool { return !slices.Contains(modes, m) })
+		}
+	}
+	out.ItemID, out.ActorID = itemIDs[len(itemIDs)-1], out.ActorIDs[0]
 	return out, nil
 }
