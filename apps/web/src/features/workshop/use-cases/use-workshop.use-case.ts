@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { translate } from "@/core/i18n/translate";
 import { type AgentActivity, toActivityIndicator } from "@/features/activity";
+import type { AnswerLineViewModel } from "@/features/chat";
 
 /** Sample data for the component workshop: the options, rows and notices the specimens are drawn with. */
 export function useWorkshop() {
@@ -55,9 +56,19 @@ export function useWorkshop() {
 			more: toActivityIndicator(many),
 		};
 	}, []);
+	// The answer line (#387): an answer to a question, by reply, and to a deleted question.
+	const answers = useMemo((): readonly AnswerLineViewModel[] => {
+		const question = translate("workshop.sample.question");
+		return [
+			{ mode: "line", question, label: translate("workshop.sample.answer"), path: "/workshop" },
+			{ mode: "reply", question, label: translate("workshop.sample.answer"), path: "/workshop" },
+			{ mode: "line", question: "", label: translate("workshop.sample.answer"), path: "" },
+		];
+	}, []);
 	return {
 		viewModel: {
 			activity,
+			answers,
 			options: [
 				{ value: "gala", label: translate("workshop.sample.optionOne") },
 				{ value: "fuji", label: translate("workshop.sample.optionTwo") },

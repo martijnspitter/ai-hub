@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
+import { AnswerLineView } from "@/features/chat";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -487,6 +488,16 @@ export function WorkshopView() {
 							<p className="text-ink-muted text-sm">{translate("panel.linked.none")}</p>
 						</SidePanelSection>
 					</SidePanel>
+				</Section>
+
+				<Section id="ws-answer" title={translate("workshop.answer")}>
+					<Specimen wide label={translate("workshop.answer.states")}>
+						<div className="flex flex-col gap-2" data-specimen="answer-line">
+							{viewModel.answers.map((answer) => (
+								<AnswerLineView key={`${answer.mode}-${answer.question}`} answer={answer} />
+							))}
+						</div>
+					</Specimen>
 				</Section>
 			</div>
 		</TooltipProvider>

@@ -19,6 +19,7 @@ import {
 	MESSAGE_EDITED,
 	MESSAGE_POSTED,
 	messageFromEvent,
+	questionDeleted,
 	REACTION_ADDED,
 	REACTION_REMOVED,
 	reacted,
@@ -65,6 +66,11 @@ const messagesSlice = createSlice({
 						if (known) {
 							messages.setOne(state, tombstone(known, event));
 						}
+						// The answers to a deleted question stay, without the question (#341).
+						messages.setMany(
+							state,
+							questionDeleted(Object.values(state.entities), event.payload.message_id),
+						);
 					} else if (
 						isEventOfType<ReactionChangedPayload>(event, REACTION_ADDED) ||
 						isEventOfType<ReactionChangedPayload>(event, REACTION_REMOVED)

@@ -203,8 +203,10 @@ export function useChat(
 	const threadList = threadId
 		? toThreadListItemViewModels(threads, threadId, unreadThreads, me?.user.id ?? null)
 		: [];
-	const threadMessages = threadId ? toThreadMessageViewModels(thread.messages, cardContext) : [];
 	const threadPath = threadId ? spacePath(link, threadId) : "";
+	const threadMessages = threadId
+		? toThreadMessageViewModels(thread.messages, cardContext, threadPath)
+		: [];
 	const panelOpen = parsePanel(panel)?.kind === "thread";
 	const openThread: OpenThreadViewModel | null = threadId
 		? {

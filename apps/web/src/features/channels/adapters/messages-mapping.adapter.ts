@@ -3,6 +3,7 @@ import type { components } from "@/shared/api/schema.gen";
 import {
 	type Channel,
 	type Message,
+	type MessageAnswers,
 	type ThreadSummary,
 	toNotifyMode,
 } from "../types/channel.types";
@@ -10,6 +11,19 @@ import {
 type ApiChannel = components["schemas"]["Channel"];
 type ApiThread = components["schemas"]["Thread"];
 type ApiMessage = components["schemas"]["Message"];
+type ApiAnswers = components["schemas"]["MessageAnswers"];
+
+/** Clients tolerate kinds they don't know (wake asks post no answer): treated as text. */
+export function toAnswers(answers: ApiAnswers): MessageAnswers {
+	return {
+		askId: answers.ask_id,
+		questionMessageId: answers.question_message_id,
+		question: answers.question,
+		kind: answers.kind === "choice" || answers.kind === "approve" ? answers.kind : "text",
+		answer: answers.answer,
+		answerLabel: answers.answer_label,
+	};
+}
 
 export function toChannel(channel: ApiChannel): Channel {
 	return {
@@ -66,6 +80,7 @@ export function toMessage(message: ApiMessage): Message {
 		...(message.reactions?.length
 			? { reactions: message.reactions.map(({ emoji, actors }) => ({ emoji, actors })) }
 			: {}),
+		...(message.answers && !message.deleted_at ? { answers: toAnswers(message.answers) } : {}),
 		...(message.deleted_at && message.deleted_by
 			? { deleted: { at: message.deleted_at, by: message.deleted_by } }
 			: {}),

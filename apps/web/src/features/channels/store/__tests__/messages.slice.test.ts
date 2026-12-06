@@ -307,4 +307,73 @@ describe("reactions (#359)", () => {
 		);
 		expect(reactionsOf(state)).toBeUndefined();
 	});
+
+	describe("answers (#341)", () => {
+		const answering: Message = {
+			...message("msg_a", "2026-12-01T10:06:00Z", "**B** (answer to ask_1)"),
+			answers: {
+				askId: "ask_1",
+				questionMessageId: "msg_q",
+				question: "Which database?",
+				kind: "choice",
+				answer: "b",
+				answerLabel: "B",
+			},
+		};
+		const deleted = (id: string): HubEvent => ({
+			seq: ++seq,
+			id: `evt_${seq}`,
+			type: "message.deleted",
+			occurred_at: "2026-12-01T10:07:00Z",
+			actor: bob,
+			subject: "thread:msg_root",
+			payload: { message_id: id, thread_id: "msg_root", space_id: "spc_dev" },
+		});
+
+		it("a posted answer carries its ask, with the question the event kept apart", () => {
+			const event = posted("msg_a", "msg_root", "2026-12-01T10:06:00Z", "**B** (answer to ask_1)");
+			const state = messagesReducer(
+				messagesReducer(undefined, loaded(root)),
+				eventsReceived([
+					{
+						...event,
+						payload: {
+							...(event.payload as object),
+							answers: {
+								ask_id: "ask_1",
+								question_message_id: "msg_q",
+								question: "",
+								kind: "choice",
+								answer: "b",
+								answer_label: "B",
+							},
+							answers_question: "Which database?",
+						},
+					},
+				]),
+			);
+			expect(selectThreadMessages({ messages: state }, "msg_root").at(-1)?.answers).toEqual(
+				answering.answers,
+			);
+		});
+
+		it("deleting the question empties it on the answer; the answer stays", () => {
+			let state = messagesReducer(undefined, loaded(root, answering));
+			state = messagesReducer(state, eventsReceived([deleted("msg_q")]));
+			const answer = selectThreadMessages({ messages: state }, "msg_root").find(
+				(m) => m.id === "msg_a",
+			);
+			expect(answer?.answers).toMatchObject({ question: "", answerLabel: "B" });
+			expect(answer?.deleted).toBeUndefined();
+		});
+
+		it("deleting the answer drops what it said about the question", () => {
+			let state = messagesReducer(undefined, loaded(root, answering));
+			state = messagesReducer(state, eventsReceived([deleted("msg_a")]));
+			const answer = selectThreadMessages({ messages: state }, "msg_root").find(
+				(m) => m.id === "msg_a",
+			);
+			expect(answer?.answers).toBeUndefined();
+		});
+	});
 });
