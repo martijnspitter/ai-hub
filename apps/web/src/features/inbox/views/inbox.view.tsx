@@ -2,10 +2,9 @@ import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
 import { InboxEmptyView } from "@/features/onboarding";
 import { Button } from "@/shared/ui/button";
-import { Card } from "@/shared/ui/card";
 import { CommandLink } from "@/shared/ui/command-link";
+import { List, ListRow } from "@/shared/ui/list";
 import { Markdown } from "@/shared/ui/markdown";
-import { Selectable } from "@/shared/ui/selectable";
 import type { InboxAskViewModel } from "../types/inbox-item.types";
 import { useInbox } from "../use-cases/use-inbox.use-case";
 
@@ -15,18 +14,26 @@ export function InboxView() {
 	return (
 		<div className="flex max-w-3xl flex-col gap-4">
 			<h1 className="font-semibold text-2xl">{translate("inbox.title")}</h1>
-			{!viewModel.loaded && <p className="text-ink-muted">{translate("inbox.loading")}</p>}
+			{!viewModel.loaded && !viewModel.failed && (
+				<p className="text-ink-muted">{translate("inbox.loading")}</p>
+			)}
+			{viewModel.failed && (
+				<div className="flex items-center gap-3">
+					<p className="text-danger">{translate("inbox.failed")}</p>
+					<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
+				</div>
+			)}
 			{viewModel.isEmpty && <InboxEmptyView />}
 			{viewModel.items.length > 0 && (
-				<ul aria-label={translate("inbox.title")} className="flex flex-col gap-2">
+				<List aria-label={translate("inbox.title")}>
 					{viewModel.items.map((item) => (
-						<Selectable
+						<ListRow
 							key={item.id}
 							selected={item.id === viewModel.selectedId}
 							onSelect={() => handlers.onSelect(item.id)}
-							className="group rounded-panel"
+							className="px-3 py-3"
 						>
-							<Card className="flex flex-col gap-2 group-data-[selected=true]:bg-selected">
+							<div className="flex flex-col gap-2">
 								<header className="flex flex-wrap items-baseline gap-x-2 text-sm">
 									<span className="font-medium">{item.why}</span>
 									<span>{item.author}</span>
@@ -51,10 +58,10 @@ export function InboxView() {
 										{translate("inbox.done")}
 									</Button>
 								</footer>
-							</Card>
-						</Selectable>
+							</div>
+						</ListRow>
 					))}
-				</ul>
+				</List>
 			)}
 		</div>
 	);
