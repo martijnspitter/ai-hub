@@ -15,6 +15,7 @@ const item = (answers: { answer: string; confirm: boolean }[] | null): InboxItem
 	ask: answers && {
 		id: "ask_1",
 		answers: answers.map((a) => ({ ...a, label: a.answer, variant: "primary" as const })),
+		pending: null,
 		textHint: null,
 		confirming: null,
 	},

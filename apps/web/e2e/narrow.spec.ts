@@ -154,6 +154,7 @@ test("the phone opens on the inbox, not on work in progress", async ({ page }) =
 });
 
 test("inbox → answer an ask → thread → reply", async ({ page }) => {
+	await page.clock.install();
 	await mockInbox(page, [askItem, mentionItem]);
 	const answers = await mockAnswerAsk(page);
 	const replies = await mockPost(page, "/v1/threads/msg_review/replies", ({ body }) =>
@@ -167,8 +168,11 @@ test("inbox → answer an ask → thread → reply", async ({ page }) => {
 	expect(await noSidewaysScroll(page)).toBe(true);
 	await expectTouchTargets(page, page.getByRole("main"));
 
-	// One tap answers (the ask isn't irreversible); no confirm step.
+	// One tap answers (the ask isn't irreversible); no confirm step. The answer waits for the Undo window, then goes once.
 	await entries.first().getByRole("button", { name: "Approve", exact: true }).tap();
+	await expect(page.getByRole("status").filter({ hasText: "Answered: Approve" })).toBeVisible();
+	expect(answers).toHaveLength(0);
+	await page.clock.runFor(5000);
 	await expect.poll(() => answers.length).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve" });
 	await expect(entries).toHaveCount(1);
@@ -295,6 +299,43 @@ test("the command centre is the whole screen", async ({ page }) => {
 	await page.getByRole("button", { name: "Close the command centre" }).tap();
 	await expect(centre).toHaveCount(0);
 });
+
+const answeredToast = (page: Page) => page.getByRole("status").filter({ hasText: "Answered:" });
+
+test("Undo on the phone: answer → toast → Undo → nothing is sent", async ({ page }) => {
+	await page.clock.install();
+	await mockInbox(page, [askItem]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await entry.getByRole("button", { name: "Approve", exact: true }).tap();
+	await expect(answeredToast(page)).toContainText("Answered: Approve");
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await expectTouchTargets(page, answeredToast(page));
+
+	await answeredToast(page).getByRole("button", { name: "Undo" }).tap();
+	await expect(answeredToast(page)).toHaveCount(0);
+	await expect(entry.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+	await page.clock.runFor(6000);
+	expect(answers).toHaveLength(0);
+});
+
+for (const theme of themes) {
+	test(`the Undo toast on the phone in ${theme}`, async ({ page }) => {
+		await page.clock.install();
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, [askItem]);
+		await mockAnswerAsk(page);
+		await page.goto("/inbox");
+		await page
+			.getByRole("list", { name: "Inbox" })
+			.getByRole("button", { name: "Approve", exact: true })
+			.tap();
+		await expect(answeredToast(page)).toHaveCount(1);
+		await shoot(page, theme, "undo-toast");
+	});
+}
 
 for (const theme of themes) {
 	test(`screens in ${theme}`, async ({ page }) => {
