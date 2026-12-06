@@ -183,7 +183,11 @@ export function ThreadView({
 						</li>
 					))}
 				</ol>
-				<ThreadActivityView threadId={thread.id} onTryAgain={onTryAgain} />
+				<ThreadActivityView
+					threadId={thread.id}
+					myMessageIds={thread.myMessageIds}
+					onTryAgain={onTryAgain}
+				/>
 			</FollowScroll>
 			<div className="border-line border-t px-4 py-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] lg:px-6">
 				<ComposerView

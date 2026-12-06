@@ -62,6 +62,8 @@ const activitySlice = createSlice({
 							runnerOffline: p.runner_offline ?? false,
 							askId: p.ask_id ?? null,
 							since: p.since,
+							queuedCount: p.queued_count ?? 0,
+							queuedMessageIds: [...(p.queued_message_ids ?? [])],
 						});
 						others.sort((a, b) => (a.since < b.since ? -1 : a.since > b.since ? 1 : 0));
 					}

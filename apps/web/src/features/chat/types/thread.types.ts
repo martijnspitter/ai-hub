@@ -66,6 +66,8 @@ export interface OpenThreadViewModel {
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];
 	readonly pending: readonly PendingMessageViewModel[];
+	/** Ids of the messages I posted in it, for the working line's "your message is next" (#384). */
+	readonly myMessageIds: ReadonlySet<string>;
 	readonly panel: ThreadPanelViewModel;
 }
 

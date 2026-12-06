@@ -237,6 +237,11 @@ export function useChat(
 				),
 				list: threadList,
 				messages: threadMessages,
+				myMessageIds: new Set(
+					thread.messages
+						.filter((m) => m.author.id === me?.actor.id || m.author.id === me?.user.id)
+						.map((m) => m.id),
+				),
 				panel: toThreadPanelViewModel(threadMessages, thread.thread?.repo),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
