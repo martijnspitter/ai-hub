@@ -11,6 +11,9 @@ export interface ThreadAgentActivityChangedPayload {
 	readonly runner_offline?: boolean;
 	readonly ask_id?: string;
 	readonly since: string;
+	/** Omitted when nothing is queued: an event is the agent's whole state, so absent means cleared (#384). */
+	readonly queued_count?: number;
+	readonly queued_message_ids?: readonly string[];
 }
 
 /** The event types this feature projects; the event stream adapter subscribes to them. */

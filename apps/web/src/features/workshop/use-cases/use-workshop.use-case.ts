@@ -18,13 +18,21 @@ export function useWorkshop() {
 			runnerOffline: false,
 			askId: null,
 			since,
+			queuedCount: 0,
+			queuedMessageIds: [],
 		};
+		const now = Date.now();
+		const mine = new Set(["msg_mine"]);
 		const states: readonly Partial<AgentActivity>[] = [
 			{ state: "queued" },
 			{ state: "queued", runnerOffline: true },
 			{ state: "needs_approval", askId: "ask_sample" },
 			{ state: "starting" },
+			{ state: "queued", since: new Date(now - 5 * 60_000).toISOString() },
 			{ state: "working" },
+			{ state: "working", queuedCount: 1, queuedMessageIds: ["msg_mine"] },
+			{ state: "working", queuedCount: 1, queuedMessageIds: ["msg_other"] },
+			{ state: "working", queuedCount: 3, queuedMessageIds: ["msg_a", "msg_mine", "msg_b"] },
 			{ state: "waiting" },
 			{ state: "failed" },
 		];
@@ -35,7 +43,10 @@ export function useWorkshop() {
 		}));
 		return {
 			lines: states
-				.flatMap((state) => toActivityIndicator([{ ...anna, ...state }]).lines)
+				.flatMap(
+					(state) =>
+						toActivityIndicator([{ ...anna, ...state }], { myMessageIds: mine, now }).lines,
+				)
 				.map((line) =>
 					line.kind === "working"
 						? { ...line, verbs: [translate("indicator.verbs.pondering")] }

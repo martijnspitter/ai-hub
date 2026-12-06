@@ -950,7 +950,12 @@ export function activityChanged(
 	agent: Actor,
 	state: string,
 	since: string,
-	extra: { runner_offline?: boolean; ask_id?: string } = {},
+	extra: {
+		runner_offline?: boolean;
+		ask_id?: string;
+		queued_count?: number;
+		queued_message_ids?: string[];
+	} = {},
 ): HubEvent {
 	return hubEvent(seq, "thread.agent_activity_changed", `thread:${threadId}`, {
 		thread_id: threadId,
