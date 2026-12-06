@@ -164,8 +164,16 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
 
 ## 10a. Narrow screens (< 768px)
 
-> **Proposal, awaiting the owner** (#292, step 1). Not built. The prototype and the open choices are in
-> [`concepts/narrow/`](concepts/narrow/README.md); this section becomes normative when the owner approves it.
+> **Normative** (#292). The owner approved the prototype ([`concepts/narrow/`](concepts/narrow/README.md)) on Dec 6, 2026
+> with its seven recommendations, recorded below. Built in `features/shell` (the drawer), `shared/ui/dialog.tsx`
+> (`placement="drawer"` and `"sheet"`) and `e2e/narrow.spec.ts` (390×844, touch, light, dark and high contrast).
+
+**The seven choices.** (1) The drawer opens from the `☰` button (or the `drawer.open` action, `g m`) only: no edge swipe.
+(2) No bottom tab bar. (3) A phone opens on the **inbox** (only the page it was opened on, never a later visit to Work in
+progress). (4) The sheet closes with the scrim, `✕`, `Esc` or a drag down on its grabber. (5) An ask is answered with one
+tap and Undo (the one tap is built; Undo needs an undo on the server and is left in #292); only an irreversible ask
+keeps its confirm step. (6) One breakpoint, 768px. (7) Settings and the workshop
+stay plain: the desktop page as one column.
 
 The owner answers asks and approvals from a phone, so below 768px the shell changes and the content does not.
 
@@ -178,7 +186,7 @@ The owner answers asks and approvals from a phone, so below 768px the shell chan
   actions at the right. The bar stays; the composer does not move it.
 - **Drawer.** The sidebar becomes a drawer, 300px (never wider than the screen minus 56px), from the left over a scrim. Same
   content and order as the sidebar. Opens from the `☰` button; closes with the scrim, `✕`, `Esc`, or a choice. Focus moves
-  in and returns to `☰`. (Swipe: open choice.)
+  in and returns to `☰`. (No swipe, choice 1.)
 - **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
   over the scrim. Sections become segments with **Summary first**, then People, Session, Log (#302, #356, #364). Closes
   with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).

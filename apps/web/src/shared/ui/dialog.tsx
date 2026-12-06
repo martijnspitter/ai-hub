@@ -1,6 +1,7 @@
 import { Dialog as BaseDialog } from "@base-ui/react/dialog";
-import type { ReactElement, ReactNode } from "react";
+import { type PointerEvent, type ReactElement, type ReactNode, useRef, useState } from "react";
 import { cx } from "../lib/cx";
+import { Icon } from "./icon";
 
 export interface DialogProps {
 	/** The control that opens it (a `Button`); omit when `open` is controlled. */
@@ -13,7 +14,18 @@ export interface DialogProps {
 	readonly children?: ReactNode;
 	/** The buttons, primary right-most; one of them usually closes it (`DialogClose`). */
 	readonly footer?: ReactNode;
+	/**
+	 * Where it sits. `center` is the default; on a narrow screen (docs/design/04 §10a) `drawer` slides in from the left
+	 * (the sidebar) and `sheet` rises from the bottom (the thread's side panel), both with a close button
+	 * (`closeLabel`) and a hidden title; the sheet also closes when its grabber is dragged down.
+	 */
+	readonly placement?: "center" | "drawer" | "sheet";
+	/** The label of the drawer's and sheet's close button. */
+	readonly closeLabel?: string;
 }
+
+/** How far (px) the sheet's grabber must be dragged down to close it. */
+const dragToCloseDistance = 80;
 
 /**
  * A modal dialog: focus moves in and returns on close, `Esc` closes, the page behind is inert. The primary action is
@@ -28,7 +40,22 @@ export function Dialog({
 	description,
 	children,
 	footer,
+	placement = "center",
+	closeLabel,
 }: DialogProps) {
+	if (placement !== "center") {
+		return (
+			<Overlay
+				placement={placement}
+				{...(open !== undefined ? { open } : {})}
+				{...(onOpenChange ? { onOpenChange } : {})}
+				title={title}
+				closeLabel={closeLabel ?? title}
+			>
+				{children}
+			</Overlay>
+		);
+	}
 	return (
 		<BaseDialog.Root
 			{...(open !== undefined ? { open } : {})}
@@ -62,3 +89,94 @@ export function Dialog({
 
 /** A control inside a `Dialog` that closes it (its own click handler, if any, still runs). */
 export const DialogClose = BaseDialog.Close;
+
+/** The drawer and the sheet: a modal (focus trapped, `Esc` and the scrim close it) that touches a screen edge. */
+function Overlay({
+	placement,
+	open,
+	onOpenChange,
+	title,
+	closeLabel,
+	children,
+}: {
+	readonly placement: "drawer" | "sheet";
+	readonly open?: boolean;
+	readonly onOpenChange?: (open: boolean) => void;
+	readonly title: string;
+	readonly closeLabel: string;
+	readonly children?: ReactNode;
+}) {
+	const [drag, setDrag] = useState(0);
+	const start = useRef<number | null>(null);
+	const sheet = placement === "sheet";
+	const onDown = (event: PointerEvent<HTMLElement>) => {
+		start.current = event.clientY;
+		event.currentTarget.setPointerCapture(event.pointerId);
+	};
+	const onMove = (event: PointerEvent<HTMLElement>) => {
+		if (start.current !== null) {
+			setDrag(Math.max(0, event.clientY - start.current));
+		}
+	};
+	const onUp = () => {
+		const far = drag >= dragToCloseDistance;
+		start.current = null;
+		setDrag(0);
+		if (far) {
+			onOpenChange?.(false);
+		}
+	};
+	return (
+		<BaseDialog.Root
+			{...(open !== undefined ? { open } : {})}
+			{...(onOpenChange ? { onOpenChange: (next: boolean) => onOpenChange(next) } : {})}
+		>
+			{/* The drawer stays mounted: its sidebar content loads what the pages link by (channels, the inbox count). */}
+			<BaseDialog.Portal keepMounted={!sheet}>
+				<BaseDialog.Backdrop className="fixed inset-0 bg-scrim transition-opacity duration-[var(--duration-slow)] data-[ending-style]:opacity-0 data-[starting-style]:opacity-0" />
+				<BaseDialog.Viewport
+					className={cx(
+						"fixed inset-0 flex overflow-hidden",
+						sheet ? "items-end justify-center" : "items-stretch justify-start",
+					)}
+				>
+					<BaseDialog.Popup
+						style={
+							drag > 0 ? { transform: `translateY(${drag}px)`, transition: "none" } : undefined
+						}
+						className={cx(
+							"relative flex flex-col text-ink shadow-overlay outline-none transition-transform duration-[var(--duration-slow)]",
+							sheet
+								? "h-[78dvh] w-full gap-3 rounded-t-overlay border-line border-t bg-panel data-[ending-style]:translate-y-full data-[starting-style]:translate-y-full"
+								: "h-full w-[min(18.75rem,calc(100vw-3.5rem))] border-line border-r bg-sidebar data-[ending-style]:-translate-x-full data-[starting-style]:-translate-x-full",
+						)}
+					>
+						{sheet && (
+							<div
+								data-grabber
+								onPointerDown={onDown}
+								onPointerMove={onMove}
+								onPointerUp={onUp}
+								onPointerCancel={onUp}
+								className="flex h-11 shrink-0 touch-none items-center justify-center"
+							>
+								<span aria-hidden="true" className="h-1 w-10 rounded-full bg-line-strong" />
+							</div>
+						)}
+						<BaseDialog.Title className="sr-only">{title}</BaseDialog.Title>
+						<BaseDialog.Close
+							aria-label={closeLabel}
+							className={cx(
+								"absolute right-1 flex size-11 items-center justify-center rounded-control text-ink-muted hover:bg-hover hover:text-ink",
+								sheet ? "top-0" : "top-1",
+							)}
+						>
+							<Icon name="close" />
+						</BaseDialog.Close>
+						{children}
+					</BaseDialog.Popup>
+				</BaseDialog.Viewport>
+			</BaseDialog.Portal>
+		</BaseDialog.Root>
+	);
+}

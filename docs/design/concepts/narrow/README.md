@@ -1,6 +1,6 @@
 # Narrow screens: the phone prototype (issue #292, step 1)
 
-**Status: proposal, awaiting the owner.** Nothing here is built in the app. Step 2 (the build) starts when the owner approves this prototype and answers the open choices below.
+**Status: approved by the owner (Dec 6, 2026) with all seven recommendations; built in #292** (`docs/design/04-design-language.md` §10a is normative). This prototype stays as the reference for the look.
 
 Why: the owner answers asks and approvals from his phone, but the web shell has no narrow layout (no breakpoints, a fixed 232px sidebar, the thread side panel always on). This is the [Quiet](../quiet/README.md) direction carried to 390×844: same tokens, hairlines, hexagon agents and blocks-not-bubbles, with a different shell.
 
@@ -28,8 +28,8 @@ High contrast: [inbox](inbox-hc.png), [ask](ask-hc.png), [thread](thread-hc.png)
 - Base text 15px (13px on desktop); inputs 16px. Safe-area inset below the composer.
 - Motion (drawer, sheet) is 220–240ms and off under `prefers-reduced-motion`.
 
-## Open choices for the owner
-One at a time, each with my recommendation.
+## The choices (decided)
+The owner took each recommendation.
 
 1. **Drawer: open from the `☰` button only, or also swipe from the left edge?** Recommend **button only** for v1. Edge swipes collide with the browser's and iOS's back gesture, and the prototype's button is always visible. Add the swipe later if it is missed.
 2. **A bottom tab bar (Inbox, Work, Threads, Me)?** Recommend **no tab bar**: the inbox is the landing screen, the drawer holds the rest, and a bar would take 56px from every thread and sit under the keyboard. Revisit if the drawer feels one tap too deep.

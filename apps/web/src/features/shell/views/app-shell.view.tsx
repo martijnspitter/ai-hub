@@ -12,6 +12,7 @@ import { SettingsSidebarView } from "@/features/settings";
 import { SwarmsNavView } from "@/features/work";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Dialog } from "@/shared/ui/dialog";
 import { Icon } from "@/shared/ui/icon";
 import { KeyCaps } from "@/shared/ui/key-caps";
 import { Logo } from "@/shared/ui/logo";
@@ -32,8 +33,90 @@ function PlaceLink({ place, exact }: { place: NavPlaceViewModel; exact?: boolean
 	);
 }
 
+type ShellViewModel = ReturnType<typeof useAppShell>["viewModel"];
+type ShellHandlers = ReturnType<typeof useAppShell>["handlers"];
+
+/** What the sidebar holds, in the sidebar beside the page and in the drawer over it (same content, same order). */
+function SidebarContent({
+	viewModel,
+	handlers,
+}: {
+	viewModel: ShellViewModel;
+	handlers: ShellHandlers;
+}) {
+	return (
+		<>
+			{viewModel.settingsOpen ? (
+				<SettingsSidebarView />
+			) : (
+				<>
+					{/* The head (search, inbox, my agent) stays put; the conversations below scroll (#282). */}
+					<div className="flex shrink-0 flex-col gap-5">
+						<header className="flex items-center justify-between gap-2 px-2">
+							<span className="flex items-center gap-2">
+								<Logo name={translate("app.name")} />
+								<DevBadgeView />
+							</span>
+							<Badge
+								role="status"
+								tone={viewModel.connection.tone}
+								aria-label={translate("connection.label")}
+							>
+								{viewModel.connection.label}
+							</Badge>
+						</header>
+						<div className="flex gap-2">
+							<button
+								type="button"
+								onClick={handlers.onOpenCommandCentre}
+								className="flex flex-1 items-center justify-between rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
+							>
+								<span className="flex items-center gap-2">
+									<Icon name="search" />
+									{translate("shell.commandCentre")}
+								</span>
+								<KeyCaps keys={viewModel.commandCentreKeys} />
+							</button>
+							<button
+								type="button"
+								aria-label={translate("shell.keyboardHelp")}
+								onClick={handlers.onOpenKeyboardHelp}
+								className="rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
+							>
+								{translate("shell.keyboardHelp.short")}
+							</button>
+						</div>
+						<nav aria-label={translate("nav.label")} className="flex flex-col gap-0.5">
+							<InboxNavView />
+							<PlaceLink place={viewModel.places.work} exact />
+							<GetStartedNavView />
+							<MeNavView />
+							<div className="ml-4 flex flex-col gap-0.5">
+								<PlaceLink place={viewModel.places.sessions} />
+								<SwarmsNavView />
+							</div>
+						</nav>
+					</div>
+					<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
+						<ChatNavView />
+						<nav aria-label={translate("nav.places")} className="flex flex-col gap-0.5">
+							<PlaceLink place={viewModel.places.agents} />
+						</nav>
+					</div>
+					<div className="shrink-0">
+						<AccountView />
+					</div>
+				</>
+			)}
+		</>
+	);
+}
+
 export function AppShellView() {
 	const { viewModel, handlers } = useAppShell();
+	if (viewModel.narrow) {
+		return <NarrowShell viewModel={viewModel} handlers={handlers} />;
+	}
 	return (
 		<div
 			className={
@@ -49,68 +132,7 @@ export function AppShellView() {
 						: "flex min-h-0 flex-col gap-5 overflow-hidden bg-sidebar px-2 py-3"
 				}
 			>
-				{viewModel.settingsOpen ? (
-					<SettingsSidebarView />
-				) : (
-					<>
-						{/* The head (search, inbox, my agent) stays put; the conversations below scroll (#282). */}
-						<div className="flex shrink-0 flex-col gap-5">
-							<header className="flex items-center justify-between gap-2 px-2">
-								<span className="flex items-center gap-2">
-									<Logo name={translate("app.name")} />
-									<DevBadgeView />
-								</span>
-								<Badge
-									role="status"
-									tone={viewModel.connection.tone}
-									aria-label={translate("connection.label")}
-								>
-									{viewModel.connection.label}
-								</Badge>
-							</header>
-							<div className="flex gap-2">
-								<button
-									type="button"
-									onClick={handlers.onOpenCommandCentre}
-									className="flex flex-1 items-center justify-between rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
-								>
-									<span className="flex items-center gap-2">
-										<Icon name="search" />
-										{translate("shell.commandCentre")}
-									</span>
-									<KeyCaps keys={viewModel.commandCentreKeys} />
-								</button>
-								<button
-									type="button"
-									aria-label={translate("shell.keyboardHelp")}
-									onClick={handlers.onOpenKeyboardHelp}
-									className="rounded-control border border-line bg-surface px-2 py-1 text-ink-muted text-sm hover:bg-hover"
-								>
-									{translate("shell.keyboardHelp.short")}
-								</button>
-							</div>
-							<nav aria-label={translate("nav.label")} className="flex flex-col gap-0.5">
-								<InboxNavView />
-								<PlaceLink place={viewModel.places.work} exact />
-								<GetStartedNavView />
-								<MeNavView />
-								<div className="ml-4 flex flex-col gap-0.5">
-									<PlaceLink place={viewModel.places.sessions} />
-									<SwarmsNavView />
-								</div>
-							</nav>
-						</div>
-						<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto">
-							<ChatNavView />
-							<nav aria-label={translate("nav.places")} className="flex flex-col gap-0.5">
-								<PlaceLink place={viewModel.places.agents} />
-							</nav>
-						</div>
-						<div className="shrink-0">
-							<AccountView />
-						</div>
-					</>
-				)}
+				<SidebarContent viewModel={viewModel} handlers={handlers} />
 			</aside>
 			<main
 				className={
@@ -121,11 +143,96 @@ export function AppShellView() {
 			>
 				<Outlet />
 			</main>
+			<Overlays viewModel={viewModel} />
+		</div>
+	);
+}
+
+/** Below 768px (docs/design/04 §10a): a top bar with ☰ over one full-width page; the sidebar is a drawer. */
+function NarrowShell({
+	viewModel,
+	handlers,
+}: {
+	viewModel: ShellViewModel;
+	handlers: ShellHandlers;
+}) {
+	return (
+		<div className="flex h-(--app-height,100dvh) flex-col overflow-hidden bg-sidebar">
+			<header className="flex h-13 shrink-0 items-center gap-1 border-line border-b px-1">
+				<button
+					type="button"
+					aria-label={translate("shell.drawer.open")}
+					onClick={handlers.onOpenDrawer}
+					className="relative flex size-11 items-center justify-center rounded-control text-ink hover:bg-hover"
+				>
+					<Icon name="menu" className="size-5" />
+					{viewModel.inboxCount > 0 && (
+						<Badge
+							tone="accent"
+							aria-label={translate("shell.topbar.inboxCount", { count: viewModel.inboxCount })}
+							className="absolute top-0.5 right-0 px-1.5"
+						>
+							{viewModel.inboxCount}
+						</Badge>
+					)}
+				</button>
+				<span className="flex min-w-0 flex-1 items-center gap-2 px-1">
+					<Logo name={translate("app.name")} />
+					<DevBadgeView />
+				</span>
+				<button
+					type="button"
+					aria-label={translate("shell.commandCentre")}
+					onClick={handlers.onOpenCommandCentre}
+					className="flex size-11 items-center justify-center rounded-control text-ink-muted hover:bg-hover hover:text-ink"
+				>
+					<Icon name="search" className="size-5" />
+				</button>
+			</header>
+			<main
+				className={
+					viewModel.threadOpen
+						? "min-h-0 flex-1 overflow-hidden bg-surface"
+						: "min-h-0 flex-1 overflow-auto bg-surface p-4"
+				}
+			>
+				<Outlet />
+			</main>
+			<Dialog
+				placement="drawer"
+				open={viewModel.drawerOpen}
+				onOpenChange={(open) => !open && handlers.onCloseDrawer()}
+				title={translate("shell.drawer.title")}
+				closeLabel={translate("shell.drawer.close")}
+			>
+				{/* Choosing a page closes the drawer, also when it is the page already open. */}
+				{/* biome-ignore lint/a11y/noStaticElementInteractions: delegation, the links inside are the controls */}
+				{/* biome-ignore lint/a11y/useKeyWithClickEvents: same, a link is already keyboard-operable */}
+				<div
+					onClick={(event) => {
+						if (event.target instanceof Element && event.target.closest("a")) {
+							handlers.onCloseDrawer();
+						}
+					}}
+					className="flex min-h-0 flex-1 flex-col gap-5 overflow-hidden px-2 py-3 pt-12"
+				>
+					<SidebarContent viewModel={viewModel} handlers={handlers} />
+				</div>
+			</Dialog>
+			<Overlays viewModel={viewModel} />
+		</div>
+	);
+}
+
+/** What floats over the page: the pickers, notices, notifications, the command centre and keyboard help. */
+function Overlays({ viewModel }: { viewModel: ShellViewModel }) {
+	return (
+		<>
 			{viewModel.picker === "direct" && <DirectPickerView />}
 			{viewModel.picker === "channels" && <ChannelPickerView />}
 			<NoticesView leading={<VersionNoticeView />} />
 			<NotificationDeliveryView />
 			<KeyboardSystemView />
-		</div>
+		</>
 	);
 }

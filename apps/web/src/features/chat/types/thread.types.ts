@@ -29,6 +29,8 @@ export interface ThreadListItemViewModel {
 /** The open thread (#159): its title, its messages and those on their way, and the compact list beside it. */
 export interface OpenThreadViewModel {
 	readonly id: string;
+	/** The viewport is narrow: the details panel is a sheet (docs/design/04 §10a). */
+	readonly narrow: boolean;
 	/** The first line of its first message; empty until that has loaded. */
 	readonly title: string;
 	/** The repo the thread works in; empty when it has none. */

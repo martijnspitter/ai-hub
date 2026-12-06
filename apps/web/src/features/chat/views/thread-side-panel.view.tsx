@@ -3,6 +3,7 @@ import { ThreadSessionView } from "@/features/agent";
 import { referenceFromUrl } from "@/shared/lib/references";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
+import { Dialog } from "@/shared/ui/dialog";
 import { ReferenceLink } from "@/shared/ui/reference-link";
 import { SidePanel, SidePanelSection } from "@/shared/ui/side-panel";
 import type { ThreadPanelViewModel } from "../types/thread.types";
@@ -18,6 +19,8 @@ export function ThreadSidePanelView({
 	panel,
 	open,
 	closeHref,
+	narrow,
+	onDismiss,
 }: {
 	threadId: string;
 	panel: ThreadPanelViewModel;
@@ -25,7 +28,29 @@ export function ThreadSidePanelView({
 	open: boolean;
 	/** Where the sheet's close link goes (the thread without `?panel=`). */
 	closeHref: string;
+	/** Below 768px the panel is a bottom sheet (scrim, ✕, drag down), not a side panel. */
+	narrow: boolean;
+	onDismiss: (path: string) => void;
 }) {
+	if (narrow) {
+		return (
+			<Dialog
+				placement="sheet"
+				open={open}
+				onOpenChange={(next) => {
+					if (!next) {
+						onDismiss(closeHref);
+					}
+				}}
+				title={translate("panel.title")}
+				closeLabel={translate("panel.close")}
+			>
+				<div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-4 pb-6">
+					<PanelSections threadId={threadId} panel={panel} />
+				</div>
+			</Dialog>
+		);
+	}
 	return (
 		<SidePanel
 			aria-label={translate("panel.title")}
@@ -40,6 +65,14 @@ export function ThreadSidePanelView({
 					{translate("panel.close")}
 				</CommandLink>
 			)}
+			<PanelSections threadId={threadId} panel={panel} />
+		</SidePanel>
+	);
+}
+
+function PanelSections({ threadId, panel }: { threadId: string; panel: ThreadPanelViewModel }) {
+	return (
+		<>
 			<SidePanelSection title={translate("panel.participants")}>
 				<ul className="flex flex-col gap-1.5">
 					{panel.participants.map((participant) => (
@@ -89,7 +122,7 @@ export function ThreadSidePanelView({
 					))}
 				</ol>
 			</SidePanelSection>
-		</SidePanel>
+		</>
 	);
 }
 
