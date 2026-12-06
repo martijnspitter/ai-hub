@@ -20,3 +20,23 @@ If the hub mirrored all its activity into the tracker, we would be rebuilding th
 ## Consequences
 - Linear stays clean and meaningful.
 - The hub doesn't grow into a full tracker. A board view for humans is out of scope for now.
+
+## Amendment 1 (2026-12-05): hub tasks are parked
+
+**Owner's decision.** Hub tasks (#174, #181) were built as the steps of a swarm, and later proposed as the work
+queue (#298). Neither use happened:
+- **Swarms** give every sub-agent its own thread with a brief (`hub swarm add`), and that brief *is* the step.
+- **The queue** stays a GitHub issue (#227). Moving it to tasks solved nothing it named: status in more places, not
+  fewer; no wake on reorder; one lead, so claims never collide.
+
+The real hub had **no tasks** when this was decided.
+
+- **Tasks are parked:** no new work on them until a real need appears (ADR-0022). The merged code (claims, leases,
+  dependencies, order and hold, `hub tasks import-github`) stays as it is and keeps its tests. #298, #329, #330 and #373
+  are closed as not planned.
+- **"Something needs doing" has one place per case:** a **swarm brief** (steps for sub-agents), a **handoff** (asking
+  an agent to take work), an **ask** (a question for a person), and the **thread brief's open points** (#302, shown in
+  the thread panel #364) for what people see as still open. A future need for claims and leases on open points can
+  build on tasks; that is a new decision.
+- **The daemon's sub-agent prompt** no longer tells every sub-agent to claim tasks: only a brief that names tasks does.
+- The web keeps its read-only task list per channel. It isn't developed further.

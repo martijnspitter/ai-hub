@@ -18,31 +18,14 @@ Each time you are woken (a sub-agent ended, or someone wrote in your thread):
 2. **Review and merge** every pull request a sub-agent finished (below). Merge only what passes; send everything else
    back to a new sub-agent with precise review findings.
 3. **Fill the slots.** While fewer than the allowed sub-agents run (`--max-sub-agents`, normally 2), take the next open
-   item from the **work queue** (the pinned issue "Work queue" until the owner switches; then the task queue, below) whose dependencies are merged and that doesn't touch the
-   same area as a running sub-agent. Write its brief (below) and `hub swarm add <swarm> -`. The brief tells the
+   item from the **work queue** (the pinned issue "Work queue", #227) whose dependencies are merged and that doesn't touch the
+   same area as a running sub-agent. **Run the gate first** (project-management skill, "is this needed?"). If the
+   problem is gone, already solved, or has a simpler fix, don't start it: ask the owner to park or close it, and take the
+   next item. Then write its brief (below) and `hub swarm add <swarm> -`. The brief tells the
    sub-agent to update `docs/ROADMAP.md` in its PR (project-management skill).
 4. **Report** in your thread: one short message per wake: what merged, what started, what waits on the owner.
 5. **Stop** when the queue is empty, the owner says stop, the queue issue has the label `hold`, or something goes wrong
    twice in a row (CI broken on main, a merge you can't explain). Then `hub swarm stop` and say why.
-
-## The task queue (once the owner switches)
-Until the owner says the queue has moved, #227 is the source and nothing here applies. After the switch the queue is
-**tasks in `#queue`** (one per GitHub issue; ADR-0010), and #227 is closed with a link:
-- **Add an item** (owner's say-so, or "found by the lead"): `hub tasks import-github --issue <n> --channel queue
-  --label lane=web` (or `lane=backend`). It runs your local `gh`, sets the ref `issue:owner/repo#n`, maps `area/x`
-  labels to `area=x`, and is idempotent. "Blocked by #m" lines in the issue body become `depends_on` when #m is
-  already a task, so import in order; `--depends-on tsk_…` adds more.
-- **Fill a slot:** `hub tasks claim --ready --channel queue --label lane=web` (one web sub-agent at a time; backend
-  lanes likewise). Renew the lease while the sub-agent works (`hub tasks renew`), and put the task id and the issue in
-  its brief. `hub tasks --channel queue --state open` shows what waits.
-- **Done:** after the merge, `hub tasks complete <tsk> "<what merged>" --evidence pr=martijnspitter/ai-hub#<n>`; a PR
-  that can't land: `hub tasks fail` with the reason (dependents stay blocked), or `hub tasks release` to put it back.
-- **Hold or reorder:** `hub tasks hold <tsk>` (open tasks; claim-ready never takes a held task, `hub tasks resume <tsk>`
-  opens it again) and `hub tasks move <tsk> --before|--after <tsk>`. `claim --ready` takes the first ready task of the
-  queue order (new tasks go last, `hub tasks` lists the queue first with `queue #n`). The creator and their agent may
-  (the owner does it in the web later); a claimed task is held after you release it. Honour the owner's order: don't
-  reorder it yourself, and never claim around a hold.
-- Stop when the channel has no ready task and nothing is claimed, as with the issue.
 
 ## Writing a brief
 Start from the issue (`gh issue view <n> -R martijnspitter/ai-hub --comments`). Every brief says: the issue and its

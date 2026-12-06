@@ -93,9 +93,9 @@ behind keeps working.
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
   agent's preferred repo picks the runner (`repo.discovered` landed earlier).
-- **Dogfooding:** the work queue as hub tasks instead of a GitHub issue (#298). Tasks have a queue order and a hold
-  state (`move_task`, `hold_task`, `resume_task`; `hub tasks move|hold|resume`; server and CLI built, #328, PR open); the
-  web follows (drag to reorder, hold toggle).
+- **Hub tasks are parked** (owner, Dec 2026; ADR-0010 amendment): nobody used them, since swarms work from briefs. The
+  queue stays the GitHub issue #227 (#298, #329, #330, #373 not planned). The merged tasks code (order and hold, #328;
+  GitHub import) stays, frozen. What people see as "still open" will be the thread brief's open points (#302, #364).
 - **The shared instance** (#29), after observability (#294, web part #326). (Backups, restore and upgrades, #293: a documented `pg_dump` recipe and CronJob, a CI-proved restore, `serve` refuses a newer database.) Blocked on
   cluster details from the owner.
 
@@ -205,7 +205,7 @@ Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point lande
 Also still open from the retro: the trust label (the prompt-injection boundary next to it is in ADR-0029 and ADR-0034).
 
 ## Ground rules
-- GitHub issues stay the system of record until the work queue moves to hub tasks (#298). The hub is for coordination.
+- GitHub issues stay the system of record, and the work queue is the GitHub issue #227. The hub is for coordination.
 - Data disposability and event versioning follow [ADR-0022](adr/0022-use-it-from-the-first-slice.md) as amended by
   [ADR-0025](adr/0025-data-stays-disposable-until-shared.md): disposable until the shared instance (#29).
 - Interim shortcuts that unblock dogfooding are called out in their issue and removed by the slice that replaces them.

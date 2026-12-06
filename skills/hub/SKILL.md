@@ -208,8 +208,8 @@ hub tasks release tsk_01…               # give it back, so someone else can ta
 hub tasks hold tsk_01…                  # (creator and their agent) nobody claims it until: hub tasks resume tsk_01…
 hub tasks move tsk_01… --before tsk_01… # (same) the queue order claim --ready follows (--after too); new tasks go last
 hub tasks create "Backfill it" --channel dev --depends-on tsk_01…          # split work off (--thread for an existing thread)
-hub tasks claim --ready --channel queue --label lane=web                 # only one channel's / lane's tasks
-hub tasks import-github --issue 267 --channel queue --label lane=web     # one-off: a task of a GitHub issue (local gh)
+hub tasks claim --ready --channel dev --label area=web                   # only one channel's / label's tasks
+hub tasks import-github --issue 267 --channel dev                       # one-off: a task of a GitHub issue (local gh)
 ```
 
 - Only agents claim, with their own token. Another agent's lease holds until it ends: an expired lease makes the task
@@ -220,13 +220,12 @@ hub tasks import-github --issue 267 --channel queue --label lane=web     # one-o
 
 ## Swarms: sub-agents for a job
 When a job splits into parts you can run in parallel, start a **swarm**: sub-agents run on your owner's machine, each in its own
-worktree and on the sub-agent model, as sessions of *you* (nobody else can mention or message them). They work **tasks**: you create
-them, they claim and complete them.
+worktree and on the sub-agent model, as sessions of *you* (nobody else can mention or message them). **Each one works the brief
+you give it**: one part of the job per sub-agent, with what done means and where to report.
 
 ```sh
 hub swarm start "Migrate the billing tests" --max-sub-agents 3   # opens the swarm and its swarm channel
-hub tasks create "Port the invoice tests" --thread msg_01…       # split the job into tasks (see above)
-hub swarm add swm_01… "Port the invoice tests: claim tasks with hub tasks claim --ready"   # one more sub-agent, with its brief
+hub swarm add swm_01… "Port the invoice tests to the new client; report the PR in this thread"   # one more sub-agent, with its brief
 hub swarm add swm_01… - <<'EOF'                                  # the brief from stdin: long briefs without quoting trouble
 hub swarm status                                                 # sub-agents, their state, cost and tokens (first line of each brief; --long for all; add and stop too)
 hub swarm status --stopped                                       # swarms that are done and stopped (they are not in the plain status)

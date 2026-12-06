@@ -147,6 +147,12 @@ A request from a **Person** or **Agent** to another **Agent** to take on a piece
 accepts.
 _Avoid_: delegation, assignment, transfer
 
+**Task** (parked):
+A step of work with state that an **Agent** claims with a lease, works and completes with evidence. Built, but parked
+(ADR-0010 amendment): a **Swarm**'s steps are its **Sub-agents**' briefs, and what people see as still open is a
+thread's open points. Use a **Handoff** to ask an agent to do something.
+_Avoid_: ticket, issue, to-do
+
 **Scope ask**:
 A request from a narrow **Session** (one whose token is limited to its **Thread**) to its **Owner** for one named
 widening, with a reason: reading one thread, or posting in one channel, for this turn or for its thread for 24 hours.
