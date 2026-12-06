@@ -62,6 +62,17 @@ type Config struct {
 	LeadWakeBackoff       time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts           int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger                *slog.Logger
+
+	// Usage limits (#340). LimitWindow is how long a usage window lasts (default 5h): a wait without a reset time is
+	// capped at the end of the window of the first limited turn, and a reset further away asks the owner. LimitBackoff
+	// is the first wait without a reset time (default 15m, doubled each time). LimitProbeGrace is how long the probe
+	// turn that goes first after a limit runs without hitting it again before the others follow (default 1m).
+	// LimitPoll is how often waiting turns look at the gate (default 30s). Now is the clock (default time.Now), for tests.
+	LimitWindow     time.Duration
+	LimitBackoff    time.Duration
+	LimitProbeGrace time.Duration
+	LimitPoll       time.Duration
+	Now             func() time.Time
 	// SessionTokenDir is where a runner's per-session token files live (ADR-0034); default a private temporary directory.
 	SessionTokenDir string
 	TokenRenew      time.Duration // how often a running turn's session token is minted again (default 40m)
@@ -119,6 +130,18 @@ func (c Config) withDefaults() Config {
 	if c.MaxAttempts <= 0 {
 		c.MaxAttempts = 3
 	}
+	if c.LimitWindow <= 0 {
+		c.LimitWindow = DefaultLimitWindow
+	}
+	if c.LimitBackoff <= 0 {
+		c.LimitBackoff = limitBackoff
+	}
+	if c.LimitProbeGrace <= 0 {
+		c.LimitProbeGrace = time.Minute
+	}
+	if c.LimitPoll <= 0 {
+		c.LimitPoll = 30 * time.Second
+	}
 	if c.TokenRenew <= 0 {
 		c.TokenRenew = DefaultTokenRenew
 	}
@@ -158,6 +181,12 @@ type Daemon struct {
 	subAgents  map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
 	wg         sync.WaitGroup
 
+	gateMu      sync.Mutex
+	gates       map[string]*gate  // usage-limit gates by harness and model, while one is closed or lets its waiting turns through (#340)
+	gateChanged chan struct{}     // closed (and replaced) whenever a gate changes, to wake the turns waiting at one
+	paused      map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
+	root        context.Context   // Run's context, for what outlives a turn (guarded by mu)
+
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
 	tokenDirErr  error
@@ -179,9 +208,20 @@ func New(cfg Config) *Daemon {
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
 		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
+		gates: map[string]*gate{}, gateChanged: make(chan struct{}), paused: map[string]string{},
 	}
 	d.loadSwarmKeys()
 	return d
+}
+
+// baseCtx is Run's context, for work that outlives a turn: Background before Run.
+func (d *Daemon) baseCtx() context.Context {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.root == nil {
+		return context.Background()
+	}
+	return d.root
 }
 
 // Holder is this process's name on the hub's session holds.
@@ -213,6 +253,10 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.removeTokenDir()
 		d.log.Info("hub daemon stopped")
 	}()
+	d.mu.Lock()
+	d.root = ctx
+	d.mu.Unlock()
+	d.restoreLimits(ctx)
 	d.endIdleSessions(ctx)
 	d.cleanWorktrees(ctx)
 	d.wg.Add(1)
