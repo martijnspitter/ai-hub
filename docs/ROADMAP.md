@@ -200,6 +200,7 @@ Written for #18 after the demo ([docs/demo.md](demo.md)). Where each point lande
 5. **Worktrees:** work mode has a worktree per session (#178).
 6. **Several runners per agent:** sessions record their runner, and it resumes only its own (#145, #146).
 7. **Policy vocabulary** and 8. **the loop guard's hops:** the domain model is updated.
+8b. **Loop guard counts changes of agent, not messages** (#375): a swarm is one agent and is never stopped; two agents still stop at 4.
 9. **Away cover** is stored but does nothing: **still open.** Build it or mark it "later" in ADR-0008.
 
 Also still open from the retro: the trust label (the prompt-injection boundary next to it is in ADR-0029 and ADR-0034).

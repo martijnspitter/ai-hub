@@ -143,7 +143,7 @@ func (TxThreads) PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, ot
 	default:
 		return Placed{}, err
 	}
-	posted, err := domain.PostDirect(d, []string{actorID}, actorID, messageID, body, nil, mentions, domain.Hop(actorID, 0, -1))
+	posted, err := domain.PostDirect(d, []string{actorID}, actorID, messageID, body, nil, mentions, domain.Hop(actorID, domain.Trail{}, -1))
 	if err != nil {
 		return Placed{}, err
 	}

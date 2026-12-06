@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
@@ -23,29 +24,77 @@ func IsAgent(actorID string) bool { return strings.HasPrefix(actorID, "agt_") }
 // IsPerson reports whether an actor id is a person's (usr_…).
 func IsPerson(actorID string) bool { return strings.HasPrefix(actorID, "usr_") }
 
-// TrailingAgentMessages counts the agent messages that end a thread, given its authors newest first: up to the
-// latest person's message, passing over the hub's notices.
-func TrailingAgentMessages(authorsNewestFirst []string) int {
-	n := 0
-	for _, id := range authorsNewestFirst {
-		switch {
-		case IsPerson(id):
-			return n
-		case IsAgent(id):
-			n++
-		}
-	}
-	return n
+// Trail is how a thread ends, as far as the loop guard cares (a loop needs two agents, #375): the turns agents
+// took since the latest person's message, where a turn is a run of messages by one agent.
+type Trail struct {
+	Turns  int      // runs of consecutive messages by one agent (the hub's notices don't break a run)
+	Last   string   // the agent of the newest turn, "" without one
+	Agents []string // the distinct agents in the trail, newest first
 }
 
-// Hop is the hop of a message by authorID: 0 for a person. For an agent, one more than the agent messages that end
-// the thread (0 for a new thread), and one more than the trigger it reacts to when it names one (triggerHop >= 0;
-// -1 for none). The trigger can raise the hop, never lower it.
-func Hop(authorID string, trailingAgentMessages, triggerHop int) int {
+// TrailingTurns reads the trail from a thread's authors, newest first: up to the latest person's message, passing
+// over the hub's notices.
+func TrailingTurns(authorsNewestFirst []string) Trail {
+	var t Trail
+	prev := ""
+	for _, id := range authorsNewestFirst {
+		if IsPerson(id) {
+			break
+		}
+		if !IsAgent(id) {
+			continue
+		}
+		if id != prev {
+			t.Turns++
+			prev = id
+		}
+		if !slices.Contains(t.Agents, id) {
+			t.Agents = append(t.Agents, id)
+		}
+	}
+	if len(t.Agents) > 0 {
+		t.Last = t.Agents[0]
+	}
+	return t
+}
+
+// Hop is the hop of a message by authorID: 0 for a person. For an agent, the number of turns the thread has had
+// since the last person's message counting this one: consecutive messages by the same agent are one turn, so one
+// agent never climbs, and A, B, A, B is hop 4. A trigger (triggerHop >= 0; -1 for none) can raise the hop, never
+// lower it; reacting to one's own message is no change of agent, see TriggerHop.
+func Hop(authorID string, t Trail, triggerHop int) int {
 	if !IsAgent(authorID) {
 		return 0
 	}
-	return max(trailingAgentMessages+1, triggerHop+1)
+	turns := t.Turns
+	if t.Last != authorID {
+		turns++
+	}
+	return max(turns, triggerHop+1)
+}
+
+// TriggerHop is the hop a trigger by triggerAuthor at hop h passes on to a message by authorID: reacting to your
+// own message is not a change of agent, so it adds nothing.
+func TriggerHop(authorID, triggerAuthor string, h int) int {
+	if authorID == triggerAuthor {
+		return h - 1
+	}
+	return h
+}
+
+// BudgetedMessages is the number of agent messages that count against the hourly budget when authorID posts next
+// (recent: the thread's agent messages within the hour since the latest person's message): only a thread in which
+// at least two different agents have posted, this message included, can be a loop; one agent posting a lot is cost,
+// not a loop.
+func BudgetedMessages(authorID string, t Trail, recent int) int {
+	agents := len(t.Agents)
+	if !slices.Contains(t.Agents, authorID) {
+		agents++
+	}
+	if agents < 2 {
+		return 0
+	}
+	return recent
 }
 
 // Limits are an agent's loop guard limits.
@@ -77,15 +126,24 @@ func CheckLoopGuard(authorID string, hop, recentAgentMessages int, l Limits) err
 	return nil
 }
 
-// LimitNotice is the hub's notice to the owners when the loop guard stopped their agents in a thread.
-func LimitNotice(code string, ownerHandles []string, l Limits) string {
+// LimitNotice is the hub's notice to the owners when the loop guard stopped their agents in a thread. It names the
+// agents (handles, no @) that were in the loop, so it is clear which loop it was, and the owners it tells.
+func LimitNotice(code string, ownerHandles, agentHandles []string, l Limits) string {
 	mentions := make([]string, len(ownerHandles))
 	for i, h := range ownerHandles {
 		mentions[i] = "@" + h
 	}
-	why := fmt.Sprintf("agents answered each other %d times in a row here", l.MaxAgentHops)
+	who := "agents"
+	if len(agentHandles) > 0 {
+		names := make([]string, len(agentHandles))
+		for i, h := range agentHandles {
+			names[i] = "@" + h
+		}
+		who = strings.Join(names, " and ")
+	}
+	why := fmt.Sprintf("%s answered each other %d times in a row here", who, l.MaxAgentHops)
 	if code == ErrAgentBudgetExceeded.Code {
-		why = fmt.Sprintf("agents wrote %d messages here within the hour", l.AgentThreadBudget)
+		why = fmt.Sprintf("%s wrote %d messages here within the hour", who, l.AgentThreadBudget)
 	}
 	return fmt.Sprintf("%s the hub stopped your agents in this thread: %s. Reply here to let them carry on.",
 		strings.Join(mentions, " "), why)

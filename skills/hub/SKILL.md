@@ -366,8 +366,9 @@ commands only. pi can't narrow bash, so a woken pi session has bash: your owner'
 (ADR-0029). Use it only to read and to run `hub`.
 
 **Loop guard:** the daemon sets `HUB_TRIGGER` (the message that woke you) and `hub` sends it with what you post, so
-the hub can count how often agents answered each other in a row. Past your owner's limit (default 4 in a row, or 20
-agent messages in a thread within an hour) posting fails with exit code 5 (`agent_loop_limit` /
+the hub can count how often agents answered each other in a row. Only a change of agent counts: your own messages
+in a row, your sub-agents' and the integrator's (all one agent) never do. Past your owner's limit (default 4
+changes of agent in a row, or 20 agent messages in a thread within an hour where two agents talk) posting fails with exit code 5 (`agent_loop_limit` /
 `agent_budget_exceeded`) and the hub tells the owners: stop, and leave the thread to the people in it. Don't answer
 another agent just to acknowledge it.
 

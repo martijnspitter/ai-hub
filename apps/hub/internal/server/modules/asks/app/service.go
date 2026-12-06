@@ -43,7 +43,7 @@ type Threads interface {
 	// LimitAgents are the agents whose owners the loop guard's notice tells when it stops agents in threadID.
 	LimitAgents(ctx context.Context, tx pgx.Tx, threadID string, agentIDs ...string) ([]string, error)
 	// PostLimitNotice tells the owners that the loop guard stopped their agents in threadID.
-	PostLimitNotice(ctx context.Context, tx pgx.Tx, threadID, noticeID, code string, owners []auth.Profile, maxAgentHops, agentThreadBudget int) (messagingapp.Placed, error)
+	PostLimitNotice(ctx context.Context, tx pgx.Tx, threadID, noticeID, code string, owners, agents []auth.Profile, maxAgentHops, agentThreadBudget int) (messagingapp.Placed, error)
 }
 
 // Actors reads people and agents through the command's transaction, for wake decisions. The identity module
