@@ -162,6 +162,42 @@ Each pattern says what it is for, how it behaves, and what it is built from; the
   places); each row shows its keybinding as key caps; `↑↓` move, `enter` runs the action through the command bus,
   `Esc` closes. Actions that need values the view doesn't have are not listed.
 
+## 10a. Narrow screens (< 768px)
+
+> **Proposal, awaiting the owner** (#292, step 1). Not built. The prototype and the open choices are in
+> [`concepts/narrow/`](concepts/narrow/README.md); this section becomes normative when the owner approves it.
+
+The owner answers asks and approvals from a phone, so below 768px the shell changes and the content does not.
+
+- **Breakpoints.** One cut at **768px** (`md`). Below it: the narrow shell. At and above: the shell of §10, unchanged. Layout
+  switches with CSS (container and media queries), never by user agent; the same views, use cases and view models serve both.
+- **One column.** A screen shows one thing: the inbox, an ask, a thread. The thread list, the thread and the side panel
+  stop sitting side by side; each is a screen or an overlay. The page never scrolls sideways; code, tables and other wide
+  blocks scroll inside their own block and say so.
+- **Top bar** (52px): `☰` (with the unread count) or back at the left, the title with a muted second line, one or two
+  actions at the right. The bar stays; the composer does not move it.
+- **Drawer.** The sidebar becomes a drawer, 300px (never wider than the screen minus 56px), from the left over a scrim. Same
+  content and order as the sidebar. Opens from the `☰` button; closes with the scrim, `✕`, `Esc`, or a choice. Focus moves
+  in and returns to `☰`. (Swipe: open choice.)
+- **Sheet.** The thread side panel becomes a **bottom sheet**, 78% high, rounded top corners, grabber, `shadow-overlay`
+  over the scrim. Sections become segments with **Summary first**, then People, Session, Log (#302, #356, #364). Closes
+  with the scrim, `✕`, `Esc` or a downward drag. It never holds the only way to do something (the rule of the side panel).
+- **Command centre.** Full screen, a search field with Cancel, 48px rows; key caps appear only when a keyboard is attached.
+- **Composer.** Docked above the on-screen keyboard (track `visualViewport`), 16px text so the browser does not zoom on
+  focus, a round send button, safe-area padding. The newest message stays visible when the keyboard opens.
+- **Touch targets.** At least **44×44px** for every control, including the hit area of smaller-looking icons; at least 8px
+  between neighbours. List rows are at least 64px and the whole row is the target. Text is 15px, inputs 16px.
+- **No hover.** Anything that appears on hover on desktop has an always-visible equivalent on touch (a trailing button or the
+  open page). Keys remain a shortcut, never the only way (as on desktop).
+- **Cards.** Asks and approvals are full-page cards: the question, the context needed to answer (who, what would happen,
+  for how long), then full-width buttons with the primary first. A reversible answer applies at once and shows Undo.
+- **Motion.** Drawer and sheet slide in 220–240ms; none under `prefers-reduced-motion`.
+- **Themes.** Light, dark and high contrast come from the same tokens; the prototype includes all three.
+
+**First-class on a phone:** the inbox, asks and approvals, reading and replying in threads, the command centre, and the
+drawer's navigation. **May stay plain** (the desktop page as one column, not redesigned): settings, the workshop, long
+profile lists, and the session log beyond its summary.
+
 ## 11. The component library, the workshop and selection
 
 **Components** (`apps/web/src/shared/ui`, on [Base UI](https://base-ui.com) for behaviour and our tokens for looks): `Button`,

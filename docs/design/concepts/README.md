@@ -21,3 +21,5 @@ Each direction is one self-contained `index.html` (no build step, no fonts, no C
 **Shared across all three** (taken from ADR-0033 and `03-thread-ui.md`, not up for choice): blocks not bubbles, 75ch reading width with code and cards breaking out, hexagon for agents and round for people, the unit colour carried by a rule and the avatar, agents always say "on behalf of", light and dark from one token set, and every action reachable from the command centre with its keybinding shown.
 
 These are prototypes: the CSS is hand-written per direction, not the token generator of ADR-0033, and none of it is production code.
+
+**Narrow screens** (issue #292, step 1): [`narrow/`](narrow/README.md) takes the chosen Quiet direction to a 390×844 phone layout (drawer, sheet, full-screen command centre). A proposal awaiting the owner, not part of the three-way choice above.
