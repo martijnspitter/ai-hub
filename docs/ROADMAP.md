@@ -88,7 +88,11 @@ behind keeps working.
   requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
   log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
   (`list_audit_log`, `hub admin audit`), read in Settings → Hub → Audit log (`/settings/audit`, `g u`, admins only; filter
-  by kind, paged, unknown kinds shown as the hub names them) (#326, #294).
+  by kind, paged, unknown kinds shown as the hub names them) (#326, #294);
+- usage limits, daemon (#340): a limited turn (recipe patterns, golden outputs) isn't a failure: one gate per harness and
+  model, a probe on reopen, the same session resumed with a prompt to carry on, the session `waiting` with
+  `resume_after` in its note (a restart keeps waiting), one owner ask per pause (`stop` beyond the window stops the
+  swarms). Pacing and a fallback model are not built (the owner decides).
 
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
@@ -155,7 +159,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
 - **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
-- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
+- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); left in #292: Undo after an answer (needs a server-side undo), the sheet's segments with Summary first (needs #364).
 - **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count); **accessibility checks** (#296); changing keybindings (#215).
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).

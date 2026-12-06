@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="en" data-theme="light"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>AI Hub concept: narrow screens (390×844)</title>
+<style>*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+html{--unit-1:#5b6cd6;--unit-3:#c2692a;--unit-5:#2f8a4b;--unit-7:#6f7783}
+html[data-theme=dark],html[data-theme=hc]{--unit-1:#8d9bff;--unit-3:#f0975a;--unit-5:#62c47e;--unit-7:#9aa3b0}
+html{--sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;--mono:ui-monospace,SFMono-Regular,Menlo,monospace;--fs:15px;--radius:8px;--tap:44px;
+--bg:#f4f5f7;--surface:#fff;--surface2:#fafafb;--line:#e4e6ea;--line2:#eef0f2;--fg:#1c1d21;--fg2:#4a4d55;--mut:#6b6f78;--hover:#f1f2f4;--sel:#e8eaee;--code:#f6f7f9;--accent:#4f60cc;--on-accent:#fff;--ok:#1f8a4c;--warn:#a65508;--scrim:rgba(20,22,30,.4);--shadow:0 -8px 40px rgba(20,22,30,.18);
+--c-k:#a2399a;--c-f:#2a58c4;--c-t:#0f7f7a;--c-s:#b0561c}
+html[data-theme=dark]{--bg:#0f1012;--surface:#17181b;--surface2:#131416;--line:#2c2e34;--line2:#1f2125;--fg:#e9eaed;--fg2:#b4b7bf;--mut:#8a8e97;--hover:#1d1f23;--sel:#25272c;--code:#101113;--accent:#8d9bff;--on-accent:#0f1012;--ok:#5cc88a;--warn:#f0a85c;--scrim:rgba(0,0,0,.6);--shadow:0 -8px 40px rgba(0,0,0,.6);
+--c-k:#d58be3;--c-f:#7fa6ff;--c-t:#5fd0c9;--c-s:#f0a36a}
+/* high contrast: black on white, strong lines, no tints that carry meaning */
+html[data-theme=hc]{--bg:#000;--surface:#000;--surface2:#000;--line:#fff;--line2:#767676;--fg:#fff;--fg2:#fff;--mut:#d0d0d0;--hover:#1a1a1a;--sel:#2a2a2a;--code:#000;--accent:#9db4ff;--on-accent:#000;--ok:#7dffa8;--warn:#ffc266;--scrim:rgba(0,0,0,.8);--shadow:none}
+html,body{height:100%}
+body{font:var(--fs)/1.45 var(--sans);background:var(--bg);color:var(--fg);overflow:hidden;-webkit-font-smoothing:antialiased;max-width:390px;max-height:844px;position:relative;margin:0 auto}
+.mut{color:var(--mut)}b{font-weight:600}code{font:.88em var(--mono);background:var(--code);padding:1px 5px;border-radius:4px}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--surface)}
+.screen{display:none;flex:1;min-height:0;flex-direction:column}
+[data-screen=inbox] #s-inbox,[data-screen=drawer] #s-inbox,[data-screen=ask] #s-ask,[data-screen=answered] #s-ask,[data-screen=thread] #s-thread,[data-screen=reply] #s-thread,[data-screen=sheet] #s-thread,[data-screen=command] #s-inbox{display:flex}
+/* top bar */
+.bar{display:flex;align-items:center;gap:2px;height:52px;padding:0 4px;border-bottom:1px solid var(--line);flex:none;background:var(--surface)}
+.ib{width:var(--tap);height:var(--tap);flex:none;display:grid;place-items:center;border:0;background:none;border-radius:var(--radius);font-size:20px;color:var(--fg2);position:relative}
+.ib:active,.ib.on{background:var(--sel)}
+.ib .n{position:absolute;top:5px;right:2px;min-width:18px;height:18px;border-radius:9px;background:var(--accent);color:var(--on-accent);font:600 11px/18px var(--sans);text-align:center;padding:0 5px}
+.bar h1{flex:1;min-width:0;font-size:17px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.bar .sub{display:block;font-size:12px;font-weight:400;color:var(--mut);line-height:1.2}
+.body{flex:1;overflow:hidden;position:relative}
+/* tabs */
+.tabs{display:flex;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line2);flex:none}
+.tabs button{min-height:36px;padding:0 12px;border:0;border-radius:18px;background:none;color:var(--mut);font-size:14px}.tabs button.on{background:var(--sel);color:var(--fg);font-weight:600}.tabs i{font-style:normal;font-size:12px;margin-left:4px}
+/* avatars */
+.av{--u:var(--unit-1);width:36px;height:36px;flex:none;border-radius:50%;background:color-mix(in oklab,var(--u) 18%,var(--surface));color:var(--u);font:600 13px/36px var(--sans);text-align:center;display:inline-block;overflow:hidden}
+.av.ag{border-radius:0;clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%);background:var(--u);position:relative}
+.av.ag::after{content:"";position:absolute;inset:32%;background:var(--surface);clip-path:polygon(50% 0,93% 25%,93% 75%,50% 100%,7% 75%,7% 25%)}
+.av.sm{width:28px;height:28px;font-size:11px;line-height:28px}
+.badge{font-size:10.5px;font-weight:600;padding:0 5px;border-radius:4px;border:1px solid var(--line);color:var(--mut);margin-left:6px;text-transform:uppercase;letter-spacing:.04em;vertical-align:1px}
+.pill{font-size:12px;padding:1px 9px;border-radius:99px;background:var(--hover);color:var(--fg2);white-space:nowrap;border:1px solid transparent}
+.pill.ok{background:color-mix(in oklab,var(--ok) 16%,transparent);color:var(--ok)}.pill.warn{background:color-mix(in oklab,var(--warn) 18%,transparent);color:var(--warn)}.pill.run{background:color-mix(in oklab,var(--accent) 16%,transparent);color:var(--accent)}
+html[data-theme=hc] .pill{border-color:currentColor}
+.chip{font-size:12.5px;padding:2px 9px;border:1px solid var(--line);border-radius:var(--radius);color:var(--fg2);white-space:nowrap}
+/* list rows: whole row is the target, min 64px */
+.row{display:flex;align-items:center;gap:12px;min-height:64px;padding:8px 14px;border-bottom:1px solid var(--line2);width:100%;text-align:left;background:none;border-left:0;border-right:0;border-top:0;color:inherit}
+.row:active{background:var(--hover)}
+.rt{flex:1;min-width:0;display:flex;flex-direction:column}.rtt{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.rt .mut{font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rm{font-size:12px;color:var(--mut);display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+.row.needs{box-shadow:inset 3px 0 var(--warn)}
+/* buttons */
+.btn{min-height:var(--tap);padding:0 16px;border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:var(--radius);font-weight:500}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--on-accent);font-weight:600}.btn.ghost{border-color:transparent;color:var(--fg2)}
+.btn:active{filter:brightness(.92)}
+/* ask card */
+.page{flex:1;overflow:auto;padding:16px 14px}
+.crumb{font-size:13px;color:var(--mut)}h2{font-size:20px;font-weight:600;line-height:1.3;margin:4px 0 14px;letter-spacing:-.01em}
+.card{border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.card-t{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font-weight:600;border-bottom:1px solid var(--line2)}
+.card-p{padding:12px 14px 4px}
+.kv{padding:6px 14px 12px}.kv div{padding:6px 0;border-bottom:1px solid var(--line2)}.kv div:last-child{border:0}dt{color:var(--mut);font-size:12.5px}dd{margin:0}
+.actions{display:flex;flex-direction:column;gap:8px;padding:12px 14px 14px}.actions .btn{width:100%}.actions .two{display:flex;gap:8px}.actions .two .btn{flex:1}
+.hint{font-size:13px;color:var(--mut);padding:0 14px 12px}
+.done-note{display:none;padding:14px;gap:10px;align-items:flex-start}.done-note .tick{width:28px;height:28px;border-radius:50%;background:color-mix(in oklab,var(--ok) 18%,transparent);color:var(--ok);display:grid;place-items:center;font-weight:700;flex:none}
+[data-screen=answered] .actions,[data-screen=answered] .hint,[data-screen=answered] .pill.warn.live{display:none}[data-screen=answered] .done-note{display:flex}[data-screen=ask] .pill.ok.after{display:none}[data-screen=answered] .pill.ok.after{display:inline}
+.undo{display:none}
+/* thread */
+.msgs{flex:1;overflow:hidden;padding:10px 14px;display:flex;flex-direction:column;justify-content:flex-end}
+.msg{display:flex;gap:10px;padding:6px 0 6px 10px;border-left:2px solid color-mix(in oklab,var(--u) 55%,transparent);margin-bottom:10px;flex:none}
+.mb{flex:1;min-width:0}.mb header{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 4px;margin-bottom:2px}.mb header .mut{font-size:12.5px;margin-left:4px}.mb p{margin-bottom:8px}
+.code{margin:6px 0 8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--code);overflow-x:auto;font:12px/1.6 var(--mono)}
+.code-h{padding:4px 10px;border-bottom:1px solid var(--line);font:12px var(--mono);background:var(--surface2);white-space:nowrap;color:var(--fg2)}
+.code code{display:block;padding:8px 10px;background:none;white-space:pre;font:inherit;border-radius:0;width:max-content}.ln{color:var(--mut);display:inline-block;width:2.2em;user-select:none}
+.k{color:var(--c-k)}.f{color:var(--c-f)}.t{color:var(--c-t)}.c{color:var(--mut);font-style:italic}.n{color:var(--c-s)}
+.men{color:var(--accent);background:color-mix(in oklab,var(--accent) 12%,transparent);border-radius:4px;padding:0 3px}
+.scrollhint{font-size:12px;color:var(--mut);margin:-4px 0 6px}
+/* composer */
+.composer{flex:none;border-top:1px solid var(--line);background:var(--surface);padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px))}
+.field{display:flex;align-items:flex-end;gap:6px;border:1px solid var(--line);border-radius:22px;padding:2px 2px 2px 14px;background:var(--surface2);min-height:46px}
+.field .ta{flex:1;padding:10px 0;font-size:16px;color:var(--mut)}/* 16px: iOS does not zoom the page on focus */
+.field .ta .typed{color:var(--fg)}.caret{display:inline-block;width:1px;height:1.1em;background:var(--accent);vertical-align:middle}
+.send{width:var(--tap);height:var(--tap);border-radius:50%;border:0;background:var(--accent);color:var(--on-accent);font-size:18px;font-weight:700}.send[disabled]{background:var(--sel);color:var(--mut)}
+.kb{display:none;flex:none;height:300px;background:var(--sel);border-top:1px solid var(--line);padding:10px 4px;color:var(--mut);font-size:12px;text-align:center}
+.kb .keys{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;margin:6px 3px}.kb .keys i{height:42px;border-radius:5px;background:var(--surface);display:block;box-shadow:0 1px 0 var(--line)}.kb .keys.r2{padding:0 14px}.kb .keys.r3{padding:0 30px}
+[data-screen=reply] .kb{display:block}[data-screen=reply] .msgs{justify-content:flex-end}
+/* overlays: drawer, sheet, command */
+.scrim{display:none;position:absolute;inset:0;background:var(--scrim);z-index:10;border:0;width:100%}
+.drawer{position:absolute;top:0;bottom:0;left:0;width:300px;max-width:calc(100% - 56px);background:var(--bg);border-right:1px solid var(--line);z-index:11;transform:translateX(-102%);transition:transform .22s ease;display:flex;flex-direction:column;padding:10px 8px;overflow:hidden;visibility:hidden}
+[data-screen=drawer] .scrim.d,[data-screen=sheet] .scrim.s,[data-screen=command] .scrim.c{display:block}
+[data-screen=drawer] .drawer{transform:none;visibility:visible}
+.ws{display:flex;align-items:center;gap:8px;padding:6px 8px 10px}.logo{width:20px;height:20px;border-radius:5px;background:var(--accent);display:inline-block}.ws .mut{font-size:13px;flex:1}
+.ni{display:flex;align-items:center;gap:12px;min-height:var(--tap);padding:0 10px;border-radius:var(--radius);color:var(--fg2);background:none;border:0;width:100%;text-align:left}
+.ni i{font-style:normal;width:20px;text-align:center;color:var(--mut)}.ni em{margin-left:auto;font-style:normal;font-size:12.5px;color:var(--mut)}.ni em.hot{color:var(--on-accent);background:var(--accent);border-radius:10px;padding:0 7px}
+.ni.on{background:var(--sel);color:var(--fg)}.drawer h5{font-size:12px;font-weight:500;color:var(--mut);padding:12px 10px 2px}
+.drawer .foot{margin-top:auto;padding:8px 10px;font-size:12.5px;display:flex;justify-content:space-between;color:var(--mut)}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:78%;background:var(--surface);border-radius:16px 16px 0 0;box-shadow:var(--shadow);z-index:11;transform:translateY(102%);transition:transform .24s ease;display:flex;flex-direction:column;visibility:hidden;border:1px solid var(--line);border-bottom:0}
+[data-screen=sheet] .sheet{transform:none;visibility:visible}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0;flex:none}
+html[data-theme=hc] .grab{background:var(--fg)}
+.sheet-h{display:flex;align-items:center;justify-content:space-between;padding:2px 6px 0 16px;flex:none}.sheet-h b{font-size:16px}
+.seg{display:flex;gap:4px;padding:6px 12px 10px;border-bottom:1px solid var(--line2);flex:none}.seg button{flex:1;min-height:40px;border:0;border-radius:var(--radius);background:none;color:var(--mut)}.seg button.on{background:var(--sel);color:var(--fg);font-weight:600}
+.sheet-b{flex:1;overflow:auto;padding:12px 16px}.sheet-b h4{font-size:12px;font-weight:600;color:var(--mut);text-transform:uppercase;letter-spacing:.05em;margin:12px 0 6px}.sheet-b h4:first-child{margin-top:0}
+.sheet-b p{margin-bottom:8px}.prow{display:flex;gap:10px;align-items:center;min-height:44px}.prow .mut{margin-left:auto;font-size:13px}
+.link{display:flex;justify-content:space-between;align-items:center;min-height:44px;border-bottom:1px solid var(--line2)}
+.log{font:12px/1.7 var(--mono);color:var(--fg2);white-space:pre-wrap}
+.cmd{position:absolute;inset:0;background:var(--surface);z-index:11;display:none;flex-direction:column}
+[data-screen=command] .cmd{display:flex}
+.cmd-i{display:flex;align-items:center;gap:4px;height:56px;padding:0 4px 0 14px;border-bottom:1px solid var(--line);font-size:16px;flex:none}.cmd-i .q{flex:1}
+.cmd-g{padding:12px 14px 4px;font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.05em}
+.cmd-r{display:flex;align-items:center;gap:12px;min-height:48px;padding:0 14px}.cmd-r.sel{background:var(--sel)}.cmd-r .ci{width:22px;text-align:center;color:var(--mut)}.cmd-r .mut{margin-left:auto;font-size:13px}
+.cmd-f{margin-top:auto;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--mut)}
+/* touch alternative to hover: row actions are always visible as a trailing 44px button, not on hover */
+.hovfree{font-size:12px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){.drawer,.sheet{transition:none}}
+</style></head>
+<body data-screen="inbox">
+<div class="app">
+
+<!-- INBOX (also the base under the drawer and the command centre) -->
+<section class="screen" id="s-inbox">
+ <header class="bar"><button class="ib" data-go="drawer" aria-label="Open navigation">☰<span class="n">4</span></button><h1>Inbox</h1><button class="ib" data-go="command" aria-label="Search and commands">⌕</button></header>
+ <div class="tabs"><button class="on">For you <i>4</i></button><button>Your agent <i>1</i></button><button>Done</button></div>
+ <div class="body">
+  <button class="row needs" data-go="ask"><span class="av ag" style="--u:var(--unit-1)"></span><span class="rt"><span class="rtt"><b>Approve wake for Carla's follow-ups?</b></span><span class="mut">#releases · wake ask · needs your answer</span></span><span class="rm">10:31<span class="pill warn">ask</span></span></button>
+  <button class="row" data-go="thread"><span class="av ag" style="--u:var(--unit-3)"></span><span class="rt"><span class="rtt">Handoff: read Retry-After in client</span><span class="mut">#dev · from @bob/agent</span></span><span class="rm">10:13<span class="dot"></span></span></button>
+  <button class="row" data-go="thread"><span class="av" style="--u:var(--unit-3)">BO</span><span class="rt"><span class="rtt">Bob mentioned you</span><span class="mut">#dev · "can your agent respect the header"</span></span><span class="rm">10:11<span class="dot"></span></span></button>
+  <button class="row"><span class="av ag" style="--u:var(--unit-7)"></span><span class="rt"><span class="rtt">Preview ready for web-app#977</span><span class="mut">#dev · release-bot</span></span><span class="rm">10:20</span></button>
+  <button class="row"><span class="av" style="--u:var(--unit-5)">CM</span><span class="rt"><span class="rtt">Carla replied in "Release checklist for 2.4"</span><span class="mut">#releases</span></span><span class="rm">09:40</span></button>
+ </div>
+</section>
+
+<!-- ASK: the card is the page; the answer is one tap -->
+<section class="screen" id="s-ask">
+ <header class="bar"><button class="ib" data-go="inbox" aria-label="Back to inbox">‹</button><h1>Ask<span class="sub">#releases · Release checklist for 2.4</span></h1><button class="ib" data-go="thread" aria-label="Open the thread">💬</button></header>
+ <div class="page">
+  <h2>Approve wake for Carla's follow-ups?</h2>
+  <div class="card approval"><div class="card-t">Wake ask <span><span class="pill warn live">needs you</span><span class="pill ok after">approved · 24 h</span></span></div>
+   <p class="card-p"><b>Carla Mendes</b> mentioned <span class="men">@anna/agent</span> in <b>Release checklist for 2.4</b>. Your wake policy says <i>ask first</i> for people outside your team.</p>
+   <dl class="kv"><div><dt>Would start</dt><dd>pi session in acme/web-app, Talk mode</dd></div><div><dt>Message</dt><dd>"Can you double-check the migration notes?"</dd></div><div><dt>Grant</dt><dd>Follow-ups in this thread for 24 h</dd></div></dl>
+   <div class="actions"><button class="btn pri" data-go="answered">Approve &amp; grant 24 h</button><div class="two"><button class="btn" data-go="answered">Approve once</button><button class="btn" data-go="answered">Decline</button></div></div>
+   <p class="hint">Declining tells Carla's agent nothing about why. Your choice is saved and can be changed in Settings › Wake policy.</p>
+   <div class="done-note"><span class="tick">✓</span><div><b>You approved this for 24 h.</b><div class="mut" style="font-size:13px">Your agent starts a session in acme/web-app. <a data-go="ask" class="men" role="button" tabindex="0" style="display:inline-block;min-height:44px;line-height:44px">Undo</a></div></div></div>
+  </div>
+  <p class="scrollhint" style="margin-top:14px">Next in your inbox: 3 more. <a data-go="inbox" class="men" role="button" tabindex="0">Back to inbox</a></p>
+ </div>
+</section>
+
+<!-- THREAD -->
+<section class="screen" id="s-thread">
+ <header class="bar"><button class="ib" data-go="inbox" aria-label="Back to inbox">‹</button><h1>Flaky upload retries<span class="sub"># dev · acme/web-app · ENG-1234</span></h1><button class="ib" data-go="sheet" aria-label="Thread details">ⓘ</button></header>
+ <div class="msgs">
+  <article class="msg" style="--u:var(--unit-1)"><span class="av sm" style="--u:var(--unit-1)">AV</span><div class="mb"><header><b>You</b><span class="mut">10:02</span></header><p>Uploads over 20&nbsp;MB fail about one time in ten on flaky wifi. Can you look at <code>uploadWithRetry</code>? <span class="men">@anna/agent</span></p></div></article>
+  <article class="msg" style="--u:var(--unit-1)"><span class="av sm ag" style="--u:var(--unit-1)"></span><div class="mb"><header><b>Your agent</b><span class="badge">Agent</span><span class="mut">pi · 10:04</span></header><p>Found it: we retry every error, including <code>403</code> from an expired signed URL. I'm limiting retries to transient errors and adding jitter.</p>
+   <div class="code" tabindex="0" aria-label="Code, scrolls sideways"><div class="code-h">upload.service.ts · +14 −3</div><code><span class="ln">45</span>} <span class="k">catch</span> (err) {
+<span class="ln">46</span>  <span class="k">if</span> (!<span class="f">isTransient</span>(err)) <span class="k">throw</span> err;
+<span class="ln">47</span>  <span class="k">await</span> <span class="f">sleep</span>(<span class="f">backoff</span>(attempt)); <span class="c">// 250ms, 500ms, 1s</span></code></div>
+   <div class="scrollhint">Code scrolls sideways; the page never does.</div></div></article>
+  <article class="msg" style="--u:var(--unit-3)"><span class="av sm" style="--u:var(--unit-3)">BO</span><div class="mb"><header><b>Bob Okafor</b><span class="mut">10:11</span></header><p>Can your agent also respect <code>Retry-After</code> on 503? I'm adding it server side.</p></div></article>
+ </div>
+ <div class="composer"><div class="field"><div class="ta" data-go="reply" role="textbox" tabindex="0" aria-label="Reply"><span class="rep-empty">Reply to this thread</span><span class="rep-typed typed" style="display:none">Yes. I'll read it in the client and hand the header to <span class="men">@bob/agent</span>.<span class="caret"></span></span></div><button class="send" disabled aria-label="Send">↑</button></div></div>
+ <div class="kb" aria-hidden="true"><div class="keys"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="keys r2"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="keys r3"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>(system keyboard, drawn for scale)</div>
+ <button class="scrim s" data-go="thread" aria-label="Close details"></button>
+ <aside class="sheet" aria-label="Thread details"><div class="grab"></div><div class="sheet-h"><b>Thread</b><button class="ib" data-go="thread" aria-label="Close">✕</button></div>
+  <div class="seg"><button class="on">Summary</button><button>People</button><button>Session</button><button>Log</button></div>
+  <div class="sheet-b"><h4>Summary</h4><p>Retries now skip non-transient errors (<code>403</code>, <code>404</code>) and use jitter. Waiting on Bob's server <code>Retry-After</code> before the client reads it.</p>
+   <h4>People</h4><div class="prow"><span class="av sm" style="--u:var(--unit-1)">AV</span>You<span class="mut">owner</span></div><div class="prow"><span class="av sm ag" style="--u:var(--unit-1)"></span>@anna/agent<span class="pill run">working</span></div><div class="prow"><span class="av sm" style="--u:var(--unit-3)">BO</span>Bob Okafor<span class="mut">joined 10:11</span></div>
+   <h4>Linked</h4><div class="link"><span>PR acme/web-app#977</span><span class="pill ok">open</span></div><div class="link"><span>Issue ENG-1234</span><span class="mut">In progress</span></div>
+   <h4>Session log</h4><div class="log">10:04 read upload.service.ts
+10:05 edit isTransient()
+10:07 test: 12 passed</div></div></aside>
+</section>
+
+<!-- overlays shared by inbox (drawer, command) -->
+<button class="scrim d" data-go="inbox" aria-label="Close navigation"></button>
+<nav class="drawer" aria-label="Navigation"><div class="ws"><span class="logo"></span><b>acme</b><span class="mut">Anna Visser</span><button class="ib" data-go="inbox" aria-label="Close navigation">✕</button></div>
+ <button class="ni" data-go="command"><i>⌕</i>Search or jump…</button>
+ <button class="ni"><i>◐</i>Work in progress<em>6</em></button><button class="ni on" data-go="inbox"><i>▤</i>Inbox<em class="hot">4</em></button><button class="ni"><i>⬡</i>My agent</button>
+ <h5>Channels</h5><button class="ni" data-go="thread"><i>#</i>dev<em>2</em></button><button class="ni"><i>#</i>design</button><button class="ni"><i>#</i>releases<em>1</em></button><button class="ni"><i>#</i>general</button>
+ <h5>Direct</h5><button class="ni"><span class="av sm" style="--u:var(--unit-3);width:20px;height:20px;font-size:9px;line-height:20px">BO</span>Bob Okafor</button><button class="ni"><span class="av sm ag" style="--u:var(--unit-3);width:20px;height:20px"></span>@bob/agent</button>
+ <h5>Swarm channels</h5><button class="ni"><i>⬡</i>retry-queue<em>3</em></button>
+ <div class="foot"><span>hub.acme.example</span><span>● connected</span></div></nav>
+<button class="scrim c" data-go="inbox" aria-label="Close"></button>
+<div class="cmd" role="dialog" aria-label="Command centre"><div class="cmd-i"><span class="mut">⌕</span><span class="q">approve<span class="caret"></span></span><button class="btn ghost" data-go="inbox">Cancel</button></div>
+ <div class="cmd-g">Suggested for Inbox</div>
+ <div class="cmd-r sel"><span class="ci">✓</span>Answer the first ask<span class="mut">1 waiting</span></div><div class="cmd-r"><span class="ci">▤</span>Mark all as read</div>
+ <div class="cmd-g">Places</div><div class="cmd-r"><span class="ci">#</span>#releases</div><div class="cmd-r"><span class="ci">⬡</span>My agent</div>
+ <div class="cmd-f">Tap a row to run it. Keys are shown only when a keyboard is attached.</div></div>
+</div>
+<script>
+/* Static prototype at 390×844. Screens: inbox ask answered thread reply drawer sheet command. Themes: ?theme=dark|hc. Tap to move; t toggles theme. */
+(function(){var d=document.documentElement,b=document.body;
+function apply(){var h=location.hash.slice(1).split('?'),s=h[0]||'inbox',q=new URLSearchParams(h[1]||'');
+b.dataset.screen=s;d.dataset.theme=q.get('theme')||d.dataset.theme;
+var r=s==='reply';document.querySelector('.rep-empty').style.display=r?'none':'';document.querySelector('.rep-typed').style.display=r?'':'none';
+var snd=document.querySelector('.send');snd.disabled=!r}
+function go(t){location.hash=t+'?theme='+d.dataset.theme}
+addEventListener('hashchange',apply);apply();
+document.addEventListener('click',function(e){var a=e.target.closest('[data-go]');if(a)go(a.dataset.go)});
+document.addEventListener('keydown',function(e){if(e.key==='t')d.dataset.theme=d.dataset.theme==='dark'?'light':'dark';if(e.key==='Escape')go('inbox');
+if((e.key==='Enter'||e.key===' ')&&e.target.dataset&&e.target.dataset.go){e.preventDefault();go(e.target.dataset.go)}});
+})();
+</script></body></html>

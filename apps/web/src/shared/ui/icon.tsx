@@ -14,6 +14,7 @@ import {
 	Hexagon,
 	Inbox,
 	LayoutGrid,
+	Menu,
 	Minus,
 	Search,
 	SmilePlus,
@@ -26,6 +27,7 @@ import { cx } from "../lib/cx";
 const icons = {
 	work: Activity,
 	inbox: Inbox,
+	menu: Menu,
 	agent: Hexagon,
 	teams: Users,
 	overview: LayoutGrid,

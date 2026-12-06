@@ -15,7 +15,9 @@ import {
 	SidebarPrefsAdapterToken,
 } from "@/core/adapters/sidebar-prefs.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import { startViewportAdapter, startVisibleHeightAdapter } from "@/core/adapters/viewport.adapter";
 import { createWindowAdapter } from "@/core/adapters/window.adapter";
+import { ChangeDrawerCommand, changeDrawerHandler } from "@/core/commands/change-drawer.command";
 import { ChangePickerCommand, changePickerHandler } from "@/core/commands/change-picker.command";
 import {
 	ChangeSelectionCommand,
@@ -93,6 +95,7 @@ import { registerSettingsFeature, settingsActions } from "@/features/settings";
 import {
 	appActions,
 	clipboardActions,
+	drawerActions,
 	linkActions,
 	listActions,
 	navigationActions,
@@ -121,11 +124,19 @@ export function bootstrapApp() {
 	const router = createAppRouter();
 	// Whether the person is looking at the app (an open thread reads what arrives only while they are).
 	startAppViewAdapter(store.dispatch);
+	// Whether the viewport is narrow (a phone): the shell swaps its sidebar for a drawer (docs/design/04 §10a).
+	startViewportAdapter(store.dispatch);
+	startVisibleHeightAdapter(document.documentElement.style);
+	// A phone opens on the inbox, not on work in progress (#292): only the page it was opened on, never a later visit.
+	if (store.getState().layout.narrow && window.location.pathname === "/") {
+		void router.navigate({ to: "/inbox", replace: true });
+	}
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
 		...appActions,
 		...navigationActions,
 		...sidebarActions,
+		...drawerActions,
 		...clipboardActions,
 		...linkActions,
 		...channelActions,
@@ -209,6 +220,7 @@ export function bootstrapApp() {
 		.register(PublishActionContextCommand, publishActionContextHandler)
 		.register(ChangeSelectionCommand, changeSelectionHandler)
 		.register(ChangePickerCommand, changePickerHandler)
+		.register(ChangeDrawerCommand, changeDrawerHandler)
 		.register(
 			LoadSidebarPrefsCommand,
 			createLoadSidebarPrefsHandler(container.resolve(SidebarPrefsAdapterToken)),

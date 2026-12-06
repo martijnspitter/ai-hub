@@ -147,6 +147,17 @@ statically), with the css-variables theme over our `--color-code-*` tokens.
   Base UI (ADR-0033; `@radix-ui/react-slot` stays for `asChild`) provides behaviour; nothing comes from any company's
   design system, theme or branding.
 
+## Narrow screens (#292)
+
+One cut at 768px (`narrowBreakpoint`, Tailwind's `md`), docs/design/04 §10a. Layout is CSS; `core/store/layout.slice.ts` (`narrow`,
+`drawerOpen`, reported by `core/adapters/viewport.adapter.ts`, the only listener of the viewport) only tells use cases which
+shell to draw. `AppShellView` draws the sidebar beside the page, or below 768px a top bar with ☰ and the sidebar in a drawer
+(`Dialog placement="drawer"`, kept mounted: its content loads what links use). The thread's side panel is a bottom sheet
+(`placement="sheet"`: scrim, ✕, `Esc`, drag the grabber down). The drawer is the `drawer.open`/`drawer.close` actions
+(context `narrow`, `g m`). `--app-height` (the visible height, `startVisibleHeightAdapter`) keeps the composer above the
+on-screen keyboard. Controls are at least 44px (rules at the end of `styles.css`), fields 16px. `e2e/narrow.spec.ts` is
+the `phone` Playwright project (390×844, touch); `make e2e E2E_ARGS="--project=phone"` runs only it.
+
 ## Feature checklist (D2, #234)
 
 The pull request template carries the same list; tick what applies, say why for what doesn't.

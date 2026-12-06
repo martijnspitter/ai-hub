@@ -1,0 +1,2 @@
+{"type":"agent_start"}
+{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"Error: Cannot find module './extension.js'"}}

@@ -4,6 +4,7 @@ import { useListSelection } from "@/core/actions/use-list-selection";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
+import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
@@ -79,6 +80,7 @@ export function useChat(
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
+	const { narrow } = useLayoutRepository();
 	const scopes = useInjected(ViewScopeServiceToken);
 	const selection = useInjected(SelectionServiceToken);
 	const scope = useId();
@@ -221,6 +223,7 @@ export function useChat(
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
 				closePath: panelOpen ? threadPath : spacePath(link),
 				panelOpen,
+				narrow,
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
 				reactingMessageId: reacting ?? "",
 				listScope: scope,
@@ -418,6 +421,7 @@ export function useChat(
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
+			onDismissPanel: (path: string) => void actions.runById("nav.open", contextOf({ path })),
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,
 			onToggleThreadMute: toggleThreadMute,

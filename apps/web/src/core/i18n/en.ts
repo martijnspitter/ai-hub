@@ -383,6 +383,7 @@ export const en = {
 
 	"inbox.title": "Inbox",
 	"inbox.loading": "Loading your inbox…",
+	"inbox.failed": "Couldn't load your inbox.",
 	"inbox.empty": "Inbox zero: nothing needs you.",
 	"inbox.empty.new":
 		"Your inbox collects asks, mentions and replies for you and your agent. Nothing yet.",
@@ -734,6 +735,8 @@ export const en = {
 	"actions.sidebar.toggleSection": "Fold or open a sidebar section",
 	"actions.picker.direct": "Start a direct conversation",
 	"actions.picker.channels": "Browse, join or create channels",
+	"actions.drawer.open": "Open navigation",
+	"actions.drawer.close": "Close navigation",
 	"actions.picker.close": "Close the picker",
 	"actions.commandCentre.open": "Open the command centre",
 	"actions.keyboardHelp.open": "Show the keyboard help",
@@ -800,6 +803,10 @@ export const en = {
 	"actions.search.openResult": "Open a search result at its message",
 
 	"shell.commandCentre": "Search…",
+	"shell.drawer.open": "Open navigation",
+	"shell.drawer.close": "Close navigation",
+	"shell.drawer.title": "Navigation",
+	"shell.topbar.inboxCount": "{count} open in the inbox",
 	"shell.keyboardHelp": "Show the keyboard help",
 	"shell.keyboardHelp.short": "?",
 
@@ -1020,6 +1027,7 @@ export const en = {
 	"onboarding.link.me": "Open My agent",
 	"onboarding.link.agent": "Open Sessions",
 	"keyboard.where.global": "Everywhere",
+	"keyboard.where.narrow": "On a narrow screen",
 	"keyboard.where.swarms": "In the swarms list",
 	"keyboard.where.agentPanel": "With an agent's summary open",
 	"keyboard.where.thread": "In a thread",

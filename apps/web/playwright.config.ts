@@ -12,7 +12,25 @@ export default defineConfig({
 		baseURL: `http://localhost:${port}`,
 		trace: "on-first-retry",
 	},
-	projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+	projects: [
+		{
+			name: "chromium",
+			testIgnore: /narrow\.spec\.ts/,
+			use: { ...devices["Desktop Chrome"] },
+		},
+		// The phone (#292, docs/design/04 §10a): 390×844 with touch, for the specs that walk the narrow shell.
+		{
+			name: "phone",
+			testMatch: /narrow\.spec\.ts/,
+			use: {
+				...devices["Desktop Chrome"],
+				viewport: { width: 390, height: 844 },
+				isMobile: true,
+				hasTouch: true,
+				deviceScaleFactor: 3,
+			},
+		},
+	],
 	webServer: {
 		command: `VITE_COMMAND_SPY=1 VITE_WORKSHOP=1 pnpm build && pnpm preview --port ${port} --strictPort`,
 		port,

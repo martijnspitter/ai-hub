@@ -244,12 +244,12 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 		swarmKey = d.swarmKeyFor(mode, forOthers, threadID, latest.ChannelId)
 	}
 	var usage Usage
-	denied, err := d.exec(turnCtx, execTurn{
+	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
 		tokenFile: tokenFile, queued: queued,
 		usage: &usage,
-	})
+	}, log)
 	d.reportUsage(s.Id, "", usage, log)
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
 	tok.close()             // so is the session's token (a nil one, with no runner, does nothing)
@@ -259,6 +259,11 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 		log.InfoContext(ctx, "the owner stopped the turn")
 		d.release(s.Id, client.ReleaseThreadSessionStateEnded)
 		return turnStopped, nil
+	case ctx.Err() != nil && errors.As(err, new(*pausedError)):
+		// The daemon is stopping while the turn waits for a usage limit: the session stays waiting, with the time it
+		// waits until in its note, for the next daemon to read back (its hold runs out on its own).
+		log.InfoContext(ctx, "stopping while the turn waits for a usage limit; the session stays waiting")
+		return turnFailed, err
 	case err == nil && len(denied) > 0:
 		// Work stalled on commands the owner's permission rules don't allow: leave the session waiting, so the owner
 		// can see why, instead of idle.
@@ -293,7 +298,8 @@ func (d *Daemon) renewHold(ctx context.Context, sessionID, threadID string, log 
 			case <-renewed.Done():
 				return
 			case <-tick.C:
-				held, err := d.hold(renewed, sessionID, client.HoldThreadSessionStateWorking)
+				state, note := d.holdState(sessionID)
+				held, err := d.holdWithNote(renewed, sessionID, state, note)
 				switch {
 				case err == nil && held.StopRequested:
 					onStop()
@@ -416,6 +422,8 @@ type execTurn struct {
 	kind   PromptKind // what the thread's history needs the prompt to say (#285)
 	label  string
 	usage  *Usage
+	// continuing resumes a session whose last turn a usage limit cut off (#340): the prompt says to carry on.
+	continuing bool
 }
 
 // exec runs one turn of the harness and returns the commands it was denied, when the harness says so. The session
@@ -431,6 +439,9 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		}
 		return p
 	}
+	if t.continuing {
+		t.prompt = r.ContinuePrompt(t.threadID, t.spaceID)
+	}
 	if t.mode == client.WakeModeWork {
 		prompt := t.prompt
 		if prompt == "" {
@@ -443,7 +454,11 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		}
 		args = r.WorkArgs(t.resume, t.sessionID, note(prompt), permissionMode)
 	} else {
-		args = r.Args(t.resume, t.sessionID, note(r.Prompt(t.threadID, t.spaceID, t.kind)))
+		prompt := t.prompt
+		if prompt == "" {
+			prompt = r.Prompt(t.threadID, t.spaceID, t.kind)
+		}
+		args = r.Args(t.resume, t.sessionID, note(prompt))
 	}
 	args = r.WithModel(args, t.model)
 	label := t.label
@@ -488,13 +503,28 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
 	var out tail
+	recentOut, recentErr := limitTail{size: 1 << 20}, limitTail{size: 16 << 10}
 	var stdout capped
 	var scan usageScanner
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &stdout, &scan), &out
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, &stdout, &scan), io.MultiWriter(&out, &recentErr)
 	runErr := cmd.Run()
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
 		*t.usage = scan.usage(harnessUsage(stdout.buf.Bytes()))
+	}
+	if ctx.Err() == nil && r.Limit.ErrorText != nil {
+		// The harness's own error text decides, never the tool output around it, and whatever the exit code: pi in
+		// json mode exits 0 after a turn a 429 cut off. A turn the owner or the daemon's own stop cut short isn't a
+		// limited turn, whatever its last words were.
+		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes(), runErr != nil); text != "" {
+			if lim, ok := r.Limit.Classify(text, d.now()); ok {
+				err := fmt.Errorf("%s: %s; output ends with: %s", r.Bin, text, out.String())
+				if runErr != nil {
+					err = fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
+				}
+				return nil, &limitError{Limit: lim, err: err}
+			}
+		}
 	}
 	if runErr != nil {
 		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
