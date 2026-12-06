@@ -473,7 +473,7 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	var archived bool
 	var around string
 	var after string
-	var long, markRead, onlyNew bool
+	var long, markRead, onlyNew, overview bool
 	cmd := &cobra.Command{
 		Use:   "read <channel | conversation | thread>",
 		Short: "Read a channel's or direct conversation's (spc_… id) threads, latest activity first, or a whole thread (msg_… id)",
@@ -487,6 +487,9 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 			var afterP *string
 			if after != "" {
 				afterP = &after
+			}
+			if overview {
+				return readOverview(cmd, s, opts, stdout, ref, limit, tail != 0 || onlyNew || markRead || around != "")
 			}
 			if markRead && !strings.HasPrefix(ref, "msg_") {
 				return &exitError{code: ExitUsage, msg: "--mark-read is for a thread", hint: "pass a thread id (msg_…): you mark what you have read, not a whole channel"}
@@ -593,8 +596,30 @@ func newReadCmd(opts *options, stdout io.Writer) *cobra.Command {
 	cmd.Flags().BoolVar(&onlyNew, "new", false, "thread: only the replies after your own last reply or ack in it (catching up)")
 	cmd.Flags().BoolVar(&markRead, "mark-read", false, "thread: afterwards mark your own open mention, dm and reply items in it done (never asks)")
 	cmd.Flags().BoolVar(&archived, "archived", false, "channel or conversation: list its archived threads (closed for 48 hours) instead of the others")
+	cmd.Flags().BoolVar(&overview, "overview", false, "thread: where it stands instead of its messages: agents at work, what waits on whom, pull requests and issues with their state, participants and recent activity (--limit sets how many activity entries)")
 	cmd.Flags().BoolVar(&long, "long", false, "a sub-agent's brief thread: show its brief in full, not its first line")
 	return cmd
+}
+
+// readOverview is `hub read <thread> --overview` (#364).
+func readOverview(cmd *cobra.Command, s *session, opts *options, stdout io.Writer, ref string, limit int, combined bool) error {
+	if !strings.HasPrefix(ref, "msg_") {
+		return &exitError{code: ExitUsage, msg: "--overview is for a thread", hint: "pass a thread id (msg_…)"}
+	}
+	if combined {
+		return &exitError{code: ExitUsage, msg: "--overview shows no messages", hint: "use it alone, or read the thread with --tail or --new afterwards"}
+	}
+	resp, err := s.api.GetThreadOverviewWithResponse(cmd.Context(), ref, &client.GetThreadOverviewParams{ActivityLimit: &limit})
+	if err != nil {
+		return unreachable(s.server, err)
+	}
+	if resp.JSON200 == nil {
+		return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
+	}
+	if opts.json {
+		return encode(stdout, resp.JSON200)
+	}
+	return renderOverview(stdout, *resp.JSON200, time.Now(), limit)
 }
 
 func intp(v int) *int { return &v }

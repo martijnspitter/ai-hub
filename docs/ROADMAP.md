@@ -187,6 +187,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
   action; `list_threads` with `archived=true`); archived threads leave channel lists, the thread list and the command centre's places,
   and Work in progress reads again on `thread.*` events (the server leaves them out);
 - pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
+- the thread overview, the server part of the thread panel (#364: `get_thread_overview` and `hub read <thread> --overview` say where a thread stands: what every agent is doing, the open asks, unfinished handoffs and tasks with who each waits on, the pull requests and issues with their state or "state unknown", the participants and a capped, newest-first activity; composed on request from what the modules already keep, no read model of its own; the panel itself is the web part);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
 - **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;

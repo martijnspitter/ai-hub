@@ -477,3 +477,13 @@ func briefOf(ctx context.Context, q *store.Queries, agentID, messageID string) (
 	}
 	return &domain.HandoffBrief{ID: row.ID, State: row.State, Mode: row.Mode}, &row, nil
 }
+
+// HandoffsOfThread returns the handoffs made in a thread, newest first. It doesn't check visibility: the caller has checked
+// that the actor can read the thread (the thread overview, #364), where a handoff's request is a message anyway.
+func (s *Service) HandoffsOfThread(ctx context.Context, threadID string) ([]HandoffView, error) {
+	rows, err := s.q.HandoffsOfThread(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	return s.handoffViews(ctx, rows)
+}

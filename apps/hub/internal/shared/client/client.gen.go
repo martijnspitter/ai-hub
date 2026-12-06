@@ -1136,6 +1136,87 @@ func (e ThreadState) Valid() bool {
 	}
 }
 
+// Defines values for ThreadActivityEntryType.
+const (
+	AgentState       ThreadActivityEntryType = "agent_state"
+	AskAnswered      ThreadActivityEntryType = "ask_answered"
+	AskAsked         ThreadActivityEntryType = "ask_asked"
+	HandoffRequested ThreadActivityEntryType = "handoff_requested"
+	HandoffUpdated   ThreadActivityEntryType = "handoff_updated"
+	ReferenceLinked  ThreadActivityEntryType = "reference_linked"
+	TaskCreated      ThreadActivityEntryType = "task_created"
+	TaskUpdated      ThreadActivityEntryType = "task_updated"
+	ThreadClosed     ThreadActivityEntryType = "thread_closed"
+)
+
+// Valid indicates whether the value is a known member of the ThreadActivityEntryType enum.
+func (e ThreadActivityEntryType) Valid() bool {
+	switch e {
+	case AgentState:
+		return true
+	case AskAnswered:
+		return true
+	case AskAsked:
+		return true
+	case HandoffRequested:
+		return true
+	case HandoffUpdated:
+		return true
+	case ReferenceLinked:
+		return true
+	case TaskCreated:
+		return true
+	case TaskUpdated:
+		return true
+	case ThreadClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadOverviewState.
+const (
+	ThreadOverviewStateArchived ThreadOverviewState = "archived"
+	ThreadOverviewStateClosed   ThreadOverviewState = "closed"
+	ThreadOverviewStateOpen     ThreadOverviewState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadOverviewState enum.
+func (e ThreadOverviewState) Valid() bool {
+	switch e {
+	case ThreadOverviewStateArchived:
+		return true
+	case ThreadOverviewStateClosed:
+		return true
+	case ThreadOverviewStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadReferenceKind.
+const (
+	Either      ThreadReferenceKind = "either"
+	Issue       ThreadReferenceKind = "issue"
+	PullRequest ThreadReferenceKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceKind enum.
+func (e ThreadReferenceKind) Valid() bool {
+	switch e {
+	case Either:
+		return true
+	case Issue:
+		return true
+	case PullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
@@ -1175,6 +1256,27 @@ func (e ThreadSessionState) Valid() bool {
 	case ThreadSessionStateWaiting:
 		return true
 	case ThreadSessionStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadWaitingOnKind.
+const (
+	ThreadWaitingOnKindAsk     ThreadWaitingOnKind = "ask"
+	ThreadWaitingOnKindHandoff ThreadWaitingOnKind = "handoff"
+	ThreadWaitingOnKindTask    ThreadWaitingOnKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the ThreadWaitingOnKind enum.
+func (e ThreadWaitingOnKind) Valid() bool {
+	switch e {
+	case ThreadWaitingOnKindAsk:
+		return true
+	case ThreadWaitingOnKindHandoff:
+		return true
+	case ThreadWaitingOnKindTask:
 		return true
 	default:
 		return false
@@ -3420,6 +3522,57 @@ type ThreadNotify string
 // closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
 type ThreadState string
 
+// ThreadActivityEntry defines model for ThreadActivityEntry.
+type ThreadActivityEntry struct {
+	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Actor *Actor    `json:"actor,omitempty"`
+	At    time.Time `json:"at"`
+
+	// State For `handoff_updated`, `task_updated` and `agent_state`, the state it moved to.
+	State *string `json:"state,omitempty"`
+
+	// SubjectId The ask, handoff, task, agent or message the entry is about.
+	SubjectId string `json:"subject_id"`
+
+	// Title The question, what the handoff is for, the task's title, the reference's label or the state (`working`, `done`, …) the item moved to.
+	Title string `json:"title"`
+
+	// Type Clients must tolerate other values.
+	Type ThreadActivityEntryType `json:"type"`
+}
+
+// ThreadActivityEntryType Clients must tolerate other values.
+type ThreadActivityEntryType string
+
+// ThreadOverview Where a thread stands now (#364), the sections of the thread panel.
+type ThreadOverview struct {
+	Activity struct {
+		Items []ThreadActivityEntry `json:"items"`
+
+		// More There were more entries than `activity_limit`.
+		More bool `json:"more"`
+	} `json:"activity"`
+
+	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
+	Agents       []AgentActivity `json:"agents"`
+	Participants []Actor         `json:"participants"`
+
+	// References The pull requests and issues of the thread, once each, in order of appearance.
+	References []ThreadReference `json:"references"`
+
+	// State As `Thread.state`. Clients must tolerate other values.
+	State ThreadOverviewState `json:"state"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+
+	// WaitingOn Open asks, unfinished handoffs and open tasks of the thread, oldest first.
+	WaitingOn []ThreadWaitingOn `json:"waiting_on"`
+}
+
+// ThreadOverviewState As `Thread.state`. Clients must tolerate other values.
+type ThreadOverviewState string
+
 // ThreadRead defines model for ThreadRead.
 type ThreadRead struct {
 	// Completed How many items were marked `done`.
@@ -3428,6 +3581,29 @@ type ThreadRead struct {
 	// Seq Seq of the last event this call wrote; 0 when it completed nothing.
 	Seq int64 `json:"seq"`
 }
+
+// ThreadReference defines model for ThreadReference.
+type ThreadReference struct {
+	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+	Kind ThreadReferenceKind `json:"kind"`
+
+	// Label The short form, `acme/web-app#12`.
+	Label  string `json:"label"`
+	Number int    `json:"number"`
+
+	// Repo `acme/web-app`.
+	Repo string `json:"repo"`
+
+	// State `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values.
+	State string `json:"state"`
+
+	// Title From the `link@1` card, when there is one.
+	Title *string `json:"title,omitempty"`
+	Url   string  `json:"url"`
+}
+
+// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+type ThreadReferenceKind string
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
@@ -3505,6 +3681,28 @@ type ThreadSessionHolder = string
 // ThreadSessionState `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 // e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 type ThreadSessionState string
+
+// ThreadWaitingOn defines model for ThreadWaitingOn.
+type ThreadWaitingOn struct {
+	// Id `ask_…`, `hnd_…` or `tsk_…`.
+	Id string `json:"id"`
+
+	// Kind Clients must tolerate other values.
+	Kind  ThreadWaitingOnKind `json:"kind"`
+	Since time.Time           `json:"since"`
+
+	// State The item's own state (`open`; `requested`, `accepted`, `working`; `open`, `claimed`, `held`).
+	State string `json:"state"`
+
+	// Title The question, what the handoff is for, or the task's title.
+	Title string `json:"title"`
+
+	// Who Who it waits on. Empty for an open task nobody claimed.
+	Who []Actor `json:"who"`
+}
+
+// ThreadWaitingOnKind Clients must tolerate other values.
+type ThreadWaitingOnKind string
 
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
@@ -5269,6 +5467,12 @@ type SetThreadNotifyParams struct {
 	// ADR-0013), for provenance (`via.repo`). The client reports it; with a runner's token (create_runner_token)
 	// it must be one of the repos that runner reported (report_runner_status). 422 `invalid_repo` otherwise.
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
+}
+
+// GetThreadOverviewParams defines parameters for GetThreadOverview.
+type GetThreadOverviewParams struct {
+	// ActivityLimit How many activity entries at most.
+	ActivityLimit *int `form:"activity_limit,omitempty" json:"activity_limit,omitempty"`
 }
 
 // MarkThreadReadParams defines parameters for MarkThreadRead.
@@ -7984,6 +8188,28 @@ type ClientInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
 	SetThreadNotify(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error)
+
+	// GetThreadOverview Where a thread stands now
+	//
+	// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+	// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+	//
+	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+	//   tasks that are not done or cancelled, each with who it waits on.
+	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+	//   `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+	//   `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+	// - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+	// - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+	//   answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+	//   records the modules keep (the last state of each item), not from a log of every transition.
+	//
+	// Only the last 200 replies are read for `references` and `participants`.
+	//
+	// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+	GetThreadOverview(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*http.Response, error)
 
 	// MarkThreadReadWithBody Mark a thread read
 	//
@@ -11854,6 +12080,38 @@ func (c *Client) SetThreadNotifyWithBody(ctx context.Context, threadId ThreadId,
 // Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
 func (c *Client) SetThreadNotify(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*http.Response, error) {
 	req, err := NewSetThreadNotifyRequest(c.Server, threadId, params, body)
+	if err != nil {
+		return nil, err
+	}
+	req = req.WithContext(ctx)
+	if err := c.applyEditors(ctx, req, reqEditors); err != nil {
+		return nil, err
+	}
+	return c.Client.Do(req)
+}
+
+// GetThreadOverview Where a thread stands now
+//
+// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+//
+//   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+//     State only: never a transcript or a session's notes (ADR-0007).
+//   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+//     tasks that are not done or cancelled, each with who it waits on.
+//   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+//     `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+//     `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+//   - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+//   - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+//     answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+//     records the modules keep (the last state of each item), not from a log of every transition.
+//
+// Only the last 200 replies are read for `references` and `participants`.
+//
+// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+func (c *Client) GetThreadOverview(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*http.Response, error) {
+	req, err := NewGetThreadOverviewRequest(c.Server, threadId, params)
 	if err != nil {
 		return nil, err
 	}
@@ -20652,6 +20910,67 @@ func NewSetThreadNotifyRequestWithBody(server string, threadId ThreadId, params 
 	return req, nil
 }
 
+// NewGetThreadOverviewRequest constructs an http.Request for the GetThreadOverview method
+func NewGetThreadOverviewRequest(server string, threadId ThreadId, params *GetThreadOverviewParams) (*http.Request, error) {
+	var err error
+
+	var pathParam0 string
+
+	pathParam0, err = runtime.StyleParamWithOptions("simple", false, "thread_id", threadId, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationPath, Type: "string", Format: ""})
+	if err != nil {
+		return nil, err
+	}
+
+	serverURL, err := url.Parse(server)
+	if err != nil {
+		return nil, err
+	}
+
+	operationPath := "/threads/" + pathParam0 + "/overview"
+	if operationPath[0] == '/' {
+		operationPath = "." + operationPath
+	}
+
+	queryURL, err := serverURL.Parse(operationPath)
+	if err != nil {
+		return nil, err
+	}
+
+	if params != nil {
+		// queryValues collects non-styled parameters (passthrough, JSON)
+		// that are safe to round-trip through url.Values.Encode().
+		queryValues := queryURL.Query()
+		// rawQueryFragments collects pre-encoded query fragments from
+		// styled parameters, preserving literal commas as delimiters
+		// per the OpenAPI spec (e.g. "color=blue,black,brown").
+		var rawQueryFragments []string
+
+		if params.ActivityLimit != nil {
+
+			if queryFrag, err := runtime.StyleParamWithOptions("form", true, "activity_limit", *params.ActivityLimit, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationQuery, Type: "integer", Format: ""}); err != nil {
+				return nil, err
+			} else {
+				for _, qp := range strings.Split(queryFrag, "&") {
+					rawQueryFragments = append(rawQueryFragments, qp)
+				}
+			}
+
+		}
+
+		if encoded := queryValues.Encode(); encoded != "" {
+			rawQueryFragments = append(rawQueryFragments, encoded)
+		}
+		queryURL.RawQuery = strings.Join(rawQueryFragments, "&")
+	}
+
+	req, err := http.NewRequest(http.MethodGet, queryURL.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+
+	return req, nil
+}
+
 // NewMarkThreadReadRequest calls the generic MarkThreadRead builder with application/json body
 func NewMarkThreadReadRequest(server string, threadId ThreadId, params *MarkThreadReadParams, body MarkThreadReadJSONRequestBody) (*http.Request, error) {
 	var bodyReader io.Reader
@@ -23476,6 +23795,30 @@ type ClientWithResponsesInterface interface {
 	//
 	// Corresponds with POST /threads/{thread_id}/notify (the `SetThreadNotify` operationId).
 	SetThreadNotifyWithResponse(ctx context.Context, threadId ThreadId, params *SetThreadNotifyParams, body SetThreadNotifyJSONRequestBody, reqEditors ...RequestEditorFn) (*SetThreadNotifyResponse, error)
+
+	// GetThreadOverviewWithResponse Where a thread stands now
+	//
+	// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+	// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+	//
+	// - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+	//   State only: never a transcript or a session's notes (ADR-0007).
+	// - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+	//   tasks that are not done or cancelled, each with who it waits on.
+	// - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+	//   `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+	//   `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+	// - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+	// - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+	//   answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+	//   records the modules keep (the last state of each item), not from a log of every transition.
+	//
+	// Only the last 200 replies are read for `references` and `participants`.
+	//
+	// Returns a wrapper object for the known response body format(s).
+	//
+	// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+	GetThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*GetThreadOverviewResponse, error)
 
 	// MarkThreadReadWithBodyWithResponse Mark a thread read
 	//
@@ -29582,6 +29925,54 @@ func (r SetThreadNotifyResponse) ContentType() string {
 	return ""
 }
 
+type GetThreadOverviewResponse struct {
+	Body         []byte
+	HTTPResponse *http.Response
+	// JSON200 the response for an HTTP 200 `application/json` response
+	JSON200 *ThreadOverview
+	// ApplicationproblemJSONDefault the response for an HTTP default `application/problem+json` response
+	ApplicationproblemJSONDefault *Problem
+}
+
+// GetJSON200 returns the response for an HTTP 200 `application/json` response
+func (r GetThreadOverviewResponse) GetJSON200() *ThreadOverview {
+	return r.JSON200
+}
+
+// GetApplicationproblemJSONDefault returns the response for an HTTP default `application/problem+json` response
+func (r GetThreadOverviewResponse) GetApplicationproblemJSONDefault() *Problem {
+	return r.ApplicationproblemJSONDefault
+}
+
+// GetBody returns the raw response body bytes
+func (r GetThreadOverviewResponse) GetBody() []byte {
+	return r.Body
+}
+
+// Status returns HTTPResponse.Status
+func (r GetThreadOverviewResponse) Status() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Status
+	}
+	return http.StatusText(0)
+}
+
+// StatusCode returns HTTPResponse.StatusCode
+func (r GetThreadOverviewResponse) StatusCode() int {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.StatusCode
+	}
+	return 0
+}
+
+// ContentType is a convenience method to retrieve the Content-Type value from the HTTP response headers
+func (r GetThreadOverviewResponse) ContentType() string {
+	if r.HTTPResponse != nil {
+		return r.HTTPResponse.Header.Get("Content-Type")
+	}
+	return ""
+}
+
 type MarkThreadReadResponse struct {
 	Body         []byte
 	HTTPResponse *http.Response
@@ -33123,6 +33514,36 @@ func (c *ClientWithResponses) SetThreadNotifyWithResponse(ctx context.Context, t
 		return nil, err
 	}
 	return ParseSetThreadNotifyResponse(rsp)
+}
+
+// GetThreadOverviewWithResponse Where a thread stands now
+//
+// What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+// catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+//
+//   - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+//     State only: never a transcript or a session's notes (ADR-0007).
+//   - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+//     tasks that are not done or cancelled, each with who it waits on.
+//   - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+//     `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+//     `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+//   - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+//   - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+//     answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+//     records the modules keep (the last state of each item), not from a log of every transition.
+//
+// Only the last 200 replies are read for `references` and `participants`.
+//
+// Returns a wrapper object for the known response body format(s).
+//
+// Corresponds with GET /threads/{thread_id}/overview (the `GetThreadOverview` operationId).
+func (c *ClientWithResponses) GetThreadOverviewWithResponse(ctx context.Context, threadId ThreadId, params *GetThreadOverviewParams, reqEditors ...RequestEditorFn) (*GetThreadOverviewResponse, error) {
+	rsp, err := c.GetThreadOverview(ctx, threadId, params, reqEditors...)
+	if err != nil {
+		return nil, err
+	}
+	return ParseGetThreadOverviewResponse(rsp)
 }
 
 // MarkThreadReadWithBodyWithResponse Mark a thread read
@@ -37440,6 +37861,39 @@ func ParseSetThreadNotifyResponse(rsp *http.Response) (*SetThreadNotifyResponse,
 	switch {
 	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
 		var dest Notify
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.JSON200 = &dest
+
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && true:
+		var dest Problem
+		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
+			return nil, err
+		}
+		response.ApplicationproblemJSONDefault = &dest
+
+	}
+
+	return response, nil
+}
+
+// ParseGetThreadOverviewResponse parses an HTTP response from a GetThreadOverviewWithResponse call
+func ParseGetThreadOverviewResponse(rsp *http.Response) (*GetThreadOverviewResponse, error) {
+	bodyBytes, err := io.ReadAll(rsp.Body)
+	defer func() { _ = rsp.Body.Close() }()
+	if err != nil {
+		return nil, err
+	}
+
+	response := &GetThreadOverviewResponse{
+		Body:         bodyBytes,
+		HTTPResponse: rsp,
+	}
+
+	switch {
+	case strings.Contains(rsp.Header.Get("Content-Type"), "json") && rsp.StatusCode == 200:
+		var dest ThreadOverview
 		if err := runtime.JSONUnmarshal(bodyBytes, &dest); err != nil {
 			return nil, err
 		}

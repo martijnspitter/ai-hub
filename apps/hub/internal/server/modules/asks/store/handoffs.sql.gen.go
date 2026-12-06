@@ -106,6 +106,50 @@ func (q *Queries) HandoffOfBrief(ctx context.Context, arg HandoffOfBriefParams) 
 	return i, err
 }
 
+const handoffsOfThread = `-- name: HandoffsOfThread :many
+SELECT id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, mode, ask_id, brief_message_ids, pr_url, summary, created_at, updated_at, seq, card_message_id FROM handoffs WHERE thread_id = $1 ORDER BY seq DESC LIMIT 100
+`
+
+// The handoffs made in a thread (#364), newest first.
+func (q *Queries) HandoffsOfThread(ctx context.Context, threadID string) ([]Handoff, error) {
+	rows, err := q.db.Query(ctx, handoffsOfThread, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Handoff
+	for rows.Next() {
+		var i Handoff
+		if err := rows.Scan(
+			&i.ID,
+			&i.RequesterID,
+			&i.AgentID,
+			&i.OwnerID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.Repo,
+			&i.What,
+			&i.State,
+			&i.Mode,
+			&i.AskID,
+			&i.BriefMessageIds,
+			&i.PrUrl,
+			&i.Summary,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.Seq,
+			&i.CardMessageID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const insertHandoff = `-- name: InsertHandoff :exec
 INSERT INTO handoffs (id, requester_id, agent_id, owner_id, thread_id, space_id, repo, what, state, ask_id, card_message_id, created_at, updated_at, seq)
 VALUES ($1, $2, $3, $4, $5, $6,
