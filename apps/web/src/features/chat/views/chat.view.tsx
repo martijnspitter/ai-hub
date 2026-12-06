@@ -85,6 +85,8 @@ export function ChatView({
 					panel={viewModel.thread.panel}
 					open={viewModel.thread.panelOpen}
 					closeHref={viewModel.thread.panelPath}
+					narrow={viewModel.thread.narrow}
+					onDismiss={handlers.onDismissPanel}
 				/>
 			</div>
 		);
