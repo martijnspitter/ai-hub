@@ -2,6 +2,7 @@ package daemon_test
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,7 +43,11 @@ func limitRig(t *testing.T, limits int, only string, extraEnv ...string) (rig, d
 		"FAKE_HARNESS_LIMITS=" + strconv.Itoa(limits), "FAKE_HARNESS_LIMIT_FOR=" + only,
 		"FAKE_HARNESS_LIMIT_RESET=" + strconv.FormatInt(clk.Now().Add(2*time.Hour).Unix(), 10),
 	}, extraEnv...)
-	cfg := r.config(daemon.ClaudeCode, env...)
+	recipe := daemon.ClaudeCode
+	if slices.Contains(env, "FAKE_HARNESS_LIMIT_STYLE=pi") {
+		recipe = daemon.Pi
+	}
+	cfg := r.config(recipe, env...)
 	cfg.Home, cfg.WorktreeRoot, cfg.SwarmPoll = gitRepo(t), realTempDir(t), 50*time.Millisecond
 	cfg.Now, cfg.LimitPoll, cfg.LimitProbeGrace = clk.Now, 20*time.Millisecond, 100*time.Millisecond
 	cfg.MaxAttempts = 1 // a limit counted as a failed turn would give the item up at once
@@ -170,6 +175,45 @@ func TestARestartedDaemonKeepsWaitingForTheLimit(t *testing.T) {
 	}
 	clk.advance(3 * time.Hour)
 	eventually(t, "the waiting message got its turn after the reset", func() bool { return len(r.turnsIn(t, second.ThreadId)) == 1 })
+}
+
+// pi's `--mode json` exits 0 when a 429 cut the turn off: the limit is read from the events, not the exit code.
+func TestAPiTurnThatHitTheLimitAndExitedZeroWaits(t *testing.T) {
+	r, cfg, clk := limitRig(t, 1, "", "FAKE_HARNESS_LIMIT_STYLE=pi")
+	run(t, cfg)
+	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
+
+	eventually(t, "the session waits for the limit", func() bool {
+		open := sessions(t, r.anna, msg.ThreadId, client.ThreadSessionStateWaiting)
+		return len(open) == 1 && open[0].Note != nil && strings.Contains(*open[0].Note, "paused: usage limit until")
+	})
+	clk.advance(3 * time.Hour)
+	eventually(t, "the same session was resumed", func() bool {
+		turns := r.turnsIn(t, msg.ThreadId)
+		return len(turns) == 2 && turns[1].Session == turns[0].Session && strings.Contains(turns[1].Prompt, "cut off by a usage limit")
+	})
+}
+
+// A turn that failed for another reason, after tool output that mentions a limit, is an ordinary failure: no pause,
+// no owner ask, no retry loop outside MaxAttempts.
+func TestAFailedTurnWhoseToolOutputMentionsALimitIsNoLimit(t *testing.T) {
+	r, cfg, _ := limitRig(t, 0, "", "FAKE_HARNESS_LIMIT_STYLE=pi", "FAKE_HARNESS_NOISY_FAILURE=1")
+	run(t, cfg)
+	msg := dm(t, r.anna, "anna/agent", "Port the billing tests")
+
+	eventually(t, "the turn ran", func() bool { return len(r.turnsIn(t, msg.ThreadId)) >= 1 })
+	time.Sleep(600 * time.Millisecond)
+	if n := len(r.turnsIn(t, msg.ThreadId)); n != 1 {
+		t.Fatalf("turns: %d, an ordinary failure with MaxAttempts 1 runs once", n)
+	}
+	for _, s := range sessions(t, r.anna, msg.ThreadId, client.ThreadSessionStateWaiting) {
+		if s.Note != nil && strings.Contains(*s.Note, "paused") {
+			t.Fatalf("the failed turn paused the session: %q", *s.Note)
+		}
+	}
+	if asks := ownerAsks(t, r); len(asks) != 0 {
+		t.Fatalf("the owner was told about a limit: %+v", asks)
+	}
 }
 
 func slicesEqual(got []string, want ...string) bool {

@@ -118,16 +118,34 @@ func run() error {
 		}
 	}
 	subAgent := strings.HasPrefix(turn.SessionLabel, "sub-agent")
-	if limited(&turn) {
-		// $FAKE_HARNESS_LIMITS runs hit the usage limit, as Claude Code words it: "limit reached|<epoch>" with the reset in
-		// $FAKE_HARNESS_LIMIT_RESET (epoch seconds), and fail. $FAKE_HARNESS_LIMIT_FOR limits only the runs whose
-		// session label starts with it.
-		fmt.Printf("Claude AI usage limit reached|%s\n", os.Getenv("FAKE_HARNESS_LIMIT_RESET"))
+	if os.Getenv("FAKE_HARNESS_NOISY_FAILURE") != "" {
+		// A turn that failed for another reason after reading code or logs that mention a limit, in pi's json events:
+		// an ordinary failure, never a limit.
+		fmt.Println(`{"type":"message_end","message":{"role":"toolResult","content":[{"type":"text","text":"if status == 429 { rate limit exceeded; overloaded; usage limit reached }"}]}}`)
+		fmt.Println(`{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"Error: Cannot find module './extension.js'"}}`)
 		turn.End = time.Now()
 		if err := record(turn); err != nil {
 			return err
 		}
 		os.Exit(1)
+	}
+	if limited(&turn) {
+		// $FAKE_HARNESS_LIMITS runs hit the usage limit, as Claude Code words it: "limit reached|<epoch>" with the reset in
+		// $FAKE_HARNESS_LIMIT_RESET (epoch seconds), and fail. $FAKE_HARNESS_LIMIT_FOR limits only the runs whose
+		// session label starts with it.
+		// $FAKE_HARNESS_LIMIT_STYLE=pi words it as pi's `--mode json` does, and exits 0 as pi does.
+		code := 1
+		if os.Getenv("FAKE_HARNESS_LIMIT_STYLE") == "pi" {
+			fmt.Printf(`{"type":"message_end","message":{"role":"assistant","content":[],"stopReason":"error","errorMessage":"Claude AI usage limit reached|%s"}}`+"\n", os.Getenv("FAKE_HARNESS_LIMIT_RESET"))
+			code = 0
+		} else {
+			fmt.Printf("Claude AI usage limit reached|%s\n", os.Getenv("FAKE_HARNESS_LIMIT_RESET"))
+		}
+		turn.End = time.Now()
+		if err := record(turn); err != nil {
+			return err
+		}
+		os.Exit(code)
 	}
 	crash := false
 	if n, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_WAKE_FAILS")); n > 0 && strings.Contains(turn.Prompt, "A sub-agent of your swarm ended") {

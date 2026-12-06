@@ -213,7 +213,9 @@ minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica
 ## Usage limits (#340)
 A model account's usage limit (often a rolling 5-hour window) isn't a failed turn: the daemon waits for it and carries on
 by itself.
-- **Recognising one:** a failed turn's last 16 KB of output is matched against the recipe's `Limit` (`LimitRecipe`:
+- **Recognising one:** the harness's own error text is matched against the recipe's `Limit` (`LimitRecipe`: `ErrorText` reads it from the
+  output, whatever the exit code: pi's final assistant message with `stopReason: "error"` (pi `--mode json` exits 0), Claude
+  Code's `result` event with `is_error: true`, else stderr; never the tool output around it;
   `Patterns` say it is a limit, `Resets` pull out the reset time: an epoch, an RFC 3339 time, Retry-After seconds or a
   clock time like `3pm (Europe/Amsterdam)`). The patterns are data in the recipe (ADR-0029). A turn the owner or the
   daemon stopped is never read as a limit. Golden outputs: `testdata/limit` (documented formats, **not** real captures:

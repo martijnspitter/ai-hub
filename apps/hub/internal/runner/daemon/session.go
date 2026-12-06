@@ -495,24 +495,31 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
 	cmd.WaitDelay = 10 * time.Second
 	var out tail
-	var recent limitTail
+	recentOut, recentErr := limitTail{size: 1 << 20}, limitTail{size: 16 << 10}
 	var stdout capped
 	var scan usageScanner
-	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recent, &stdout, &scan), io.MultiWriter(&out, &recent)
+	cmd.Stdout, cmd.Stderr = io.MultiWriter(&out, &recentOut, &stdout, &scan), io.MultiWriter(&out, &recentErr)
 	runErr := cmd.Run()
 	if t.usage != nil {
 		// A turn that failed or was stopped used tokens too: report what the harness said before it ended.
 		*t.usage = scan.usage(harnessUsage(stdout.buf.Bytes()))
 	}
-	if runErr != nil {
-		err := fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
-		if ctx.Err() == nil {
-			// A turn the owner or the daemon's own stop cut short isn't a limited turn, whatever its last words were.
-			if lim, ok := r.Limit.Classify(recent.String(), d.now()); ok {
+	if ctx.Err() == nil && r.Limit.ErrorText != nil {
+		// The harness's own error text decides, never the tool output around it, and whatever the exit code: pi in
+		// json mode exits 0 after a turn a 429 cut off. A turn the owner or the daemon's own stop cut short isn't a
+		// limited turn, whatever its last words were.
+		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes()); text != "" {
+			if lim, ok := r.Limit.Classify(text, d.now()); ok {
+				err := fmt.Errorf("%s: %s; output ends with: %s", r.Bin, text, out.String())
+				if runErr != nil {
+					err = fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
+				}
 				return nil, &limitError{Limit: lim, err: err}
 			}
 		}
-		return nil, err
+	}
+	if runErr != nil {
+		return nil, fmt.Errorf("%s: %w; output ends with: %s", r.Bin, runErr, out.String())
 	}
 	if t.mode == client.WakeModeWork {
 		denied = permissionDenials(stdout.buf.Bytes())
