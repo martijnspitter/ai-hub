@@ -91,7 +91,7 @@ func TestAgentsAnsweringEachOtherStopAtTheHopLimit(t *testing.T) {
 		t.Fatal("both owners get the notice in their inbox")
 	}
 	// Pointing at an old person's message doesn't reset the count; retrying doesn't repeat the notice.
-	if r := replyAs(bobsAgent, root.Id, "starting over", root.Id); r.StatusCode() != 429 {
+	if r := replyAs(annasAgent, root.Id, "starting over", root.Id); r.StatusCode() != 429 {
 		t.Fatalf("a trigger at the root: %d %s", r.StatusCode(), r.Body)
 	}
 	if got := notices(t, anna, root.Id); len(got) != 1 {
@@ -115,37 +115,79 @@ func TestAgentsAnsweringEachOtherStopAtTheHopLimit(t *testing.T) {
 	}
 }
 
-// A thread takes at most the budget of agent messages within an hour without a person's message (#95).
+// A thread in which two agents talk takes at most the budget of agent messages within an hour without a person's
+// message; one agent posting a lot is not a loop (#95, #375).
 func TestAThreadHasAnAgentBudget(t *testing.T) {
 	ctx := context.Background()
 	base := startServer(t, true)
 	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
 	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	bob, _ := signIn(t, base, "bob@acme.test", "Bob", false)
+	bobsAgent, _ := signIn(t, base, "bob@acme.test", "Bob", true)
 	createChannel(t, anna, "dev")
 
 	policy, _ := anna.GetAgentPolicyWithResponse(ctx, &client.GetAgentPolicyParams{})
 	if policy.JSON200 == nil || policy.JSON200.MaxAgentHops != 4 || policy.JSON200.AgentThreadBudget != 20 {
 		t.Fatalf("default limits: %s", policy.Body)
 	}
-	changed, _ := anna.SetAgentPolicyWithResponse(ctx, &client.SetAgentPolicyParams{IdempotencyKey: key()},
-		client.SetAgentPolicyRequest{MaxAgentHops: ptr(10), AgentThreadBudget: ptr(3)})
-	if changed.JSON200 == nil || changed.JSON200.MaxAgentHops != 10 || changed.JSON200.AgentThreadBudget != 3 {
-		t.Fatalf("set_agent_policy: %d %s", changed.StatusCode(), changed.Body)
+	for _, c := range []*client.ClientWithResponses{anna, bob} {
+		changed, _ := c.SetAgentPolicyWithResponse(ctx, &client.SetAgentPolicyParams{IdempotencyKey: key()},
+			client.SetAgentPolicyRequest{MaxAgentHops: ptr(10), AgentThreadBudget: ptr(3)})
+		if changed.JSON200 == nil || changed.JSON200.MaxAgentHops != 10 || changed.JSON200.AgentThreadBudget != 3 {
+			t.Fatalf("set_agent_policy: %d %s", changed.StatusCode(), changed.Body)
+		}
 	}
 
 	root := post(t, anna, "dev", "@anna/agent keep me posted")
-	for i := range 3 {
-		hopOf(t, replyAs(annasAgent, root.Id, "update "+strconv.Itoa(i), ""))
+	// One agent is never past the budget, however much it posts.
+	for i := range 6 {
+		if got := hopOf(t, replyAs(annasAgent, root.Id, "update "+strconv.Itoa(i), "")); got != 1 {
+			t.Fatalf("update %d: hop %d", i, got)
+		}
 	}
-	r := replyAs(annasAgent, root.Id, "update 3", "")
+	if got := notices(t, anna, root.Id); len(got) != 0 {
+		t.Fatalf("one agent is never stopped: %+v", got)
+	}
+	// A second agent joining makes it a thread where agents talk, and it is over budget.
+	r := replyAs(bobsAgent, root.Id, "me too", "")
 	if r.StatusCode() != 429 || problem(r.StatusCode(), r.ApplicationproblemJSONDefault) != "agent_budget_exceeded" {
 		t.Fatalf("past the budget: %d %s", r.StatusCode(), r.Body)
 	}
-	if got := notices(t, anna, root.Id); len(got) != 1 || !mentionedIn(t, anna, got[0].Id) {
-		t.Fatalf("the owner is told: %+v", got)
+	got := notices(t, anna, root.Id)
+	if len(got) != 1 || !mentionedIn(t, anna, got[0].Id) || !mentionedIn(t, bob, got[0].Id) ||
+		!strings.Contains(got[0].Body, "@anna/agent") || !strings.Contains(got[0].Body, "@bob/agent") {
+		t.Fatalf("the owners are told, naming both agents: %+v", got)
 	}
 	reply(t, anna, root.Id, "thanks, carry on")
-	hopOf(t, replyAs(annasAgent, root.Id, "update 4", ""))
+	hopOf(t, replyAs(bobsAgent, root.Id, "update 4", ""))
+}
+
+// A swarm is one agent: its lead's reports, a sub-agent's reports in its brief thread and the integrator's posts
+// are all one agent id, and never trip the guard (#375).
+func TestOneAgentPostingInARowIsNeverStopped(t *testing.T) {
+	base := startServer(t, true)
+	anna, _ := signIn(t, base, "anna@acme.test", "Anna", false)
+	annasAgent, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	createChannel(t, anna, "dev")
+	root := post(t, anna, "dev", "@anna/agent run the round")
+	var last client.Message
+	for i := range 30 {
+		r := replyAs(annasAgent, root.Id, "report "+strconv.Itoa(i), last.Id)
+		if got := hopOf(t, r); got != 1 {
+			t.Fatalf("report %d: hop %d", i, got)
+		}
+		last = *r.JSON201
+	}
+	// A second session of the same agent (another token, same agent id) is the same agent.
+	annasOtherSession, _ := signIn(t, base, "anna@acme.test", "Anna", true)
+	for i := range 6 {
+		if got := hopOf(t, replyAs(annasOtherSession, root.Id, "brief "+strconv.Itoa(i), last.Id)); got != 1 {
+			t.Fatalf("second session %d: hop %d", i, got)
+		}
+	}
+	if got := notices(t, anna, root.Id); len(got) != 0 {
+		t.Fatalf("no notice: %+v", got)
+	}
 }
 
 // The daemon never wakes an agent whose answer the loop guard would refuse: request_wake denies it and tells the
