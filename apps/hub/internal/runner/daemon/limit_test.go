@@ -34,7 +34,7 @@ func TestClassifyingAFailedTurnsOutput(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			text := tc.recipe.Limit.ErrorText(out, nil) // the harness's own error text, whatever the exit code
+			text := tc.recipe.Limit.ErrorText(out, nil, true) // the harness's own error text, whatever the exit code
 			if text == "" {
 				t.Fatal("no error text in the golden")
 			}
@@ -87,7 +87,7 @@ func TestToolOutputThatMentionsALimitIsNotALimit(t *testing.T) {
 		"pi, stderr is no tool": {daemon.Pi, piStdout, noise},
 	} {
 		t.Run(name, func(t *testing.T) {
-			text := tc.recipe.Limit.ErrorText([]byte(tc.stdout), []byte(tc.stderr))
+			text := tc.recipe.Limit.ErrorText([]byte(tc.stdout), []byte(tc.stderr), true)
 			if _, ok := tc.recipe.Limit.Classify(text, now); ok {
 				t.Fatalf("classified a limit from %q", text)
 			}
@@ -107,7 +107,7 @@ func TestPiErrorTextIsTheLastAssistantMessagesError(t *testing.T) {
 		"cut-off first line": {`ning":"x"}}` + "\n" + errMsg, "429 rate limit"},
 		"agent_end":          {`{"type":"agent_end","messages":[{"role":"user"},{"role":"assistant","stopReason":"error","errorMessage":"overloaded"}]}` + "\n", "overloaded"},
 	} {
-		if got := daemon.Pi.Limit.ErrorText([]byte(tc.out), nil); got != tc.want {
+		if got := daemon.Pi.Limit.ErrorText([]byte(tc.out), nil, false); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
 		}
 	}
@@ -115,10 +115,26 @@ func TestPiErrorTextIsTheLastAssistantMessagesError(t *testing.T) {
 
 // Claude Code: a result that isn't an error is no error text, even when stderr says something.
 func TestClaudeCodeErrorTextNeedsAnErrorResult(t *testing.T) {
-	if got := daemon.ClaudeCode.Limit.ErrorText([]byte(`{"type":"result","is_error":false,"result":"429"}`), []byte("429")); got != "" {
+	if got := daemon.ClaudeCode.Limit.ErrorText([]byte(`{"type":"result","is_error":false,"result":"429"}`), []byte("429"), true); got != "" {
 		t.Fatalf("%q", got)
 	}
-	if got := daemon.ClaudeCode.Limit.ErrorText([]byte(`{"type":"assistant"}`), []byte("429 too many requests")); got != "429 too many requests" {
+	if got := daemon.ClaudeCode.Limit.ErrorText([]byte(`{"type":"assistant"}`), []byte("429 too many requests"), true); got != "429 too many requests" {
 		t.Fatalf("no result event: stderr is the text, got %q", got)
+	}
+}
+
+// Claude Code's plain-text talk mode: stdout is the final answer. An answer that succeeded and mentions a limit is no
+// limit; the same text from a failed turn is.
+func TestClaudeCodePlainTextCountsOnlyWhenTheTurnFailed(t *testing.T) {
+	answer := []byte("The usage limit feature pauses on a 429 and a limit reached message.")
+	if got := daemon.ClaudeCode.Limit.ErrorText(answer, []byte("limit reached"), false); got != "" {
+		t.Fatalf("a succeeded turn's plain answer is no error text, got %q", got)
+	}
+	got := daemon.ClaudeCode.Limit.ErrorText(answer, nil, true)
+	if _, ok := daemon.ClaudeCode.Limit.Classify(got, time.Now()); !ok {
+		t.Fatalf("a failed turn's plain text should classify, got %q", got)
+	}
+	if got := daemon.ClaudeCode.Limit.ErrorText([]byte(`{"type":"result","is_error":true,"result":"429 rate limit"}`), nil, false); got == "" {
+		t.Fatal("a structured error counts whatever the exit code")
 	}
 }

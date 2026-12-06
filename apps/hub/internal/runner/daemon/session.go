@@ -508,7 +508,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		// The harness's own error text decides, never the tool output around it, and whatever the exit code: pi in
 		// json mode exits 0 after a turn a 429 cut off. A turn the owner or the daemon's own stop cut short isn't a
 		// limited turn, whatever its last words were.
-		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes()); text != "" {
+		if text := r.Limit.ErrorText(recentOut.Bytes(), recentErr.Bytes(), runErr != nil); text != "" {
 			if lim, ok := r.Limit.Classify(text, d.now()); ok {
 				err := fmt.Errorf("%s: %s; output ends with: %s", r.Bin, text, out.String())
 				if runErr != nil {

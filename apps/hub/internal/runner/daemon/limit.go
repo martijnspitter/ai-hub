@@ -24,8 +24,10 @@ type LimitRecipe struct {
 	// ErrorText reads, from a finished turn's stdout and stderr, what the harness itself says went wrong: the text
 	// Patterns and Resets are matched against. Never the whole output, which holds tool outputs (code, logs) that may
 	// mention "429" or "rate limit" without the turn having hit one. Empty when the harness reports no error. Whatever
-	// the exit code: pi's `--mode json` exits 0 after a turn that ended in an error.
-	ErrorText func(stdout, stderr []byte) string
+	// the exit code: pi's `--mode json` exits 0 after a turn that ended in an error. Unstructured text (plain stdout or
+	// stderr, no error event) counts only when the turn failed (failed: non-zero exit): a talk turn that succeeded
+	// answers in plain text, and an answer that mentions "usage limit" is no limit.
+	ErrorText func(stdout, stderr []byte, failed bool) string
 }
 
 // A harness's own words for a failed turn, per output format. Both walk the JSON events of stdout.
@@ -53,7 +55,7 @@ func jsonEvents(out []byte) []map[string]any {
 
 // piErrorText is the errorMessage of pi's last assistant message when that message stopped with stopReason "error"
 // (a 429 that cut the turn off, say), from the `message_end` events (or `agent_end`'s messages) of `--mode json`.
-func piErrorText(stdout, _ []byte) string {
+func piErrorText(stdout, _ []byte, _ bool) string {
 	text := ""
 	assistant := func(m any) {
 		msg, _ := m.(map[string]any)
@@ -86,9 +88,12 @@ func piErrorText(stdout, _ []byte) string {
 // claudeErrorText is the `result` of Claude Code's last result event when it has is_error true (`--output-format json`
 // or stream-json). Without a result event it is stderr, and with plain text output (talk mode) stdout too: that is
 // only the harness's final answer, no tool output.
-func claudeErrorText(stdout, stderr []byte) string {
+func claudeErrorText(stdout, stderr []byte, failed bool) string {
 	events := jsonEvents(stdout)
 	if len(events) == 0 {
+		if !failed {
+			return ""
+		}
 		return strings.TrimSpace(string(lastBytes(stdout, 4<<10)) + "\n" + string(lastBytes(stderr, 4<<10)))
 	}
 	for i := len(events) - 1; i >= 0; i-- {
@@ -103,6 +108,9 @@ func claudeErrorText(stdout, stderr []byte) string {
 			text = "error"
 		}
 		return text
+	}
+	if !failed {
+		return ""
 	}
 	return strings.TrimSpace(string(lastBytes(stderr, 4<<10)))
 }
