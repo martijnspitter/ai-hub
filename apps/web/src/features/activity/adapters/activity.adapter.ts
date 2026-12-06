@@ -22,6 +22,8 @@ function toActivity(a: ApiAgentActivity): AgentActivity {
 		runnerOffline: a.runner_offline,
 		askId: a.ask_id ?? null,
 		since: a.since,
+		queuedCount: a.queued_count ?? 0,
+		queuedMessageIds: a.queued_message_ids ?? [],
 	};
 }
 

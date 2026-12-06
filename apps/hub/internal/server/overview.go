@@ -37,7 +37,7 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 			}
 			out := make([]overviewapp.Agent, len(list))
 			for i, it := range list {
-				out[i] = overviewapp.Agent{Agent: it.Agent, State: it.State, RunnerOffline: it.RunnerOffline, AskID: it.AskID, Since: it.Since}
+				out[i] = overviewapp.Agent{Agent: it.Agent, State: it.State, RunnerOffline: it.RunnerOffline, AskID: it.AskID, Since: it.Since, QueuedIDs: it.QueuedIDs}
 			}
 			return out, nil
 		},

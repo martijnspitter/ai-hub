@@ -53,6 +53,7 @@ type Agent struct {
 	RunnerOffline bool
 	AskID         string
 	Since         time.Time
+	QueuedIDs     []string // messages waiting for the agent's next turn (#367), oldest first
 }
 
 // Ask is an ask asked in the thread.

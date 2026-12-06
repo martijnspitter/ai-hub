@@ -19,6 +19,8 @@ const snapshot: ThreadActivitySnapshot = {
 			runnerOffline: false,
 			askId: null,
 			since: "2026-12-01T10:00:00Z",
+			queuedCount: 0,
+			queuedMessageIds: [],
 		},
 	],
 };

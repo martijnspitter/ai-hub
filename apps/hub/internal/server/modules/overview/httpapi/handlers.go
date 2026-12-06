@@ -40,6 +40,9 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 	}
 	for i, ag := range o.Agents {
 		out.Agents[i] = api.AgentActivity{Agent: toActor(ag.Agent), State: api.AgentActivityState(ag.State), RunnerOffline: ag.RunnerOffline, Since: ag.Since}
+		ids := append([]string{}, ag.QueuedIDs...)
+		count := len(ids)
+		out.Agents[i].QueuedCount, out.Agents[i].QueuedMessageIds = &count, &ids
 		if ag.AskID != "" {
 			id := ag.AskID
 			out.Agents[i].AskId = &id

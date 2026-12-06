@@ -64,9 +64,14 @@ func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, mess
 			if err != nil || len(events) == 0 {
 				return eventstore.Decision[string]{Result: locked.ID}, err
 			}
-			return eventstore.Decision[string]{
-				Events: toEvents(scopeOf(sp), events), Redactions: append(contentRedactions(locked), copies...), Result: locked.ID,
-			}, nil
+			redactions := append(contentRedactions(locked), copies...)
+			// The messages that answer a deleted question are someone else's words and stay (ADR-0027); only their copy
+			// of the question goes (#341). The read model clears it when message.deleted is projected.
+			redactions = append(redactions, eventstore.Redaction{
+				Type: domain.TypeMessagePosted, Subject: "thread:" + locked.ThreadID,
+				Match: map[string]any{"answers": map[string]any{"question_message_id": messageID}}, Fields: []string{"answers_question"},
+			})
+			return eventstore.Decision[string]{Events: toEvents(scopeOf(sp), events), Redactions: redactions, Result: locked.ID}, nil
 		})
 	if err != nil {
 		return MessageView{}, err
@@ -114,7 +119,7 @@ func contentRedactions(m store.Message) []eventstore.Redaction {
 	out := make([]eventstore.Redaction, 0, len(domain.ContentFields))
 	for typ, fields := range domain.ContentFields {
 		out = append(out, eventstore.Redaction{
-			Type: typ, Subject: "thread:" + m.ThreadID, Match: map[string]string{"message_id": m.ID}, Fields: fields,
+			Type: typ, Subject: "thread:" + m.ThreadID, Match: map[string]any{"message_id": m.ID}, Fields: fields,
 		})
 	}
 	return out

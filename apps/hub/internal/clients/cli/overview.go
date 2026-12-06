@@ -28,6 +28,9 @@ func renderOverview(w io.Writer, o client.ThreadOverview, now time.Time, limit i
 			if a.AskId != nil {
 				extra += " (" + *a.AskId + ")"
 			}
+			if a.QueuedCount != nil && *a.QueuedCount > 0 {
+				extra += fmt.Sprintf(" (%d queued)", *a.QueuedCount)
+			}
 			p.f("  @%s %s for %s%s\n", a.Agent.Handle, strings.ReplaceAll(string(a.State), "_", " "), age(now.Sub(a.Since)), extra)
 		}
 	}

@@ -11,6 +11,7 @@ export function ActivityLineView({
 	onTryAgain: (handle: string) => void;
 }) {
 	const failed = line.kind === "failed";
+	const stalled = line.kind === "stalled";
 	return (
 		<li
 			data-state={line.kind}
@@ -18,7 +19,7 @@ export function ActivityLineView({
 		>
 			<span
 				aria-hidden="true"
-				className={`size-2 shrink-0 rounded-full ${failed ? "bg-danger" : "animate-pulse bg-accent"}`}
+				className={`size-2 shrink-0 rounded-full ${failed ? "bg-danger" : stalled ? "bg-warning" : "animate-pulse bg-accent"}`}
 			/>
 			{line.kind === "working" ? (
 				<WorkingIndicator
@@ -32,6 +33,7 @@ export function ActivityLineView({
 			) : (
 				<span>{line.text}</span>
 			)}
+			{line.queued && <span data-testid="activity-queued">{line.queued}</span>}
 			{line.note && <span className="text-ink-muted">{line.note}</span>}
 			{failed && (
 				<Button variant="ghost" onClick={() => onTryAgain(line.handle)}>

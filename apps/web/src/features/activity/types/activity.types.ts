@@ -20,6 +20,10 @@ export interface AgentActivity {
 	readonly askId: string | null;
 	/** When the state began (RFC 3339). */
 	readonly since: string;
+	/** Messages that arrived during the agent's turn and wait for its next one (#367); 0 when none. */
+	readonly queuedCount: number;
+	/** Those messages' ids, oldest first: "mine" is told from someone else's by them. */
+	readonly queuedMessageIds: string[];
 }
 
 /** What the hub knows now about a thread, as `get_thread_activity` says. */
@@ -35,10 +39,12 @@ export interface ThreadActivitySnapshot {
  */
 export interface IndicatorLineViewModel {
 	readonly id: string;
-	readonly kind: "plain" | "working" | "failed";
+	readonly kind: "plain" | "working" | "failed" | "stalled";
 	readonly text: string;
 	/** Smaller, after the sentence: "Its runner is offline". */
 	readonly note: string | null;
+	/** After a working line: "· your message is next", "· 3 messages waiting" (#384); null when nothing is queued. */
+	readonly queued: string | null;
 	readonly before: string;
 	readonly after: string;
 	/** Already translated and shuffled for this turn. */
@@ -49,6 +55,14 @@ export interface IndicatorLineViewModel {
 	/** The agent's handle, for "Try again". */
 	readonly handle: string;
 	readonly tryAgainLabel: string;
+}
+
+/** What the mapping needs besides the activity: who is asking, and what time it is (the clock is the caller's). */
+export interface ActivityIndicatorContext {
+	/** Ids of the messages I posted in the thread. */
+	readonly myMessageIds: ReadonlySet<string>;
+	/** Milliseconds since the epoch. */
+	readonly now: number;
 }
 
 export interface ActivityIndicatorViewModel {

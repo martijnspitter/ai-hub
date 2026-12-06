@@ -2,7 +2,7 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import { withIdempotencyKey } from "@/core/commands/command";
 import type { IInboxAdapter } from "../../adapters/inbox.adapter";
-import { inboxItemCompleting } from "../../store/inbox.slice";
+import { askAnswering } from "../../store/pending-answers.slice";
 import { AnswerAskCommand, createAnswerAskHandler } from "../answer-ask.command";
 
 describe("AnswerAskCommand handler", () => {
@@ -13,7 +13,7 @@ describe("AnswerAskCommand handler", () => {
 		});
 	});
 
-	it("hides the ask's item at once (one dispatch) and answers with the command's key", async () => {
+	it("marks the answer as sending, which hides the ask's item at once (one dispatch), and answers with the command's key", async () => {
 		const dispatched: UnknownAction[] = [];
 		const calls: string[][] = [];
 		const adapter: IInboxAdapter = {
@@ -33,11 +33,11 @@ describe("AnswerAskCommand handler", () => {
 			{ dispatch: (action) => dispatched.push(action) },
 		);
 
-		expect(dispatched).toEqual([inboxItemCompleting("inb_1")]);
+		expect(dispatched).toEqual([askAnswering({ itemId: "inb_1", askId: "ask_1" })]);
 		expect(calls).toEqual([["ask_1", "deny", "k1"]]);
 	});
 
-	it("answers from an approval card without predicting anything (no dispatch)", async () => {
+	it("answers from an approval card: sending, with no item to hide (one dispatch)", async () => {
 		const dispatched: UnknownAction[] = [];
 		const calls: string[][] = [];
 		const adapter: IInboxAdapter = {
@@ -57,7 +57,7 @@ describe("AnswerAskCommand handler", () => {
 			{ dispatch: (action) => dispatched.push(action) },
 		);
 
-		expect(dispatched).toEqual([]);
+		expect(dispatched).toEqual([askAnswering({ itemId: null, askId: "ask_1" })]);
 		expect(calls).toEqual([["ask_1", "approve", "k2"]]);
 	});
 });

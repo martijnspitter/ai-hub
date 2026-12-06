@@ -62,6 +62,17 @@ type Config struct {
 	LeadWakeBackoff       time.Duration // the pause before a failed lead wake is tried again, doubled each time (default 5s)
 	MaxAttempts           int           // failed turns for an item before the daemon gives up on it (default 3)
 	Logger                *slog.Logger
+
+	// Usage limits (#340). LimitWindow is how long a usage window lasts (default 5h): a wait without a reset time is
+	// capped at the end of the window of the first limited turn, and a reset further away asks the owner. LimitBackoff
+	// is the first wait without a reset time (default 15m, doubled each time). LimitProbeGrace is how long the probe
+	// turn that goes first after a limit runs without hitting it again before the others follow (default 1m).
+	// LimitPoll is how often waiting turns look at the gate (default 30s). Now is the clock (default time.Now), for tests.
+	LimitWindow     time.Duration
+	LimitBackoff    time.Duration
+	LimitProbeGrace time.Duration
+	LimitPoll       time.Duration
+	Now             func() time.Time
 	// SessionTokenDir is where a runner's per-session token files live (ADR-0034); default a private temporary directory.
 	SessionTokenDir string
 	TokenRenew      time.Duration // how often a running turn's session token is minted again (default 40m)
@@ -119,6 +130,18 @@ func (c Config) withDefaults() Config {
 	if c.MaxAttempts <= 0 {
 		c.MaxAttempts = 3
 	}
+	if c.LimitWindow <= 0 {
+		c.LimitWindow = DefaultLimitWindow
+	}
+	if c.LimitBackoff <= 0 {
+		c.LimitBackoff = limitBackoff
+	}
+	if c.LimitProbeGrace <= 0 {
+		c.LimitProbeGrace = time.Minute
+	}
+	if c.LimitPoll <= 0 {
+		c.LimitPoll = 30 * time.Second
+	}
 	if c.TokenRenew <= 0 {
 		c.TokenRenew = DefaultTokenRenew
 	}
@@ -142,21 +165,28 @@ type Daemon struct {
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
-	mu         sync.Mutex
-	tracked    map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
-	modes      map[string]client.WakeMode    // the mode each admitted item wakes the agent in
-	handoffs   map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
-	threads    map[string]*threadQueue       // threads with items waiting for, or in, a turn
-	attempts   map[string]int                // failed turns per item
-	leadEnded  map[string]pendingWake        // sub-agents that ended and their lead hasn't been told of, by swarm key hash (#219)
-	leadFails  map[string]int                // failed lead wakes in a row, by swarm key hash (#195)
-	wakeTold   map[string]pendingWake        // what the lead wake turn running in a thread is about to be told
-	leadWakes  map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
-	turns      int                           // turns running now: the runner is working while there are any
-	swarmKeys  map[string]swarmKeyEntry      // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
-	liveSwarms map[string]bool               // key hashes of the swarms at work, as last seen
-	subAgents  map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
-	wg         sync.WaitGroup
+	mu               sync.Mutex
+	tracked          map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
+	modes            map[string]client.WakeMode    // the mode each admitted item wakes the agent in
+	handoffs         map[string]bool               // items that are the brief of a handoff: their work mode is for someone else (#173)
+	queuedDuringTurn map[string]bool               // inbox items that arrived while a turn of their thread ran (#367), until their turn starts
+	threads          map[string]*threadQueue       // threads with items waiting for, or in, a turn
+	attempts         map[string]int                // failed turns per item
+	leadEnded        map[string]pendingWake        // sub-agents that ended and their lead hasn't been told of, by swarm key hash (#219)
+	leadFails        map[string]int                // failed lead wakes in a row, by swarm key hash (#195)
+	wakeTold         map[string]pendingWake        // what the lead wake turn running in a thread is about to be told
+	leadWakes        map[string]bool               // swarms (key hash) with a lead wake waiting in a thread queue (#195)
+	turns            int                           // turns running now: the runner is working while there are any
+	swarmKeys        map[string]swarmKeyEntry      // SHA-256 (hex) of the swarm keys issued to owner work-mode turns, when their turns ran, and the raw key while the swarm works (#175, #195)
+	liveSwarms       map[string]bool               // key hashes of the swarms at work, as last seen
+	subAgents        map[string]context.CancelFunc // sub-agents running here (#175), by swarm id and number, with what stops them
+	wg               sync.WaitGroup
+
+	gateMu      sync.Mutex
+	gates       map[string]*gate  // usage-limit gates by harness and model, while one is closed or lets its waiting turns through (#340)
+	gateChanged chan struct{}     // closed (and replaced) whenever a gate changes, to wake the turns waiting at one
+	paused      map[string]string // session id → why it waits (guarded by mu): its hold is renewed as waiting with this note
+	root        context.Context   // Run's context, for what outlives a turn (guarded by mu)
 
 	tokenDirOnce sync.Once // the directory of the sessions' token files, made at the first one
 	tokenDir     string
@@ -171,6 +201,7 @@ type Daemon struct {
 type threadQueue struct {
 	items   []client.InboxItem
 	running bool
+	turning bool // a turn of the thread runs now: items that arrive meanwhile are read first by the next one (#367)
 }
 
 // New creates a daemon.
@@ -178,10 +209,21 @@ func New(cfg Config) *Daemon {
 	cfg = cfg.withDefaults()
 	d := &Daemon{
 		cfg: cfg, subSlots: make(chan struct{}, cfg.MaxSubAgents), log: cfg.Logger.With("harness", cfg.Recipe.Harness), slots: make(chan struct{}, cfg.MaxParallel),
-		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
+		subAgents: map[string]context.CancelFunc{}, swarmKeys: map[string]swarmKeyEntry{}, liveSwarms: map[string]bool{}, tracked: map[string]bool{}, modes: map[string]client.WakeMode{}, handoffs: map[string]bool{}, threads: map[string]*threadQueue{}, queuedDuringTurn: map[string]bool{}, attempts: map[string]int{}, leadWakes: map[string]bool{}, leadEnded: map[string]pendingWake{}, leadFails: map[string]int{}, wakeTold: map[string]pendingWake{}, turnsChanged: make(chan struct{}, 1),
+		gates: map[string]*gate{}, gateChanged: make(chan struct{}), paused: map[string]string{},
 	}
 	d.loadSwarmKeys()
 	return d
+}
+
+// baseCtx is Run's context, for work that outlives a turn: Background before Run.
+func (d *Daemon) baseCtx() context.Context {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.root == nil {
+		return context.Background()
+	}
+	return d.root
 }
 
 // Holder is this process's name on the hub's session holds.
@@ -213,6 +255,10 @@ func (d *Daemon) Run(ctx context.Context) error {
 		d.removeTokenDir()
 		d.log.Info("hub daemon stopped")
 	}()
+	d.mu.Lock()
+	d.root = ctx
+	d.mu.Unlock()
+	d.restoreLimits(ctx)
 	d.endIdleSessions(ctx)
 	d.cleanWorktrees(ctx)
 	d.wg.Add(1)
@@ -443,6 +489,9 @@ func (d *Daemon) enqueue(ctx context.Context, it client.InboxItem) {
 		d.threads[it.ThreadId] = q
 	}
 	q.items = append(q.items, it)
+	if q.turning {
+		d.queuedDuringTurn[it.Id] = true
+	}
 	if q.running {
 		return
 	}
@@ -457,6 +506,11 @@ func (d *Daemon) enqueue(ctx context.Context, it client.InboxItem) {
 // work runs the thread's turns, one at a time, while it has items: each turn takes every item queued so far.
 func (d *Daemon) work(ctx context.Context, threadID string) {
 	for {
+		// Answers come in a burst, as the owner answers one card after another (#341): a short wait lets them share
+		// the turn that names them all, instead of waking the agent once per answer.
+		if d.firstIsAnswer(threadID) {
+			sleep(ctx, answerGrace)
+		}
 		select {
 		case d.slots <- struct{}{}:
 		case <-ctx.Done():
@@ -479,10 +533,25 @@ func (d *Daemon) work(ctx context.Context, threadID string) {
 			<-d.slots
 			return
 		}
+		q.turning = true
 		d.mu.Unlock()
 		d.turn(ctx, threadID, batch)
+		d.mu.Lock()
+		q.turning = false
+		d.mu.Unlock()
 		<-d.slots
 	}
+}
+
+// answerGrace is how long a turn that wakes for an answer waits for the answers that follow it (#341).
+const answerGrace = time.Second
+
+// firstIsAnswer says whether the thread's next turn starts with an item that answers an ask.
+func (d *Daemon) firstIsAnswer(threadID string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	q := d.threads[threadID]
+	return q != nil && len(q.items) > 0 && q.items[0].Message.Answers != nil
 }
 
 // takeBatch splits off the items for the next turn: those of the first item's kind, in order. A lead wake (#195) never

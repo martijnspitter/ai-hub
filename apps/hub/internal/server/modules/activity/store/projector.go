@@ -61,12 +61,24 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			AskID         string `json:"ask_id"`
 			ThreadID      string `json:"thread_id"`
 			RunnerOffline bool   `json:"runner_offline"`
+			MessageID     string `json:"message_id"`
 		}
 		if err := e.Decode(&ev); err != nil {
 			return err
 		}
 		if ev.Mode != modeTalk || ev.ThreadID == "" {
 			return nil
+		}
+		if ev.Decision == decisionAuto && ev.MessageID != "" {
+			// The agent's turn in this thread runs: the message waits for the next one, and the state stays (#367).
+			row, err := q.ActivityOf(ctx, ActivityOfParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID})
+			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+				return err
+			}
+			if err == nil && domain.HoldsAWake(row.State) {
+				_, err := q.QueueMessage(ctx, QueueMessageParams{ThreadID: ev.ThreadID, AgentID: ev.AgentID, MessageID: ev.MessageID, ChangedBy: e.ID})
+				return err
+			}
 		}
 		switch {
 		case ev.Decision == decisionAuto:
@@ -182,6 +194,10 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		if domain.ClearedByReply(row.State) {
 			return set(row.ThreadID, row.AgentID, domain.StateIdle, false, nil, nil)
+		}
+		// A reply in a turn that goes on answers what waited for it (#367).
+		if len(row.QueuedMessageIds) > 0 {
+			return q.ClearQueued(ctx, ClearQueuedParams{ThreadID: row.ThreadID, AgentID: row.AgentID, ChangedBy: e.ID})
 		}
 	}
 	return nil

@@ -46,6 +46,7 @@ type hub struct {
 	inbox     *inboxapp.Service
 	identity  *identityapp.Service
 	pool      *pgxpool.Pool
+	events    *eventstore.Store
 	clock     *clock
 }
 
@@ -77,7 +78,7 @@ func setup(t *testing.T) hub {
 		Directory: identity, Visibility: visibility(messaging.CanSeeScope), Threads: messagingapp.TxThreads{},
 		Items: inboxapp.TxItems{}, Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Clock: c,
 	})
-	return hub{asks: asks, messaging: messaging, inbox: inboxapp.New(events, pool, identity, nil, c), identity: identity, pool: pool, clock: c}
+	return hub{asks: asks, messaging: messaging, inbox: inboxapp.New(events, pool, identity, nil, c), identity: identity, pool: pool, events: events, clock: c}
 }
 
 type visibility func(context.Context, auth.Actor, string) (bool, error)

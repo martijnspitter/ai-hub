@@ -6,6 +6,7 @@ import type { KeyboardHelpSectionViewModel } from "../types/command-centre.types
 /** What each context reads as. A new context needs its label here (a test fails without it). */
 const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	global: "keyboard.where.global",
+	narrow: "keyboard.where.narrow",
 	thread: "keyboard.where.thread",
 	channel: "keyboard.where.channel",
 	list: "keyboard.where.list",
@@ -18,6 +19,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	"composer-ask": "keyboard.where.composerAsk",
 	"sub-agent": "keyboard.where.subAgent",
 	settings: "keyboard.where.settings",
+	"pending-answer": "keyboard.where.pendingAnswer",
 };
 
 export function hasWhereLabel(where: string): boolean {
