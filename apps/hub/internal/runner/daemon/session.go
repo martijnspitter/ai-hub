@@ -218,6 +218,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 			return turnFailed, err
 		}
 	}
+	queued := d.takeQueuedDuringTurn(items)
 	log.InfoContext(ctx, "turn starting")
 
 	// The owner may ask for the turn to stop (#191): the harness is cancelled, as when the daemon shuts down.
@@ -246,8 +247,8 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
-		tokenFile: tokenFile,
-		usage:     &usage,
+		tokenFile: tokenFile, queued: queued,
+		usage: &usage,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
 	d.endSwarmKey(swarmKey) // a key is only good while its turn runs, however it ended
@@ -417,6 +418,7 @@ type execTurn struct {
 	tokenFile string // HUB_TOKEN_FILE: the session's own token (a runner), else the daemon's agent token file
 	// A sub-agent's turn (#175) has its own prompt and label, and reports what it cost.
 	prompt string
+	queued bool       // messages arrived during the previous turn: the prompt says to read them first (#367)
 	kind   PromptKind // what the thread's history needs the prompt to say (#285)
 	label  string
 	usage  *Usage
@@ -431,6 +433,12 @@ type execTurn struct {
 func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err error) {
 	r := d.cfg.Recipe
 	var args []string
+	note := func(p string) string {
+		if t.queued {
+			return r.WithQueuedNote(p, t.threadID)
+		}
+		return p
+	}
 	if t.continuing {
 		t.prompt = r.ContinuePrompt(t.threadID, t.spaceID)
 	}
@@ -444,13 +452,13 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 		if t.forOthers {
 			permissionMode = ""
 		}
-		args = r.WorkArgs(t.resume, t.sessionID, prompt, permissionMode)
+		args = r.WorkArgs(t.resume, t.sessionID, note(prompt), permissionMode)
 	} else {
 		prompt := t.prompt
 		if prompt == "" {
 			prompt = r.Prompt(t.threadID, t.spaceID, t.kind)
 		}
-		args = r.Args(t.resume, t.sessionID, prompt)
+		args = r.Args(t.resume, t.sessionID, note(prompt))
 	}
 	args = r.WithModel(args, t.model)
 	label := t.label
@@ -630,4 +638,16 @@ func (d *Daemon) promptKind(ctx context.Context, resume bool, threadID string) P
 		return FirstWake
 	}
 	return NewOnOngoing
+}
+
+// takeQueuedDuringTurn reports whether any of the turn's items arrived while the thread's previous turn ran, and forgets them.
+func (d *Daemon) takeQueuedDuringTurn(items []client.InboxItem) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	queued := false
+	for _, it := range items {
+		queued = queued || d.queuedDuringTurn[it.Id]
+		delete(d.queuedDuringTurn, it.Id)
+	}
+	return queued
 }

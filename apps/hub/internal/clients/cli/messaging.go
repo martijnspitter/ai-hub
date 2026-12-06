@@ -10,6 +10,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -328,12 +329,20 @@ approve ask your reply only clears it from your inbox; the ask stays open until 
 			if resp.JSON201 == nil {
 				return problemError(resp.ApplicationproblemJSONDefault, resp.StatusCode())
 			}
+			waiting := agentsBehindTurn(cmd.Context(), s, resp.JSON201.ThreadId, resp.JSON201.Id)
 			if opts.json {
-				return encode(stdout, resp.JSON201)
+				out, err := withAgents(*resp.JSON201, waiting)
+				if err != nil {
+					return err
+				}
+				return encode(stdout, out)
 			}
 			_, err = fmt.Fprintf(stdout, "Replied in thread %s as %s\n", resp.JSON201.ThreadId, resp.JSON201.Author.DisplayName)
 			if err == nil && answers != nil {
 				_, err = fmt.Fprintf(stdout, "Answered %s's question %s\n", answers.AskedBy.DisplayName, answers.Id)
+			}
+			if err == nil {
+				err = writeQueued(stdout, waiting, time.Now())
 			}
 			return err
 		},

@@ -11,7 +11,7 @@ import (
 )
 
 const activityChangedBy = `-- name: ActivityChangedBy :many
-SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by FROM thread_agent_activity WHERE changed_by = $1 ORDER BY agent_id
+SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by, queued_message_ids FROM thread_agent_activity WHERE changed_by = $1 ORDER BY agent_id
 `
 
 func (q *Queries) ActivityChangedBy(ctx context.Context, changedBy string) ([]ThreadAgentActivity, error) {
@@ -32,6 +32,7 @@ func (q *Queries) ActivityChangedBy(ctx context.Context, changedBy string) ([]Th
 			&i.RequestID,
 			&i.Since,
 			&i.ChangedBy,
+			&i.QueuedMessageIds,
 		); err != nil {
 			return nil, err
 		}
@@ -44,7 +45,7 @@ func (q *Queries) ActivityChangedBy(ctx context.Context, changedBy string) ([]Th
 }
 
 const activityOf = `-- name: ActivityOf :one
-SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by FROM thread_agent_activity WHERE thread_id = $1 AND agent_id = $2
+SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by, queued_message_ids FROM thread_agent_activity WHERE thread_id = $1 AND agent_id = $2
 `
 
 type ActivityOfParams struct {
@@ -64,12 +65,13 @@ func (q *Queries) ActivityOf(ctx context.Context, arg ActivityOfParams) (ThreadA
 		&i.RequestID,
 		&i.Since,
 		&i.ChangedBy,
+		&i.QueuedMessageIds,
 	)
 	return i, err
 }
 
 const activityOfAsk = `-- name: ActivityOfAsk :many
-SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by FROM thread_agent_activity WHERE ask_id = $1
+SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by, queued_message_ids FROM thread_agent_activity WHERE ask_id = $1
 `
 
 func (q *Queries) ActivityOfAsk(ctx context.Context, askID *string) ([]ThreadAgentActivity, error) {
@@ -90,6 +92,7 @@ func (q *Queries) ActivityOfAsk(ctx context.Context, askID *string) ([]ThreadAge
 			&i.RequestID,
 			&i.Since,
 			&i.ChangedBy,
+			&i.QueuedMessageIds,
 		); err != nil {
 			return nil, err
 		}
@@ -102,7 +105,7 @@ func (q *Queries) ActivityOfAsk(ctx context.Context, askID *string) ([]ThreadAge
 }
 
 const activityOfRequest = `-- name: ActivityOfRequest :many
-SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by FROM thread_agent_activity WHERE request_id = $1
+SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by, queued_message_ids FROM thread_agent_activity WHERE request_id = $1
 `
 
 func (q *Queries) ActivityOfRequest(ctx context.Context, requestID *string) ([]ThreadAgentActivity, error) {
@@ -123,6 +126,7 @@ func (q *Queries) ActivityOfRequest(ctx context.Context, requestID *string) ([]T
 			&i.RequestID,
 			&i.Since,
 			&i.ChangedBy,
+			&i.QueuedMessageIds,
 		); err != nil {
 			return nil, err
 		}
@@ -135,7 +139,7 @@ func (q *Queries) ActivityOfRequest(ctx context.Context, requestID *string) ([]T
 }
 
 const activityOfThread = `-- name: ActivityOfThread :many
-SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by FROM thread_agent_activity WHERE thread_id = $1 AND state <> 'idle' ORDER BY since, agent_id
+SELECT thread_id, agent_id, state, runner_offline, ask_id, request_id, since, changed_by, queued_message_ids FROM thread_agent_activity WHERE thread_id = $1 AND state <> 'idle' ORDER BY since, agent_id
 `
 
 // What the agents are doing in the thread now: everything but idle, oldest first.
@@ -157,6 +161,7 @@ func (q *Queries) ActivityOfThread(ctx context.Context, threadID string) ([]Thre
 			&i.RequestID,
 			&i.Since,
 			&i.ChangedBy,
+			&i.QueuedMessageIds,
 		); err != nil {
 			return nil, err
 		}
@@ -183,6 +188,49 @@ func (q *Queries) BindSession(ctx context.Context, arg BindSessionParams) error 
 	return err
 }
 
+const clearQueued = `-- name: ClearQueued :exec
+UPDATE thread_agent_activity SET queued_message_ids = '{}', changed_by = $1
+WHERE thread_id = $2 AND agent_id = $3 AND cardinality(queued_message_ids) > 0
+`
+
+type ClearQueuedParams struct {
+	ChangedBy string
+	ThreadID  string
+	AgentID   string
+}
+
+func (q *Queries) ClearQueued(ctx context.Context, arg ClearQueuedParams) error {
+	_, err := q.db.Exec(ctx, clearQueued, arg.ChangedBy, arg.ThreadID, arg.AgentID)
+	return err
+}
+
+const queueMessage = `-- name: QueueMessage :execrows
+UPDATE thread_agent_activity SET queued_message_ids = array_append(queued_message_ids, $1::text), changed_by = $2
+WHERE thread_id = $3 AND agent_id = $4 AND state IN ('working', 'waiting') AND NOT ($1::text = ANY (queued_message_ids))
+`
+
+type QueueMessageParams struct {
+	MessageID string
+	ChangedBy string
+	ThreadID  string
+	AgentID   string
+}
+
+// A message arrived while the agent's turn runs (working, waiting): it waits for the next turn. since stays, changed_by
+// moves so the readers of the thread are told.
+func (q *Queries) QueueMessage(ctx context.Context, arg QueueMessageParams) (int64, error) {
+	result, err := q.db.Exec(ctx, queueMessage,
+		arg.MessageID,
+		arg.ChangedBy,
+		arg.ThreadID,
+		arg.AgentID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const sessionBinding = `-- name: SessionBinding :one
 SELECT session_id, thread_id, agent_id FROM thread_activity_sessions WHERE session_id = $1
 `
@@ -204,6 +252,8 @@ ON CONFLICT (thread_id, agent_id) DO UPDATE SET
     changed_by = CASE WHEN thread_agent_activity.state = EXCLUDED.state AND thread_agent_activity.runner_offline = EXCLUDED.runner_offline
                            AND thread_agent_activity.ask_id IS NOT DISTINCT FROM EXCLUDED.ask_id
                       THEN thread_agent_activity.changed_by ELSE EXCLUDED.changed_by END,
+    -- What waits for the next turn goes with the turn: a renewal of the same state keeps it, any other state clears it.
+    queued_message_ids = CASE WHEN thread_agent_activity.state = EXCLUDED.state THEN thread_agent_activity.queued_message_ids ELSE '{}' END,
     state = EXCLUDED.state, runner_offline = EXCLUDED.runner_offline, ask_id = EXCLUDED.ask_id,
     request_id = EXCLUDED.request_id
 `
