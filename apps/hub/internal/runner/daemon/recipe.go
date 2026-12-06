@@ -238,6 +238,16 @@ func (r Recipe) WithQueuedNote(prompt, threadID string) string {
 	return fmt.Sprintf("Note: messages arrived during your previous turn: read them first (`hub read %s --new`). %s", threadID, prompt)
 }
 
+// WithAnswersNote adds to a turn's prompt which of the agent's asks were answered (#341), by id only: the answers are
+// the owner's words, so the agent reads them itself (`hub ask show`), never through the prompt. Nothing without ids.
+func (r Recipe) WithAnswersNote(prompt string, askIDs []string) string {
+	if len(askIDs) == 0 {
+		return prompt
+	}
+	return fmt.Sprintf("Note: answers arrived for your asks %s: `hub ask show <id>` shows each question with its answer. %s",
+		strings.Join(askIDs, ", "), prompt)
+}
+
 func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) string {
 	var reading []string
 	switch kind {

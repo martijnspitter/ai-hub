@@ -127,20 +127,28 @@ func TestAsksWaitForTheirPeopleAndTheAnswerReachesTheAsker(t *testing.T) {
 	// The answer is Carol's reply in the thread, so it reaches Bob like any reply.
 	var answerItem *client.InboxItem
 	for _, it := range inbox(t, bob) {
-		if it.ThreadId == root.Id && it.Message.Author.Handle == "carol" && it.Message.Body == "SQLite" {
+		if it.ThreadId == root.Id && it.Message.Author.Handle == "carol" && it.Message.Answers != nil && it.Message.Answers.Answer == "SQLite" {
 			answerItem = &it
 		}
 	}
 	if answerItem == nil || answerItem.Kind != client.InboxItemKindReply {
 		t.Fatalf("Bob's inbox has no reply with Carol's answer: %v", summary(inbox(t, bob)))
 	}
+	// The answer says which question it answers (#341), in the field and in the body for text-only readers.
+	wantBody := "> @anna @carol Postgres or SQLite? (" + choice.Id + ")\n**SQLite**"
+	if a := answerItem.Message.Answers; a == nil || a.AskId != choice.Id || a.QuestionMessageId != choice.MessageId ||
+		a.Question != "@anna @carol Postgres or SQLite?" || a.Kind != client.Choice || a.AnswerLabel != "SQLite" ||
+		answerItem.Message.Body != wantBody {
+		t.Fatalf("the answer message: %+v body %q, want %q", answerItem.Message.Answers, answerItem.Message.Body, wantBody)
+	}
 
-	// Anna approves her agent's ask; her agent finds "Approved." in its direct conversation with her.
+	// Anna approves her agent's ask; her agent finds "Approved" with its question in its direct conversation with her.
 	if r := answerAsk(anna, approve.Id, "approve"); r.JSON200 == nil || *r.JSON200.Answer != "approve" {
 		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
 	}
-	if got := inbox(t, annasAgent); len(got) != 1 || got[0].Kind != client.InboxItemKindDM || got[0].Message.Body != "Approved." {
-		t.Fatalf("Anna's agent's inbox: %v", summary(got))
+	if got := inbox(t, annasAgent); len(got) != 1 || got[0].Kind != client.InboxItemKindDM || got[0].Message.Body != "> May I merge #12? ("+approve.Id+")\n**Approved**" ||
+		got[0].Message.Answers == nil || got[0].Message.Answers.AnswerLabel != "Approved" || got[0].Message.Answers.Answer != "approve" {
+		t.Fatalf("Anna's agent's inbox: %v %q", summary(got), got[0].Message.Body)
 	}
 }
 

@@ -68,6 +68,8 @@ type MessagePosted struct {
 	Cards []cards.Card `json:"cards,omitempty"`
 	// Hop is the loop guard's count (#95): 0 for a person's message (and before #95), see Hop.
 	Hop int `json:"hop,omitempty"`
+	// Answers is the ask this message answers (#341), set by the hub on the answer of an ask. Optional: only added.
+	Answers *AnswerRef `json:"answers,omitempty"`
 	// Repo is the repo of the thread this message starts (#291), optional: a normalised remote. Only the message that
 	// starts a thread has one.
 	Repo string `json:"repo,omitempty"`

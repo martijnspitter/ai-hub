@@ -11,7 +11,7 @@ INSERT INTO space_members (space_id, actor_id, joined_at) VALUES ($1, $2, $3) ON
 DELETE FROM space_members WHERE space_id = $1 AND actor_id = $2;
 
 -- name: InsertMessage :exec
-INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11);
+INSERT INTO messages (id, thread_id, space_id, author_id, body, mentions, cards, via, created_at, seq, hop, answers) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12);
 
 -- name: InsertThread :exec
 INSERT INTO threads (id, space_id, last_activity_at, last_seq, repo) VALUES ($1, $2, $3, $4, $5);
@@ -175,7 +175,7 @@ SELECT author_id FROM messages WHERE thread_id = $1 GROUP BY author_id ORDER BY 
 
 -- name: DeleteMessage :exec
 -- Projected from message.deleted: the tombstone keeps who deleted the message and when, never what it said.
-UPDATE messages SET body = '', mentions = '{}', cards = '[]', deleted_at = sqlc.arg(deleted_at)::timestamptz, deleted_by = sqlc.arg(deleted_by)::text
+UPDATE messages SET body = '', mentions = '{}', cards = '[]', answers = NULL, deleted_at = sqlc.arg(deleted_at)::timestamptz, deleted_by = sqlc.arg(deleted_by)::text
 WHERE id = sqlc.arg(id)::text;
 
 -- name: EditMessage :exec
@@ -191,6 +191,10 @@ UPDATE messages SET cards = sqlc.arg(cards), version = sqlc.arg(version) WHERE i
 -- name: LockMessage :one
 -- Locks a message for deleting, before the append lock, so two deletes of one message queue up.
 SELECT * FROM messages WHERE id = $1 FOR UPDATE;
+
+-- name: LockAnswersToQuestion :many
+-- The messages that answer the question message $1 (#341), locked for deleting with it: they quote the question.
+SELECT * FROM messages WHERE answers->>'question_message_id' = $1::text AND deleted_at IS NULL ORDER BY seq FOR UPDATE;
 
 -- name: LatestAuthorsInThread :many
 -- Who wrote the thread's latest messages, newest first: the loop guard counts the agent messages that end it (#95).

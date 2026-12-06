@@ -574,6 +574,27 @@ func (e MeSessionScope) Valid() bool {
 	}
 }
 
+// Defines values for MessageAnswersKind.
+const (
+	Approve MessageAnswersKind = "approve"
+	Choice  MessageAnswersKind = "choice"
+	Text    MessageAnswersKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the MessageAnswersKind enum.
+func (e MessageAnswersKind) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case Choice:
+		return true
+	case Text:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotifyKind.
 const (
 	NotifyKindChannel NotifyKind = "channel"
@@ -2401,6 +2422,18 @@ type MemoryEntryRequest struct {
 
 // Message defines model for Message.
 type Message struct {
+	// Answers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+	// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+	// one (what the question and the answer said is removed with it).
+	//
+	// For a message `answer_ask` posts, `body` quotes the question for readers that only see text, then the answer:
+	//
+	// ```
+	// > Which database for the cache? (ask_…)
+	// **B · Postgres**
+	// ```
+	Answers *MessageAnswers `json:"answers,omitempty"`
+
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Author Actor `json:"author"`
 
@@ -2448,6 +2481,40 @@ type Message struct {
 	// Via How a request was made (provenance).
 	Via *Via `json:"via,omitempty"`
 }
+
+// MessageAnswers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+// one (what the question and the answer said is removed with it).
+//
+// For a message `answer_ask` posts, `body` quotes the question for readers that only see text, then the answer:
+//
+// ```
+// > Which database for the cache? (ask_…)
+// **B · Postgres**
+// ```
+type MessageAnswers struct {
+	// Answer The answer as recorded: the text, the chosen option, or `approve` / `deny`.
+	Answer string `json:"answer"`
+
+	// AnswerLabel The answer as a reader sees it: the option's label for a `choice` ask, `Approved` or `Denied` for an `approve`
+	// ask, the text for a `text` ask.
+	AnswerLabel string `json:"answer_label"`
+
+	// AskId `ask_…`
+	AskId string `json:"ask_id"`
+
+	// Kind The ask's kind. Wake asks post no answer message.
+	Kind MessageAnswersKind `json:"kind"`
+
+	// Question The question as it was asked.
+	Question string `json:"question"`
+
+	// QuestionMessageId The message (`msg_…`) that asked the question, the ask's card.
+	QuestionMessageId string `json:"question_message_id"`
+}
+
+// MessageAnswersKind The ask's kind. Wake asks post no answer message.
+type MessageAnswersKind string
 
 // MoveTaskRequest Exactly one of `before` and `after`.
 type MoveTaskRequest struct {

@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 )
 
 // claimed is the thread's session this process holds for a turn.
@@ -219,6 +220,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 		}
 	}
 	queued := d.takeQueuedDuringTurn(items)
+	answered := answeredAsks(items)
 	log.InfoContext(ctx, "turn starting")
 
 	// The owner may ask for the turn to stop (#191): the harness is cancelled, as when the daemon shuts down.
@@ -247,7 +249,7 @@ func (d *Daemon) runTurn(ctx context.Context, threadID string, items []client.In
 	denied, err := d.execGated(turnCtx, s.Id, "", d.turnClass(threadID, leadWake), execTurn{
 		resume: c.resume, kind: d.promptKind(ctx, c.resume, threadID), sessionID: s.ResumeId, threadID: threadID, spaceID: latest.ChannelId, trigger: latest.MessageId,
 		mode: mode, forOthers: forOthers, dir: dir, branch: branch, model: d.model(ctx, false), swarmKey: swarmKey, prompt: prompt,
-		tokenFile: tokenFile, queued: queued,
+		tokenFile: tokenFile, queued: queued, answered: answered,
 		usage: &usage,
 	}, log)
 	d.reportUsage(s.Id, "", usage, log)
@@ -418,10 +420,12 @@ type execTurn struct {
 	tokenFile string // HUB_TOKEN_FILE: the session's own token (a runner), else the daemon's agent token file
 	// A sub-agent's turn (#175) has its own prompt and label, and reports what it cost.
 	prompt string
-	queued bool       // messages arrived during the previous turn: the prompt says to read them first (#367)
-	kind   PromptKind // what the thread's history needs the prompt to say (#285)
-	label  string
-	usage  *Usage
+	queued bool // messages arrived during the previous turn: the prompt says to read them first (#367)
+	// answered are the asks the turn's items answer (#341), by id: the prompt names them, never what they said.
+	answered []string
+	kind     PromptKind // what the thread's history needs the prompt to say (#285)
+	label    string
+	usage    *Usage
 	// continuing resumes a session whose last turn a usage limit cut off (#340): the prompt says to carry on.
 	continuing bool
 }
@@ -434,6 +438,7 @@ func (d *Daemon) exec(ctx context.Context, t execTurn) (denied []string, err err
 	r := d.cfg.Recipe
 	var args []string
 	note := func(p string) string {
+		p = r.WithAnswersNote(p, t.answered)
 		if t.queued {
 			return r.WithQueuedNote(p, t.threadID)
 		}
@@ -650,4 +655,20 @@ func (d *Daemon) takeQueuedDuringTurn(items []client.InboxItem) bool {
 		delete(d.queuedDuringTurn, it.Id)
 	}
 	return queued
+}
+
+// answeredAsks are the asks the items answer (#341), each once, in arrival order. Several answers that arrive together
+// are one wake. Only ids that really are ask ids are kept: they go into the prompt, text never does.
+func answeredAsks(items []client.InboxItem) []string {
+	var out []string
+	for _, it := range items {
+		a := it.Message.Answers
+		if a == nil || slices.Contains(out, a.AskId) {
+			continue
+		}
+		if _, err := kernel.ParseID("ask", a.AskId); err == nil {
+			out = append(out, a.AskId)
+		}
+	}
+	return out
 }

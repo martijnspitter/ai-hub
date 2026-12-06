@@ -31,17 +31,46 @@ type Placed struct {
 // such as an ask's approval card (#90).
 // Its hop counts the agent messages that end the thread (#95); asks are for people, so the loop guard's limits don't
 // apply.
-func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card) (Placed, error) {
+func (TxThreads) ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card, answers *AnswerRef) (Placed, error) {
 	q := store.New(tx)
 	hop := func(threadID string) (int, error) {
 		trailing, _, err := threadLoad(ctx, q, threadID)
 		return domain.Hop(actorID, trailing, -1), err
 	}
 	placed, err := replyAs(ctx, q, actorID, unit, ref, messageID, body, nil, mentions, hop)
-	if err != nil || len(hubCards) == 0 {
+	if err != nil {
 		return placed, err
 	}
+	if answers != nil {
+		if placed, err = withAnswers(placed, *answers); err != nil {
+			return Placed{}, err
+		}
+	}
+	if len(hubCards) == 0 {
+		return placed, nil
+	}
 	return withHubCards(placed, hubCards)
+}
+
+// AnswerRef is the ask a message answers (#341), set by the hub.
+type AnswerRef = domain.AnswerRef
+
+// withAnswers marks the message placed posts as the answer to ref.
+func withAnswers(placed Placed, ref AnswerRef) (Placed, error) {
+	events := make([]kernel.Event, len(placed.Events))
+	for i, e := range placed.Events {
+		events[i] = e.Data
+	}
+	events, err := domain.WithAnswers(events, placed.MessageID, ref)
+	if err != nil {
+		return Placed{}, err
+	}
+	out := placed
+	out.Events = slices.Clone(placed.Events)
+	for i, e := range events {
+		out.Events[i].Data = e
+	}
+	return out, nil
 }
 
 // withHubCards attaches the hub's cards to the message placed posts.

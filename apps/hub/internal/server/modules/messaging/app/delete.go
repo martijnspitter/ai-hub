@@ -64,9 +64,17 @@ func (s *Service) DeleteMessage(ctx context.Context, a auth.Actor, idemKey, mess
 			if err != nil || len(events) == 0 {
 				return eventstore.Decision[string]{Result: locked.ID}, err
 			}
-			return eventstore.Decision[string]{
-				Events: toEvents(scopeOf(sp), events), Redactions: append(contentRedactions(locked), copies...), Result: locked.ID,
-			}, nil
+			redactions := append(contentRedactions(locked), copies...)
+			// The messages that answer a deleted question quote it and copy it (#341): they go with it.
+			answers, err := store.New(tx).LockAnswersToQuestion(ctx, messageID)
+			if err != nil {
+				return eventstore.Decision[string]{}, err
+			}
+			for _, a := range answers {
+				events = append(events, domain.MessageDeleted{MessageID: a.ID, ThreadID: a.ThreadID, SpaceID: a.SpaceID, AuthorID: a.AuthorID})
+				redactions = append(redactions, contentRedactions(a)...)
+			}
+			return eventstore.Decision[string]{Events: toEvents(scopeOf(sp), events), Redactions: redactions, Result: locked.ID}, nil
 		})
 	if err != nil {
 		return MessageView{}, err

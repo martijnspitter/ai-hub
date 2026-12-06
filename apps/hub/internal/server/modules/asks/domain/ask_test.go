@@ -257,3 +257,24 @@ func TestCheckQuestionEdit(t *testing.T) {
 	kerneltest.Given(t, Ask{}, apply, approve, AskExpired{AskID: askID, MessageID: question}).When(edit).ThenNothing()
 	kerneltest.Given(t, Ask{}, apply).When(edit).ThenNothing()
 }
+
+func TestAnswerLabelAndBody(t *testing.T) {
+	for _, tc := range []struct{ name, kind, answer, label, body string }{
+		{"text", KindText, "Thursday.", "Thursday.", "> When do we ship? (ask_1)\n**Thursday.**"},
+		{"choice", KindChoice, "B · Postgres", "B · Postgres", "> When do we ship? (ask_1)\n**B · Postgres**"},
+		{"approve", KindApprove, AnswerApprove, "Approved", "> When do we ship? (ask_1)\n**Approved**"},
+		{"deny", KindApprove, AnswerDeny, "Denied", "> When do we ship? (ask_1)\n**Denied**"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := AnswerLabel(tc.kind, tc.answer); got != tc.label {
+				t.Fatalf("label %q, want %q", got, tc.label)
+			}
+			if got := AnswerBody("ask_1", "When do we ship?", tc.kind, tc.answer); got != tc.body {
+				t.Fatalf("body %q, want %q", got, tc.body)
+			}
+		})
+	}
+	if got := AnswerBody("ask_1", "Line one\nline two", KindText, "x"); got != "> Line one\n> line two (ask_1)\n**x**" {
+		t.Fatalf("a multi-line question stays in the quote: %q", got)
+	}
+}

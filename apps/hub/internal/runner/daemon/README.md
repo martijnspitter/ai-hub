@@ -127,6 +127,12 @@ waits and joins the thread's session in the next turn, which covers everything q
 messages in the thread's activity (#367: "your message is next"), and that next turn's prompt starts with "messages
 arrived during your previous turn: read them first (`hub read <thread> --new`)".
 
+**Answers to the agent's asks** (#341): the owner's answers arrive as replies that carry their ask (`answers` on the message).
+A turn whose items include answers starts its prompt with "answers arrived for your asks ask_…, ask_…: `hub ask show <id>`
+shows each question with its answer": **ids only, never the question or answer text** (the prompt-injection boundary), each
+ask once. A turn that wakes for an answer waits one second first (`answerGrace`), so answers the owner gives one card after
+another share one wake.
+
 ## Usage reporting (#297)
 After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session
 (`report_thread_session_usage`): the model the harness ran, input, output and cache tokens, and the cost when the harness

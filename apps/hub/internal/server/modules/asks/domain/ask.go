@@ -395,3 +395,28 @@ func Cancel(a Ask) []kernel.Event {
 	}
 	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID}}
 }
+
+// Answer labels of an approve ask, as a reader sees them.
+const (
+	LabelApproved = "Approved"
+	LabelDenied   = "Denied"
+)
+
+// AnswerLabel is what an answer is called to a reader (#341): "Approved" or "Denied" for an approve ask, otherwise
+// the answer itself (a choice ask's option, a text ask's text).
+func AnswerLabel(kind, answer string) string {
+	if kind == KindApprove {
+		if answer == AnswerApprove {
+			return LabelApproved
+		}
+		return LabelDenied
+	}
+	return answer
+}
+
+// AnswerBody is the message that carries an answer (#341), for readers that only see text: the question quoted
+// with its ask id, then the answer's label in bold. The question's lines stay in the quote.
+func AnswerBody(askID, question, kind, answer string) string {
+	q := strings.ReplaceAll(strings.TrimSpace(question), "\n", "\n> ")
+	return "> " + q + " (" + askID + ")\n**" + AnswerLabel(kind, answer) + "**"
+}

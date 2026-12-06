@@ -97,9 +97,15 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 				return err
 			}
 		}
+		var answers []byte
+		if ev.Answers != nil {
+			if answers, err = json.Marshal(ev.Answers); err != nil {
+				return err
+			}
+		}
 		if err := q.InsertMessage(ctx, InsertMessageParams{
 			ID: ev.MessageID, ThreadID: ev.ThreadID, SpaceID: ev.SpaceID, AuthorID: ev.AuthorID,
-			Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq, Hop: int32(ev.Hop),
+			Body: ev.Body, Mentions: mentions, Cards: cards, Via: via, CreatedAt: e.OccurredAt, Seq: e.Seq, Hop: int32(ev.Hop), Answers: answers,
 		}); err != nil {
 			return err
 		}
