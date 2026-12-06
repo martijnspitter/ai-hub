@@ -193,7 +193,11 @@ describe("toCardViewModels", () => {
 		];
 
 		it("gives the people asked buttons while it is open; an irreversible answer is marked", () => {
-			const [card] = toCardViewModels(approval({}), { meId: "usr_anna", confirming: null });
+			const [card] = toCardViewModels(approval({}), {
+				meId: "usr_anna",
+				confirming: null,
+				pending: {},
+			});
 			expect(card).toMatchObject({
 				kind: "approval@1",
 				askId: "ask_1",
@@ -210,11 +214,16 @@ describe("toCardViewModels", () => {
 		});
 
 		it("gives nobody else buttons, and asks you to confirm an answer that can't be undone", () => {
-			const [other] = toCardViewModels(approval({}), { meId: "usr_bob", confirming: null });
+			const [other] = toCardViewModels(approval({}), {
+				meId: "usr_bob",
+				confirming: null,
+				pending: {},
+			});
 			expect(other).toMatchObject({ options: [], confirming: null });
 			const [confirming] = toCardViewModels(approval({}), {
 				meId: "usr_anna",
 				confirming: { askId: "ask_1", answer: "approve" },
+				pending: {},
 			});
 			expect(confirming).toMatchObject({ confirming: "“Approve” can't be undone. Answer it?" });
 		});
@@ -227,7 +236,7 @@ describe("toCardViewModels", () => {
 					answered_by: anna,
 					answered_at: "2026-12-01T10:40:00Z",
 				}),
-				{ meId: "usr_anna", confirming: null },
+				{ meId: "usr_anna", confirming: null, pending: {} },
 			);
 			expect(answered).toMatchObject({
 				state: { label: "Denied", tone: "danger" },
@@ -237,6 +246,7 @@ describe("toCardViewModels", () => {
 			const [expired] = toCardViewModels(approval({ state: "expired" }), {
 				meId: "usr_anna",
 				confirming: null,
+				pending: {},
 			});
 			expect(expired).toMatchObject({
 				state: { label: "Expired" },
@@ -253,7 +263,7 @@ describe("toCardViewModels", () => {
 					consequence: undefined,
 					options: [{ answer: "deny" }, { answer: "b" }],
 				}),
-				{ meId: "usr_anna", confirming: null },
+				{ meId: "usr_anna", confirming: null, pending: {} },
 			);
 			expect(choice).toMatchObject({
 				consequence: null,

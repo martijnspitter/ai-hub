@@ -109,6 +109,7 @@ function AskAnswers({
 					{a.label}
 				</Button>
 			))}
+			{ask.pending && <p className="text-ink-muted text-sm">{ask.pending}</p>}
 			{ask.textHint && <p className="text-ink-muted text-sm">{ask.textHint}</p>}
 		</fieldset>
 	);

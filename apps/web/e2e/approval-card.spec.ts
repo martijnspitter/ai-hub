@@ -137,12 +137,14 @@ test("a wake ask's card offers approve for this thread (#156)", async ({ page })
 		cards: [wake],
 	};
 	await mockChannelThreads(page, dev, [thread(question, 0, question.created_at)]);
+	await page.clock.install();
 	await page.goto("/channels/dev");
 
 	const card = page.getByRole("region", { name: "Approval" }).first();
 	const buttons = card.getByRole("group", { name: "Answer" }).getByRole("button");
 	await expect(buttons).toHaveText(["Approve", "Approve for this thread", "Deny"]);
 	await buttons.nth(1).click();
+	await page.clock.runFor(5000); // past the undo window
 	await expect.poll(() => answers.length).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve_thread" });
 
@@ -191,6 +193,7 @@ test("a scope ask's card shows whose turn asked, and Anna grants it for this tur
 		cards: [scope],
 	};
 	await mockChannelThreads(page, dev, [thread(question, 0, question.created_at)]);
+	await page.clock.install();
 	await page.goto("/channels/dev");
 
 	const card = page.getByRole("region", { name: "Approval" }).first();
@@ -199,6 +202,7 @@ test("a scope ask's card shows whose turn asked, and Anna grants it for this tur
 	const buttons = card.getByRole("group", { name: "Answer" }).getByRole("button");
 	await expect(buttons).toHaveText(["this turn", "24 hours", "deny"]);
 	await buttons.first().click();
+	await page.clock.runFor(5000); // past the undo window
 	await expect.poll(() => answers.length).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "this turn" });
 

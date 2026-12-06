@@ -26,6 +26,7 @@ const answerLabels: Record<string, TranslationKey> = {
 export function toInboxItemViewModel(
 	{ item, channelName }: InboxRecord,
 	confirming: AskConfirmation | null,
+	pending: Readonly<Record<string, string>> = {},
 ): InboxItemViewModel {
 	return {
 		id: item.id,
@@ -50,7 +51,11 @@ export function toInboxItemViewModel(
 				: paths.channelThread(channelName, item.threadId),
 		ask:
 			item.ask && item.ask.state === "open"
-				? toAskViewModel(item.ask, confirming?.itemId === item.id ? confirming.answer : null)
+				? toAskViewModel(
+						item.ask,
+						confirming?.itemId === item.id ? confirming.answer : null,
+						pending[item.ask.id] ?? null,
+					)
 				: null,
 	};
 }
@@ -64,7 +69,11 @@ function confusedBy(message: InboxRecord["item"]["message"]): string {
 	return names.length === 0 ? translate("inbox.confused.someone") : names.join(", ");
 }
 
-function toAskViewModel(ask: InboxAsk, confirming: string | null): InboxAskViewModel {
+function toAskViewModel(
+	ask: InboxAsk,
+	confirming: string | null,
+	pending: string | null,
+): InboxAskViewModel {
 	const fixed = ask.kind === "approve" || ask.kind === "wake";
 	const label = (answer: string) => {
 		const key = answerLabels[answer];
@@ -72,13 +81,18 @@ function toAskViewModel(ask: InboxAsk, confirming: string | null): InboxAskViewM
 	};
 	return {
 		id: ask.id,
-		answers: ask.options.map((answer) => ({
+		// An answer on its way (#292) leaves no buttons: Undo is in the toast.
+		answers: (pending === null ? ask.options : []).map((answer) => ({
 			answer,
 			label: label(answer),
 			variant: answer === "deny" ? "secondary" : "primary",
 			confirm: ask.irreversible && answer !== "deny",
 		})),
-		textHint: ask.kind === "text" ? translate("inbox.ask.textHint", { id: ask.id }) : null,
+		pending: pending === null ? null : translate("inbox.ask.pending", { answer: label(pending) }),
+		textHint:
+			ask.kind === "text" && pending === null
+				? translate("inbox.ask.textHint", { id: ask.id })
+				: null,
 		confirming:
 			confirming === null
 				? null
@@ -121,4 +135,10 @@ export function toInboxRows(items: readonly InboxItemViewModel[], scope: string)
 		itemContexts: item.ask ? ["inbox-item", "ask"] : ["inbox-item"],
 		itemData: { ...toItemSelection(item), ...toAskSelection(item, scope) },
 	}));
+}
+
+/** An answer in words for the toast that offers Undo (#292): the fixed answers read as on the buttons. */
+export function toPendingAnswerViewModel(answer: string): string {
+	const key = answerLabels[answer];
+	return translate("pendingAnswer.title", { answer: key ? translate(key) : answer });
 }

@@ -30,6 +30,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `commandCentre.open` | Open the command centre | `mod+k` | `change_command_centre` |
 | `keyboardHelp.open` | Show the keyboard help | `?` | `change_command_centre` |
 | `handoff.create` | Hand off a thread to another agent |  | `create_handoff` |
+| `ask.sendNow` | Send the answer just given now |  | `send_answer_ask_now` |
 | `thread.markRead` | Mark a thread you read as read |  | `mark_thread_read` |
 | `notice.dismiss` | Dismiss a notice |  | `dismiss_notice` |
 | `notifications.enable` | Turn on notifications |  | `enable_notifications` |
@@ -110,9 +111,15 @@ link, with the values its command needs; it appears in the command centre only w
 
 | Action | What it does | Keys | Command |
 |---|---|---|---|
-| `ask.answer` | Answer an ask |  | `answer_ask` |
+| `ask.answer` | Answer an ask |  | `queue_answer_ask` |
 | `ask.approve` | Approve the selected ask | `a` |  |
 | `ask.deny` | Deny the selected ask | `d` |  |
+
+## While an answer can be undone
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `ask.undo` | Undo the answer just given | `mod+z` | `undo_answer_ask` |
 
 ## On the selected inbox item
 

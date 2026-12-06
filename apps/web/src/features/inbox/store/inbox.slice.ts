@@ -23,6 +23,7 @@ import {
 	INBOX_ITEM_DISMISSED,
 	INBOX_ITEM_DONE,
 } from "./inbox-events";
+import { askAnswering } from "./pending-answers.slice";
 
 /** `list_inbox` answered: every open item. */
 export const inboxLoaded = createAction<readonly InboxItem[]>("inbox/inboxLoaded");
@@ -90,6 +91,11 @@ const inboxSlice = createSlice({
 			})
 			.addCase(inboxItemCompleting, (state, action) => {
 				items.removeOne(state.items, action.payload);
+			})
+			.addCase(askAnswering, (state, action) => {
+				if (action.payload.itemId !== null) {
+					items.removeOne(state.items, action.payload.itemId);
+				}
 			})
 			.addCase(inboxThreadReading, (state, action) => {
 				items.removeMany(
