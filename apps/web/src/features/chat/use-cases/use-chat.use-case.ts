@@ -15,6 +15,7 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
+	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
@@ -86,9 +87,11 @@ export function useChat(
 	const me = useChatMeRepository();
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
+	const pendingAnswers = usePendingAnswersByAskRepository();
 	const cardContext: CardContext = {
 		meId: me?.user.id ?? null,
 		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
+		pending: pendingAnswers,
 	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
@@ -315,7 +318,12 @@ export function useChat(
 			void inbox.changeConfirmation(scope, null);
 			void actions.runById(
 				"ask.answer",
-				contextOf({ askId: confirming.askId, answer: confirming.answer, confirm: "false" }),
+				contextOf({
+					askId: confirming.askId,
+					answer: confirming.answer,
+					confirm: "false",
+					now: "true",
+				}),
 			);
 		}
 	};

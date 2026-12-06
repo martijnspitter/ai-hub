@@ -86,7 +86,7 @@ test("approve a wake-up from the inbox", async ({ page }) => {
 	await expect(buttons).toHaveText(["Approve", "Approve as talk-only", "Deny"]);
 
 	await buttons.filter({ hasText: "Approve as talk-only" }).click();
-	await expect.poll(() => answers.length).toBe(1);
+	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
 	expect(new URL(answers[0]?.url() ?? "").pathname).toBe("/v1/asks/ask_wake/answer");
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve_talk" });
 	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
@@ -160,6 +160,6 @@ test("an irreversible ask asks to confirm Approve in the inbox too (#90)", async
 	await expect(confirm).toContainText("“Approve” can't be undone. Answer it?");
 	expect(answers).toHaveLength(0);
 	await confirm.getByRole("button", { name: "Yes, answer" }).click();
-	await expect.poll(() => answers.length).toBe(1);
+	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve" });
 });

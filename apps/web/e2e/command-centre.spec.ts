@@ -198,7 +198,7 @@ test("an ask in the inbox is approved with a key while it has focus", async ({ p
 	await entry.getByRole("button", { name: "Deny" }).focus();
 	await page.keyboard.press("a");
 
-	await expect.poll(() => answers.length).toBe(1);
+	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
 	expect(new URL(answers[0]?.url() ?? "").pathname).toBe("/v1/asks/ask_merge/answer");
 	expect(answers[0]?.postDataJSON()).toMatchObject({ answer: "approve" });
 });

@@ -78,7 +78,7 @@ test("Anna approves her agent's ask from its card, confirming first; the card th
 
 	await buttons.first().click();
 	await card.getByRole("button", { name: "Yes, answer" }).click();
-	await expect.poll(() => answers.length).toBe(1);
+	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
 	expect(answers[0]?.url()).toContain("/v1/asks/ask_1/answer");
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve" });
 
@@ -143,7 +143,7 @@ test("a wake ask's card offers approve for this thread (#156)", async ({ page })
 	const buttons = card.getByRole("group", { name: "Answer" }).getByRole("button");
 	await expect(buttons).toHaveText(["Approve", "Approve for this thread", "Deny"]);
 	await buttons.nth(1).click();
-	await expect.poll(() => answers.length).toBe(1);
+	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve_thread" });
 
 	stream.publish(
@@ -199,7 +199,7 @@ test("a scope ask's card shows whose turn asked, and Anna grants it for this tur
 	const buttons = card.getByRole("group", { name: "Answer" }).getByRole("button");
 	await expect(buttons).toHaveText(["this turn", "24 hours", "deny"]);
 	await buttons.first().click();
-	await expect.poll(() => answers.length).toBe(1);
+	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "this turn" });
 
 	stream.publish(

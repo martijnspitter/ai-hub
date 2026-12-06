@@ -6,6 +6,7 @@ import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
 import { useInboxRepository } from "../repositories/use-inbox.repository";
+import { usePendingAnswersByAskRepository } from "../repositories/use-pending-answers.repository";
 import { toInboxItemViewModel, toInboxRows } from "../services/inbox.mapper";
 import { InboxServiceToken } from "../services/inbox.service";
 
@@ -20,13 +21,14 @@ export function useInbox() {
 	const scope = useId();
 	const { items, loaded } = useInboxRepository();
 	const confirming = useAskConfirmationRepository(scope);
+	const pending = usePendingAnswersByAskRepository();
 
 	useEffect(() => {
 		void service.load();
 		return () => void scopes.end(scope);
 	}, [service, scopes, scope]);
 
-	const itemViewModels = items.map((record) => toInboxItemViewModel(record, confirming));
+	const itemViewModels = items.map((record) => toInboxItemViewModel(record, confirming, pending));
 	// The list and its selected item: `j`/`k`/`enter`, and the item's own actions (open, done, approve, deny).
 	const list = useListSelection(scope, toInboxRows(itemViewModels, scope));
 
@@ -59,6 +61,7 @@ export function useInbox() {
 							askId: confirming.askId,
 							answer: confirming.answer,
 							confirm: "false",
+							now: "true",
 						}),
 					);
 				}

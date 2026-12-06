@@ -40,6 +40,8 @@ import {
 	askConfirmationsReducer,
 	type InboxRootState,
 	inboxReducer,
+	type PendingAnswersRootState,
+	pendingAnswersReducer,
 } from "@/features/inbox";
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
 import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
@@ -81,6 +83,7 @@ export type RootState = SyncRootState &
 	HiddenThreadListsRootState &
 	InboxRootState &
 	AskConfirmationsRootState &
+	PendingAnswersRootState &
 	NotificationsRootState &
 	ThemeRootState &
 	AgentRootState &
@@ -121,6 +124,7 @@ export function createAppStore() {
 			hiddenThreadLists: hiddenThreadListsReducer,
 			inbox: inboxReducer,
 			askConfirmations: askConfirmationsReducer,
+			pendingAnswers: pendingAnswersReducer,
 			notifications: notificationsReducer,
 			theme: themeReducer,
 			agent: agentReducer,

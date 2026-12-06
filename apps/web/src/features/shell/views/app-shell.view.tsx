@@ -2,7 +2,7 @@ import { Outlet } from "@tanstack/react-router";
 import { translate } from "@/core/i18n/translate";
 import { ChannelPickerView, ChatNavView, DirectPickerView, MeNavView } from "@/features/chat";
 import { KeyboardSystemView } from "@/features/command-centre";
-import { InboxNavView } from "@/features/inbox";
+import { InboxNavView, PendingAnswersView } from "@/features/inbox";
 import { NoticesView } from "@/features/notices";
 import { NotificationDeliveryView } from "@/features/notifications";
 import { GetStartedNavView } from "@/features/onboarding";
@@ -123,7 +123,14 @@ export function AppShellView() {
 			</main>
 			{viewModel.picker === "direct" && <DirectPickerView />}
 			{viewModel.picker === "channels" && <ChannelPickerView />}
-			<NoticesView leading={<VersionNoticeView />} />
+			<NoticesView
+				leading={
+					<>
+						<PendingAnswersView />
+						<VersionNoticeView />
+					</>
+				}
+			/>
 			<NotificationDeliveryView />
 			<KeyboardSystemView />
 		</div>

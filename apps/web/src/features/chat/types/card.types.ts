@@ -107,6 +107,8 @@ export interface ApprovalHandlers {
 export interface CardContext {
 	readonly meId: string | null;
 	readonly confirming: { readonly askId: string; readonly answer: string } | null;
+	/** Answers given and not yet answered by the hub (#292), by ask: the answer the person gave. */
+	readonly pending: Readonly<Record<string, string>>;
 }
 
 /** One step of a handoff card: where the handoff has been and is. */

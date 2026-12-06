@@ -18,6 +18,7 @@ const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	"composer-ask": "keyboard.where.composerAsk",
 	"sub-agent": "keyboard.where.subAgent",
 	settings: "keyboard.where.settings",
+	"pending-answer": "keyboard.where.pendingAnswer",
 };
 
 export function hasWhereLabel(where: string): boolean {
