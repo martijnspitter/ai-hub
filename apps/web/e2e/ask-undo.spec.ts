@@ -43,6 +43,8 @@ function approval(irreversible: boolean): Card {
 }
 
 async function open(page: Page, irreversible = false) {
+	// A fake clock: the 5 s undo window is moved past with `runFor`, never waited out.
+	await page.clock.install();
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockChannels(page, [dev]);
@@ -77,7 +79,7 @@ test("Undo cancels the answer: the card is unanswered again and nothing is sent"
 	await toast(page).getByRole("button", { name: "Undo" }).click();
 	await expect(toast(page)).toHaveCount(0);
 	await expect(buttons).toHaveText(["Approve", "Deny"]);
-	await page.waitForTimeout(5500);
+	await page.clock.runFor(6000);
 	expect(answers).toHaveLength(0);
 });
 
@@ -89,7 +91,7 @@ test("mod+z undoes the answer given last", async ({ page }) => {
 	await page.keyboard.press("ControlOrMeta+z");
 	await expect(toast(page)).toHaveCount(0);
 	await expect(buttons).toHaveCount(2);
-	await page.waitForTimeout(5500);
+	await page.clock.runFor(6000);
 	expect(answers).toHaveLength(0);
 });
 
@@ -101,10 +103,13 @@ test("without Undo the answer is sent once, after the delay, and the toast goes"
 	await buttons.nth(1).click();
 	await expect(toast(page)).toHaveCount(1);
 	expect(answers).toHaveLength(0);
-	await expect.poll(() => answers.length, { timeout: 10_000 }).toBe(1);
+	await page.clock.runFor(4900);
+	expect(answers).toHaveLength(0);
+	await page.clock.runFor(200);
+	await expect.poll(() => answers.length).toBe(1);
 	expect(answers[0]?.postDataJSON()).toEqual({ answer: "deny" });
 	await expect(toast(page)).toHaveCount(0);
-	await page.waitForTimeout(1000);
+	await page.clock.runFor(10_000);
 	expect(answers).toHaveLength(1);
 });
 
