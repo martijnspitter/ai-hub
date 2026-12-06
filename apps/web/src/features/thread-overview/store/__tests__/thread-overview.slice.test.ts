@@ -1,0 +1,95 @@
+import { describe, expect, it } from "vitest";
+import { eventsReceived, type HubEvent } from "@/core/store/events";
+import { signedOut } from "@/core/store/session";
+import { ACTIVITY_PAGE, type ThreadOverview } from "../../types/overview.types";
+import {
+	activityLimitChanged,
+	selectActivityLimit,
+	selectOverviewRevision,
+	selectThreadOverview,
+	threadOverviewLoaded,
+	threadOverviewReducer,
+} from "../thread-overview.slice";
+
+const anna = { type: "user", id: "usr_anna", handle: "anna", display_name: "Anna" } as const;
+
+function event(seq: number, type: string, payload: HubEvent["payload"]): HubEvent {
+	return {
+		seq,
+		id: `evt_${seq}`,
+		type,
+		occurred_at: "2026-12-01T10:00:00Z",
+		actor: anna,
+		subject: "thread:msg_1",
+		payload,
+	};
+}
+
+const overview: ThreadOverview = {
+	threadId: "msg_1",
+	state: "open",
+	agents: [],
+	waitingOn: [],
+	references: [],
+	participants: [],
+	activity: { items: [], more: false },
+};
+
+const init = threadOverviewReducer(undefined, { type: "@@init" });
+const root = (threadOverview: typeof init) => ({ threadOverview });
+
+describe("thread overview slice", () => {
+	it("keeps the newest read of a thread", () => {
+		let s = threadOverviewReducer(init, threadOverviewLoaded(overview));
+		s = threadOverviewReducer(s, threadOverviewLoaded({ ...overview, state: "closed" }));
+
+		expect(selectThreadOverview(root(s), "msg_1")?.state).toBe("closed");
+		expect(selectThreadOverview(root(s), "msg_2")).toBeUndefined();
+	});
+
+	it("counts the events of a thread that may change its overview, and no others", () => {
+		const s = threadOverviewReducer(
+			init,
+			eventsReceived([
+				event(1, "message.posted", { thread_id: "msg_1" }),
+				event(2, "ask.created", { thread_id: "msg_1" }),
+				event(3, "ask.created", { thread_id: "msg_2" }),
+				event(4, "channel.created", { thread_id: "msg_1" }),
+			]),
+		);
+
+		expect(selectOverviewRevision(root(s), "msg_1")).toBe(2);
+		expect(selectOverviewRevision(root(s), "msg_2")).toBe(1);
+		expect(selectOverviewRevision(root(s), "msg_3")).toBe(0);
+	});
+
+	it("counts an event that names no thread (an ask answered, a task claimed) for every thread", () => {
+		const s = threadOverviewReducer(
+			init,
+			eventsReceived([
+				event(1, "ask.answered", { ask_id: "ask_1" }),
+				event(2, "task.claimed", { task_id: "tsk_1" }),
+				event(3, "thread.agent_activity_changed", { thread_id: "msg_1" }),
+			]),
+		);
+
+		expect(selectOverviewRevision(root(s), "msg_1")).toBe(3);
+		expect(selectOverviewRevision(root(s), "msg_9")).toBe(2);
+	});
+
+	it("asks for a page of activity at first, and for what the person chose after", () => {
+		expect(selectActivityLimit(root(init), "msg_1")).toBe(ACTIVITY_PAGE);
+		const s = threadOverviewReducer(init, activityLimitChanged({ threadId: "msg_1", limit: 40 }));
+		expect(selectActivityLimit(root(s), "msg_1")).toBe(40);
+		expect(selectActivityLimit(root(s), "msg_2")).toBe(ACTIVITY_PAGE);
+	});
+
+	it("forgets everything when signing out", () => {
+		let s = threadOverviewReducer(init, threadOverviewLoaded(overview));
+		s = threadOverviewReducer(
+			s,
+			eventsReceived([event(1, "message.posted", { thread_id: "msg_1" })]),
+		);
+		expect(threadOverviewReducer(s, signedOut())).toEqual(init);
+	});
+});

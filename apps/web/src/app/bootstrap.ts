@@ -67,6 +67,7 @@ import {
 import {
 	channelListActions,
 	chatEventTypes,
+	composerActions,
 	messageActions,
 	pendingMessageSettlers,
 	registerChatFeature,
@@ -109,6 +110,10 @@ import {
 } from "@/features/swarms";
 import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
+import {
+	registerThreadOverviewFeature,
+	threadOverviewEventTypes,
+} from "@/features/thread-overview";
 import { registerUsageFeature, usageEventTypes } from "@/features/usage";
 import {
 	registerWorkFeature,
@@ -140,6 +145,7 @@ export function bootstrapApp() {
 		...clipboardActions,
 		...linkActions,
 		...channelActions,
+		...composerActions,
 		...messageActions,
 		...handoffActions,
 		...searchActions,
@@ -200,6 +206,7 @@ export function bootstrapApp() {
 					...swarmsEventTypes,
 					...tasksEventTypes,
 					...activityEventTypes,
+					...threadOverviewEventTypes,
 					...onboardingEventTypes,
 					...workEventTypes,
 					...usageEventTypes,
@@ -255,6 +262,7 @@ export function bootstrapApp() {
 	registerTasksFeature(container, bus);
 	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
+	registerThreadOverviewFeature(container, bus);
 	registerUsageFeature(container, bus);
 	registerAuditFeature(container, bus);
 	registerWorkFeature(container, bus);

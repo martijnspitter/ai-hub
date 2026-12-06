@@ -29,7 +29,10 @@ export function Tabs({
 			{...(value !== undefined ? { value } : { defaultValue: defaultValue ?? tabs[0]?.value })}
 			onValueChange={(next) => onValueChange?.(String(next))}
 		>
-			<BaseTabs.List aria-label={ariaLabel} className="relative flex gap-1 border-line border-b">
+			<BaseTabs.List
+				aria-label={ariaLabel}
+				className="relative flex gap-1 overflow-x-auto border-line border-b"
+			>
 				{tabs.map((tab) => (
 					<BaseTabs.Tab
 						key={tab.value}

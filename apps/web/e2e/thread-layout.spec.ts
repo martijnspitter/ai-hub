@@ -12,7 +12,8 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
-	mockThreadSessions,
+	mockThreadOverview,
+	overviewOf,
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -50,6 +51,9 @@ test.beforeEach(async ({ page }) => {
 		thread(other, 0, other.created_at),
 	]);
 	await mockThread(page, thread(root, 2, reply.created_at), [root, followUp, reply]);
+	await mockThreadOverview(page, "msg_root", () =>
+		overviewOf("msg_root", { participants: [annasAgent, bob] }),
+	);
 });
 
 test("an open thread fills most of the width beside a compact thread list", async ({ page }) => {
@@ -121,21 +125,20 @@ test("below lg the thread takes the whole screen with a back control", async ({ 
 	await expect(page.getByRole("heading", { level: 1, name: "#dev" })).toBeVisible();
 });
 
-test("the side panel lists the participants and your agent's session, and says what is missing (#214)", async ({
+test("the side panel says where the thread stands, and what is missing (#214, #390)", async ({
 	page,
 }) => {
-	await mockThreadSessions(page, []);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
 
 	const panel = page.getByRole("complementary", { name: "Thread details" });
 	await expect(panel).toBeVisible();
-	await expect(panel.getByRole("heading", { name: "Participants" })).toBeVisible();
-	await expect(panel.getByRole("listitem").filter({ hasText: "Your agent" })).toHaveCount(1);
+	await expect(panel.getByRole("button", { name: "Fold or open Participants" })).toBeVisible();
+	await expect(panel.getByRole("listitem").filter({ hasText: "Anna's agent" })).toHaveCount(1);
 	await expect(panel.getByRole("listitem").filter({ hasText: "Bob" })).toHaveCount(1);
-	await expect(panel.getByText("Your agent has no session in this thread.")).toBeVisible();
-	await expect(panel.getByText("No pull requests or issues linked yet.")).toBeVisible();
-	await expect(panel.getByText("No status updates yet.")).toBeVisible();
+	await expect(panel.getByText("No agent is working on this thread.")).toBeVisible();
+	await expect(panel.getByText("No pull requests or issues yet.")).toBeVisible();
+	await expect(panel.getByText("Nothing has happened here yet.")).toBeVisible();
 
 	// Below xl the thread keeps the room.
 	await page.setViewportSize({ width: 1100, height: 900 });
@@ -147,7 +150,6 @@ test.describe("the details panel is in the URL (#232)", () => {
 	const toggle = (page: Page) => pane(page).getByRole("link", { name: "Details" });
 
 	test.beforeEach(async ({ page }) => {
-		await mockThreadSessions(page, []);
 		await page.setViewportSize({ width: 1000, height: 900 });
 	});
 
@@ -161,7 +163,7 @@ test.describe("the details panel is in the URL (#232)", () => {
 		await toggle(page).click();
 		await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?panel=thread$/);
 		await expect(details(page)).toBeVisible();
-		await expect(details(page)).toContainText("Participants");
+		await expect(details(page)).toContainText("Add someone");
 		await page.screenshot({ path: screenshotPath("232-thread-panel-sheet.png") });
 		await details(page).getByRole("link", { name: "Close details" }).click();
 		await expect(page).toHaveURL(/\/threads\/msg_root$/);

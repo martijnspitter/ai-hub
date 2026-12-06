@@ -34,7 +34,7 @@ async function openThread(page: Page, { notice = false } = {}) {
 	if (notice) {
 		// An unreachable hub raises a toast while the composer is on screen.
 		await page.route(
-			(url) => url.pathname === "/v1/thread-sessions",
+			(url) => url.pathname === "/v1/users",
 			(route) => route.abort("connectionrefused"),
 		);
 	}

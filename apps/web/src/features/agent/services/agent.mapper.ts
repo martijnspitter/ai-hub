@@ -185,16 +185,3 @@ export function toCockpitRows(
 		})),
 	];
 }
-
-/**
- * The session of a thread, if your agent has one: the one still open, else the latest to have ended. Null for a
- * thread your agent never ran in.
- */
-export function threadSessionViewModel(
-	sessions: readonly AgentSession[],
-	threadId: string,
-	now: number,
-): SessionViewModel | null {
-	const ofThread = sessions.filter((session) => session.threadId === threadId);
-	return sessionsViewModel(ofThread, now)[0] ?? null;
-}
