@@ -1,8 +1,13 @@
 import { markdownLabels } from "@/core/i18n/markdown-labels";
 import { translate } from "@/core/i18n/translate";
+import { CommandLink } from "@/shared/ui/command-link";
 import { Markdown } from "@/shared/ui/markdown";
 import type { ApprovalHandlers } from "../types/card.types";
-import type { MessageViewModel, ReactionHandlers } from "../types/message.types";
+import type {
+	AnswerLineViewModel,
+	MessageViewModel,
+	ReactionHandlers,
+} from "../types/message.types";
 import { AuthorView } from "./author.view";
 import { CardView } from "./card.view";
 import { MessageReactControlView, MessageReactionsView } from "./message-reactions.view";
@@ -61,7 +66,10 @@ export function MessageView({
 				<p className="text-ink-muted text-sm italic">{message.deleted}</p>
 			) : (
 				<>
-					<Markdown body={message.body} repo={repo ?? null} labels={markdownLabels()} />
+					{message.answer && <AnswerLineView answer={message.answer} />}
+					{message.answer?.mode !== "line" && (
+						<Markdown body={message.body} repo={repo ?? null} labels={markdownLabels()} />
+					)}
 					{message.cards.map((card) => (
 						<CardView key={card.key} card={card} approval={approval} />
 					))}
@@ -72,5 +80,46 @@ export function MessageView({
 				</>
 			)}
 		</article>
+	);
+}
+
+/**
+ * What the message answers (#387). `line`: "↳ answer to <question>: <label>", the question linking to its card; `reply`:
+ * only the small "↳ answers <question>" link, the person's own words follow as the body. A deleted question has no link.
+ */
+export function AnswerLineView({ answer }: { answer: AnswerLineViewModel }) {
+	const byReply = answer.mode === "reply";
+	const lead = translate(byReply ? "answer.answers" : "answer.to");
+	return (
+		<p
+			data-testid="answer-line"
+			className={byReply ? "text-ink-muted text-xs" : "text-ink-muted text-sm"}
+		>
+			<span aria-hidden="true">{translate("answer.arrow")}</span>
+			{answer.question === "" ? (
+				<span>{translate(byReply ? "answer.answersDeleted" : "answer.toDeleted")}</span>
+			) : (
+				<>
+					<span>{lead}</span>
+					{answer.path === "" ? (
+						<em>{answer.question}</em>
+					) : (
+						<CommandLink
+							href={answer.path}
+							title={translate("answer.goToQuestion")}
+							className="rounded-control underline decoration-line underline-offset-2 hover:text-ink hover:decoration-current focus-visible:outline-2 focus-visible:outline-focus"
+						>
+							<em>{answer.question}</em>
+						</CommandLink>
+					)}
+				</>
+			)}
+			{!byReply && (
+				<>
+					<span>{translate("answer.separator")}</span>
+					<strong className="font-semibold text-ink">{answer.label}</strong>
+				</>
+			)}
+		</p>
 	);
 }

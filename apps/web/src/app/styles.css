@@ -72,3 +72,50 @@
 		background: var(--color-accent-soft);
 	}
 }
+
+/*
+ * Narrow screens (docs/design/04 §10a): one cut at 768px, the same as Tailwind's `md` and `narrowBreakpoint`. Every
+ * control is at least 44×44px (the hit area of a small-looking one too), the list in the drawer has 44px rows, and a
+ * field is 16px so the browser doesn't zoom in when it gets focus.
+ */
+@media (max-width: 767.98px) {
+	@layer base {
+		button,
+		[role="button"],
+		[role="menuitem"],
+		[role="tab"],
+		[role="option"],
+		select,
+		input:not([type="checkbox"], [type="radio"]) {
+			min-height: 44px;
+			min-width: 44px;
+		}
+		input[type="checkbox"],
+		input[type="radio"],
+		[role="checkbox"],
+		[role="switch"] {
+			position: relative;
+		}
+		input[type="checkbox"]::after,
+		input[type="radio"]::after,
+		[role="checkbox"]::after,
+		[role="switch"]::after {
+			content: "";
+			position: absolute;
+			inset: -12px;
+		}
+		nav a,
+		[data-touch-row] {
+			display: flex;
+			align-items: center;
+			min-height: 44px;
+		}
+	}
+
+	/* Outside the layer so it beats `text-sm` on the field. */
+	input,
+	textarea,
+	select {
+		font-size: 16px;
+	}
+}

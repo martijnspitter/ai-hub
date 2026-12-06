@@ -50,12 +50,35 @@ describe("activity slice", () => {
 				runnerOffline: true,
 				askId: null,
 				since: "2026-12-01T10:00:00Z",
+				queuedCount: 0,
+				queuedMessageIds: [],
 			},
 		]);
 		s = activityReducer(s, eventsReceived([changed(2, "anna", "working", "2026-12-01T10:00:05Z")]));
 		expect(states(s)).toEqual(["agt_anna:working"]);
 		s = activityReducer(s, eventsReceived([changed(3, "anna", "idle", "2026-12-01T10:00:30Z")]));
 		expect(selectThreadActivity(root(s), "msg_1")).toBeUndefined();
+	});
+
+	it("keeps what is queued, and an event without it clears it", () => {
+		let s = activityReducer(
+			init,
+			eventsReceived([
+				changed(1, "anna", "working", "2026-12-01T10:00:00Z", {
+					queued_count: 2,
+					queued_message_ids: ["msg_a", "msg_b"],
+				}),
+			]),
+		);
+		expect(selectThreadActivity(root(s), "msg_1")?.[0]).toMatchObject({
+			queuedCount: 2,
+			queuedMessageIds: ["msg_a", "msg_b"],
+		});
+		s = activityReducer(s, eventsReceived([changed(2, "anna", "working", "2026-12-01T10:00:00Z")]));
+		expect(selectThreadActivity(root(s), "msg_1")?.[0]).toMatchObject({
+			queuedCount: 0,
+			queuedMessageIds: [],
+		});
 	});
 
 	it("keeps agents apart, the longest at it first", () => {
@@ -91,6 +114,8 @@ describe("activity slice", () => {
 			runnerOffline: false,
 			askId: null,
 			since: "2026-12-01T10:00:00Z",
+			queuedCount: 0,
+			queuedMessageIds: [],
 		};
 		let s = activityReducer(init, threadActivityLoaded({ threadId: "msg_1", agents: [a] }));
 		expect(states(s)).toEqual(["agt_anna:working"]);

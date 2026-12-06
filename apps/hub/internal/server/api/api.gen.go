@@ -574,6 +574,27 @@ func (e MeSessionScope) Valid() bool {
 	}
 }
 
+// Defines values for MessageAnswersKind.
+const (
+	Approve MessageAnswersKind = "approve"
+	Choice  MessageAnswersKind = "choice"
+	Text    MessageAnswersKind = "text"
+)
+
+// Valid indicates whether the value is a known member of the MessageAnswersKind enum.
+func (e MessageAnswersKind) Valid() bool {
+	switch e {
+	case Approve:
+		return true
+	case Choice:
+		return true
+	case Text:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for NotifyKind.
 const (
 	NotifyKindChannel NotifyKind = "channel"
@@ -1117,6 +1138,87 @@ func (e ThreadState) Valid() bool {
 	}
 }
 
+// Defines values for ThreadActivityEntryType.
+const (
+	AgentState       ThreadActivityEntryType = "agent_state"
+	AskAnswered      ThreadActivityEntryType = "ask_answered"
+	AskAsked         ThreadActivityEntryType = "ask_asked"
+	HandoffRequested ThreadActivityEntryType = "handoff_requested"
+	HandoffUpdated   ThreadActivityEntryType = "handoff_updated"
+	ReferenceLinked  ThreadActivityEntryType = "reference_linked"
+	TaskCreated      ThreadActivityEntryType = "task_created"
+	TaskUpdated      ThreadActivityEntryType = "task_updated"
+	ThreadClosed     ThreadActivityEntryType = "thread_closed"
+)
+
+// Valid indicates whether the value is a known member of the ThreadActivityEntryType enum.
+func (e ThreadActivityEntryType) Valid() bool {
+	switch e {
+	case AgentState:
+		return true
+	case AskAnswered:
+		return true
+	case AskAsked:
+		return true
+	case HandoffRequested:
+		return true
+	case HandoffUpdated:
+		return true
+	case ReferenceLinked:
+		return true
+	case TaskCreated:
+		return true
+	case TaskUpdated:
+		return true
+	case ThreadClosed:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadOverviewState.
+const (
+	ThreadOverviewStateArchived ThreadOverviewState = "archived"
+	ThreadOverviewStateClosed   ThreadOverviewState = "closed"
+	ThreadOverviewStateOpen     ThreadOverviewState = "open"
+)
+
+// Valid indicates whether the value is a known member of the ThreadOverviewState enum.
+func (e ThreadOverviewState) Valid() bool {
+	switch e {
+	case ThreadOverviewStateArchived:
+		return true
+	case ThreadOverviewStateClosed:
+		return true
+	case ThreadOverviewStateOpen:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadReferenceKind.
+const (
+	Either      ThreadReferenceKind = "either"
+	Issue       ThreadReferenceKind = "issue"
+	PullRequest ThreadReferenceKind = "pull_request"
+)
+
+// Valid indicates whether the value is a known member of the ThreadReferenceKind enum.
+func (e ThreadReferenceKind) Valid() bool {
+	switch e {
+	case Either:
+		return true
+	case Issue:
+		return true
+	case PullRequest:
+		return true
+	default:
+		return false
+	}
+}
+
 // Defines values for ThreadSessionEndReason.
 const (
 	ThreadSessionEndReasonIdleTimeout ThreadSessionEndReason = "idle_timeout"
@@ -1156,6 +1258,27 @@ func (e ThreadSessionState) Valid() bool {
 	case ThreadSessionStateWaiting:
 		return true
 	case ThreadSessionStateWorking:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for ThreadWaitingOnKind.
+const (
+	ThreadWaitingOnKindAsk     ThreadWaitingOnKind = "ask"
+	ThreadWaitingOnKindHandoff ThreadWaitingOnKind = "handoff"
+	ThreadWaitingOnKindTask    ThreadWaitingOnKind = "task"
+)
+
+// Valid indicates whether the value is a known member of the ThreadWaitingOnKind enum.
+func (e ThreadWaitingOnKind) Valid() bool {
+	switch e {
+	case ThreadWaitingOnKindAsk:
+		return true
+	case ThreadWaitingOnKindHandoff:
+		return true
+	case ThreadWaitingOnKindTask:
 		return true
 	default:
 		return false
@@ -1443,6 +1566,13 @@ type AgentActivity struct {
 
 	// AskId With `needs_approval`, the wake ask the owner answers.
 	AskId *string `json:"ask_id,omitempty"`
+
+	// QueuedCount How many messages arrived while the agent's turn runs and wait for its next one (#367). `0` when none.
+	QueuedCount *int `json:"queued_count,omitempty"`
+
+	// QueuedMessageIds Those messages' ids, oldest first, so a client can tell "your message is next" from someone else's. Cleared when
+	// the agent replies in the thread, or its turn ends or a new one starts.
+	QueuedMessageIds *[]string `json:"queued_message_ids,omitempty"`
 
 	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
 	RunnerOffline bool `json:"runner_offline"`
@@ -2394,6 +2524,21 @@ type MemoryEntryRequest struct {
 
 // Message defines model for Message.
 type Message struct {
+	// Answers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+	// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+	// one (what the question and the answer said is removed with it).
+	//
+	// For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+	// (the question is only in `question`, never copied into the body):
+	//
+	// ```
+	// **B · Postgres** (answer to ask_…)
+	// ```
+	//
+	// Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+	// an empty string and everything else stays.
+	Answers *MessageAnswers `json:"answers,omitempty"`
+
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
 	Author Actor `json:"author"`
 
@@ -2441,6 +2586,43 @@ type Message struct {
 	// Via How a request was made (provenance).
 	Via *Via `json:"via,omitempty"`
 }
+
+// MessageAnswers The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+// one (what the question and the answer said is removed with it).
+//
+// For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+// (the question is only in `question`, never copied into the body):
+//
+// ```
+// **B · Postgres** (answer to ask_…)
+// ```
+//
+// Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+// an empty string and everything else stays.
+type MessageAnswers struct {
+	// Answer The answer as recorded: the text, the chosen option, or `approve` / `deny`.
+	Answer string `json:"answer"`
+
+	// AnswerLabel The answer as a reader sees it: the option's label for a `choice` ask, `Approved` or `Denied` for an `approve`
+	// ask, the text for a `text` ask.
+	AnswerLabel string `json:"answer_label"`
+
+	// AskId `ask_…`
+	AskId string `json:"ask_id"`
+
+	// Kind The ask's kind. Wake asks post no answer message.
+	Kind MessageAnswersKind `json:"kind"`
+
+	// Question The question as it was asked. Empty once the question's message is deleted.
+	Question string `json:"question"`
+
+	// QuestionMessageId The message (`msg_…`) that asked the question, the ask's card.
+	QuestionMessageId string `json:"question_message_id"`
+}
+
+// MessageAnswersKind The ask's kind. Wake asks post no answer message.
+type MessageAnswersKind string
 
 // MoveTaskRequest Exactly one of `before` and `after`.
 type MoveTaskRequest struct {
@@ -3342,6 +3524,57 @@ type ThreadNotify string
 // closed for 48 hours by default). A new message reopens a closed or archived thread (#287). Clients must tolerate other values.
 type ThreadState string
 
+// ThreadActivityEntry defines model for ThreadActivityEntry.
+type ThreadActivityEntry struct {
+	// Actor Embedded in responses wherever someone or something acted, so clients never need a second lookup.
+	Actor *Actor    `json:"actor,omitempty"`
+	At    time.Time `json:"at"`
+
+	// State For `handoff_updated`, `task_updated` and `agent_state`, the state it moved to.
+	State *string `json:"state,omitempty"`
+
+	// SubjectId The ask, handoff, task, agent or message the entry is about.
+	SubjectId string `json:"subject_id"`
+
+	// Title The question, what the handoff is for, the task's title, the reference's label or the state (`working`, `done`, …) the item moved to.
+	Title string `json:"title"`
+
+	// Type Clients must tolerate other values.
+	Type ThreadActivityEntryType `json:"type"`
+}
+
+// ThreadActivityEntryType Clients must tolerate other values.
+type ThreadActivityEntryType string
+
+// ThreadOverview Where a thread stands now (#364), the sections of the thread panel.
+type ThreadOverview struct {
+	Activity struct {
+		Items []ThreadActivityEntry `json:"items"`
+
+		// More There were more entries than `activity_limit`.
+		More bool `json:"more"`
+	} `json:"activity"`
+
+	// Agents What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is.
+	Agents       []AgentActivity `json:"agents"`
+	Participants []Actor         `json:"participants"`
+
+	// References The pull requests and issues of the thread, once each, in order of appearance.
+	References []ThreadReference `json:"references"`
+
+	// State As `Thread.state`. Clients must tolerate other values.
+	State ThreadOverviewState `json:"state"`
+
+	// ThreadId The thread's id (its root message).
+	ThreadId string `json:"thread_id"`
+
+	// WaitingOn Open asks, unfinished handoffs and open tasks of the thread, oldest first.
+	WaitingOn []ThreadWaitingOn `json:"waiting_on"`
+}
+
+// ThreadOverviewState As `Thread.state`. Clients must tolerate other values.
+type ThreadOverviewState string
+
 // ThreadRead defines model for ThreadRead.
 type ThreadRead struct {
 	// Completed How many items were marked `done`.
@@ -3350,6 +3583,29 @@ type ThreadRead struct {
 	// Seq Seq of the last event this call wrote; 0 when it completed nothing.
 	Seq int64 `json:"seq"`
 }
+
+// ThreadReference defines model for ThreadReference.
+type ThreadReference struct {
+	// Kind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+	Kind ThreadReferenceKind `json:"kind"`
+
+	// Label The short form, `acme/web-app#12`.
+	Label  string `json:"label"`
+	Number int    `json:"number"`
+
+	// Repo `acme/web-app`.
+	Repo string `json:"repo"`
+
+	// State `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values.
+	State string `json:"state"`
+
+	// Title From the `link@1` card, when there is one.
+	Title *string `json:"title,omitempty"`
+	Url   string  `json:"url"`
+}
+
+// ThreadReferenceKind `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+type ThreadReferenceKind string
 
 // ThreadSession A harness session bound to a thread for an agent (ADR-0006). One per agent and thread at a time.
 type ThreadSession struct {
@@ -3427,6 +3683,28 @@ type ThreadSessionHolder = string
 // ThreadSessionState `starting` (just bound, its first turn is about to run) → `working` (a turn runs) / `waiting` (a turn waits,
 // e.g. for an answer) → `idle` (between turns; resumable) → `ended` (replaced by a new session, or restarted).
 type ThreadSessionState string
+
+// ThreadWaitingOn defines model for ThreadWaitingOn.
+type ThreadWaitingOn struct {
+	// Id `ask_…`, `hnd_…` or `tsk_…`.
+	Id string `json:"id"`
+
+	// Kind Clients must tolerate other values.
+	Kind  ThreadWaitingOnKind `json:"kind"`
+	Since time.Time           `json:"since"`
+
+	// State The item's own state (`open`; `requested`, `accepted`, `working`; `open`, `claimed`, `held`).
+	State string `json:"state"`
+
+	// Title The question, what the handoff is for, or the task's title.
+	Title string `json:"title"`
+
+	// Who Who it waits on. Empty for an open task nobody claimed.
+	Who []Actor `json:"who"`
+}
+
+// ThreadWaitingOnKind Clients must tolerate other values.
+type ThreadWaitingOnKind string
 
 // TokenResponse defines model for TokenResponse.
 type TokenResponse struct {
@@ -5193,6 +5471,12 @@ type SetThreadNotifyParams struct {
 	HubRepo *Repo `json:"Hub-Repo,omitempty"`
 }
 
+// GetThreadOverviewParams defines parameters for GetThreadOverview.
+type GetThreadOverviewParams struct {
+	// ActivityLimit How many activity entries at most.
+	ActivityLimit *int `form:"activity_limit,omitempty" json:"activity_limit,omitempty"`
+}
+
 // MarkThreadReadParams defines parameters for MarkThreadRead.
 type MarkThreadReadParams struct {
 	// IdempotencyKey Client-generated unique key (e.g. a UUID). Repeating a request with the same key within 7 days returns the original result.
@@ -6146,6 +6430,9 @@ type ServerInterface interface {
 	// SetThreadNotify Mute or follow a thread
 	// (POST /threads/{thread_id}/notify)
 	SetThreadNotify(w http.ResponseWriter, r *http.Request, threadId ThreadId, params SetThreadNotifyParams)
+	// GetThreadOverview Where a thread stands now
+	// (GET /threads/{thread_id}/overview)
+	GetThreadOverview(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadOverviewParams)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(w http.ResponseWriter, r *http.Request, threadId ThreadId, params MarkThreadReadParams)
@@ -15264,6 +15551,48 @@ func (siw *ServerInterfaceWrapper) SetThreadNotify(w http.ResponseWriter, r *htt
 	handler.ServeHTTP(w, r)
 }
 
+// GetThreadOverview operation middleware
+func (siw *ServerInterfaceWrapper) GetThreadOverview(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "thread_id" -------------
+	var threadId ThreadId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "thread_id", r.PathValue("thread_id"), &threadId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "thread_id", Err: err})
+		return
+	}
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params GetThreadOverviewParams
+
+	// ------------- Optional query parameter "activity_limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "activity_limit", r.URL.Query(), &params.ActivityLimit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "activity_limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "activity_limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetThreadOverview(w, r, threadId, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // MarkThreadRead operation middleware
 func (siw *ServerInterfaceWrapper) MarkThreadRead(w http.ResponseWriter, r *http.Request) {
 
@@ -16075,6 +16404,7 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/search", wrapper.Search)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}", wrapper.GetThread)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/activity", wrapper.GetThreadActivity)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/threads/{thread_id}/overview", wrapper.GetThreadOverview)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/notify", wrapper.SetThreadNotify)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/close", wrapper.CloseThread)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/threads/{thread_id}/reopen", wrapper.ReopenThread)
@@ -21130,6 +21460,46 @@ func (response SetThreadNotifydefaultApplicationProblemPlusJSONResponse) VisitSe
 	return err
 }
 
+type GetThreadOverviewRequestObject struct {
+	ThreadId ThreadId `json:"thread_id"`
+	Params   GetThreadOverviewParams
+}
+
+type GetThreadOverviewResponseObject interface {
+	VisitGetThreadOverviewResponse(w http.ResponseWriter) error
+}
+
+type GetThreadOverview200JSONResponse ThreadOverview
+
+func (response GetThreadOverview200JSONResponse) VisitGetThreadOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetThreadOverviewdefaultApplicationProblemPlusJSONResponse struct {
+	Body       Problem
+	StatusCode int
+}
+
+func (response GetThreadOverviewdefaultApplicationProblemPlusJSONResponse) VisitGetThreadOverviewResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/problem+json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type MarkThreadReadRequestObject struct {
 	ThreadId ThreadId `json:"thread_id"`
 	Params   MarkThreadReadParams
@@ -21776,6 +22146,9 @@ type StrictServerInterface interface {
 	// SetThreadNotify Mute or follow a thread
 	// (POST /threads/{thread_id}/notify)
 	SetThreadNotify(ctx context.Context, request SetThreadNotifyRequestObject) (SetThreadNotifyResponseObject, error)
+	// GetThreadOverview Where a thread stands now
+	// (GET /threads/{thread_id}/overview)
+	GetThreadOverview(ctx context.Context, request GetThreadOverviewRequestObject) (GetThreadOverviewResponseObject, error)
 	// MarkThreadRead Mark a thread read
 	// (POST /threads/{thread_id}/read)
 	MarkThreadRead(ctx context.Context, request MarkThreadReadRequestObject) (MarkThreadReadResponseObject, error)
@@ -25304,6 +25677,33 @@ func (sh *strictHandler) SetThreadNotify(w http.ResponseWriter, r *http.Request,
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(SetThreadNotifyResponseObject); ok {
 		if err := validResponse.VisitSetThreadNotifyResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetThreadOverview operation middleware
+func (sh *strictHandler) GetThreadOverview(w http.ResponseWriter, r *http.Request, threadId ThreadId, params GetThreadOverviewParams) {
+	var request GetThreadOverviewRequestObject
+
+	request.ThreadId = threadId
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetThreadOverview(ctx, request.(GetThreadOverviewRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetThreadOverview")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetThreadOverviewResponseObject); ok {
+		if err := validResponse.VisitGetThreadOverviewResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {

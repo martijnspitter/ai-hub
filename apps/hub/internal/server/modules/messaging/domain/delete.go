@@ -27,7 +27,7 @@ func (MessageDeleted) EventType() string { return TypeMessageDeleted }
 // in every such event about it (eventstore.Redaction), and the read models drop their copies. Every event type or
 // key that carries message content must be listed here.
 var ContentFields = map[string][]string{
-	TypeMessagePosted: {"body", "mentions", "cards"},
+	TypeMessagePosted: {"body", "mentions", "cards", "answers", "answers_question"},
 	TypeMessageEdited: {"body", "mentions", "cards"},
 	// The hub's update of its own card on the message, e.g. an ask's approval card (#90).
 	TypeMessageCardUpdated: {"cards"},

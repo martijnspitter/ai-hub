@@ -30,7 +30,7 @@ import (
 // Threads posts the messages asks need (the question, the answer, a notice) inside the ask's command, and reads who
 // wrote a message. The messaging module implements it (messagingapp.TxThreads).
 type Threads interface {
-	ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
+	ReplyAs(ctx context.Context, tx pgx.Tx, actorID string, unit []string, ref, messageID, body string, mentions []string, hubCards []cards.Card, answers *messagingapp.AnswerRef) (messagingapp.Placed, error)
 	PostDirectAs(ctx context.Context, tx pgx.Tx, actorID string, others []string, newSpaceID, messageID, body string, mentions []string, hubCards []cards.Card) (messagingapp.Placed, error)
 	// UpdateHubCard updates the hub's card on a message in place: an ask's approval card (#90).
 	UpdateHubCard(ctx context.Context, tx pgx.Tx, messageID string, card cards.Card) ([]eventstore.NewEvent, error)
@@ -217,7 +217,7 @@ func (s *Service) Create(ctx context.Context, a auth.Actor, idemKey string, in C
 			var placed messagingapp.Placed
 			var err error
 			if in.ThreadRef != "" {
-				placed, err = s.Threads.ReplyAs(ctx, tx, a.ID, unit, in.ThreadRef, messageID, n.Question, mentions, hubCards)
+				placed, err = s.Threads.ReplyAs(ctx, tx, a.ID, unit, in.ThreadRef, messageID, n.Question, mentions, hubCards, nil)
 			} else {
 				placed, err = s.Threads.PostDirectAs(ctx, tx, a.ID, askedFor, spaceID, messageID, n.Question, mentions, hubCards)
 			}
@@ -348,7 +348,8 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 			}
 			events = append(events, updated...)
 			if row.Kind != domain.KindWake && !isHandoff && !isScope {
-				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID, answerBody(row.Kind, answered.Answer), nil, nil)
+				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID,
+					domain.AnswerBody(row.ID, row.Kind, answered.Answer), nil, nil, answerRef(row, answered.Answer))
 				if err != nil {
 					return eventstore.Decision[string]{}, err
 				}
@@ -369,15 +370,12 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 	return s.Ask(ctx, a, askID)
 }
 
-// answerBody is the reply that carries an answer to the thread.
-func answerBody(kind, answer string) string {
-	if kind == domain.KindApprove {
-		if answer == domain.AnswerApprove {
-			return "Approved."
-		}
-		return "Denied."
+// answerRef is what the answer message says about the ask it answers (#341).
+func answerRef(row store.Ask, answer string) *messagingapp.AnswerRef {
+	return &messagingapp.AnswerRef{
+		AskID: row.ID, QuestionMessageID: row.MessageID, Question: row.Question, Kind: row.Kind,
+		Answer: answer, AnswerLabel: domain.AnswerLabel(row.Kind, answer),
 	}
-	return answer
 }
 
 // Ask returns an ask if the actor can see it: they asked it, it is for them, or they can see its thread.
@@ -465,6 +463,17 @@ func (s *Service) List(ctx context.Context, a auth.Actor, states []string, after
 	}
 	views, err := s.views(ctx, rows)
 	return views, next, err
+}
+
+// AsksOfThread returns the asks asked in a thread (wake approvals left out), newest first, any state. It doesn't
+// check visibility: the caller has checked that the actor can read the thread (the thread overview, #364), and an
+// ask's question is a message in it.
+func (s *Service) AsksOfThread(ctx context.Context, threadID string) ([]AskView, error) {
+	rows, err := s.q.AsksOfThread(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	return s.views(ctx, rows)
 }
 
 // ByMessage returns the asks whose questions are these messages, keyed by message id. It doesn't check visibility:

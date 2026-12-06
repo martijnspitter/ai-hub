@@ -11,7 +11,7 @@ import type {
 	StatusStepViewModel,
 } from "../types/card.types";
 
-const noContext: CardContext = { meId: null, confirming: null };
+const noContext: CardContext = { meId: null, confirming: null, pending: {} };
 
 export function toCardViewModels(
 	cards: readonly Card[] | undefined,
@@ -294,14 +294,17 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 
 	const mayAnswer =
 		data.state === "open" && context.meId !== null && askedFor.some((p) => p.id === context.meId);
-	const options: ApprovalOptionViewModel[] = mayAnswer
-		? (data.options as readonly Record<string, unknown>[]).map((o, index) => ({
-				answer: o.answer as string,
-				label: words(o.answer as string),
-				variant: index === 0 ? "primary" : "secondary",
-				confirm: o.confirm === true,
-			}))
-		: [];
+	// Only while it is open: once the card says answered, its own status says so.
+	const pendingAnswer = data.state === "open" ? (context.pending[askId] ?? null) : null;
+	const options: ApprovalOptionViewModel[] =
+		mayAnswer && pendingAnswer === null
+			? (data.options as readonly Record<string, unknown>[]).map((o, index) => ({
+					answer: o.answer as string,
+					label: words(o.answer as string),
+					variant: index === 0 ? "primary" : "secondary",
+					confirm: o.confirm === true,
+				}))
+			: [];
 	const waiting = context.confirming?.askId === askId ? context.confirming.answer : null;
 	return {
 		kind: "approval@1",
@@ -316,7 +319,10 @@ function toApprovalV1(data: unknown, key: string, context: CardContext): CardVie
 					? translate("card.approval.whatHappens", { text: consequence })
 					: translate("card.approval.says", { name: askedBy.display_name, text: consequence }),
 		options,
-		status,
+		status:
+			pendingAnswer === null
+				? status
+				: translate("card.approval.pending", { answer: words(pendingAnswer) }),
 		confirming:
 			mayAnswer && waiting !== null
 				? translate("card.approval.confirm", { answer: words(waiting) })

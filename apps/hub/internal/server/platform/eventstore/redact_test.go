@@ -32,7 +32,7 @@ func unsay(ctx context.Context, s *eventstore.Store, id string) (eventstore.Outc
 			return eventstore.Decision[string]{
 				Events: []eventstore.NewEvent{{Subject: "talk:1", Scope: "org", Data: unsaid{ID: id}}},
 				Redactions: []eventstore.Redaction{{
-					Type: "test.said", Subject: "talk:1", Match: map[string]string{"id": id}, Fields: []string{"text", "mentions"},
+					Type: "test.said", Subject: "talk:1", Match: map[string]any{"id": id}, Fields: []string{"text", "mentions"},
 				}},
 				Result: id,
 			}, nil
@@ -113,7 +113,7 @@ func TestARedactionNeedsAnEventThatRecordsIt(t *testing.T) {
 	pool := newPool(t)
 	s := eventstore.New(pool, eventstore.Options{})
 	_, err := eventstore.Execute(ctx, s, eventstore.Command{ActorID: actor}, func(context.Context, pgx.Tx) (eventstore.Decision[string], error) {
-		return eventstore.Decision[string]{Redactions: []eventstore.Redaction{{Type: "test.said", Subject: "talk:1", Match: map[string]string{"id": "m1"}, Fields: []string{"text"}}}}, nil
+		return eventstore.Decision[string]{Redactions: []eventstore.Redaction{{Type: "test.said", Subject: "talk:1", Match: map[string]any{"id": "m1"}, Fields: []string{"text"}}}}, nil
 	})
 	if err == nil {
 		t.Fatal("a redaction without an event must fail")
@@ -173,7 +173,7 @@ func TestRedactedEventsUpcastAndRebuild(t *testing.T) {
 	_, err := eventstore.Execute(ctx, release1, eventstore.Command{ActorID: actor}, func(context.Context, pgx.Tx) (eventstore.Decision[string], error) {
 		return eventstore.Decision[string]{
 			Events:     note("forget the greeting"),
-			Redactions: []eventstore.Redaction{{Type: "test.greeted", Subject: "greeting:1", Match: map[string]string{}, Fields: []string{"name"}}},
+			Redactions: []eventstore.Redaction{{Type: "test.greeted", Subject: "greeting:1", Match: map[string]any{}, Fields: []string{"name"}}},
 		}, nil
 	})
 	if err != nil {

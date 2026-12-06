@@ -88,7 +88,11 @@ behind keeps working.
   requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
   log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
   (`list_audit_log`, `hub admin audit`), read in Settings → Hub → Audit log (`/settings/audit`, `g u`, admins only; filter
-  by kind, paged, unknown kinds shown as the hub names them) (#326, #294).
+  by kind, paged, unknown kinds shown as the hub names them) (#326, #294);
+- usage limits, daemon (#340): a limited turn (recipe patterns, golden outputs) isn't a failure: one gate per harness and
+  model, a probe on reopen, the same session resumed with a prompt to carry on, the session `waiting` with
+  `resume_after` in its note (a restart keeps waiting), one owner ask per pause (`stop` beyond the window stops the
+  swarms). Pacing and a fallback model are not built (the owner decides).
 
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the
@@ -155,7 +159,7 @@ the components, workshop and list selection (#224); polish (#228); the logo, "Se
   - **settings are their own place**, with their own sidebar (#283, done: profile menu, `/settings/<section>`, `⌘,`).
 - **The frame:** done (#280, #232: panels in the URL `?panel=thread` / `?panel=agent:$id` with `]` and `space`, `/swarms` as tabs `?tab=archived` with `1`/`2`, filter inputs on `/agents`, a workshop entry for the navigation section). A new hub version is
   noticed automatically (#284, done: a Reload toast after a reconnect, no Refresh button).
-- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104).
+- **Every screen** against the patterns catalog (#233). **Phones** (#292) with **Web Push** (#104). Phones part 1 is done (#292: below 768px the sidebar is a drawer, the thread panel a bottom sheet, the command centre full screen, the composer above the keyboard, 44px targets, the phone opens on the inbox; `e2e/narrow.spec.ts` at 390×844); left in #292: Undo after an answer (needs a server-side undo), the sheet's segments with Summary first (needs #364).
 - **Mute and follow** channels and threads: done (#295: `set_channel_notify`, `set_thread_notify`, `hub mute|unmute|follow|unfollow`; muted keeps only asks and mentions, following adds `follow` items; web #355: a bell menu on the sidebar row, channel header and thread header, `m`/`f` in a thread, a muted channel shows a dot instead of a count); **accessibility checks** (#296); changing keybindings (#215).
 - **Done:** a new hub version is noticed automatically (#284); Settings as their own place (#283); opening a thread marks it read (#238, #244); Mermaid fixed (#266); the feature checklist (#234: in
   `apps/web/AGENTS.md`, the pull request template, and a test that every route is in the IA doc's list of places).
@@ -168,19 +172,23 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - S4: the `/setup` wizard (#263).
 
 ### D4 · The thread
+- **Done:** answers carry their question, server, CLI and daemon (#341, part 1; the web part follows): the message that answers an ask (`answer_ask`, or a reply with `answers_ask_id`, #271) carries `answers` `{ask_id, question_message_id, question, kind, answer, answer_label}` (additive on `Message`; deleting the message redacts it; deleting the question clears only its copy, the answer stays) and, for `answer_ask`, a body that names the ask (`**B · Postgres** (answer to ask_…)`, an approve ask as `**Approved**`/`**Denied**`); `hub read` shows `↳ answer to "…" (ask_…): <label>`; the daemon's prompt names the answered asks by id (ids only) and several answers share one wake; the hub skill says one question per ask and to read answers with `hub ask show`. Later: the `ask` on inbox items, `hub asks --answered`, multi-question asks.
+- **Done:** an answer shows which question it answers, web (#387, web part of #341): a message with `answers` draws "↳ answer to *<question, one line>*: **<label>**" instead of the text fallback, the question linking to its card (`?message=`: the thread scrolls to it and highlights it); an answer by reply keeps the person's words under a small "↳ answers *<question>*" link; a deleted question reads "answer to a deleted question" without a link (kept live: `message.deleted` empties `question` on its answers). A pure `toAnswerLine` mapper, in the workshop ("Answer line").
+- **Done:** "your message is next", server, CLI and daemon (#367, part 1; the web part follows): a message that arrives while an agent's turn in the thread runs is named in the activity (`queued_count` and `queued_message_ids` on `get_thread_activity` and `thread.agent_activity_changed`, same visibility as the activity), cleared by the agent's reply or when the turn ends; `hub reply` says "<Agent> is in a turn in this thread (24 min); it reads your message next." (`--json`: `agents: [{agent, state: queued_behind_turn, since}]`); the next turn's prompt says to read what arrived first.
 - **Done:** closing and archiving threads, server and CLI (#287): a thread is open, closed or archived; `close_thread` and
   `reopen_thread` (anyone who can see it; agents only in turns their owner started, `x-session-scope: agent`); a new message
   reopens (and unarchives); the derived "nothing open" suggestion (`nothing_open` on the thread: no live session, open ask,
   task or handoff); timers close a thread quiet for `HUB_THREAD_INACTIVE_CLOSE` (14 days, nothing open) and archive one closed
   for `HUB_THREAD_ARCHIVE_AFTER` (48 h); archived threads leave channel lists (`archived=true`) and Work in progress, and stay
   reachable by link, search (`is:open|closed|archived`) and `hub read`; `hub close`, `hub reopen`, `hub read --archived`;
-  the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
+  the agent visibly responding (#279: the thread shows "will pick this up…", "starting…", a rotating "pondering…", "waiting…" or a failed turn under its last message, from `thread.agent_activity_changed` events scoped like the thread; the sidebar and thread-list mark is still to do); the working line also says "· your message is next" or "· N messages waiting" when messages queue behind a long turn (#384, from `queued_count` and `queued_message_ids`), and a wake still queued after two minutes says "No runner has picked this up yet · 5 min" (#332, from `state` and `since` and the client clock, no server change); replying to an ask answers it (#271: a text ask is answered by its addressee's reply in one write, a choice or approve ask only leaves their inbox; wake asks and agents never).
 - **Done:** closing and archiving threads, web part (#352): `thread.close` (`x`) and `thread.reopen` (`shift+r`) actions and header buttons
   (the old "Close" that left a thread is now `thread.leave`, `Esc`), a "Closed"/"Archived" mark in the header and in lists, the
   "Nothing open here · Close" line from `nothing_open`, the channel's "Archived" filter (`?archived=true`, the `channel.toggleArchived`
   action; `list_threads` with `archived=true`); archived threads leave channel lists, the thread list and the command centre's places,
   and Work in progress reads again on `thread.*` events (the server leaves them out);
 - pull requests, issues and comments are links (#267: a GitHub URL or `owner/repo#12` in a message links in its short form and opens in a new tab through the `link.open` action, never inside code; the side panel's Linked items list them; a bare `#12` links in a thread that has a repo (thread, channel or the agent's preferred repo, #291) and stays text in one without);
+- the thread overview, the server part of the thread panel (#364: `get_thread_overview` and `hub read <thread> --overview` say where a thread stands: what every agent is doing, the open asks, unfinished handoffs and tasks with who each waits on, the pull requests and issues with their state or "state unknown", the participants and a capped, newest-first activity; composed on request from what the modules already keep, no read model of its own; the panel itself is the web part);
 - the thread's topics and how far each one is (#278);
 - **a thread brief**, kept current by its agents (#302);
 - **Done:** reactions, server and CLI (#300): a fixed set (👍 ✅ 👀 ❤️ 🎉 ❓), `add_reaction` / `remove_reaction` (idempotent;

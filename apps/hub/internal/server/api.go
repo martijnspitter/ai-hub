@@ -18,6 +18,7 @@ import (
 	memoryhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/memory/httpapi"
 	messaginghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/httpapi"
 	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
+	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
 	swarmshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/httpapi"
 	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/httpapi"
@@ -46,6 +47,7 @@ type apiHandlers struct {
 	*swarmshttp.Swarms
 	*workhttp.Work
 	*activityhttp.Activity
+	*overviewhttp.Overview
 }
 
 var _ api.StrictServerInterface = apiHandlers{}

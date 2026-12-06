@@ -139,3 +139,7 @@ LIMIT 400;
 -- name: ThreadsWithOpenAsk :many
 -- Which of these threads have an open ask (#287): an open ask keeps a thread from closing by itself.
 SELECT DISTINCT thread_id FROM asks WHERE state = 'open' AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
+
+-- name: AsksOfThread :many
+-- The asks asked in a thread (#364), wake approvals left out, newest first: the thread overview shows what waits and what was answered.
+SELECT * FROM asks WHERE thread_id = $1 AND kind <> 'wake' ORDER BY seq DESC LIMIT 100;

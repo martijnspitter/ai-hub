@@ -30,6 +30,7 @@ const message = (
 	continued: false,
 	edited: null,
 	body: "",
+	answer: null,
 	cards,
 	deleted,
 	reactions: [],

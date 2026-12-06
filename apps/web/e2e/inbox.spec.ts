@@ -20,6 +20,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type InboxItem = components["schemas"]["InboxItem"];
 
@@ -269,3 +270,43 @@ test.describe("opening a thread marks it read (#238)", () => {
 		).toHaveText("1");
 	});
 });
+
+test("a failed read shows in place of the list with a retry, and the list follows (#233)", async ({
+	page,
+}) => {
+	let fail = true;
+	await page.route(
+		(url) => url.pathname === "/v1/inbox",
+		(route) =>
+			fail
+				? route.fulfill({
+						status: 500,
+						contentType: "application/problem+json",
+						json: { type: "about:blank", title: "Server error", status: 500, code: "internal" },
+					})
+				: route.fulfill({ json: { data: [item], next_cursor: null } }),
+	);
+	await page.goto("/inbox");
+	await expect(page.getByText("Couldn't load your inbox.")).toBeVisible();
+	await expect(page.getByText("Loading your inbox…")).toHaveCount(0);
+
+	fail = false;
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toContainText(
+		"can you review the migration?",
+	);
+	await expect(page.getByText("Couldn't load your inbox.")).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`the inbox as a list on hairlines, ${theme} (#233)`, async ({ page }) => {
+		await mockInbox(page, [item, { ...item, id: "inb_2", message_id: "msg_ask" }]);
+		await page.goto("/inbox");
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		await expect(page.getByRole("list", { name: "Inbox" }).getByRole("listitem")).toHaveCount(2);
+		await page.screenshot({ path: screenshotPath(`233-inbox-${theme}.png`), fullPage: true });
+	});
+}

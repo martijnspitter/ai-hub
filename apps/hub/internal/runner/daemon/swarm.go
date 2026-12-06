@@ -209,12 +209,12 @@ func (d *Daemon) runSubAgent(ctx, runCtx context.Context, sw client.Swarm, sub c
 		}
 		subToken, tokenFile = tok, tok.file
 	}
-	_, err = d.exec(subCtx, execTurn{
+	_, err = d.execGated(subCtx, c.session.Id, sw.Id, classSubAgent, execTurn{
 		tokenFile: tokenFile,
 		sessionID: c.session.ResumeId, threadID: sub.ThreadId, spaceID: sw.ChannelId, trigger: sub.ThreadId, mode: client.WakeModeWork,
 		dir: dir, branch: branch, model: model, label: label, usage: &usage,
 		prompt: d.cfg.Recipe.SubAgentPrompt(label, sub.ThreadId, sw.ChannelId, branch),
-	})
+	}, log)
 	d.reportUsage(c.session.Id, sw.Id, usage, log)
 	stopRenewing()
 	subToken.close()

@@ -24,6 +24,9 @@ type Recipe struct {
 	// ModelFlag is the option that picks the model (#175): Config.Model and Config.SubAgentModel become
 	// `<ModelFlag> <model>` before the other arguments.
 	ModelFlag string
+
+	// Limit says how to tell that a failed turn hit the model's usage limit (#340): data, not code (ADR-0029).
+	Limit LimitRecipe
 }
 
 // Claude Code's permission modes for work mode. Headless `-p` can't prompt, so under acceptEdits a bash command is
@@ -43,7 +46,7 @@ var (
 	// approval is the control (ADR-0029). --no-mcp keeps the owner's MCP tools out (--tools keeps those otherwise),
 	// and --no-extensions keeps their pi extensions and packages out.
 	Pi = Recipe{
-		Harness: "pi", Bin: "pi", ModelFlag: "--model",
+		Harness: "pi", Bin: "pi", ModelFlag: "--model", Limit: piLimit,
 		Start:  piArgs,
 		Resume: piArgs,
 		// Work mode: pi's default tools, and the owner's own pi extensions and MCP tools, as when they use pi directly.
@@ -54,7 +57,7 @@ var (
 	// Bash are available, Bash only for `hub …` but never `hub swarm` (#175: talk mode must not start sub-agents), and anything else is denied without asking (dontAsk). The prompt
 	// goes right after -p: --tools and --allowedTools take several values.
 	ClaudeCode = Recipe{
-		Harness: "claude-code", Bin: "claude", ModelFlag: "--model",
+		Harness: "claude-code", Bin: "claude", ModelFlag: "--model", Limit: claudeCodeLimit,
 		Start: []string{
 			"-p", "{prompt}", "--session-id", "{session}", "--permission-mode", "dontAsk",
 			"--tools", "Read,Grep,Glob,Bash", "--allowedTools", "Read,Grep,Glob,Bash(hub *)",
@@ -229,6 +232,22 @@ func endedText(swarmID string, ended []EndedSubAgent) string {
 	return fmt.Sprintf("Ended in swarm %s: %s.", swarmID, strings.Join(parts, "; "))
 }
 
+// WithQueuedNote adds to a turn's prompt that messages arrived in the thread during the agent's previous turn, which
+// the turn starts with (#367): the sender was told the message is next, so it reads those first.
+func (r Recipe) WithQueuedNote(prompt, threadID string) string {
+	return fmt.Sprintf("Note: messages arrived during your previous turn: read them first (`hub read %s --new`). %s", threadID, prompt)
+}
+
+// WithAnswersNote adds to a turn's prompt which of the agent's asks were answered (#341), by id only: the answers are
+// the owner's words, so the agent reads them itself (`hub ask show`), never through the prompt. Nothing without ids.
+func (r Recipe) WithAnswersNote(prompt string, askIDs []string) string {
+	if len(askIDs) == 0 {
+		return prompt
+	}
+	return fmt.Sprintf("Note: answers arrived for your asks %s: `hub ask show <id>` shows each question with its answer. %s",
+		strings.Join(askIDs, ", "), prompt)
+}
+
 func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) string {
 	var reading []string
 	switch kind {
@@ -257,4 +276,14 @@ func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) s
 		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
 		mode,
 	}...), " ")
+}
+
+// ContinuePrompt is what a session is told when its turn was cut off by a usage limit and the limit has passed (#340):
+// the session is resumed, so it keeps its context and only needs to pick up where it stopped.
+func (r Recipe) ContinuePrompt(threadID, spaceID string) string {
+	return strings.Join([]string{
+		fmt.Sprintf("Your last turn in hub thread %s (space %s) was cut off by a usage limit, which has passed.", threadID, spaceID),
+		"Continue where you left off: check `git status` and your thread with `hub read " + threadID + " --new`.",
+		"Only what you post with `hub` reaches people; your final answer here reaches nobody.",
+	}, " ")
 }

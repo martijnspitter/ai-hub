@@ -39,3 +39,7 @@ ORDER BY seq DESC LIMIT sqlc.arg(max_rows);
 -- name: ThreadsWithOpenHandoff :many
 -- Which of these threads have a handoff that isn't finished (#287): requested, accepted or working.
 SELECT DISTINCT thread_id FROM handoffs WHERE state IN ('requested', 'accepted', 'working') AND thread_id = ANY(sqlc.arg(thread_ids)::text[]);
+
+-- name: HandoffsOfThread :many
+-- The handoffs made in a thread (#364), newest first.
+SELECT * FROM handoffs WHERE thread_id = $1 ORDER BY seq DESC LIMIT 100;

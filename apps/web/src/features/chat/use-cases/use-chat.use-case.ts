@@ -4,6 +4,7 @@ import { useListSelection } from "@/core/actions/use-list-selection";
 import type { CommandResult } from "@/core/commands/command";
 import { useInjected } from "@/core/di/use-injected";
 import { translate } from "@/core/i18n/translate";
+import { useLayoutRepository } from "@/core/repositories/use-layout.repository";
 import {
 	useLoadStatusRepository,
 	useRequestStatusRepository,
@@ -15,6 +16,7 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import {
 	InboxServiceToken,
 	useAskConfirmationRepository,
+	usePendingAnswersByAskRepository,
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
@@ -79,6 +81,7 @@ export function useChat(
 	const service = useInjected(ChatServiceToken);
 	const inbox = useInjected(InboxServiceToken);
 	const actions = useInjected(ActionServiceToken);
+	const { narrow } = useLayoutRepository();
 	const scopes = useInjected(ViewScopeServiceToken);
 	const selection = useInjected(SelectionServiceToken);
 	const scope = useId();
@@ -86,9 +89,11 @@ export function useChat(
 	const me = useChatMeRepository();
 	// An approval card's answer that can't be undone waits here for its confirmation (#90).
 	const confirming = useAskConfirmationRepository(scope);
+	const pendingAnswers = usePendingAnswersByAskRepository();
 	const cardContext: CardContext = {
 		meId: me?.user.id ?? null,
 		confirming: confirming && { askId: confirming.askId, answer: confirming.answer },
+		pending: pendingAnswers,
 	};
 	const { self, actors, loaded: conversationsLoaded } = useConversationsRepository();
 	const channelName = space.kind === "channel" ? space.channel : null;
@@ -198,8 +203,10 @@ export function useChat(
 	const threadList = threadId
 		? toThreadListItemViewModels(threads, threadId, unreadThreads, me?.user.id ?? null)
 		: [];
-	const threadMessages = threadId ? toThreadMessageViewModels(thread.messages, cardContext) : [];
 	const threadPath = threadId ? spacePath(link, threadId) : "";
+	const threadMessages = threadId
+		? toThreadMessageViewModels(thread.messages, cardContext, threadPath)
+		: [];
 	const panelOpen = parsePanel(panel)?.kind === "thread";
 	const openThread: OpenThreadViewModel | null = threadId
 		? {
@@ -221,6 +228,7 @@ export function useChat(
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
 				closePath: panelOpen ? threadPath : spacePath(link),
 				panelOpen,
+				narrow,
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
 				reactingMessageId: reacting ?? "",
 				listScope: scope,
@@ -231,6 +239,11 @@ export function useChat(
 				),
 				list: threadList,
 				messages: threadMessages,
+				myMessageIds: new Set(
+					thread.messages
+						.filter((m) => m.author.id === me?.actor.id || m.author.id === me?.user.id)
+						.map((m) => m.id),
+				),
 				panel: toThreadPanelViewModel(threadMessages, thread.thread?.repo),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
@@ -315,7 +328,12 @@ export function useChat(
 			void inbox.changeConfirmation(scope, null);
 			void actions.runById(
 				"ask.answer",
-				contextOf({ askId: confirming.askId, answer: confirming.answer, confirm: "false" }),
+				contextOf({
+					askId: confirming.askId,
+					answer: confirming.answer,
+					confirm: "false",
+					now: "true",
+				}),
 			);
 		}
 	};
@@ -418,6 +436,7 @@ export function useChat(
 			onConfirmAnswer: confirmAnswer,
 			onCancelAnswer: () => void inbox.changeConfirmation(scope, null),
 			onToggleThreadList: toggleThreadList,
+			onDismissPanel: (path: string) => void actions.runById("nav.open", contextOf({ path })),
 			onCloseThread: closeThread,
 			onReopenThread: reopenThread,
 			onToggleThreadMute: toggleThreadMute,

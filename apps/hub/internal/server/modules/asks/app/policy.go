@@ -131,7 +131,7 @@ func (TxAsks) Redactions(ctx context.Context, tx pgx.Tx, messageID string) ([]ev
 		return nil, err
 	}
 	return []eventstore.Redaction{{
-		Type: domain.TypeAskCreated, Subject: "ask:" + row.ID, Match: map[string]string{"message_id": messageID},
+		Type: domain.TypeAskCreated, Subject: "ask:" + row.ID, Match: map[string]any{"message_id": messageID},
 		Fields: domain.QuestionFields,
 	}}, nil
 }
@@ -141,13 +141,13 @@ var _ messagingapp.AskReplies = TxAsks{}
 // AnswerByReply implements messagingapp.AskReplies: the person's reply is the answer of the open text ask askID
 // (#271). It locks the ask before the append lock, like Answer, so a reply and an answer queue up. The domain
 // decides; a text ask has no approval card, so there is nothing else to update.
-func (t TxAsks) AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, threadID, body string) ([]eventstore.NewEvent, error) {
+func (t TxAsks) AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, threadID, body string) ([]eventstore.NewEvent, messagingapp.AnswerRef, error) {
 	row, err := store.New(tx).LockAsk(ctx, askID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, domain.ErrAskNotFound
+		return nil, messagingapp.AnswerRef{}, domain.ErrAskNotFound
 	}
 	if err != nil {
-		return nil, err
+		return nil, messagingapp.AnswerRef{}, err
 	}
 	clock := t.Clock
 	if clock == nil {
@@ -155,9 +155,9 @@ func (t TxAsks) AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, th
 	}
 	answered, err := domain.AnswerByReply(toAsk(row), actorID, threadID, body, clock.Now())
 	if err != nil {
-		return nil, err
+		return nil, messagingapp.AnswerRef{}, err
 	}
-	return []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}, nil
+	return []eventstore.NewEvent{askEvent(row.ID, row.Scope, answered)}, *answerRef(row, answered.Answer), nil
 }
 
 // CompleteByReply implements messagingapp.AskReplies: a reply in the thread of an open choice or approve ask for

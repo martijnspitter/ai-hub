@@ -1,0 +1,386 @@
+// Narrow screens (#292, docs/design/04 §10a): the phone at 390×844, touch. The path that matters (inbox → answer an ask →
+// thread → reply), the drawer, the sheet and the command centre, each screenshotted in light, dark and high contrast.
+import { expect, type Page, test } from "@playwright/test";
+import type { components } from "../src/shared/api/schema.gen";
+import { mockAnswerThread } from "./answer-mocks";
+import {
+	anna,
+	annasAgent,
+	bob,
+	channel,
+	message,
+	mockAnswerAsk,
+	mockChannels,
+	mockChannelThreads,
+	mockCompleteInboxItem,
+	mockEventStream,
+	mockInbox,
+	mockMarkThreadRead,
+	mockPost,
+	mockServerInfo,
+	mockSession,
+	mockThread,
+	mockThreadSessions,
+	thread,
+} from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
+
+type InboxItem = components["schemas"]["InboxItem"];
+type Ask = components["schemas"]["Ask"];
+
+const themes = ["light", "dark", "high-contrast"] as const;
+const dev = channel("dev");
+
+const question = {
+	...message(
+		"msg_wake",
+		"msg_wake",
+		annasAgent,
+		"May I wake up to work on it in work mode (may change code)? Bob (@bob) wrote to me in thread msg_bob.",
+		"2026-12-01T10:31:00Z",
+	),
+	channel_id: "spc_dev",
+};
+const wakeAsk: Ask = {
+	id: "ask_wake",
+	kind: "wake",
+	state: "open",
+	question: question.body,
+	options: ["approve", "approve_talk", "deny"],
+	asked_by: annasAgent,
+	asked_for: [anna],
+	message_id: question.id,
+	thread_id: question.thread_id,
+	channel_id: question.channel_id,
+	expires_at: "2026-12-02T10:31:00Z",
+	answer: null,
+	answered_at: null,
+	wake: {
+		agent: annasAgent,
+		mode: "work",
+		item_id: "inb_bob",
+		thread_id: "msg_bob",
+		trigger_author: bob,
+	},
+	created_at: question.created_at,
+};
+const askItem: InboxItem = {
+	id: "inb_wake",
+	kind: "ask",
+	state: "pending",
+	recipient: anna,
+	message_id: question.id,
+	thread_id: question.thread_id,
+	channel_id: question.channel_id,
+	message: question,
+	ask: wakeAsk,
+	created_at: question.created_at,
+	updated_at: question.created_at,
+};
+const mention = message(
+	"msg_review",
+	"msg_review",
+	bob,
+	"@anna can you review the migration?",
+	"2026-12-01T10:05:00Z",
+);
+const mentionItem: InboxItem = {
+	id: "inb_review",
+	kind: "mention",
+	state: "pending",
+	recipient: anna,
+	message_id: mention.id,
+	thread_id: mention.thread_id,
+	channel_id: mention.channel_id,
+	message: mention,
+	created_at: mention.created_at,
+	updated_at: mention.created_at,
+};
+
+test.beforeEach(async ({ page }) => {
+	await mockServerInfo(page);
+	await mockSession(page);
+	await mockEventStream(page);
+	await mockChannels(page, [dev]);
+	await mockChannelThreads(page, dev, [thread(mention, 0, mention.created_at)]);
+	await mockThread(page, thread(mention, 0, mention.created_at), [mention]);
+	await mockMarkThreadRead(page);
+	await mockThreadSessions(page, []);
+	await mockCompleteInboxItem(page);
+});
+
+const noSidewaysScroll = (page: Page) =>
+	page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
+
+/** Every visible control inside `root` is at least 44×44 CSS px. */
+async function expectTouchTargets(page: Page, root: ReturnType<Page["locator"]>) {
+	const small = await root.locator("button:visible, a[href]:visible").evaluateAll((nodes) =>
+		nodes
+			.map((node) => ({
+				label: node.textContent?.trim() || node.getAttribute("aria-label"),
+				box: node.getBoundingClientRect(),
+			}))
+			.filter(({ box }) => box.height < 43.5 || (box.width < 43.5 && box.width > 0))
+			.map(({ label, box }) => `${label}: ${Math.round(box.width)}×${Math.round(box.height)}`),
+	);
+	expect(small).toEqual([]);
+	expect(page.viewportSize()).toEqual({ width: 390, height: 844 });
+}
+
+/** Waits until the drawer or sheet has stopped sliding in. */
+async function settled(locator: ReturnType<Page["locator"]>) {
+	await expect
+		.poll(async () => {
+			const first = await locator.boundingBox();
+			await locator.page().waitForTimeout(120);
+			const second = await locator.boundingBox();
+			return JSON.stringify(first) === JSON.stringify(second);
+		})
+		.toBe(true);
+}
+
+async function shoot(page: Page, theme: string, name: string) {
+	await page.screenshot({ path: screenshotPath(`292-narrow-${name}-${theme}.png`) });
+}
+
+test("the phone opens on the inbox, not on work in progress", async ({ page }) => {
+	await mockInbox(page, [askItem]);
+	await page.goto("/");
+	await expect(page).toHaveURL(/\/inbox$/);
+	await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
+	// Later visits to the home page stay: it is only the landing that moves.
+	await page.getByRole("button", { name: "Open navigation" }).click();
+	await page.getByRole("dialog").getByRole("link", { name: "Work in progress" }).click();
+	await expect(page).toHaveURL(/\/$/);
+});
+
+test("inbox → answer an ask → thread → reply", async ({ page }) => {
+	await page.clock.install();
+	await mockInbox(page, [askItem, mentionItem]);
+	const answers = await mockAnswerAsk(page);
+	const replies = await mockPost(page, "/v1/threads/msg_review/replies", ({ body }) =>
+		message("msg_answer", "msg_review", anna, body, "2026-12-01T10:07:00Z"),
+	);
+
+	await page.goto("/");
+	await expect(page).toHaveURL(/\/inbox$/);
+	const entries = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await expect(entries).toHaveCount(2);
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await expectTouchTargets(page, page.getByRole("main"));
+
+	// One tap answers (the ask isn't irreversible); no confirm step. The answer waits for the Undo window, then goes once.
+	await entries.first().getByRole("button", { name: "Approve", exact: true }).tap();
+	await expect(page.getByRole("status").filter({ hasText: "Answered: Approve" })).toBeVisible();
+	expect(answers).toHaveLength(0);
+	await page.clock.runFor(5000);
+	await expect.poll(() => answers.length).toBe(1);
+	expect(answers[0]?.postDataJSON()).toEqual({ answer: "approve" });
+	await expect(entries).toHaveCount(1);
+
+	await entries.first().getByRole("link", { name: "Open" }).tap();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_review$/);
+	// One column: the thread fills the screen, the thread list isn't beside it.
+	const panel = page.getByRole("region", { name: "Thread" });
+	await expect(panel.getByRole("article")).toHaveText([/review the migration/]);
+	expect((await panel.boundingBox())?.width).toBe(390);
+	expect(await noSidewaysScroll(page)).toBe(true);
+
+	const composer = page.getByRole("combobox", { name: "Reply in thread" });
+	expect(await composer.evaluate((node) => getComputedStyle(node).fontSize)).toBe("16px");
+	await composer.fill("Looks good, merging.");
+	await page.getByRole("button", { name: "Send" }).tap();
+	await expect.poll(() => replies.length).toBe(1);
+	expect(replies[0]?.postDataJSON()).toEqual({ body: "Looks good, merging." });
+});
+
+test("an irreversible ask keeps its confirm step on the phone", async ({ page }) => {
+	const deploy: Ask = {
+		...wakeAsk,
+		id: "ask_deploy",
+		options: ["approve", "deny"],
+		irreversible: true,
+	};
+	await mockInbox(page, [{ ...askItem, ask: deploy }]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await entry.getByRole("button", { name: "Approve", exact: true }).tap();
+	await expect(entry.getByRole("alertdialog")).toContainText("can't be undone");
+	expect(answers).toHaveLength(0);
+	await entry.getByRole("button", { name: "Yes, answer" }).tap();
+	await expect.poll(() => answers.length).toBe(1);
+});
+
+test("the drawer opens from ☰ and closes with the scrim, ✕, Esc or a choice", async ({ page }) => {
+	await mockInbox(page, [askItem]);
+	await page.goto("/inbox");
+	const open = page.getByRole("button", { name: "Open navigation" });
+	// The sidebar is not on the page, the unread count is on ☰.
+	await expect(page.getByRole("navigation", { name: "Levels" })).toHaveCount(0);
+	await expect(open.getByLabel("1 open in the inbox")).toBeVisible();
+
+	await open.tap();
+	const drawer = page.getByRole("dialog", { name: "Navigation" });
+	await expect(drawer.getByRole("navigation", { name: "Levels" })).toBeVisible();
+	expect((await drawer.boundingBox())?.width).toBeLessThanOrEqual(300);
+	await expectTouchTargets(page, drawer);
+
+	await page.getByRole("button", { name: "Close navigation" }).tap();
+	await expect(drawer).toHaveCount(0);
+
+	await open.tap();
+	await page.keyboard.press("Escape");
+	await expect(drawer).toHaveCount(0);
+	await expect(open).toBeFocused();
+
+	await open.tap();
+	await page.touchscreen.tap(380, 400); // the scrim, right of the 300px drawer
+	await expect(drawer).toHaveCount(0);
+
+	await open.tap();
+	await drawer.getByRole("link", { name: "Inbox" }).tap(); // the page already open: still a choice
+	await expect(drawer).toHaveCount(0);
+
+	// The same action by key: g m.
+	await page.keyboard.press("g");
+	await page.keyboard.press("m");
+	await expect(drawer).toBeVisible();
+});
+
+test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	const details = page.getByRole("link", { name: "Details" });
+	const sheet = page.getByRole("dialog", { name: "Thread details" });
+
+	await details.tap();
+	await expect(sheet).toBeVisible();
+	await expect(page).toHaveURL(/panel=thread/);
+	const box = await sheet.boundingBox();
+	expect(box?.width).toBe(390);
+	expect(Math.round(box?.height ?? 0)).toBeCloseTo(Math.round(844 * 0.78), -1);
+	await expect
+		.poll(async () => Math.round(((await sheet.boundingBox())?.y ?? 0) + (box?.height ?? 0)))
+		.toBe(844);
+
+	await sheet.getByRole("button", { name: "Close details" }).tap();
+	await expect(sheet).toHaveCount(0);
+	await expect(page).not.toHaveURL(/panel=thread/);
+
+	await details.tap();
+	await expect(sheet).toBeVisible();
+	await page.touchscreen.tap(195, 40); // the scrim above the sheet
+	await expect(sheet).toHaveCount(0);
+
+	await details.tap();
+	await expect(sheet).toBeVisible();
+	const grabber = sheet.locator("[data-grabber]");
+	const at = await grabber.boundingBox();
+	if (!at) {
+		throw new Error("no grabber");
+	}
+	await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2 + 160, { steps: 6 });
+	await page.mouse.up();
+	await expect(sheet).toHaveCount(0);
+});
+
+test("the command centre is the whole screen", async ({ page }) => {
+	await mockInbox(page, []);
+	await page.goto("/inbox");
+	await page.getByRole("button", { name: "Search…", exact: true }).tap();
+	const centre = page.getByRole("dialog", { name: /command|search/i });
+	await expect(centre).toBeVisible();
+	const box = await centre.boundingBox();
+	expect(box?.width).toBe(390);
+	expect(Math.round(box?.height ?? 0)).toBe(844);
+	await page.getByRole("button", { name: "Close the command centre" }).tap();
+	await expect(centre).toHaveCount(0);
+});
+
+const answeredToast = (page: Page) => page.getByRole("status").filter({ hasText: "Answered:" });
+
+test("Undo on the phone: answer → toast → Undo → nothing is sent", async ({ page }) => {
+	await page.clock.install();
+	await mockInbox(page, [askItem]);
+	const answers = await mockAnswerAsk(page);
+
+	await page.goto("/inbox");
+	const entry = page.getByRole("list", { name: "Inbox" }).getByRole("listitem");
+	await entry.getByRole("button", { name: "Approve", exact: true }).tap();
+	await expect(answeredToast(page)).toContainText("Answered: Approve");
+	expect(await noSidewaysScroll(page)).toBe(true);
+	await expectTouchTargets(page, answeredToast(page));
+
+	await answeredToast(page).getByRole("button", { name: "Undo" }).tap();
+	await expect(answeredToast(page)).toHaveCount(0);
+	await expect(entry.getByRole("button", { name: "Approve", exact: true })).toBeVisible();
+	await page.clock.runFor(6000);
+	expect(answers).toHaveLength(0);
+});
+
+for (const theme of themes) {
+	test(`the Undo toast on the phone in ${theme}`, async ({ page }) => {
+		await page.clock.install();
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, [askItem]);
+		await mockAnswerAsk(page);
+		await page.goto("/inbox");
+		await page
+			.getByRole("list", { name: "Inbox" })
+			.getByRole("button", { name: "Approve", exact: true })
+			.tap();
+		await expect(answeredToast(page)).toHaveCount(1);
+		await shoot(page, theme, "undo-toast");
+	});
+}
+
+for (const theme of themes) {
+	test(`screens in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, [askItem, mentionItem]);
+		await page.goto("/inbox");
+		await expect(page.getByRole("list", { name: "Inbox" })).toBeVisible();
+		await shoot(page, theme, "inbox");
+
+		await page.getByRole("button", { name: "Open navigation" }).tap();
+		await expect(page.getByRole("dialog", { name: "Navigation" })).toBeVisible();
+		await settled(page.getByRole("dialog", { name: "Navigation" }));
+		await shoot(page, theme, "drawer");
+		await page.keyboard.press("Escape");
+
+		await page.getByRole("button", { name: "Search…", exact: true }).tap();
+		await expect(page.getByRole("dialog", { name: /command|search/i })).toBeVisible();
+		await shoot(page, theme, "command");
+		await page.keyboard.press("Escape");
+
+		await page.goto("/channels/dev/threads/msg_review");
+		await expect(page.getByRole("region", { name: "Thread" })).toBeVisible();
+		await shoot(page, theme, "thread");
+		await page.getByRole("link", { name: "Details" }).tap();
+		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
+		await settled(page.getByRole("dialog", { name: "Thread details" }));
+		await shoot(page, theme, "sheet");
+	});
+}
+
+for (const theme of themes) {
+	test(`answers show their question on the phone in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockAnswerThread(page);
+		await page.goto("/channels/dev/threads/msg_root");
+		const lines = page.getByTestId("answer-line");
+		await expect(lines).toHaveCount(5);
+		expect(await noSidewaysScroll(page)).toBe(true);
+		await lines.nth(0).getByRole("link").tap();
+		await expect(page).toHaveURL(/message=msg_q_one$/);
+		await expect(page.locator('[data-focus-id="msg_q_one"]')).toHaveAttribute(
+			"data-focused",
+			"true",
+		);
+		await shoot(page, theme, "answers");
+	});
+}

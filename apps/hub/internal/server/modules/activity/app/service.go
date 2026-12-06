@@ -75,6 +75,7 @@ func changed(r store.ThreadAgentActivity, agent auth.Profile) domain.Changed {
 	c := domain.Changed{
 		ThreadID: r.ThreadID, AgentID: r.AgentID, AgentHandle: agent.Handle, AgentName: agent.DisplayName,
 		State: r.State, RunnerOffline: r.RunnerOffline, Since: r.Since,
+		QueuedCount: len(r.QueuedMessageIds), QueuedMessageIDs: r.QueuedMessageIds,
 	}
 	if agent.OnBehalfOf != nil {
 		c.OwnerName = agent.OnBehalfOf.DisplayName
@@ -116,6 +117,7 @@ type Activity struct {
 	RunnerOffline bool
 	AskID         string
 	Since         time.Time
+	QueuedIDs     []string // messages waiting for the agent's next turn (#367), oldest first
 }
 
 // OfThread returns what agents are doing in the thread of ref (any message in it) now, for a reader who can read
@@ -146,7 +148,7 @@ func (s *Service) OfThread(ctx context.Context, a auth.Actor, ref string) (threa
 	}
 	out = make([]Activity, len(rows))
 	for i, r := range rows {
-		out[i] = Activity{Agent: profiles[r.AgentID], State: r.State, RunnerOffline: r.RunnerOffline, Since: r.Since}
+		out[i] = Activity{Agent: profiles[r.AgentID], State: r.State, RunnerOffline: r.RunnerOffline, Since: r.Since, QueuedIDs: r.QueuedMessageIds}
 		if r.AskID != nil {
 			out[i].AskID = *r.AskID
 		}

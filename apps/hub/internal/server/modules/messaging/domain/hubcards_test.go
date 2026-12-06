@@ -82,3 +82,20 @@ func TestEditsKeepTheHubsCard(t *testing.T) {
 	kerneltest.Given(t, Message{}, applyMessage, question).
 		When(editBy(bobAgent, 1, Edit{Cards: &[]cards.Card{approvalCard("answered")}})).ThenError("card_type_reserved")
 }
+
+func TestWithAnswersMarksOnlyThatMessage(t *testing.T) {
+	events := []kernel.Event{MessagePosted{MessageID: "msg_1"}, MessagePosted{MessageID: "msg_2"}}
+	got, err := WithAnswers(events, "msg_2", AnswerRef{AskID: "ask_1", Answer: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[0].(MessagePosted).Answers != nil || got[1].(MessagePosted).Answers == nil || got[1].(MessagePosted).Answers.AskID != "ask_1" {
+		t.Fatalf("answers: %+v", got)
+	}
+	if events[1].(MessagePosted).Answers != nil {
+		t.Fatal("the input events changed")
+	}
+	if _, err := WithAnswers(events, "msg_3", AnswerRef{}); err == nil {
+		t.Fatal("a message that isn't posted can't be marked")
+	}
+}

@@ -28,6 +28,8 @@ export interface InboxAskViewModel {
 		/** It can't be undone: pressing it asks for a confirmation first (#90). */
 		readonly confirm: boolean;
 	}[];
+	/** The answer you gave that is still on its way to the hub (#292), in words; null when none is. */
+	readonly pending: string | null;
 	/** Text asks are answered in words: where to do that. */
 	readonly textHint: string | null;
 	/** The answer waiting for your confirmation, as a question; null when none is. */

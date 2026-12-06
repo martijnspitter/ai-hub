@@ -18,6 +18,7 @@ import {
 	mockWakeGrants,
 	user,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type AgentProfile = components["schemas"]["AgentProfile"];
 
@@ -84,6 +85,37 @@ test("an unknown agent says it couldn't load the profile", async ({ page }) => {
 	await mockAgentProfiles(page, () => undefined);
 	await page.goto("/agents/agt_nobody");
 	await expect(page.getByText("Couldn't load this profile.")).toBeVisible();
+});
+
+test("a failed directory read shows a retry, and the agents follow (#233)", async ({ page }) => {
+	await mockLiveEventStream(page);
+	let fail = true;
+	await page.route(
+		(url) => url.pathname === "/v1/agents",
+		(route) =>
+			fail
+				? route.fulfill({
+						status: 500,
+						contentType: "application/problem+json",
+						json: { type: "about:blank", title: "Server error", status: 500, code: "internal" },
+					})
+				: route.fulfill({ json: { data: [bobsProfile], next_cursor: null } }),
+	);
+	await page.goto("/agents");
+	await expect(page.getByText("Couldn't load the agents.")).toBeVisible();
+	await expect(page.getByText("Loading the agents…")).toHaveCount(0);
+	for (const theme of ["light", "dark", "high-contrast"] as const) {
+		await page.evaluate(
+			(value) => document.documentElement.setAttribute("data-theme", value),
+			theme,
+		);
+		await page.screenshot({ path: screenshotPath(`233-agents-failed-${theme}.png`) });
+	}
+
+	fail = false;
+	await page.getByRole("button", { name: "Try again" }).click();
+	await expect(page.getByRole("list", { name: "Agents" })).toContainText("Bob's agent");
+	await expect(page.getByText("Couldn't load the agents.")).toHaveCount(0);
 });
 
 test("the owner writes their agent's profile from My agent, and the page follows the event stream", async ({

@@ -115,8 +115,8 @@ type ContentCopies interface {
 // (asksapp.TxAsks); both run in the reply's transaction and return the events to append with it.
 type AskReplies interface {
 	// AnswerByReply makes the reply (messageID, body) the answer of the open text ask askID, which must be for
-	// actorID and asked in threadID.
-	AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, threadID, body string) ([]eventstore.NewEvent, error)
+	// actorID and asked in threadID. It returns the reference the reply carries to the ask it answers (#341).
+	AnswerByReply(ctx context.Context, tx pgx.Tx, actorID, askID, threadID, body string) ([]eventstore.NewEvent, AnswerRef, error)
 	// CompleteByReply marks actorID's inbox item of the newest open choice or approve ask for them in threadID done
 	// (the ask stays open); it does nothing when there is none.
 	CompleteByReply(ctx context.Context, tx pgx.Tx, actorID, threadID string) ([]eventstore.NewEvent, error)
@@ -198,6 +198,7 @@ type MessageView struct {
 	Author    auth.Profile
 	Mentions  []auth.Profile
 	Cards     []cards.Card
+	Answers   *AnswerRef // the ask this message answers (#341)
 	Via       eventstore.Via
 	DeletedBy *auth.Profile // a tombstone: who deleted the message (#99)
 	Reactions []ReactionView
@@ -588,7 +589,11 @@ func (s *Service) Reply(ctx context.Context, a auth.Actor, idemKey, ref, body st
 				// One write: the reply is the answer (a text ask), or it responds to a choice or approve ask (its item is done).
 				var more []eventstore.NewEvent
 				if answersAsk != "" {
-					more, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body)
+					var ref AnswerRef
+					if more, ref, err = s.askReplies.AnswerByReply(ctx, tx, a.ID, answersAsk, placed.ThreadID, body); err == nil {
+						placed, err = withAnswers(placed, ref)
+						events = placed.Events
+					}
 				} else {
 					more, err = s.askReplies.CompleteByReply(ctx, tx, a.ID, placed.ThreadID)
 				}
@@ -976,8 +981,15 @@ func (s *Service) messageViews(ctx context.Context, msgs []store.Message) ([]Mes
 		if err := json.Unmarshal(m.Cards, &attached); err != nil {
 			return nil, err
 		}
+		var answers *AnswerRef
+		if len(m.Answers) > 0 {
+			answers = &AnswerRef{}
+			if err := json.Unmarshal(m.Answers, answers); err != nil || answers.AskID == "" {
+				answers = nil
+			}
+		}
 		out[i] = MessageView{
-			Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Cards: attached, Via: via,
+			Answers: answers, Message: m, Author: profiles[m.AuthorID], Mentions: pick(profiles, m.Mentions), Cards: attached, Via: via,
 			Reactions: byMessage[m.ID],
 		}
 		if m.DeletedBy != nil {

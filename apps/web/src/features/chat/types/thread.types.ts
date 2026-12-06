@@ -29,6 +29,8 @@ export interface ThreadListItemViewModel {
 /** The open thread (#159): its title, its messages and those on their way, and the compact list beside it. */
 export interface OpenThreadViewModel {
 	readonly id: string;
+	/** The viewport is narrow: the details panel is a sheet (docs/design/04 §10a). */
+	readonly narrow: boolean;
 	/** The first line of its first message; empty until that has loaded. */
 	readonly title: string;
 	/** The repo the thread works in; empty when it has none. */
@@ -64,6 +66,8 @@ export interface OpenThreadViewModel {
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];
 	readonly pending: readonly PendingMessageViewModel[];
+	/** Ids of the messages I posted in it, for the working line's "your message is next" (#384). */
+	readonly myMessageIds: ReadonlySet<string>;
 	readonly panel: ThreadPanelViewModel;
 }
 

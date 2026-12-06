@@ -5,12 +5,17 @@ import { shortRepo } from "@/shared/lib/repos";
 import type { CardContext } from "../types/card.types";
 import type { PendingMessage } from "../types/chat.types";
 import type { MessageViewModel, PendingMessageViewModel } from "../types/message.types";
+import { toAnswerLine } from "./answer-line.mapper";
 import { toAuthorViewModel } from "./author.mapper";
 import { toCardViewModels } from "./card.mapper";
 import { toReactionChips, toReactionChoices } from "./reaction.mapper";
 
 /** context: who is looking and an answer waiting for confirmation, for approval cards (#90). */
-export function toMessageViewModel(message: Message, context?: CardContext): MessageViewModel {
+export function toMessageViewModel(
+	message: Message,
+	context?: CardContext,
+	threadPath = "",
+): MessageViewModel {
 	return {
 		id: message.id,
 		author: toAuthorViewModel(message.author, context?.meId ?? null),
@@ -22,6 +27,7 @@ export function toMessageViewModel(message: Message, context?: CardContext): Mes
 				? translate("message.edited", { time: formatDateTime(message.editedAt) })
 				: null,
 		body: message.body,
+		answer: toAnswerLine(message, threadPath),
 		cards: toCardViewModels(message.cards, context),
 		deleted: message.deleted
 			? translate("message.deleted", {
@@ -39,11 +45,13 @@ const sharedHeaderWindowMs = 5 * 60 * 1000;
 
 /**
  * A thread's messages, oldest first: a message continues the one before it (and shows no header of its own) when the
- * same author wrote both within five minutes and neither was deleted.
+ * same author wrote both within five minutes and neither was deleted. `threadPath` is where an answer's question is
+ * linked (#387).
  */
 export function toThreadMessageViewModels(
 	messages: readonly Message[],
 	context?: CardContext,
+	threadPath = "",
 ): MessageViewModel[] {
 	return messages.map((message, index) => {
 		const previous = index > 0 ? messages[index - 1] : undefined;
@@ -57,7 +65,7 @@ export function toThreadMessageViewModels(
 			!message.deleted &&
 			gap >= 0 &&
 			gap <= sharedHeaderWindowMs;
-		return { ...toMessageViewModel(message, context), continued };
+		return { ...toMessageViewModel(message, context, threadPath), continued };
 	});
 }
 

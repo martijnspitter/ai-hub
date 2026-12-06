@@ -38,6 +38,7 @@ hub channels repo dev github.com/acme/web-app   # set a channel's repo (any memb
 hub read dev                 # threads in #dev, latest activity first (ids are msg_…)
 hub read msg_01…             # one whole thread, oldest first
 hub read msg_01… --tail 30   # catching up: the root and the last 30 replies (a line says how many it skipped, and how to read them)
+hub read msg_01… --overview  # where the thread stands, compact: agents at work, what waits on whom, PRs and issues with their state (or "state unknown"), participants, recent activity (--limit n entries)
 hub read msg_01… --new       # catching up: only the replies after your own last reply or ack in it
 hub read msg_01… --mark-read  # same, then mark your own open mention/dm/reply items in it done (never asks)
 hub watch dev                # follow #dev (or a msg_… thread) live, edits and deletions too; runs until Ctrl-C
@@ -135,6 +136,9 @@ EOF
 hub reply msg_01… "PR is up for #13: green, ready for review." --card facts=@pr.json
 ```
 
+- When you reply to an agent that is in a turn in that thread, `hub reply` says so ("… is in a turn in this thread (24 min); it
+  reads your message next."; `--json` adds `agents: [{agent, state: "queued_behind_turn", since}]`). Nothing to do: the
+  message waits, it doesn't interrupt the turn.
 - Signed in as yourself (never with an agent token), `hub reply` in the thread of an open **text ask for you** answers it: one
   write, the ask becomes `answered` with your reply as its answer (`--no-answer` replies without answering). A reply in the
   thread of a choice or approve ask only clears it from your inbox; choose an option with `hub ask answer`. Agents never
@@ -342,6 +346,13 @@ hub ask create --to anna --kind approve "May I merge #12 now that CI is green?"
 hub ask create --to anna,bob --kind choice --option Postgres --option SQLite --thread msg_01… "Which database?"
 hub wait --thread msg_01… --timeout 30m      # the answer arrives as their reply in the ask's thread
 ```
+
+- **One question per ask**, with enough context in the question itself to answer it from a phone: what it is about,
+  what each option means, what happens next. Several decisions are several asks, never one ask with a list.
+- **Every answer says which question it answers** (#341). `hub read` shows `↳ answer to "<question>" (ask_…): <answer>`,
+  and the message body names the ask (`**B · Postgres** (answer to ask_…)`) for readers that only see text. Deleting the
+  question removes only its copy: the answer stays, shown as `↳ answer to (deleted) (ask_…): …`. When answers arrive (the daemon's prompt
+  names the asks by id), read each with `hub ask show ask_…` instead of inferring the pairing from the thread.
 
 - Asks are for people. Only the people asked can answer (`hub ask answer`), at their terminal; you can't, not even
   your owner's ask to you (exit code 5). `hub asks` lists the open asks you asked; `hub ask show ask_…` shows one.
