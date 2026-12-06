@@ -49,7 +49,9 @@ type sessionTarget struct {
 // have no thread filter); a test walks the spec and fails when one is missing, so a new operation is a conscious choice.
 var sessionTargets = map[string]sessionTarget{
 	// Reads of threads, messages and direct conversations: the read intersection.
-	"GetThread":                     {accessRead, func(r any) string { return r.(api.GetThreadRequestObject).ThreadId }},
+	"GetThread": {accessRead, func(r any) string { return r.(api.GetThreadRequestObject).ThreadId }},
+	// The overview composes more than a thread read (asks, handoffs, tasks), but all of it is about this one thread.
+	"GetThreadOverview":             {accessRead, func(r any) string { return r.(api.GetThreadOverviewRequestObject).ThreadId }},
 	"GetMessage":                    {accessRead, func(r any) string { return r.(api.GetMessageRequestObject).MessageId }},
 	"GetDirectConversation":         {accessRead, func(r any) string { return r.(api.GetDirectConversationRequestObject).ConversationId }},
 	"ListDirectConversationThreads": {accessRead, func(r any) string { return r.(api.ListDirectConversationThreadsRequestObject).ConversationId }},

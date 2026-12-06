@@ -1,0 +1,92 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/client"
+)
+
+func TestRenderOverviewGolden(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	anna := client.Actor{Type: "user", Id: "usr_anna", Handle: "anna", DisplayName: "Anna"}
+	annas := client.Actor{Type: "agent", Id: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}
+	title, done := "agent CLI", "ready"
+	o := client.ThreadOverview{
+		ThreadId: "msg_1", State: "open",
+		Agents:       []client.AgentActivity{{Agent: annas, State: client.AgentActivityStateWorking, Since: now.Add(-5 * time.Minute)}},
+		WaitingOn:    []client.ThreadWaitingOn{{Kind: "ask", Id: "ask_1", Title: "May I merge #12?", State: "open", Who: []client.Actor{anna}, Since: now.Add(-3 * time.Hour)}, {Kind: "task", Id: "tsk_1", Title: "Add the column", State: "open", Who: []client.Actor{}, Since: now.Add(-time.Hour)}},
+		References:   []client.ThreadReference{{Kind: "pull_request", Label: "acme/web-app#42", State: "merged", Title: &title}, {Kind: "either", Label: "acme/web-app#9", State: "unknown"}},
+		Participants: []client.Actor{anna, annas},
+	}
+	o.Activity.Items = []client.ThreadActivityEntry{
+		{Type: "task_updated", At: now.Add(-10 * time.Minute), SubjectId: "tsk_2", Title: "Add the column", State: &done, Actor: &annas},
+		{Type: "ask_asked", At: now.Add(-3 * time.Hour), SubjectId: "ask_1", Title: "May I merge #12?", Actor: &annas},
+	}
+	o.Activity.More = true
+	var out bytes.Buffer
+	if err := renderOverview(&out, o, now, 20); err != nil {
+		t.Fatal(err)
+	}
+	want := `Thread msg_1 · open
+Agents at work:
+  @anna/agent working for 5m
+Waiting on:
+  ask ask_1 [open] "May I merge #12?" → @anna, 3h
+  task tsk_1 [open] "Add the column" → no one yet, 1h
+Pull requests and issues:
+  acme/web-app#42 merged agent CLI
+  acme/web-app#9 state unknown
+Participants: @anna @anna/agent
+Activity (newest first):
+  10m ago  task ready by @anna/agent: Add the column
+  3h ago  ask asked by @anna/agent: May I merge #12?
+  … more: hub read msg_1 --overview --limit 40
+`
+	if out.String() != want {
+		t.Fatalf("overview:\n%s\nwant:\n%s", out.String(), want)
+	}
+
+	var empty bytes.Buffer
+	if err := renderOverview(&empty, client.ThreadOverview{ThreadId: "msg_2", State: "closed"}, now, 20); err != nil {
+		t.Fatal(err)
+	}
+	if want := "Thread msg_2 · closed\nAgents at work: none\nWaiting on: nothing\nPull requests and issues: none\nParticipants: none\nActivity: none\n"; empty.String() != want {
+		t.Fatalf("empty overview:\n%s", empty.String())
+	}
+}
+
+func TestReadOverview(t *testing.T) {
+	t.Setenv("HUB_CONFIG_DIR", t.TempDir())
+	t.Setenv("HUB_SERVER", startHub(t))
+	t.Setenv("HUB_TOKEN", "")
+	if code, _, errOut := run(t, "login", "--email", "anna@acme.test", "--name", "Anna"); code != ExitOK {
+		t.Fatalf("login: %s", errOut)
+	}
+	if code, _, errOut := run(t, "channels", "create", "dev"); code != ExitOK {
+		t.Fatalf("create: %s", errOut)
+	}
+	bob := person(t, "bob@acme.test", "Bob")
+	root, err := bob.PostMessageWithResponse(context.Background(), "dev", &client.PostMessageParams{IdempotencyKey: newKey("")},
+		client.PostMessageRequest{Body: "Look at acme/web-app#9 \x1b[31mplease"})
+	if err != nil || root.JSON201 == nil {
+		t.Fatalf("post: %v %s", err, root.Body)
+	}
+	thread := root.JSON201.Id
+	code, out, errOut := run(t, "read", thread, "--overview")
+	if code != ExitOK || !strings.Contains(out, "acme/web-app#9 state unknown") || !strings.Contains(out, "Participants: @bob") || strings.Contains(out, "Look at") {
+		t.Fatalf("read --overview: %d %q %q", code, out, errOut)
+	}
+	if code, out, _ := run(t, "read", thread, "--overview", "--json"); code != ExitOK || !strings.Contains(out, `"references"`) || !strings.Contains(out, `"unknown"`) {
+		t.Fatalf("--json: %d %q", code, out)
+	}
+	if code, _, errOut := run(t, "read", "dev", "--overview"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
+		t.Fatalf("a channel has no overview: %d %q", code, errOut)
+	}
+	if code, _, errOut := run(t, "read", thread, "--overview", "--tail", "3"); code != ExitUsage || !strings.Contains(errOut, "hint:") {
+		t.Fatalf("--overview with --tail: %d %q", code, errOut)
+	}
+}

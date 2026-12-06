@@ -712,6 +712,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/threads/{thread_id}/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Where a thread stands now
+         * @description What the thread panel shows (#364), in one read, for anyone who can read the thread, so a person or an agent
+         *     catches up without reading every message. A thread you can't read is a 404 `thread_not_found`, as for `get_thread`.
+         *
+         *     - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
+         *       State only: never a transcript or a session's notes (ADR-0007).
+         *     - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
+         *       tasks that are not done or cancelled, each with who it waits on.
+         *     - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
+         *       `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
+         *       `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
+         *     - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
+         *     - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
+         *       answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+         *       records the modules keep (the last state of each item), not from a log of every transition.
+         *
+         *     Only the last 200 replies are read for `references` and `participants`.
+         */
+        get: operations["get_thread_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/threads/{thread_id}/notify": {
         parameters: {
             query?: never;
@@ -3944,6 +3979,78 @@ export interface components {
              */
             since: string;
         };
+        /** @description Where a thread stands now (#364), the sections of the thread panel. */
+        ThreadOverview: {
+            /** @description The thread's id (its root message). */
+            thread_id: string;
+            /**
+             * @description As `Thread.state`. Clients must tolerate other values.
+             * @enum {string}
+             */
+            state: "open" | "closed" | "archived";
+            /** @description What the agents answering in the thread are doing now, as `get_thread_activity`; none when nobody is. */
+            agents: components["schemas"]["AgentActivity"][];
+            /** @description Open asks, unfinished handoffs and open tasks of the thread, oldest first. */
+            waiting_on: components["schemas"]["ThreadWaitingOn"][];
+            /** @description The pull requests and issues of the thread, once each, in order of appearance. */
+            references: components["schemas"]["ThreadReference"][];
+            participants: components["schemas"]["Actor"][];
+            activity: {
+                items: components["schemas"]["ThreadActivityEntry"][];
+                /** @description There were more entries than `activity_limit`. */
+                more: boolean;
+            };
+        };
+        ThreadWaitingOn: {
+            /**
+             * @description Clients must tolerate other values.
+             * @enum {string}
+             */
+            kind: "ask" | "handoff" | "task";
+            /** @description `ask_…`, `hnd_…` or `tsk_…`. */
+            id: string;
+            /** @description The question, what the handoff is for, or the task's title. */
+            title: string;
+            /** @description The item's own state (`open`; `requested`, `accepted`, `working`; `open`, `claimed`, `held`). */
+            state: string;
+            /** @description Who it waits on. Empty for an open task nobody claimed. */
+            who: components["schemas"]["Actor"][];
+            /** Format: date-time */
+            since: string;
+        };
+        ThreadReference: {
+            /**
+             * @description `either`: written as `owner/repo#12`, which is a pull request or an issue. Clients must tolerate other values.
+             * @enum {string}
+             */
+            kind: "pull_request" | "issue" | "either";
+            /** @description `acme/web-app`. */
+            repo: string;
+            number: number;
+            url: string;
+            /** @description The short form, `acme/web-app#12`. */
+            label: string;
+            /** @description From the `link@1` card, when there is one. */
+            title?: string;
+            /** @description `open`, `draft`, `merged` or `closed` from a `link@1` card; `unknown` without one. Clients must tolerate other values. */
+            state: string;
+        };
+        ThreadActivityEntry: {
+            /**
+             * @description Clients must tolerate other values.
+             * @enum {string}
+             */
+            type: "ask_asked" | "ask_answered" | "handoff_requested" | "handoff_updated" | "task_created" | "task_updated" | "reference_linked" | "agent_state" | "thread_closed";
+            /** Format: date-time */
+            at: string;
+            actor?: components["schemas"]["Actor"];
+            /** @description The ask, handoff, task, agent or message the entry is about. */
+            subject_id: string;
+            /** @description The question, what the handoff is for, the task's title, the reference's label or the state (`working`, `done`, …) the item moved to. */
+            title: string;
+            /** @description For `handoff_updated`, `task_updated` and `agent_state`, the state it moved to. */
+            state?: string;
+        };
         /** @description Opaque cursor for the next page, or null when there are no more items. */
         NextCursor: string | null;
         /** @description A thread that matches a search, with its best matching message as a snippet. */
@@ -6330,6 +6437,116 @@ export interface operations {
                         thread_id: string;
                         agents: components["schemas"]["AgentActivity"][];
                     };
+                };
+            };
+            default: components["responses"]["Problem"];
+        };
+    };
+    get_thread_overview: {
+        parameters: {
+            query?: {
+                /**
+                 * @description How many activity entries at most.
+                 * @example 20
+                 */
+                activity_limit?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Id of any message in the thread (usually the root). */
+                thread_id: components["parameters"]["ThreadId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The thread's overview. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "thread_id": "msg_01jd7k6n9fexbr5q2w8y3zt4hq",
+                     *       "state": "open",
+                     *       "agents": [
+                     *         {
+                     *           "agent": {
+                     *             "type": "agent",
+                     *             "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *             "handle": "anna/agent",
+                     *             "display_name": "Anna's agent"
+                     *           },
+                     *           "state": "working",
+                     *           "runner_offline": false,
+                     *           "since": "2026-12-01T10:05:00Z"
+                     *         }
+                     *       ],
+                     *       "waiting_on": [
+                     *         {
+                     *           "kind": "ask",
+                     *           "id": "ask_01jd7k6n9fexbr5q2w8y3zt4ha",
+                     *           "title": "May I merge",
+                     *           "state": "open",
+                     *           "who": [
+                     *             {
+                     *               "type": "user",
+                     *               "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *               "handle": "anna",
+                     *               "display_name": "Anna"
+                     *             }
+                     *           ],
+                     *           "since": "2026-12-01T10:30:00Z"
+                     *         }
+                     *       ],
+                     *       "references": [
+                     *         {
+                     *           "kind": "pull_request",
+                     *           "repo": "acme/web-app",
+                     *           "number": 12,
+                     *           "url": "https://github.com/acme/web-app/pull/12",
+                     *           "label": "acme/web-app#12",
+                     *           "title": "Add the agent CLI",
+                     *           "state": "open"
+                     *         },
+                     *         {
+                     *           "kind": "either",
+                     *           "repo": "acme/web-app",
+                     *           "number": 9,
+                     *           "url": "https://github.com/acme/web-app/issues/9",
+                     *           "label": "acme/web-app#9",
+                     *           "state": "unknown"
+                     *         }
+                     *       ],
+                     *       "participants": [
+                     *         {
+                     *           "type": "user",
+                     *           "id": "usr_01jd7k6n9fexbr5q2w8y3zt4hm",
+                     *           "handle": "anna",
+                     *           "display_name": "Anna"
+                     *         }
+                     *       ],
+                     *       "activity": {
+                     *         "more": false,
+                     *         "items": [
+                     *           {
+                     *             "type": "ask_asked",
+                     *             "at": "2026-12-01T10:30:00Z",
+                     *             "subject_id": "ask_01jd7k6n9fexbr5q2w8y3zt4ha",
+                     *             "title": "May I merge",
+                     *             "actor": {
+                     *               "type": "agent",
+                     *               "id": "agt_01jd7k6n9fexbr5q2w8y3zt4hn",
+                     *               "handle": "anna/agent",
+                     *               "display_name": "Anna's agent"
+                     *             }
+                     *           }
+                     *         ]
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["ThreadOverview"];
                 };
             };
             default: components["responses"]["Problem"];

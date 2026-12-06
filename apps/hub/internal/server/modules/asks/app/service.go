@@ -467,6 +467,17 @@ func (s *Service) List(ctx context.Context, a auth.Actor, states []string, after
 	return views, next, err
 }
 
+// AsksOfThread returns the asks asked in a thread (wake approvals left out), newest first, any state. It doesn't
+// check visibility: the caller has checked that the actor can read the thread (the thread overview, #364), and an
+// ask's question is a message in it.
+func (s *Service) AsksOfThread(ctx context.Context, threadID string) ([]AskView, error) {
+	rows, err := s.q.AsksOfThread(ctx, threadID)
+	if err != nil {
+		return nil, err
+	}
+	return s.views(ctx, rows)
+}
+
 // ByMessage returns the asks whose questions are these messages, keyed by message id. It doesn't check visibility:
 // the inbox asks only about messages the actor was addressed in.
 func (s *Service) ByMessage(ctx context.Context, messageIDs []string) (map[string]AskView, error) {
