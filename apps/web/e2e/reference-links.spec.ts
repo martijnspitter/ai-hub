@@ -11,7 +11,9 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
+	mockThreadOverview,
 	mockThreadSessions,
+	overviewOf,
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -94,7 +96,7 @@ test("a click opens the item in a new tab", async ({ page }) => {
 	expect((await popup).url()).toBe("https://github.com/acme/web-app/issues/12");
 });
 
-test("the side panel lists the items a thread mentions, once each and never from code", async ({
+test("the side panel lists the items the hub found in a thread, with their state (#390)", async ({
 	page,
 }) => {
 	const root = message(
@@ -114,7 +116,29 @@ test("the side panel lists the items a thread mentions, once each and never from
 	const channelThread = thread(root, 1, reply.created_at);
 	await mockChannelThreads(page, dev, [channelThread]);
 	await mockThread(page, channelThread, [root, reply]);
-	await mockThreadSessions(page, []);
+	// The hub reads the mentions (once each, never from code); the panel lists what it says.
+	await mockThreadOverview(page, "msg_root", () =>
+		overviewOf("msg_root", {
+			references: [
+				{
+					kind: "pull_request",
+					repo: "acme/web-app",
+					number: 12,
+					url: "https://github.com/acme/web-app/pull/12",
+					label: "acme/web-app#12",
+					state: "unknown",
+				},
+				{
+					kind: "either",
+					repo: "acme/api",
+					number: 7,
+					url: "https://github.com/acme/api/issues/7",
+					label: "acme/api#7",
+					state: "open",
+				},
+			],
+		}),
+	);
 	await page.setViewportSize({ width: 1440, height: 900 });
 	await page.goto("/channels/dev/threads/msg_root");
 
@@ -127,6 +151,8 @@ test("the side panel lists the items a thread mentions, once each and never from
 	);
 	await expect(panel.getByText("Pull request", { exact: true })).toBeVisible();
 	await expect(panel.getByText("Pull request or issue", { exact: true })).toBeVisible();
+	await expect(panel.getByText("State unknown")).toBeVisible();
+	await expect(panel.getByText("Open", { exact: true })).toBeVisible();
 });
 
 test("a bare #12 links when the thread has a repo and stays text when it has none", async ({

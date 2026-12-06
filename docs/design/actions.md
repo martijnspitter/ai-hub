@@ -101,6 +101,12 @@ link, with the values its command needs; it appears in the command centre only w
 |---|---|---|---|
 | `channel.toggleArchived` | Show or hide a channel's archived threads |  | `navigate` |
 
+## In the reply box
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `composer.mention` | Mention someone in the reply |  | `start_mention` |
+
 ## When a reply answers an ask
 
 | Action | What it does | Keys | Command |

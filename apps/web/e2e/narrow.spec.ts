@@ -20,7 +20,9 @@ import {
 	mockServerInfo,
 	mockSession,
 	mockThread,
+	mockThreadOverview,
 	mockThreadSessions,
+	overviewOf,
 	thread,
 } from "./hub-mocks";
 import { screenshotPath } from "./screenshots";
@@ -97,6 +99,62 @@ const mentionItem: InboxItem = {
 	updated_at: mention.created_at,
 };
 
+/** A busy thread (#390): the sheet's segments have something to say. */
+const busyOverview = overviewOf("msg_review", {
+	agents: [
+		{
+			agent: annasAgent,
+			state: "working",
+			runner_offline: false,
+			since: "2026-12-01T10:35:00Z",
+			queued_count: 1,
+			queued_message_ids: ["msg_a"],
+		},
+	],
+	waiting_on: [
+		{
+			kind: "ask",
+			id: "ask_1",
+			title: "May I merge #12 now that CI is green?",
+			state: "open",
+			who: [anna],
+			since: "2026-12-01T10:30:00Z",
+		},
+	],
+	references: [
+		{
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 12,
+			url: "https://github.com/acme/web-app/pull/12",
+			label: "acme/web-app#12",
+			title: "Retry migration",
+			state: "open",
+		},
+		{
+			kind: "either",
+			repo: "acme/web-app",
+			number: 7,
+			url: "https://github.com/acme/web-app/issues/7",
+			label: "acme/web-app#7",
+			state: "unknown",
+		},
+	],
+	participants: [bob, annasAgent],
+	activity: {
+		items: [
+			{
+				type: "reference_linked",
+				at: "2026-12-01T10:40:00Z",
+				actor: annasAgent,
+				subject_id: "msg_review",
+				title: "acme/web-app#12",
+			},
+		],
+		more: true,
+	},
+});
+
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
@@ -106,6 +164,7 @@ test.beforeEach(async ({ page }) => {
 	await mockThread(page, thread(mention, 0, mention.created_at), [mention]);
 	await mockMarkThreadRead(page);
 	await mockThreadSessions(page, []);
+	await mockThreadOverview(page, "msg_review", () => busyOverview);
 	await mockCompleteInboxItem(page);
 });
 
@@ -248,6 +307,58 @@ test("the drawer opens from ☰ and closes with the scrim, ✕, Esc or a choice"
 	await page.keyboard.press("m");
 	await expect(drawer).toBeVisible();
 });
+
+test("the sheet's sections are segments, and nothing in them is too small to tap (#390)", async ({
+	page,
+}) => {
+	await mockInbox(page, []);
+	await page.goto("/channels/dev/threads/msg_review");
+	await page.getByRole("link", { name: "Details" }).tap();
+	const sheet = page.getByRole("dialog", { name: "Thread details" });
+	await expect(sheet).toBeVisible();
+	await settled(sheet);
+
+	const segments = sheet.getByRole("tablist", { name: "Sections of the thread details" });
+	await expect(segments.getByRole("tab")).toHaveText([
+		"Agents",
+		"Waiting",
+		"Links",
+		"People",
+		"Activity",
+	]);
+	await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
+	await expectTouchTargets(page, sheet);
+
+	await segments.getByRole("tab", { name: "Waiting" }).tap();
+	await expect(sheet.getByText("May I merge #12 now that CI is green?")).toBeVisible();
+	await segments.getByRole("tab", { name: "Links" }).tap();
+	await expect(sheet.getByText("State unknown")).toBeVisible();
+	await expectTouchTargets(page, sheet);
+	await segments.getByRole("tab", { name: "People" }).tap();
+	await expect(sheet.getByRole("button", { name: "Add someone" })).toBeVisible();
+	await expectTouchTargets(page, sheet);
+	await segments.getByRole("tab", { name: "Activity" }).tap();
+	await sheet.getByRole("button", { name: "Show the message" }).tap();
+	await expect(sheet).toHaveCount(0);
+	await expect(page).toHaveURL(/threads\/msg_review\?message=msg_review$/);
+});
+
+for (const theme of themes) {
+	test(`the sheet's segments in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockInbox(page, []);
+		await page.goto("/channels/dev/threads/msg_review");
+		await page.getByRole("link", { name: "Details" }).tap();
+		const sheet = page.getByRole("dialog", { name: "Thread details" });
+		await expect(sheet.getByText("Anna's agent is working…")).toBeVisible();
+		await settled(sheet);
+		await page.screenshot({ path: screenshotPath(`390-sheet-agents-${theme}.png`) });
+		await sheet.getByRole("tab", { name: "Links" }).tap();
+		await expect(sheet.getByText("State unknown")).toBeVisible();
+		await page.waitForTimeout(400); // the tab indicator slides
+		await page.screenshot({ path: screenshotPath(`390-sheet-links-${theme}.png`) });
+	});
+}
 
 test("the thread's details are a sheet: scrim, ✕ and a drag down close it", async ({ page }) => {
 	await mockInbox(page, []);

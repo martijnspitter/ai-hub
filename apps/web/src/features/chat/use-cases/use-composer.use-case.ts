@@ -68,14 +68,13 @@ export function useComposer({ target, spaceId, threadId, label }: ComposerProps)
 	const openAsk = asksHere[0] ?? null;
 	const asker = threadMessages.find((message) => message.id === openAsk?.messageId)?.author;
 	const answersAskId = answersAskIdOf(asksHere, withoutAnswer);
-	// While a reply could answer an ask, the composer tells the action system (`message.toggleAnswer`).
+	// The action system knows the composer while it is on screen (`composer.mention`, "Add someone" in the thread
+	// panel), and while a reply could answer an ask also its toggle (`message.toggleAnswer`).
 	useEffect(() => {
-		if (openAsk) {
-			void actions.publish(listboxId, ["composer-ask"], {
-				scope: listboxId,
-				withoutAnswer: String(withoutAnswer),
-			});
-		}
+		void actions.publish(listboxId, openAsk ? ["composer", "composer-ask"] : ["composer"], {
+			scope: listboxId,
+			withoutAnswer: String(withoutAnswer),
+		});
 	}, [actions, listboxId, openAsk, withoutAnswer]);
 
 	const query = mentionQueryAt(text, caret);

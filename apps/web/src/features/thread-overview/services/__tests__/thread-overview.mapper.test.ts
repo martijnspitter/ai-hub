@@ -1,0 +1,295 @@
+import { describe, expect, it } from "vitest";
+import { ACTIVITY_MAX, type ThreadOverview } from "../../types/overview.types";
+import {
+	activityRow,
+	foldKeyOf,
+	type OverviewContext,
+	referenceRow,
+	toThreadOverviewViewModel,
+	waitingRow,
+} from "../thread-overview.mapper";
+
+const anna = { id: "usr_anna", type: "user", handle: "anna", name: "Anna", ownerId: null };
+const agent = {
+	id: "agt_anna",
+	type: "agent",
+	handle: "anna/agent",
+	name: "Anna's agent",
+	ownerId: "usr_anna",
+};
+
+const empty: ThreadOverview = {
+	threadId: "msg_1",
+	state: "open",
+	agents: [],
+	waitingOn: [],
+	references: [],
+	participants: [],
+	activity: { items: [], more: false },
+};
+
+const ctx: OverviewContext = {
+	load: "ready",
+	folded: [],
+	activityLimit: 20,
+	myMessageIds: new Set(["msg_mine"]),
+	canAddSomeone: true,
+	now: Date.parse("2026-12-01T10:06:00Z"),
+};
+
+const full: ThreadOverview = {
+	...empty,
+	agents: [
+		{
+			agentId: agent.id,
+			handle: agent.handle,
+			name: agent.name,
+			ownerName: "Anna",
+			state: "working",
+			runnerOffline: false,
+			askId: null,
+			since: "2026-12-01T10:05:00Z",
+			queuedCount: 1,
+			queuedMessageIds: ["msg_mine"],
+		},
+	],
+	waitingOn: [
+		{
+			kind: "ask",
+			id: "ask_1",
+			title: "May I merge #12?",
+			state: "open",
+			who: [anna],
+			since: "2026-12-01T10:30:00Z",
+		},
+	],
+	references: [
+		{
+			kind: "pull_request",
+			repo: "acme/web-app",
+			number: 12,
+			url: "https://github.com/acme/web-app/pull/12",
+			label: "acme/web-app#12",
+			title: "Retry migration",
+			state: "merged",
+		},
+	],
+	participants: [anna, agent],
+	activity: {
+		items: [
+			{
+				type: "reference_linked",
+				at: "2026-12-01T10:40:00Z",
+				actor: null,
+				subjectId: "msg_9",
+				title: "acme/web-app#12",
+				state: null,
+			},
+		],
+		more: true,
+	},
+};
+
+describe("toThreadOverviewViewModel", () => {
+	it("says what is missing in every section of an empty thread, and has no activity to show more of", () => {
+		const vm = toThreadOverviewViewModel(empty, ctx);
+
+		expect(vm.status).toBe("ready");
+		expect(vm.agents).toMatchObject({ rows: [], empty: "No agent is working on this thread." });
+		expect(vm.waiting.empty).toBe("Nothing is waiting on anyone.");
+		expect(vm.references.empty).toBe("No pull requests or issues yet.");
+		expect(vm.participants.empty).toBe("Nobody has written here yet.");
+		expect(vm.activity).toMatchObject({ empty: "Nothing has happened here yet.", showMore: null });
+	});
+
+	it("fills every section from a busy thread, in the order the panel shows them", () => {
+		const vm = toThreadOverviewViewModel(full, ctx);
+
+		expect(vm.agents.empty).toBeNull();
+		expect(vm.agents.rows).toEqual([
+			{
+				id: "agt_anna",
+				kind: "working",
+				text: "Anna's agent is working…",
+				note: null,
+				queued: "· your message is next",
+			},
+		]);
+		expect(vm.waiting.rows).toHaveLength(1);
+		expect(vm.references.rows[0]?.state).toEqual({ label: "Merged", tone: "accent" });
+		expect(vm.participants.rows.map((row) => row.name)).toEqual(["Anna", "Anna's agent"]);
+		expect(vm.activity.rows).toHaveLength(1);
+		expect(vm.activity.showMore).toBe("Show more");
+		expect([
+			vm.agents.id,
+			vm.waiting.id,
+			vm.references.id,
+			vm.participants.id,
+			vm.activity.id,
+		]).toEqual(["agents", "waiting", "references", "participants", "activity"]);
+	});
+
+	it("reads an agent's state the way the working line does (a wake nobody picked up, someone else's queue)", () => {
+		const base = full.agents[0];
+		if (!base) {
+			throw new Error("sample");
+		}
+		const stalled = toThreadOverviewViewModel(
+			{ ...full, agents: [{ ...base, state: "queued", queuedCount: 0, queuedMessageIds: [] }] },
+			{ ...ctx, now: Date.parse("2026-12-01T10:10:00Z") },
+		);
+		expect(stalled.agents.rows[0]).toMatchObject({
+			kind: "stalled",
+			text: "No runner has picked this up yet · 5 min",
+		});
+		const others = toThreadOverviewViewModel(
+			{ ...full, agents: [{ ...base, queuedCount: 3, queuedMessageIds: ["a", "b", "c"] }] },
+			ctx,
+		);
+		expect(others.agents.rows[0]?.queued).toBe("· 3 messages waiting");
+		const failed = toThreadOverviewViewModel(
+			{ ...full, agents: [{ ...base, state: "failed" }] },
+			ctx,
+		);
+		expect(failed.agents.rows[0]).toMatchObject({
+			kind: "failed",
+			text: "Anna's agent couldn't finish.",
+		});
+	});
+
+	it("offers more activity only while the hub has more and the API may be asked for it", () => {
+		expect(toThreadOverviewViewModel(full, { ...ctx, activityLimit: 40 }).activity.showMore).toBe(
+			"Show more",
+		);
+		expect(
+			toThreadOverviewViewModel(full, { ...ctx, activityLimit: ACTIVITY_MAX }).activity.showMore,
+		).toBeNull();
+		expect(
+			toThreadOverviewViewModel({ ...full, activity: { ...full.activity, more: false } }, ctx)
+				.activity.showMore,
+		).toBeNull();
+	});
+
+	it("marks the sections the person folded, by the key the fold is remembered under", () => {
+		const vm = toThreadOverviewViewModel(full, { ...ctx, folded: [foldKeyOf("waiting")] });
+
+		expect(vm.waiting).toMatchObject({ folded: true, foldKey: "thread-panel.waiting" });
+		expect(vm.agents.folded).toBe(false);
+	});
+
+	it("is loading until the first read answers, failed when it didn't, and keeps showing what it had", () => {
+		expect(toThreadOverviewViewModel(undefined, { ...ctx, load: "loading" }).status).toBe(
+			"loading",
+		);
+		expect(toThreadOverviewViewModel(undefined, { ...ctx, load: "failed" }).status).toBe("failed");
+		expect(toThreadOverviewViewModel(full, { ...ctx, load: "failed" }).status).toBe("ready");
+	});
+
+	it("tells the view whether there is a reply box to add someone in", () => {
+		expect(toThreadOverviewViewModel(empty, { ...ctx, canAddSomeone: false }).canAddSomeone).toBe(
+			false,
+		);
+	});
+});
+
+describe("waitingRow", () => {
+	const item = full.waitingOn[0];
+	if (!item) {
+		throw new Error("sample");
+	}
+
+	it("names who it waits on", () => {
+		expect(waitingRow(item)).toMatchObject({
+			id: "ask_1",
+			kindLabel: "Ask",
+			title: "May I merge #12?",
+		});
+		expect(waitingRow(item).meta).toContain("Waiting on Anna · since ");
+		expect(waitingRow({ ...item, who: [anna, agent] }).meta).toContain(
+			"Waiting on Anna, Anna's agent",
+		);
+	});
+
+	it("says when nobody has taken it, and keeps a kind it doesn't know", () => {
+		expect(waitingRow({ ...item, kind: "task", who: [] }).meta).toContain(
+			"Nobody has taken it yet",
+		);
+		expect(waitingRow({ ...item, kind: "review" }).kindLabel).toBe("review");
+	});
+});
+
+describe("referenceRow", () => {
+	const ref = full.references[0];
+	if (!ref) {
+		throw new Error("sample");
+	}
+
+	it.each([
+		["open", "Open", "success"],
+		["draft", "Draft", "neutral"],
+		["merged", "Merged", "accent"],
+		["closed", "Closed", "danger"],
+	])("shows a %s item as %s", (state, label, tone) => {
+		expect(referenceRow({ ...ref, state }).state).toEqual({ label, tone });
+	});
+
+	it("says the state is unknown, for `unknown` and for a state a newer hub adds", () => {
+		expect(referenceRow({ ...ref, state: "unknown", title: null }).state.label).toBe(
+			"State unknown",
+		);
+		expect(referenceRow({ ...ref, state: "queued" }).state).toEqual({
+			label: "State unknown",
+			tone: "neutral",
+		});
+	});
+
+	it("names its kind, the title the card gave, and links to the page", () => {
+		expect(referenceRow(ref)).toMatchObject({
+			label: "acme/web-app#12",
+			title: "Retry migration",
+			kindLabel: "Pull request",
+			url: "https://github.com/acme/web-app/pull/12",
+		});
+		expect(referenceRow({ ...ref, kind: "either", title: null })).toMatchObject({
+			kindLabel: "Pull request or issue",
+			title: null,
+		});
+	});
+});
+
+describe("activityRow", () => {
+	const entry = {
+		type: "ask_asked",
+		at: "2026-12-01T10:30:00Z",
+		actor: anna,
+		subjectId: "ask_1",
+		title: "May I merge?",
+		state: null,
+	};
+
+	it.each([
+		[{}, "Anna asked: May I merge?"],
+		[{ type: "ask_answered" }, "Anna answered: May I merge?"],
+		[{ type: "handoff_requested", title: "review" }, "Anna asked for a handoff: review"],
+		[{ type: "handoff_updated", state: "working", title: "review" }, "Handoff working: review"],
+		[{ type: "task_created", title: "Fix CI" }, "Task added: Fix CI"],
+		[{ type: "task_updated", state: "done", title: "Fix CI" }, "Task done: Fix CI"],
+		[{ type: "reference_linked", title: "acme/web-app#12" }, "acme/web-app#12 was linked"],
+		[{ type: "agent_state", title: "working", state: "working" }, "Anna is working"],
+		[{ type: "thread_closed", title: "" }, "Anna closed the thread"],
+		[{ actor: null }, "Someone asked: May I merge?"],
+	])("says %j as a sentence", (over, text) => {
+		expect(activityRow({ ...entry, ...over }).text).toBe(text);
+	});
+
+	it("shows what a newer hub adds in its own words", () => {
+		expect(activityRow({ ...entry, type: "thread_pinned", title: "Pinned" }).text).toBe("Pinned");
+	});
+
+	it("can jump to the message of a linked item, and of nothing else", () => {
+		expect(activityRow({ ...entry, type: "reference_linked", subjectId: "msg_9" }).messageId).toBe(
+			"msg_9",
+		);
+		expect(activityRow(entry).messageId).toBeNull();
+	});
+});

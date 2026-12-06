@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { translate } from "@/core/i18n/translate";
 import { ActivityLineView } from "@/features/activity";
 import { AnswerLineView } from "@/features/chat";
+import { ThreadOverviewBodyView } from "@/features/thread-overview";
 import { Avatar } from "@/shared/ui/avatar";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -18,13 +19,21 @@ import { Menu } from "@/shared/ui/menu";
 import { NavSection } from "@/shared/ui/nav-section";
 import { Popover } from "@/shared/ui/popover";
 import { Select } from "@/shared/ui/select";
-import { SidePanel, SidePanelSection } from "@/shared/ui/side-panel";
+import { SidePanel } from "@/shared/ui/side-panel";
 import { Switch } from "@/shared/ui/switch";
 import { Tabs } from "@/shared/ui/tabs";
 import { Textarea } from "@/shared/ui/textarea";
 import { Toast } from "@/shared/ui/toast";
 import { Tooltip, TooltipProvider } from "@/shared/ui/tooltip";
 import { useWorkshop } from "../use-cases/use-workshop.use-case";
+
+const noOverviewHandlers = {
+	onToggleFold: () => undefined,
+	onShowMore: () => undefined,
+	onRetry: () => undefined,
+	onJump: () => undefined,
+	onAddSomeone: () => undefined,
+};
 
 const tones: readonly BadgeTone[] = ["neutral", "accent", "success", "warning", "danger"];
 
@@ -42,14 +51,19 @@ function Section({ id, title, children }: { id: string; title: string; children:
 function Specimen({
 	label,
 	wide,
+	panel,
 	children,
 }: {
 	label: string;
 	wide?: boolean;
+	/** As wide as the side panel. */
+	panel?: boolean;
 	children: ReactNode;
 }) {
 	return (
-		<div className={`flex flex-col gap-1.5 ${wide ? "w-full max-w-xl" : "w-56"}`}>
+		<div
+			className={`flex flex-col gap-1.5 ${panel ? "w-(--size-side-panel)" : wide ? "w-full max-w-xl" : "w-56"}`}
+		>
 			<span className="text-ink-muted text-xs">{label}</span>
 			{children}
 		</div>
@@ -466,28 +480,32 @@ export function WorkshopView() {
 				</Section>
 
 				<Section id="ws-panel" title={translate("workshop.panel")}>
-					<SidePanel aria-label={translate("workshop.panel")} className="border border-line">
-						<SidePanelSection title={translate("panel.participants")}>
-							<span data-unit="5" className="flex items-center gap-2 text-sm">
-								<Avatar shape="round" initials={translate("workshop.sample.initials")} />
-								{translate("workshop.sample.person")}
-							</span>
-							<span data-unit="5" className="flex items-center gap-2 text-sm">
-								<Avatar shape="hexagon" />
-								{translate("workshop.sample.agent")}
-								<Badge tone="accent">{translate("message.agent")}</Badge>
-							</span>
-						</SidePanelSection>
-						<SidePanelSection title={translate("panel.session")}>
-							<div className="flex items-center gap-2 text-sm">
-								<Badge tone="accent">{translate("workshop.sample.working")}</Badge>
-								<span className="text-ink-muted">{translate("workshop.sample.harness")}</span>
-							</div>
-						</SidePanelSection>
-						<SidePanelSection title={translate("panel.linked")}>
-							<p className="text-ink-muted text-sm">{translate("panel.linked.none")}</p>
-						</SidePanelSection>
-					</SidePanel>
+					{viewModel.panel.states.map((state) => (
+						<Specimen key={state.key} label={state.label} panel>
+							<SidePanel
+								aria-label={`${translate("workshop.panel")} ${state.label}`}
+								className="border border-line"
+							>
+								<ThreadOverviewBodyView
+									viewModel={state.viewModel}
+									handlers={noOverviewHandlers}
+									layout="sections"
+								/>
+							</SidePanel>
+						</Specimen>
+					))}
+					<Specimen label={translate("workshop.panel.segments")} panel>
+						<SidePanel
+							aria-label={translate("workshop.panel.segments")}
+							className="border border-line"
+						>
+							<ThreadOverviewBodyView
+								viewModel={viewModel.panel.segments}
+								handlers={noOverviewHandlers}
+								layout="segments"
+							/>
+						</SidePanel>
+					</Specimen>
 				</Section>
 
 				<Section id="ws-answer" title={translate("workshop.answer")}>

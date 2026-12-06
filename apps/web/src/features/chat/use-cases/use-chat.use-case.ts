@@ -56,7 +56,6 @@ import {
 	toThreadTitle,
 } from "../services/thread-list.mapper";
 import { toThreadMoves } from "../services/thread-moves.mapper";
-import { toThreadPanelViewModel } from "../services/thread-panel.mapper";
 import { toTimelineItemViewModel } from "../services/timeline.mapper";
 import type { CardContext } from "../types/card.types";
 import type { Actor, ChatSpace, SpaceLink } from "../types/chat.types";
@@ -228,6 +227,7 @@ export function useChat(
 				// What the thread's actions need: where closing it goes, and the scope its list is hidden by.
 				closePath: panelOpen ? threadPath : spacePath(link),
 				panelOpen,
+				threadPath,
 				narrow,
 				panelPath: withPanel(threadPath, panelOpen ? null : panelValue.thread),
 				reactingMessageId: reacting ?? "",
@@ -244,7 +244,6 @@ export function useChat(
 						.filter((m) => m.author.id === me?.actor.id || m.author.id === me?.user.id)
 						.map((m) => m.id),
 				),
-				panel: toThreadPanelViewModel(threadMessages, thread.thread?.repo),
 				pending: pending
 					.filter((message) => message.threadId === threadId)
 					.map((message) => toPendingMessageViewModel(message, cardContext.meId)),

@@ -161,6 +161,14 @@ function line(a: AgentActivity, context: ActivityIndicatorContext): IndicatorLin
 	}
 }
 
+/** One line per agent, all of them, in the order given: what the thread panel's "Agents at work" shows (#390). */
+export function toActivityLines(
+	activities: readonly AgentActivity[],
+	context: ActivityIndicatorContext = noContext,
+): IndicatorLineViewModel[] {
+	return activities.map((a) => line(a, context));
+}
+
 /**
  * One line per agent that will answer or is answering in the thread, oldest first, at most MAX_LINES and then
  * "+N more". Pure: the rotation of the verb and the running clock are the view's; the clock of `context.now` decides
@@ -170,7 +178,7 @@ export function toActivityIndicator(
 	activities: readonly AgentActivity[],
 	context: ActivityIndicatorContext = noContext,
 ): ActivityIndicatorViewModel {
-	const lines = activities.slice(0, MAX_LINES).map((a) => line(a, context));
+	const lines = toActivityLines(activities.slice(0, MAX_LINES), context);
 	const rest = activities.length - lines.length;
 	return { lines, more: rest > 0 ? translate("activity.more", { count: rest }) : null };
 }
