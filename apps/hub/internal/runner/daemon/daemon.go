@@ -506,6 +506,11 @@ func (d *Daemon) enqueue(ctx context.Context, it client.InboxItem) {
 // work runs the thread's turns, one at a time, while it has items: each turn takes every item queued so far.
 func (d *Daemon) work(ctx context.Context, threadID string) {
 	for {
+		// Answers come in a burst, as the owner answers one card after another (#341): a short wait lets them share
+		// the turn that names them all, instead of waking the agent once per answer.
+		if d.firstIsAnswer(threadID) {
+			sleep(ctx, answerGrace)
+		}
 		select {
 		case d.slots <- struct{}{}:
 		case <-ctx.Done():
@@ -536,6 +541,17 @@ func (d *Daemon) work(ctx context.Context, threadID string) {
 		d.mu.Unlock()
 		<-d.slots
 	}
+}
+
+// answerGrace is how long a turn that wakes for an answer waits for the answers that follow it (#341).
+const answerGrace = time.Second
+
+// firstIsAnswer says whether the thread's next turn starts with an item that answers an ask.
+func (d *Daemon) firstIsAnswer(threadID string) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	q := d.threads[threadID]
+	return q != nil && len(q.items) > 0 && q.items[0].Message.Answers != nil
 }
 
 // takeBatch splits off the items for the next turn: those of the first item's kind, in order. A lead wake (#195) never

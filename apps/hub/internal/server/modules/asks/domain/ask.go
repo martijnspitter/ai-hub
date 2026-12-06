@@ -395,3 +395,28 @@ func Cancel(a Ask) []kernel.Event {
 	}
 	return []kernel.Event{AskCancelled{AskID: a.ID, MessageID: a.MessageID}}
 }
+
+// Answer labels of an approve ask, as a reader sees them.
+const (
+	LabelApproved = "Approved"
+	LabelDenied   = "Denied"
+)
+
+// AnswerLabel is what an answer is called to a reader (#341): "Approved" or "Denied" for an approve ask, otherwise
+// the answer itself (a choice ask's option, a text ask's text).
+func AnswerLabel(kind, answer string) string {
+	if kind == KindApprove {
+		if answer == AnswerApprove {
+			return LabelApproved
+		}
+		return LabelDenied
+	}
+	return answer
+}
+
+// AnswerBody is the message that carries an answer (#341), for readers that only see text: the answer's label in
+// bold and the ask it answers. It never copies the question: that would put someone else's text in the answer's
+// message (the question's author may delete it). The question is in the message's answers field.
+func AnswerBody(askID, kind, answer string) string {
+	return "**" + AnswerLabel(kind, answer) + "** (answer to " + askID + ")"
+}

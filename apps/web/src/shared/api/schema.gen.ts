@@ -2787,6 +2787,41 @@ export interface components {
              */
             notify?: "normal" | "muted" | "following";
         };
+        /**
+         * @description The ask this message answers (#341), set by the hub on the message that carries an answer: the one `answer_ask` posts,
+         *     or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
+         *     one (what the question and the answer said is removed with it).
+         *
+         *     For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+         *     (the question is only in `question`, never copied into the body):
+         *
+         *     ```
+         *     **B · Postgres** (answer to ask_…)
+         *     ```
+         *
+         *     Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+         *     an empty string and everything else stays.
+         */
+        MessageAnswers: {
+            /** @description `ask_…` */
+            ask_id: string;
+            /** @description The message (`msg_…`) that asked the question, the ask's card. */
+            question_message_id: string;
+            /** @description The question as it was asked. Empty once the question's message is deleted. */
+            question: string;
+            /**
+             * @description The ask's kind. Wake asks post no answer message.
+             * @enum {string}
+             */
+            kind: "text" | "choice" | "approve";
+            /** @description The answer as recorded: the text, the chosen option, or `approve` / `deny`. */
+            answer: string;
+            /**
+             * @description The answer as a reader sees it: the option's label for a `choice` ask, `Approved` or `Denied` for an `approve`
+             *     ask, the text for a `text` ask.
+             */
+            answer_label: string;
+        };
         Message: {
             /** @description `msg_…` */
             id: string;
@@ -2804,6 +2839,7 @@ export interface components {
             mentions?: components["schemas"]["Actor"][];
             /** @description The message's typed cards (ADR-0026), in order. Omitted when there are none. */
             cards?: components["schemas"]["Card"][];
+            answers?: components["schemas"]["MessageAnswers"];
             via?: components["schemas"]["Via"];
             /**
              * @description Loop guard (#95): 0 for a person's message (and the hub's notices); for an agent's, one more than the

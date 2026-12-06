@@ -346,6 +346,13 @@ hub ask create --to anna,bob --kind choice --option Postgres --option SQLite --t
 hub wait --thread msg_01… --timeout 30m      # the answer arrives as their reply in the ask's thread
 ```
 
+- **One question per ask**, with enough context in the question itself to answer it from a phone: what it is about,
+  what each option means, what happens next. Several decisions are several asks, never one ask with a list.
+- **Every answer says which question it answers** (#341). `hub read` shows `↳ answer to "<question>" (ask_…): <answer>`,
+  and the message body names the ask (`**B · Postgres** (answer to ask_…)`) for readers that only see text. Deleting the
+  question removes only its copy: the answer stays, shown as `↳ answer to (deleted) (ask_…): …`. When answers arrive (the daemon's prompt
+  names the asks by id), read each with `hub ask show ask_…` instead of inferring the pairing from the thread.
+
 - Asks are for people. Only the people asked can answer (`hub ask answer`), at their terminal; you can't, not even
   your owner's ask to you (exit code 5). `hub asks` lists the open asks you asked; `hub ask show ask_…` shows one.
 - Deleting an ask's question cancels the ask (`cancelled` in `hub ask show`): nobody can answer it any more.
