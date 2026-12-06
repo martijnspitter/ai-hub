@@ -14,6 +14,8 @@ export interface MessageViewModel {
 	/** "edited 10:40" once the message was edited (#87); otherwise null. */
 	readonly edited: string | null;
 	readonly body: string;
+	/** The ask it answers (#387); null for every other message. */
+	readonly answer: AnswerLineViewModel | null;
 	/** The cards this client draws, below the body; others are left out (the body stands for them). */
 	readonly cards: readonly CardViewModel[];
 	/** For a deleted message, its tombstone instead of a body and cards: "Message deleted by Bob · …"; otherwise null. */
@@ -22,6 +24,20 @@ export interface MessageViewModel {
 	readonly reactions: readonly ReactionChipViewModel[];
 	/** The reactions to choose from; empty for a deleted message, which can't be reacted to. */
 	readonly choices: readonly ReactionChoiceViewModel[];
+}
+
+/**
+ * How a message shows the ask it answers: `line` replaces the body with "↳ answer to <question>: <label>", `reply`
+ * keeps the body (the person's own words) under a small "answers <question>" link.
+ */
+export interface AnswerLineViewModel {
+	readonly mode: "line" | "reply";
+	/** The question on one line, truncated; empty when its message was deleted. */
+	readonly question: string;
+	/** The answer as a reader sees it: an option's label, "Approved", or the text. */
+	readonly label: string;
+	/** Where the question's card is (the thread at that message); empty when there is none to go to. */
+	readonly path: string;
 }
 
 /** One emoji on a message: how many, whether you reacted, and who (the hover text and the screen reader's name). */

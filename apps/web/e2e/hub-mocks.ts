@@ -22,6 +22,7 @@ type WakeGrant = components["schemas"]["WakeGrant"];
 type Onboarding = components["schemas"]["Onboarding"];
 type OnboardingItem = components["schemas"]["OnboardingItem"];
 type AgentActivity = components["schemas"]["AgentActivity"];
+type ThreadOverview = components["schemas"]["ThreadOverview"];
 
 /** The `get_server_info` example from packages/api/openapi.yaml. */
 export const serverInfoExample: ServerInfo = {
@@ -943,6 +944,54 @@ export async function mockThreadActivity(
 	);
 }
 
+/** A thread's overview with nothing in it (#364); `over` fills in what a test needs. */
+export function overviewOf(threadId: string, over: Partial<ThreadOverview> = {}): ThreadOverview {
+	return {
+		thread_id: threadId,
+		state: "open",
+		agents: [],
+		waiting_on: [],
+		references: [],
+		participants: [],
+		activity: { items: [], more: false },
+		...over,
+	};
+}
+
+/**
+ * Answers `GET /v1/threads/{id}/overview` (get_thread_overview) with what `overview()` says now (`"failed"` is a 500);
+ * `requests` records the `activity_limit` of each read, so a test can tell how often the panel read.
+ */
+export async function mockThreadOverview(
+	page: Page,
+	threadId: string,
+	overview: (limit: number) => ThreadOverview | "failed" = () => overviewOf(threadId),
+) {
+	const requests: number[] = [];
+	await page.route(
+		(url) => url.pathname === `/v1/threads/${threadId}/overview`,
+		(route) => {
+			const limit = Number(new URL(route.request().url()).searchParams.get("activity_limit") ?? 20);
+			requests.push(limit);
+			const body = overview(limit);
+			if (body === "failed") {
+				return route.fulfill({
+					status: 500,
+					contentType: "application/problem+json",
+					body: JSON.stringify({
+						type: "about:blank",
+						title: "boom",
+						status: 500,
+						code: "internal",
+					}),
+				});
+			}
+			return route.fulfill({ json: body });
+		},
+	);
+	return requests;
+}
+
 /** The `thread.agent_activity_changed` event: what an agent is doing in a thread now (#279). */
 export function activityChanged(
 	seq: number,
@@ -950,7 +999,12 @@ export function activityChanged(
 	agent: Actor,
 	state: string,
 	since: string,
-	extra: { runner_offline?: boolean; ask_id?: string } = {},
+	extra: {
+		runner_offline?: boolean;
+		ask_id?: string;
+		queued_count?: number;
+		queued_message_ids?: string[];
+	} = {},
 ): HubEvent {
 	return hubEvent(seq, "thread.agent_activity_changed", `thread:${threadId}`, {
 		thread_id: threadId,

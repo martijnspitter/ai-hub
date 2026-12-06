@@ -1,0 +1,213 @@
+import { formatDateTime } from "@/core/i18n/format";
+import { translate } from "@/core/i18n/translate";
+import { toActivityLines } from "@/features/activity";
+import { initialsOf, unitOf } from "@/shared/lib/author-mark";
+import type { BadgeTone } from "@/shared/ui/badge";
+import {
+	ACTIVITY_MAX,
+	type ActivityEntry,
+	type ActivityRowViewModel,
+	type OverviewPerson,
+	type OverviewReference,
+	type OverviewSectionId,
+	type PersonRowViewModel,
+	type ReferenceRowViewModel,
+	type SectionViewModel,
+	type ThreadOverview,
+	type ThreadOverviewViewModel,
+	type WaitingOn,
+	type WaitingRowViewModel,
+} from "../types/overview.types";
+
+/** What a fold is remembered by: the sidebar's per-browser list of folded sections (`sidebar.toggleSection`). */
+export const foldKeyOf = (id: OverviewSectionId): string => `thread-panel.${id}`;
+
+export interface OverviewContext {
+	/** `loading` until the first read answered; `failed` when it did not. Once there is an overview it is `ready`. */
+	readonly load: "loading" | "ready" | "failed";
+	/** The sections folded in this browser (`foldKeyOf`). */
+	readonly folded: readonly string[];
+	/** How many activity entries were asked for. */
+	readonly activityLimit: number;
+	/** Ids of the messages I posted in the thread, for "your message is next". */
+	readonly myMessageIds: ReadonlySet<string>;
+	/** The reply box is on screen: "Add someone" can start a mention in it. */
+	readonly canAddSomeone: boolean;
+	/** Milliseconds since the epoch, for a wake nobody picked up. */
+	readonly now: number;
+}
+
+const titles: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
+	agents: "overview.agents",
+	waiting: "overview.waiting",
+	references: "overview.references",
+	participants: "overview.participants",
+	activity: "overview.activity",
+};
+
+const empties: Record<OverviewSectionId, Parameters<typeof translate>[0]> = {
+	agents: "overview.agents.none",
+	waiting: "overview.waiting.none",
+	references: "overview.references.none",
+	participants: "overview.participants.none",
+	activity: "overview.activity.none",
+};
+
+function section(id: OverviewSectionId, count: number, ctx: OverviewContext): SectionViewModel {
+	const foldKey = foldKeyOf(id);
+	return {
+		id,
+		title: translate(titles[id]),
+		folded: ctx.folded.includes(foldKey),
+		foldKey,
+		empty: count === 0 ? translate(empties[id]) : null,
+	};
+}
+
+const names = (people: readonly OverviewPerson[]) => people.map((p) => p.name).join(", ");
+
+export function waitingRow(item: WaitingOn): WaitingRowViewModel {
+	const kindLabel =
+		item.kind === "ask"
+			? translate("overview.waiting.kind.ask")
+			: item.kind === "handoff"
+				? translate("overview.waiting.kind.handoff")
+				: item.kind === "task"
+					? translate("overview.waiting.kind.task")
+					: item.kind;
+	return {
+		id: item.id,
+		kindLabel,
+		title: item.title,
+		meta: translate("overview.waiting.meta", {
+			who:
+				item.who.length > 0
+					? translate("overview.waiting.who", { names: names(item.who) })
+					: translate("overview.waiting.nobody"),
+			time: formatDateTime(item.since),
+		}),
+	};
+}
+
+const referenceKinds: Record<string, Parameters<typeof translate>[0]> = {
+	pull_request: "overview.references.kind.pull_request",
+	issue: "overview.references.kind.issue",
+	either: "overview.references.kind.either",
+};
+
+const referenceStates: Record<string, { key: Parameters<typeof translate>[0]; tone: BadgeTone }> = {
+	open: { key: "overview.references.state.open", tone: "success" },
+	draft: { key: "overview.references.state.draft", tone: "neutral" },
+	merged: { key: "overview.references.state.merged", tone: "accent" },
+	closed: { key: "overview.references.state.closed", tone: "danger" },
+};
+
+/** A pull request or issue with its state; a state the hub says as `unknown` (or one we don't know) says so. */
+export function referenceRow(item: OverviewReference): ReferenceRowViewModel {
+	const known = referenceStates[item.state];
+	const kind = referenceKinds[item.kind];
+	return {
+		key: item.url,
+		label: item.label,
+		title: item.title,
+		url: item.url,
+		kindLabel: kind ? translate(kind) : translate("overview.references.kind.either"),
+		state: known
+			? { label: translate(known.key), tone: known.tone }
+			: { label: translate("overview.references.state.unknown"), tone: "neutral" },
+	};
+}
+
+export function personRow(person: OverviewPerson): PersonRowViewModel {
+	const shape = person.type === "agent" ? "hexagon" : person.type === "user" ? "round" : "square";
+	return {
+		key: person.id,
+		name: person.name,
+		handle: translate("actor.handle", { handle: person.handle }),
+		shape,
+		initials: shape === "round" ? initialsOf(person.name) : null,
+		isAgent: shape === "hexagon",
+		agentId: shape === "hexagon" ? person.id : null,
+		unit: unitOf(person.ownerId ?? person.id),
+	};
+}
+
+/** One line of the activity: who did what, the way the entry's type says it. */
+export function activityRow(entry: ActivityEntry): ActivityRowViewModel {
+	const who = entry.actor?.name ?? translate("overview.activity.someone");
+	const state = entry.state ?? entry.title;
+	const text = (() => {
+		switch (entry.type) {
+			case "ask_asked":
+				return translate("overview.activity.ask_asked", { who, title: entry.title });
+			case "ask_answered":
+				return translate("overview.activity.ask_answered", { who, title: entry.title });
+			case "handoff_requested":
+				return translate("overview.activity.handoff_requested", { who, title: entry.title });
+			case "handoff_updated":
+				return translate("overview.activity.handoff_updated", { state, title: entry.title });
+			case "task_created":
+				return translate("overview.activity.task_created", { title: entry.title });
+			case "task_updated":
+				return translate("overview.activity.task_updated", { state, title: entry.title });
+			case "reference_linked":
+				return translate("overview.activity.reference_linked", { title: entry.title });
+			case "agent_state":
+				return translate("overview.activity.agent_state", { who, state });
+			case "thread_closed":
+				return translate("overview.activity.thread_closed", { who });
+			default:
+				// A type a newer hub adds: its own words, as they came.
+				return entry.title;
+		}
+	})();
+	return {
+		key: `${entry.type}/${entry.subjectId}/${entry.at}`,
+		text,
+		time: formatDateTime(entry.at),
+		messageId: entry.type === "reference_linked" ? entry.subjectId : null,
+	};
+}
+
+/**
+ * The thread panel's sections from the hub's overview (#390), in the order they show: agents at work, what the thread
+ * waits on, pull requests and issues, participants and the activity. Summary (#302) and Progress (#278) come before
+ * them and have no section yet. An empty section says what is missing; "show more" appears while the hub has more
+ * activity and the API may be asked for it.
+ */
+export function toThreadOverviewViewModel(
+	overview: ThreadOverview | undefined,
+	ctx: OverviewContext,
+): ThreadOverviewViewModel {
+	const agents = overview
+		? toActivityLines(overview.agents, { myMessageIds: ctx.myMessageIds, now: ctx.now }).map(
+				(line) => ({
+					id: line.id,
+					kind: line.kind,
+					text: line.text,
+					note: line.note,
+					queued: line.queued,
+				}),
+			)
+		: [];
+	const waiting = overview?.waitingOn.map(waitingRow) ?? [];
+	const references = overview?.references.map(referenceRow) ?? [];
+	const participants = overview?.participants.map(personRow) ?? [];
+	const activity = overview?.activity.items.map(activityRow) ?? [];
+	return {
+		canAddSomeone: ctx.canAddSomeone,
+		status: overview ? "ready" : ctx.load === "failed" ? "failed" : "loading",
+		agents: { ...section("agents", agents.length, ctx), rows: agents },
+		waiting: { ...section("waiting", waiting.length, ctx), rows: waiting },
+		references: { ...section("references", references.length, ctx), rows: references },
+		participants: { ...section("participants", participants.length, ctx), rows: participants },
+		activity: {
+			...section("activity", activity.length, ctx),
+			rows: activity,
+			showMore:
+				overview?.activity.more && ctx.activityLimit < ACTIVITY_MAX
+					? translate("overview.activity.showMore")
+					: null,
+		},
+	};
+}

@@ -4,6 +4,7 @@ export { inboxActions } from "./actions/inbox.action";
 export { registerInboxFeature } from "./inbox.feature";
 export { useAskConfirmationRepository } from "./repositories/use-ask-confirmation.repository";
 export { useInboxCountRepository } from "./repositories/use-inbox-count.repository";
+export { usePendingAnswersByAskRepository } from "./repositories/use-pending-answers.repository";
 export { useSpacesNeedingYouRepository } from "./repositories/use-spaces-needing-you.repository";
 export { useThreadTextAsksRepository } from "./repositories/use-thread-text-asks.repository";
 export { useUnreadRepository } from "./repositories/use-unread.repository";
@@ -20,6 +21,10 @@ export {
 	INBOX_ITEM_DONE,
 	inboxEventTypes,
 } from "./store/inbox-events";
+export {
+	type PendingAnswersRootState,
+	pendingAnswersReducer,
+} from "./store/pending-answers.slice";
 export type {
 	AskConfirmation,
 	InboxAsk,
@@ -30,3 +35,4 @@ export type {
 } from "./types/inbox.types";
 export { InboxView } from "./views/inbox.view";
 export { InboxNavView } from "./views/inbox-nav.view";
+export { PendingAnswersView } from "./views/pending-answers.view";

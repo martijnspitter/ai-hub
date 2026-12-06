@@ -72,6 +72,8 @@ export function useAgentDirectory(filter: AgentFilter, panel: string) {
 		},
 		handlers: {
 			...selection.handlers,
+			onRetry: () =>
+				void scopes.track(scope, "directory", () => service.loadDirectory({ expertise, repo })),
 			// The form's fields are read at submit; only the URL changes, the page reads again for it.
 			onFilter: (event: FormEvent<HTMLFormElement>) => {
 				event.preventDefault();

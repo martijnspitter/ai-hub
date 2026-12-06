@@ -4,6 +4,7 @@ import {
 	actionContextReducer,
 } from "@/core/store/action-context.slice";
 import { type AppViewRootState, appViewReducer } from "@/core/store/app-view.slice";
+import { type LayoutRootState, layoutReducer } from "@/core/store/layout.slice";
 import { type NoticesRootState, noticesReducer } from "@/core/store/notices.slice";
 import { type PickerRootState, pickerReducer } from "@/core/store/picker.slice";
 import { type RequestsRootState, requestsReducer } from "@/core/store/requests.slice";
@@ -40,6 +41,8 @@ import {
 	askConfirmationsReducer,
 	type InboxRootState,
 	inboxReducer,
+	type PendingAnswersRootState,
+	pendingAnswersReducer,
 } from "@/features/inbox";
 import { type NotificationsRootState, notificationsReducer } from "@/features/notifications";
 import { type OnboardingRootState, onboardingReducer } from "@/features/onboarding";
@@ -56,6 +59,7 @@ import { type SettingsRootState, settingsReducer } from "@/features/settings";
 import { type SwarmsRootState, swarmsReducer } from "@/features/swarms";
 import { type TasksRootState, tasksReducer } from "@/features/tasks";
 import { type ThemeRootState, themeReducer } from "@/features/theme";
+import { type ThreadOverviewRootState, threadOverviewReducer } from "@/features/thread-overview";
 import { type UsageRootState, usageReducer } from "@/features/usage";
 import { type WorkRootState, workReducer } from "@/features/work";
 
@@ -81,6 +85,7 @@ export type RootState = SyncRootState &
 	HiddenThreadListsRootState &
 	InboxRootState &
 	AskConfirmationsRootState &
+	PendingAnswersRootState &
 	NotificationsRootState &
 	ThemeRootState &
 	AgentRootState &
@@ -90,6 +95,7 @@ export type RootState = SyncRootState &
 	SearchRootState &
 	TasksRootState &
 	ActivityRootState &
+	ThreadOverviewRootState &
 	OnboardingRootState &
 	UsageRootState &
 	AuditRootState &
@@ -98,6 +104,7 @@ export type RootState = SyncRootState &
 	SelectionRootState &
 	SidebarRootState &
 	PickerRootState &
+	LayoutRootState &
 	CommandCentreRootState;
 
 export function createAppStore() {
@@ -121,6 +128,7 @@ export function createAppStore() {
 			hiddenThreadLists: hiddenThreadListsReducer,
 			inbox: inboxReducer,
 			askConfirmations: askConfirmationsReducer,
+			pendingAnswers: pendingAnswersReducer,
 			notifications: notificationsReducer,
 			theme: themeReducer,
 			agent: agentReducer,
@@ -130,6 +138,7 @@ export function createAppStore() {
 			search: searchReducer,
 			tasks: tasksReducer,
 			activity: activityReducer,
+			threadOverview: threadOverviewReducer,
 			onboarding: onboardingReducer,
 			usage: usageReducer,
 			audit: auditReducer,
@@ -138,6 +147,7 @@ export function createAppStore() {
 			selection: selectionReducer,
 			sidebar: sidebarReducer,
 			picker: pickerReducer,
+			layout: layoutReducer,
 			commandCentre: commandCentreReducer,
 		},
 	});

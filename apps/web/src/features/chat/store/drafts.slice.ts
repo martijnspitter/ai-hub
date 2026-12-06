@@ -30,6 +30,21 @@ const draftsSlice = createSlice({
 			const { scope, change } = action.payload;
 			state[scope] = { ...emptyDraft, ...state[scope], caretAfterRender: null, ...change };
 		},
+		// "Add someone": an `@` at the end of the draft (after a space, when the text doesn't end in one) with the caret
+		// after it, so the composer suggests people and agents.
+		mentionStarted(state, action: PayloadAction<{ readonly scope: string }>) {
+			const { scope } = action.payload;
+			const before = { ...emptyDraft, ...state[scope] };
+			const text = `${before.text}${before.text === "" || /\s$/.test(before.text) ? "" : " "}@`;
+			state[scope] = {
+				...before,
+				text,
+				caret: text.length,
+				active: 0,
+				dismissedAt: null,
+				caretAfterRender: text.length,
+			};
+		},
 	},
 	extraReducers: (builder) => {
 		builder.addCase(viewScopeEnded, (state, action) => {
@@ -38,7 +53,7 @@ const draftsSlice = createSlice({
 	},
 });
 
-export const { draftChanged } = draftsSlice.actions;
+export const { draftChanged, mentionStarted } = draftsSlice.actions;
 export const draftsReducer = draftsSlice.reducer;
 
 export interface DraftsRootState {

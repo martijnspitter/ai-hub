@@ -35,6 +35,7 @@ import {
 	ReplyToThreadCommand,
 } from "./commands/reply-to-thread.command";
 import { createRestoreDraftHandler, RestoreDraftCommand } from "./commands/restore-draft.command";
+import { StartMentionCommand, startMentionHandler } from "./commands/start-mention.command";
 import {
 	ToggleThreadListCommand,
 	toggleThreadListHandler,
@@ -62,6 +63,7 @@ export function registerChatFeature(container: Container, bus: CommandBus): void
 		.register(ListUsersCommand, createListUsersHandler(adapter))
 		.register(DiscardPendingMessageCommand, discardPendingMessageHandler)
 		.register(ChangeDraftCommand, createChangeDraftHandler(drafts))
+		.register(StartMentionCommand, startMentionHandler)
 		.register(RestoreDraftCommand, createRestoreDraftHandler(drafts))
 		.register(ToggleThreadListCommand, toggleThreadListHandler);
 }

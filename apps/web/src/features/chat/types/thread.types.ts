@@ -1,5 +1,3 @@
-import type { BadgeTone } from "@/shared/ui/badge";
-import type { AuthorViewModel } from "./author.types";
 import type { MessageViewModel, PendingMessageViewModel } from "./message.types";
 import type { NotifyViewModel } from "./notify.types";
 
@@ -29,6 +27,8 @@ export interface ThreadListItemViewModel {
 /** The open thread (#159): its title, its messages and those on their way, and the compact list beside it. */
 export interface OpenThreadViewModel {
 	readonly id: string;
+	/** The viewport is narrow: the details panel is a sheet (docs/design/04 §10a). */
+	readonly narrow: boolean;
 	/** The first line of its first message; empty until that has loaded. */
 	readonly title: string;
 	/** The repo the thread works in; empty when it has none. */
@@ -50,6 +50,8 @@ export interface OpenThreadViewModel {
 	readonly closePath: string;
 	/** `?panel=thread` is in the URL: the details panel shows below `xl` too (as a sheet). */
 	readonly panelOpen: boolean;
+	/** The thread's own path (without a panel or message), where a jump to one of its messages starts. */
+	readonly threadPath: string;
 	/** The thread with its details panel shown, or without it while it is shown. */
 	readonly panelPath: string;
 	/** The message the thread opens at (`?message=`, a search result), empty when it opens at its newest. */
@@ -64,28 +66,6 @@ export interface OpenThreadViewModel {
 	/** Oldest first, the first message included. */
 	readonly messages: readonly MessageViewModel[];
 	readonly pending: readonly PendingMessageViewModel[];
-	readonly panel: ThreadPanelViewModel;
-}
-
-/** The side panel of an open thread (Quiet's details panel): who is in it, what it links to and how the work went. */
-export interface ThreadPanelViewModel {
-	/** Everyone who wrote in the thread, in the order they first did. */
-	readonly participants: readonly { readonly key: string; readonly author: AuthorViewModel }[];
-	/** The pull requests and issues its link cards point at, once each. */
-	readonly linked: readonly {
-		readonly key: string;
-		readonly title: string;
-		readonly where: string;
-		readonly kind: string;
-		readonly url: string;
-		readonly state: { readonly label: string; readonly tone: BadgeTone } | null;
-	}[];
-	/** The session log: every status card, oldest first. */
-	readonly log: readonly {
-		readonly key: string;
-		readonly title: string;
-		readonly state: string;
-		readonly tone: BadgeTone;
-		readonly time: string;
-	}[];
+	/** Ids of the messages I posted in it, for the working line's "your message is next" (#384). */
+	readonly myMessageIds: ReadonlySet<string>;
 }

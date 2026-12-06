@@ -24,12 +24,13 @@ const sections = [
 	"Navigation section",
 	"Side panel",
 	"Working indicator",
+	"Answer line",
 ];
 
 async function open(page: Page, theme: (typeof themes)[number]) {
 	await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
 	// Tall, so the whole page is on screen: the app scrolls its main area, not the document.
-	await page.setViewportSize({ width: 1440, height: 3000 });
+	await page.setViewportSize({ width: 1440, height: 4000 });
 	await mockSession(page);
 	await mockServerInfo(page);
 	await mockEventStream(page);

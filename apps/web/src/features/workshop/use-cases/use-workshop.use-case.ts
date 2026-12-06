@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { translate } from "@/core/i18n/translate";
 import { type AgentActivity, toActivityIndicator } from "@/features/activity";
+import type { AnswerLineViewModel } from "@/features/chat";
+import { type ThreadOverview, toThreadOverviewViewModel } from "@/features/thread-overview";
 
 /** Sample data for the component workshop: the options, rows and notices the specimens are drawn with. */
 export function useWorkshop() {
@@ -18,13 +20,21 @@ export function useWorkshop() {
 			runnerOffline: false,
 			askId: null,
 			since,
+			queuedCount: 0,
+			queuedMessageIds: [],
 		};
+		const now = Date.now();
+		const mine = new Set(["msg_mine"]);
 		const states: readonly Partial<AgentActivity>[] = [
 			{ state: "queued" },
 			{ state: "queued", runnerOffline: true },
 			{ state: "needs_approval", askId: "ask_sample" },
 			{ state: "starting" },
+			{ state: "queued", since: new Date(now - 5 * 60_000).toISOString() },
 			{ state: "working" },
+			{ state: "working", queuedCount: 1, queuedMessageIds: ["msg_mine"] },
+			{ state: "working", queuedCount: 1, queuedMessageIds: ["msg_other"] },
+			{ state: "working", queuedCount: 3, queuedMessageIds: ["msg_a", "msg_mine", "msg_b"] },
 			{ state: "waiting" },
 			{ state: "failed" },
 		];
@@ -35,7 +45,10 @@ export function useWorkshop() {
 		}));
 		return {
 			lines: states
-				.flatMap((state) => toActivityIndicator([{ ...anna, ...state }]).lines)
+				.flatMap(
+					(state) =>
+						toActivityIndicator([{ ...anna, ...state }], { myMessageIds: mine, now }).lines,
+				)
 				.map((line) =>
 					line.kind === "working"
 						? { ...line, verbs: [translate("indicator.verbs.pondering")] }
@@ -44,9 +57,162 @@ export function useWorkshop() {
 			more: toActivityIndicator(many),
 		};
 	}, []);
+	// The thread panel's sections (#390): everything there is to say, nothing yet, still loading and failed.
+	const panel = useMemo(() => {
+		const anna = {
+			id: "usr_anna",
+			type: "user",
+			handle: "anna",
+			name: translate("workshop.sample.person"),
+			ownerId: null,
+		};
+		const agent = {
+			id: "agt_anna",
+			type: "agent",
+			handle: "anna/agent",
+			name: translate("workshop.sample.agent"),
+			ownerId: "usr_anna",
+		};
+		const at = "2026-12-01T10:30:00Z";
+		const full: ThreadOverview = {
+			threadId: "msg_sample",
+			state: "open",
+			agents: [
+				{
+					agentId: agent.id,
+					handle: agent.handle,
+					name: agent.name,
+					ownerName: anna.name,
+					state: "working",
+					runnerOffline: false,
+					askId: null,
+					since: at,
+					queuedCount: 2,
+					queuedMessageIds: ["msg_a", "msg_b"],
+				},
+			],
+			waitingOn: [
+				{
+					kind: "ask",
+					id: "ask_1",
+					title: translate("workshop.sample.question"),
+					state: "open",
+					who: [anna],
+					since: at,
+				},
+				{
+					kind: "task",
+					id: "tsk_1",
+					title: translate("workshop.sample.rowOne"),
+					state: "open",
+					who: [],
+					since: at,
+				},
+			],
+			references: [
+				{
+					kind: "pull_request",
+					repo: "acme/web-app",
+					number: 12,
+					url: "https://github.com/acme/web-app/pull/12",
+					label: "acme/web-app#12",
+					title: translate("workshop.sample.rowThree"),
+					state: "open",
+				},
+				{
+					kind: "either",
+					repo: "acme/web-app",
+					number: 7,
+					url: "https://github.com/acme/web-app/issues/7",
+					label: "acme/web-app#7",
+					title: null,
+					state: "unknown",
+				},
+			],
+			participants: [anna, agent],
+			activity: {
+				items: [
+					{
+						type: "ask_asked",
+						at,
+						actor: agent,
+						subjectId: "ask_1",
+						title: translate("workshop.sample.question"),
+						state: null,
+					},
+					{
+						type: "reference_linked",
+						at,
+						actor: agent,
+						subjectId: "msg_sample",
+						title: "acme/web-app#12",
+						state: null,
+					},
+				],
+				more: true,
+			},
+		};
+		const empty: ThreadOverview = {
+			...full,
+			agents: [],
+			waitingOn: [],
+			references: [],
+			participants: [],
+			activity: { items: [], more: false },
+		};
+		const context = {
+			folded: [],
+			activityLimit: 20,
+			myMessageIds: new Set(["msg_a"]),
+			canAddSomeone: true,
+			now: Date.parse(at),
+		};
+		const model = (
+			overview: ThreadOverview | undefined,
+			load: "ready" | "loading" | "failed",
+			folded: string[] = [],
+		) => toThreadOverviewViewModel(overview, { ...context, folded, load });
+		return {
+			states: [
+				{ key: "full", label: translate("workshop.panel.full"), viewModel: model(full, "ready") },
+				{
+					key: "folded",
+					label: translate("workshop.panel.folded"),
+					viewModel: model(full, "ready", ["thread-panel.agents", "thread-panel.waiting"]),
+				},
+				{
+					key: "empty",
+					label: translate("workshop.panel.empty"),
+					viewModel: model(empty, "ready"),
+				},
+				{
+					key: "loading",
+					label: translate("workshop.panel.loading"),
+					viewModel: model(undefined, "loading"),
+				},
+				{
+					key: "failed",
+					label: translate("workshop.panel.failed"),
+					viewModel: model(undefined, "failed"),
+				},
+			],
+			segments: model(full, "ready"),
+		};
+	}, []);
+	// The answer line (#387): an answer to a question, by reply, and to a deleted question.
+	const answers = useMemo((): readonly AnswerLineViewModel[] => {
+		const question = translate("workshop.sample.question");
+		return [
+			{ mode: "line", question, label: translate("workshop.sample.answer"), path: "/workshop" },
+			{ mode: "reply", question, label: translate("workshop.sample.answer"), path: "/workshop" },
+			{ mode: "line", question: "", label: translate("workshop.sample.answer"), path: "" },
+		];
+	}, []);
 	return {
 		viewModel: {
 			activity,
+			panel,
+			answers,
 			options: [
 				{ value: "gala", label: translate("workshop.sample.optionOne") },
 				{ value: "fuji", label: translate("workshop.sample.optionTwo") },

@@ -10,8 +10,20 @@ ON CONFLICT (thread_id, agent_id) DO UPDATE SET
     changed_by = CASE WHEN thread_agent_activity.state = EXCLUDED.state AND thread_agent_activity.runner_offline = EXCLUDED.runner_offline
                            AND thread_agent_activity.ask_id IS NOT DISTINCT FROM EXCLUDED.ask_id
                       THEN thread_agent_activity.changed_by ELSE EXCLUDED.changed_by END,
+    -- What waits for the next turn goes with the turn: a renewal of the same state keeps it, any other state clears it.
+    queued_message_ids = CASE WHEN thread_agent_activity.state = EXCLUDED.state THEN thread_agent_activity.queued_message_ids ELSE '{}' END,
     state = EXCLUDED.state, runner_offline = EXCLUDED.runner_offline, ask_id = EXCLUDED.ask_id,
     request_id = EXCLUDED.request_id;
+
+-- name: QueueMessage :execrows
+-- A message arrived while the agent's turn runs (working, waiting): it waits for the next turn. since stays, changed_by
+-- moves so the readers of the thread are told.
+UPDATE thread_agent_activity SET queued_message_ids = array_append(queued_message_ids, @message_id::text), changed_by = @changed_by
+WHERE thread_id = @thread_id AND agent_id = @agent_id AND state IN ('working', 'waiting') AND NOT (@message_id::text = ANY (queued_message_ids));
+
+-- name: ClearQueued :exec
+UPDATE thread_agent_activity SET queued_message_ids = '{}', changed_by = @changed_by
+WHERE thread_id = @thread_id AND agent_id = @agent_id AND cardinality(queued_message_ids) > 0;
 
 -- name: ActivityOfRequest :many
 SELECT * FROM thread_agent_activity WHERE request_id = $1;

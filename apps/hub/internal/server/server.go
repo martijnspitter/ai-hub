@@ -33,6 +33,8 @@ import (
 	onboardingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/app"
 	onboardinghttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/httpapi"
 	onboardingstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/onboarding/store"
+	overviewapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/app"
+	overviewhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/overview/httpapi"
 	sessionsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/app"
 	sessionshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/httpapi"
 	sessionsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/sessions/store"
@@ -195,6 +197,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		Mentions: messaging.Mentions, Actors: identityapp.TxActors{}, Wake: wake,
 		ThreadOf: handoffThreadOf(messaging), Isolation: identity, Holds: sessions, ScopeTargets: messaging,
 	})
+	activity := activityapp.New(pool, messaging, identity)
 	asksHandlers := askshttp.New(asks)
 	// Direct conversations (scope space:<id>) are visible to their participants' units (ADR-0007), inbox items and
 	// wake requests (scope actor:<id>) to their recipient's unit (ADR-0005), an agent's policy only to its owner
@@ -223,7 +226,9 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger) (*Server, 
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
 		// What agents are doing in a thread (#279): a read model of wake, ask, session and message events, announced
 		// with the thread's own scope.
-		Activity: activityhttp.New(activityapp.New(pool, messaging, identity)),
+		Activity: activityhttp.New(activity),
+		// Where a thread stands (#364): composed on request from messaging, activity, asks and tasks; no state of its own.
+		Overview: overviewhttp.New(overviewapp.New(overviewSources(messaging, activity, asks, tasks))),
 		Work:     workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms, scopes: asks})

@@ -54,7 +54,10 @@ export function AgentDirectoryView({ filter, panel }: { filter: AgentFilter; pan
 					<p className="text-ink-muted">{translate("agents.loading")}</p>
 				)}
 				{viewModel.status === "failed" && (
-					<p className="text-danger">{translate("agents.failed")}</p>
+					<div className="flex items-center gap-3">
+						<p className="text-danger">{translate("agents.failed")}</p>
+						<Button onClick={handlers.onRetry}>{translate("common.retry")}</Button>
+					</div>
 				)}
 				{viewModel.status === "ready" &&
 					(viewModel.agents.length === 0 ? (

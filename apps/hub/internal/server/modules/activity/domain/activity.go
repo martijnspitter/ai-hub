@@ -37,6 +37,10 @@ type Changed struct {
 	RunnerOffline bool      `json:"runner_offline,omitempty"`
 	AskID         string    `json:"ask_id,omitempty"` // the wake ask, while needs_approval
 	Since         time.Time `json:"since"`
+	// QueuedCount and QueuedMessageIDs: messages that arrived while the agent's turn runs and wait for its next one
+	// (#367); omitted when none. Optional, so version 1 stays (ADR-0015).
+	QueuedCount      int      `json:"queued_count,omitempty"`
+	QueuedMessageIDs []string `json:"queued_message_ids,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -71,3 +75,7 @@ func ApprovesWake(answer string) bool {
 func ClearedByReply(state string) bool {
 	return state == StateQueued || state == StateNeedsApproval || state == StateStarting || state == StateFailed
 }
+
+// HoldsAWake reports whether a wake that arrives in this state waits behind a running turn instead of starting
+// one: the agent's session in the thread is held for a turn (#367).
+func HoldsAWake(state string) bool { return state == StateWorking || state == StateWaiting }

@@ -431,6 +431,12 @@ func toMessage(v app.MessageView) api.Message {
 		attached := toCards(v.Cards)
 		m.Cards = &attached
 	}
+	if a := v.Answers; a != nil {
+		m.Answers = &api.MessageAnswers{
+			AskId: a.AskID, QuestionMessageId: a.QuestionMessageID, Question: a.Question, Kind: api.MessageAnswersKind(a.Kind),
+			Answer: a.Answer, AnswerLabel: a.AnswerLabel,
+		}
+	}
 	if v.Via.Credential != "" || v.Via.Harness != "" || v.Via.Label != "" || v.Via.Repo != "" || v.Via.RunnerID != "" || v.Via.Mode != "" || v.Via.SessionID != "" {
 		m.Via = &api.Via{}
 		if v.Via.Credential != "" {

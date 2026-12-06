@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { cx } from "../lib/cx";
+import { Icon } from "./icon";
 
 /**
  * The side panel (Quiet's details panel): 288px on the `panel` surface with a hairline on its left, sections with plain
@@ -27,14 +28,45 @@ export function SidePanel({
 
 export interface SidePanelSectionProps extends Omit<ComponentProps<"section">, "title"> {
 	readonly title: string;
+	/**
+	 * Makes the section fold: its heading becomes a button (`aria-expanded`) with a chevron. The caller owns and
+	 * remembers the state, and says what the button does to assistive technology (`foldLabel`).
+	 */
+	readonly fold?: {
+		readonly folded: boolean;
+		readonly foldLabel: string;
+		readonly onToggle: () => void;
+	};
 }
 
-/** One section of a side panel: a plain heading and its content. */
-export function SidePanelSection({ title, className, children, ...props }: SidePanelSectionProps) {
+/** One section of a side panel: a plain heading (a fold button when it can fold) and its content. */
+export function SidePanelSection({
+	title,
+	fold,
+	className,
+	children,
+	...props
+}: SidePanelSectionProps) {
+	const chevron = fold?.folded ? "chevronRight" : "chevronDown";
 	return (
 		<section className={cx("flex flex-col gap-2", className)} {...props}>
-			<h3 className="font-medium text-ink-muted text-xs">{title}</h3>
-			{children}
+			{fold ? (
+				<h3 className="font-medium text-ink-muted text-xs">
+					<button
+						type="button"
+						aria-expanded={!fold.folded}
+						aria-label={fold.foldLabel}
+						onClick={fold.onToggle}
+						className="flex items-center gap-1 rounded-control hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+					>
+						<Icon name={chevron} className="size-3" />
+						{title}
+					</button>
+				</h3>
+			) : (
+				<h3 className="font-medium text-ink-muted text-xs">{title}</h3>
+			)}
+			{!fold?.folded && children}
 		</section>
 	);
 }

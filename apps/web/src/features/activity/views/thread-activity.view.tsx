@@ -8,12 +8,15 @@ import { ActivityLineView } from "./activity-line.view";
  */
 export function ThreadActivityView({
 	threadId,
+	myMessageIds,
 	onTryAgain,
 }: {
 	threadId: string;
+	/** Ids of the messages I posted here: they tell "your message is next" from someone else's. */
+	myMessageIds: ReadonlySet<string>;
 	onTryAgain: (handle: string) => void;
 }) {
-	const { viewModel } = useThreadActivity(threadId);
+	const { viewModel } = useThreadActivity(threadId, myMessageIds);
 	if (viewModel.lines.length === 0) {
 		return null;
 	}

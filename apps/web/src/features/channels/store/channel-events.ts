@@ -1,6 +1,7 @@
 import type { HubEvent } from "@/core/store/events";
 import type {
 	Message,
+	MessageAnswers,
 	MessageCardUpdatedPayload,
 	MessageDeletedPayload,
 	MessageDeletion,
@@ -50,7 +51,7 @@ export const channelEventTypes = [
 export function messageFromEvent(
 	event: HubEvent & { readonly payload: MessagePostedPayload },
 ): Message {
-	const { message_id, thread_id, space_id, body, cards } = event.payload;
+	const { message_id, thread_id, space_id, body, cards, answers, answers_question } = event.payload;
 	const via =
 		event.via &&
 		(event.via.harness ||
@@ -67,10 +68,32 @@ export function messageFromEvent(
 		author: event.actor,
 		body,
 		...(cards?.length ? { cards } : {}),
+		...(answers
+			? {
+					answers: {
+						askId: answers.ask_id,
+						questionMessageId: answers.question_message_id,
+						question: answers_question ?? answers.question,
+						kind: answers.kind === "choice" || answers.kind === "approve" ? answers.kind : "text",
+						answer: answers.answer,
+						answerLabel: answers.answer_label,
+					},
+				}
+			: {}),
 		via,
 		createdAt: event.occurred_at,
 		version: 1,
 	};
+}
+
+/**
+ * The answer messages after the message `questionId` was deleted: what they say about the question is gone (#341, the
+ * hub clears `question` and keeps the rest). Returns the changed ones; none when no answer points at it.
+ */
+export function questionDeleted(messages: readonly Message[], questionId: string): Message[] {
+	return messages
+		.filter((m) => m.answers?.questionMessageId === questionId && m.answers.question !== "")
+		.map((m) => ({ ...m, answers: { ...(m.answers as MessageAnswers), question: "" } }));
 }
 
 /**
@@ -117,7 +140,7 @@ export function tombstone(
 	event: HubEvent & { readonly payload: MessageDeletedPayload },
 ): Message {
 	const deleted: MessageDeletion = { at: event.occurred_at, by: event.actor };
-	const { cards: _cards, reactions: _reactions, ...rest } = message;
+	const { cards: _cards, reactions: _reactions, answers: _answers, ...rest } = message;
 	return { ...rest, body: "", deleted };
 }
 

@@ -82,9 +82,12 @@ export function ChatView({
 				/>
 				<ThreadSidePanelView
 					threadId={viewModel.thread.id}
-					panel={viewModel.thread.panel}
+					threadPath={viewModel.thread.threadPath}
+					myMessageIds={viewModel.thread.myMessageIds}
 					open={viewModel.thread.panelOpen}
 					closeHref={viewModel.thread.panelPath}
+					narrow={viewModel.thread.narrow}
+					onDismiss={handlers.onDismissPanel}
 				/>
 			</div>
 		);

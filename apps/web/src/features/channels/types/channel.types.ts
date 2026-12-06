@@ -61,6 +61,21 @@ export interface Message {
 	readonly deleted?: MessageDeletion;
 	/** Who reacted with what (#300), in the order each emoji was first used; omitted when there are none. */
 	readonly reactions?: readonly Reaction[];
+	/** The ask this message answers (#341), set by the hub; omitted on every other message and on a tombstone. */
+	readonly answers?: MessageAnswers;
+}
+
+/** The ask a message answers: its question (empty once the question's message was deleted) and the answer as a reader sees it. */
+export interface MessageAnswers {
+	readonly askId: string;
+	/** The message that asked the question: the ask's card. */
+	readonly questionMessageId: string;
+	/** The question as asked; empty once its message is deleted. */
+	readonly question: string;
+	readonly kind: "text" | "choice" | "approve";
+	readonly answer: string;
+	/** The option's label, "Approved" / "Denied", or the text. */
+	readonly answerLabel: string;
 }
 
 /** The reactions there are (add_reaction), in the order the web offers them. */
@@ -158,6 +173,17 @@ export interface MessagePostedPayload {
 	readonly cards?: readonly Card[];
 	/** The repo of the thread this message starts. */
 	readonly repo?: string;
+	/** The ask this message answers (#341); its `question` is empty here, the question is `answers_question`. */
+	readonly answers?: {
+		readonly ask_id: string;
+		readonly question_message_id: string;
+		readonly question: string;
+		readonly kind: string;
+		readonly answer: string;
+		readonly answer_label: string;
+	};
+	/** The question `answers` answers; the hub clears it when the question's message is deleted. */
+	readonly answers_question?: string;
 }
 
 /** Payload of the `message.edited` event (apps/hub/internal/server/modules/messaging/domain.MessageEdited): the message as it is now. */

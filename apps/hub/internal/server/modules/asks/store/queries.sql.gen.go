@@ -302,6 +302,56 @@ func (q *Queries) AsksByMessageIDs(ctx context.Context, messageIds []string) ([]
 	return items, nil
 }
 
+const asksOfThread = `-- name: AsksOfThread :many
+SELECT id, kind, state, question, options, asked_by, asked_for, message_id, thread_id, space_id, scope, expires_at, answer, answered_by, answered_at, wake_agent_id, wake_mode, wake_item_id, wake_thread_id, wake_trigger_author_id, created_at, seq, consequence, irreversible FROM asks WHERE thread_id = $1 AND kind <> 'wake' ORDER BY seq DESC LIMIT 100
+`
+
+// The asks asked in a thread (#364), wake approvals left out, newest first: the thread overview shows what waits and what was answered.
+func (q *Queries) AsksOfThread(ctx context.Context, threadID string) ([]Ask, error) {
+	rows, err := q.db.Query(ctx, asksOfThread, threadID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Ask
+	for rows.Next() {
+		var i Ask
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.State,
+			&i.Question,
+			&i.Options,
+			&i.AskedBy,
+			&i.AskedFor,
+			&i.MessageID,
+			&i.ThreadID,
+			&i.SpaceID,
+			&i.Scope,
+			&i.ExpiresAt,
+			&i.Answer,
+			&i.AnsweredBy,
+			&i.AnsweredAt,
+			&i.WakeAgentID,
+			&i.WakeMode,
+			&i.WakeItemID,
+			&i.WakeThreadID,
+			&i.WakeTriggerAuthorID,
+			&i.CreatedAt,
+			&i.Seq,
+			&i.Consequence,
+			&i.Irreversible,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const blankAskQuestion = `-- name: BlankAskQuestion :exec
 UPDATE asks SET question = '', options = '{}', consequence = '' WHERE message_id = $1
 `

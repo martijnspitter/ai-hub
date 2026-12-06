@@ -25,6 +25,7 @@ type Message struct {
 	EditedAt  *time.Time
 	Hop       int32
 	Search    interface{}
+	Answers   []byte
 }
 
 type Space struct {

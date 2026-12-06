@@ -1,6 +1,7 @@
 import type { TranslationKey } from "@/core/i18n/translate";
 import { translate } from "@/core/i18n/translate";
 import type {
+	ActivityIndicatorContext,
 	ActivityIndicatorViewModel,
 	AgentActivity,
 	IndicatorLineViewModel,
@@ -8,6 +9,15 @@ import type {
 
 /** How many agents get their own line; the rest are counted. */
 export const MAX_LINES = 3;
+
+/**
+ * A wake nobody picked up says so after this long (#332). A daemon on a connected runner takes a wake in seconds, and
+ * one that reconnects after a sleep or a restart in well under a minute, so two minutes is past all of that and still
+ * short enough that the sender isn't left reading "will pick this up…" while nothing is going to.
+ */
+export const UNCLAIMED_AFTER_MS = 2 * 60 * 1000;
+
+const noContext: ActivityIndicatorContext = { myMessageIds: new Set(), now: 0 };
 
 /** Our own list of verbs (ADR-0003), one translation key each: a locale has its own list of the same keys. */
 export const VERB_KEYS: readonly TranslationKey[] = [
@@ -67,12 +77,38 @@ export function formatElapsed(seconds: number): string {
 	});
 }
 
-function line(a: AgentActivity): IndicatorLineViewModel {
+/** "5 min": whole minutes, the unit this line moves in. */
+export function formatMinutes(ms: number): string {
+	return translate("activity.unclaimed.elapsed", { minutes: Math.max(0, Math.floor(ms / 60_000)) });
+}
+
+/** The queue behind a working turn (#384): "your message is next" when the one waiting is mine, else a count. */
+export function queuedSegment(a: AgentActivity, mine: ReadonlySet<string>): string | null {
+	if (a.queuedCount <= 0) {
+		return null;
+	}
+	if (
+		a.queuedCount === 1 &&
+		a.queuedMessageIds.length === 1 &&
+		mine.has(a.queuedMessageIds[0] ?? "")
+	) {
+		return translate("activity.queued.next");
+	}
+	return translate(
+		a.queuedCount === 1 ? "activity.queued.waiting.one" : "activity.queued.waiting.other",
+		{
+			count: a.queuedCount,
+		},
+	);
+}
+
+function line(a: AgentActivity, context: ActivityIndicatorContext): IndicatorLineViewModel {
 	const base: IndicatorLineViewModel = {
 		id: a.agentId,
 		kind: "plain",
 		text: "",
 		note: null,
+		queued: null,
 		before: "",
 		after: "",
 		verbs: [],
@@ -84,12 +120,23 @@ function line(a: AgentActivity): IndicatorLineViewModel {
 	};
 	const name = a.name;
 	switch (a.state) {
-		case "queued":
+		case "queued": {
+			const waited = context.now - Date.parse(a.since);
+			const note = a.runnerOffline ? translate("activity.queued.offline") : null;
+			if (waited >= UNCLAIMED_AFTER_MS) {
+				return {
+					...base,
+					kind: "stalled",
+					text: translate("activity.unclaimed", { time: formatMinutes(waited) }),
+					note,
+				};
+			}
 			return {
 				...base,
 				text: translate("activity.queued", { name }),
-				note: a.runnerOffline ? translate("activity.queued.offline") : null,
+				note,
 			};
+		}
 		case "needs_approval":
 			return {
 				...base,
@@ -101,6 +148,7 @@ function line(a: AgentActivity): IndicatorLineViewModel {
 			return {
 				...base,
 				kind: "working",
+				queued: queuedSegment(a, context.myMessageIds),
 				text: translate("activity.working.reduced", { name }),
 				before: translate("activity.working.before", { name }),
 				after: translate("activity.working.after"),
@@ -113,14 +161,24 @@ function line(a: AgentActivity): IndicatorLineViewModel {
 	}
 }
 
+/** One line per agent, all of them, in the order given: what the thread panel's "Agents at work" shows (#390). */
+export function toActivityLines(
+	activities: readonly AgentActivity[],
+	context: ActivityIndicatorContext = noContext,
+): IndicatorLineViewModel[] {
+	return activities.map((a) => line(a, context));
+}
+
 /**
  * One line per agent that will answer or is answering in the thread, oldest first, at most MAX_LINES and then
- * "+N more". Pure: the rotation of the verb and the running clock are the view's.
+ * "+N more". Pure: the rotation of the verb and the running clock are the view's; the clock of `context.now` decides
+ * when a wake nobody picked up says so.
  */
 export function toActivityIndicator(
 	activities: readonly AgentActivity[],
+	context: ActivityIndicatorContext = noContext,
 ): ActivityIndicatorViewModel {
-	const lines = activities.slice(0, MAX_LINES).map(line);
+	const lines = toActivityLines(activities.slice(0, MAX_LINES), context);
 	const rest = activities.length - lines.length;
 	return { lines, more: rest > 0 ? translate("activity.more", { count: rest }) : null };
 }
