@@ -49,3 +49,11 @@ func TestReadShowsWhichQuestionAnAnswerAnswers(t *testing.T) {
 		t.Fatalf("an answer by reply, question printed through termsafe:\n%s\nwant %q", out, want)
 	}
 }
+
+// A deleted question leaves the answer, shown without the question (#341).
+func TestAnswerLineOfADeletedQuestion(t *testing.T) {
+	got := answerLine(client.MessageAnswers{AskId: "ask_1", AnswerLabel: "B · Postgres"})
+	if want := "↳ answer to (deleted) (ask_1): B · Postgres"; got != want {
+		t.Fatalf("%q, want %q", got, want)
+	}
+}

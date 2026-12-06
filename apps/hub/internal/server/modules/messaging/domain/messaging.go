@@ -70,6 +70,9 @@ type MessagePosted struct {
 	Hop int `json:"hop,omitempty"`
 	// Answers is the ask this message answers (#341), set by the hub on the answer of an ask. Optional: only added.
 	Answers *AnswerRef `json:"answers,omitempty"`
+	// AnswersQuestion is the question Answers answers, kept out of Answers so that deleting the question message can
+	// redact it alone (a top-level key) while the answer stays. Blank once the question is deleted.
+	AnswersQuestion string `json:"answers_question,omitempty"`
 	// Repo is the repo of the thread this message starts (#291), optional: a normalised remote. Only the message that
 	// starts a thread has one.
 	Repo string `json:"repo,omitempty"`

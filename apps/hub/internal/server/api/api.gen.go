@@ -2426,12 +2426,15 @@ type Message struct {
 	// or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
 	// one (what the question and the answer said is removed with it).
 	//
-	// For a message `answer_ask` posts, `body` quotes the question for readers that only see text, then the answer:
+	// For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+	// (the question is only in `question`, never copied into the body):
 	//
 	// ```
-	// > Which database for the cache? (ask_…)
-	// **B · Postgres**
+	// **B · Postgres** (answer to ask_…)
 	// ```
+	//
+	// Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+	// an empty string and everything else stays.
 	Answers *MessageAnswers `json:"answers,omitempty"`
 
 	// Author Embedded in responses wherever someone or something acted, so clients never need a second lookup.
@@ -2486,12 +2489,15 @@ type Message struct {
 // or a reply that answers a `text` ask (`answers_ask_id`, #271). Omitted on every other message, and on a deleted
 // one (what the question and the answer said is removed with it).
 //
-// For a message `answer_ask` posts, `body` quotes the question for readers that only see text, then the answer:
+// For a message `answer_ask` posts, `body` is the answer and the ask it answers, for readers that only see text
+// (the question is only in `question`, never copied into the body):
 //
 // ```
-// > Which database for the cache? (ask_…)
-// **B · Postgres**
+// **B · Postgres** (answer to ask_…)
 // ```
+//
+// Deleting the question's message does not delete the answer (it is someone else's message): `question` becomes
+// an empty string and everything else stays.
 type MessageAnswers struct {
 	// Answer The answer as recorded: the text, the chosen option, or `approve` / `deny`.
 	Answer string `json:"answer"`
@@ -2506,7 +2512,7 @@ type MessageAnswers struct {
 	// Kind The ask's kind. Wake asks post no answer message.
 	Kind MessageAnswersKind `json:"kind"`
 
-	// Question The question as it was asked.
+	// Question The question as it was asked. Empty once the question's message is deleted.
 	Question string `json:"question"`
 
 	// QuestionMessageId The message (`msg_…`) that asked the question, the ask's card.

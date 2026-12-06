@@ -207,9 +207,14 @@ func shownBody(m client.Message) string {
 }
 
 // answerLine shows a message that answers an ask (#341) as one line that names the question:
-// `↳ answer to "Which database for the cache?" (ask_…): B · Postgres`. The question is one line, cut at 80 characters.
+// `↳ answer to "Which database for the cache?" (ask_…): B · Postgres`,
+// or `↳ answer to (deleted) (ask_…): …` once the question message is deleted. The question is one line, cut at 80 characters.
 func answerLine(a client.MessageAnswers) string {
-	return fmt.Sprintf("↳ answer to \"%s\" (%s): %s", preview(a.Question, 80), a.AskId, a.AnswerLabel)
+	q := "(deleted)" // the question's message was deleted: its copy is gone, the answer stays
+	if a.Question != "" {
+		q = fmt.Sprintf("\"%s\"", preview(a.Question, 80))
+	}
+	return fmt.Sprintf("↳ answer to %s (%s): %s", q, a.AskId, a.AnswerLabel)
 }
 
 // byline is "Anna's agent (@anna/agent) · claude-code · work mode · acme/web-app · #13 agent CLI · mentions Bob (@bob)".

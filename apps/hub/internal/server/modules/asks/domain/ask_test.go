@@ -260,21 +260,18 @@ func TestCheckQuestionEdit(t *testing.T) {
 
 func TestAnswerLabelAndBody(t *testing.T) {
 	for _, tc := range []struct{ name, kind, answer, label, body string }{
-		{"text", KindText, "Thursday.", "Thursday.", "> When do we ship? (ask_1)\n**Thursday.**"},
-		{"choice", KindChoice, "B · Postgres", "B · Postgres", "> When do we ship? (ask_1)\n**B · Postgres**"},
-		{"approve", KindApprove, AnswerApprove, "Approved", "> When do we ship? (ask_1)\n**Approved**"},
-		{"deny", KindApprove, AnswerDeny, "Denied", "> When do we ship? (ask_1)\n**Denied**"},
+		{"text", KindText, "Thursday.", "Thursday.", "**Thursday.** (answer to ask_1)"},
+		{"choice", KindChoice, "B · Postgres", "B · Postgres", "**B · Postgres** (answer to ask_1)"},
+		{"approve", KindApprove, AnswerApprove, "Approved", "**Approved** (answer to ask_1)"},
+		{"deny", KindApprove, AnswerDeny, "Denied", "**Denied** (answer to ask_1)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := AnswerLabel(tc.kind, tc.answer); got != tc.label {
 				t.Fatalf("label %q, want %q", got, tc.label)
 			}
-			if got := AnswerBody("ask_1", "When do we ship?", tc.kind, tc.answer); got != tc.body {
+			if got := AnswerBody("ask_1", tc.kind, tc.answer); got != tc.body {
 				t.Fatalf("body %q, want %q", got, tc.body)
 			}
 		})
-	}
-	if got := AnswerBody("ask_1", "Line one\nline two", KindText, "x"); got != "> Line one\n> line two (ask_1)\n**x**" {
-		t.Fatalf("a multi-line question stays in the quote: %q", got)
 	}
 }

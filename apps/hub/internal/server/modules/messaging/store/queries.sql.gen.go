@@ -139,6 +139,16 @@ func (q *Queries) ChannelView(ctx context.Context, arg ChannelViewParams) (Chann
 	return i, err
 }
 
+const clearAnswersQuestion = `-- name: ClearAnswersQuestion :exec
+UPDATE messages SET answers = jsonb_set(answers, '{question}', '""') WHERE answers->>'question_message_id' = $1::text
+`
+
+// Projected from message.deleted: the messages that answer the question message $1 (#341) stay, without the copy of the question.
+func (q *Queries) ClearAnswersQuestion(ctx context.Context, dollar_1 string) error {
+	_, err := q.db.Exec(ctx, clearAnswersQuestion, dollar_1)
+	return err
+}
+
 const closeThread = `-- name: CloseThread :exec
 UPDATE threads SET state = 'closed', close_reason = $1::text, closed_at = $2::timestamptz, archived_at = NULL
 WHERE id = $3::text
@@ -695,49 +705,6 @@ func (q *Queries) ListThreads(ctx context.Context, arg ListThreadsParams) ([]Lis
 			&i.Message.Search,
 			&i.Message.Answers,
 			&i.ChannelName,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const lockAnswersToQuestion = `-- name: LockAnswersToQuestion :many
-SELECT id, thread_id, space_id, author_id, body, via, created_at, seq, mentions, cards, deleted_at, deleted_by, version, edited_at, hop, search, answers FROM messages WHERE answers->>'question_message_id' = $1::text AND deleted_at IS NULL ORDER BY seq FOR UPDATE
-`
-
-// The messages that answer the question message $1 (#341), locked for deleting with it: they quote the question.
-func (q *Queries) LockAnswersToQuestion(ctx context.Context, dollar_1 string) ([]Message, error) {
-	rows, err := q.db.Query(ctx, lockAnswersToQuestion, dollar_1)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []Message
-	for rows.Next() {
-		var i Message
-		if err := rows.Scan(
-			&i.ID,
-			&i.ThreadID,
-			&i.SpaceID,
-			&i.AuthorID,
-			&i.Body,
-			&i.Via,
-			&i.CreatedAt,
-			&i.Seq,
-			&i.Mentions,
-			&i.Cards,
-			&i.DeletedAt,
-			&i.DeletedBy,
-			&i.Version,
-			&i.EditedAt,
-			&i.Hop,
-			&i.Search,
-			&i.Answers,
 		); err != nil {
 			return nil, err
 		}

@@ -131,7 +131,7 @@ func (TxAsks) Redactions(ctx context.Context, tx pgx.Tx, messageID string) ([]ev
 		return nil, err
 	}
 	return []eventstore.Redaction{{
-		Type: domain.TypeAskCreated, Subject: "ask:" + row.ID, Match: map[string]string{"message_id": messageID},
+		Type: domain.TypeAskCreated, Subject: "ask:" + row.ID, Match: map[string]any{"message_id": messageID},
 		Fields: domain.QuestionFields,
 	}}, nil
 }

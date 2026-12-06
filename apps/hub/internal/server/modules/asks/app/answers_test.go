@@ -8,6 +8,7 @@ import (
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/asks/domain"
 	messagingapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/messaging/app"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
+	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/eventstore"
 )
 
 // answerOf returns the answers reference of the one reply in the thread after its root.
@@ -71,7 +72,7 @@ func TestEveryAnswerKindCarriesItsQuestion(t *testing.T) {
 			if *m.Answers != want {
 				t.Fatalf("answers = %+v, want %+v", *m.Answers, want)
 			}
-			if !tc.byReply && m.Message.Body != domain.AnswerBody(ask.Ask.ID, tc.create.Question, tc.create.Kind, want.Answer) {
+			if !tc.byReply && m.Message.Body != domain.AnswerBody(ask.Ask.ID, tc.create.Kind, want.Answer) {
 				t.Fatalf("body = %q", m.Message.Body)
 			}
 			if tc.byReply && m.Message.Body != tc.answer {
@@ -136,31 +137,76 @@ func TestDeletingTheAnswerRedactsItsReference(t *testing.T) {
 	}
 }
 
-// TestDeletingTheQuestionDeletesItsAnswerMessage: the answer message quotes the question, so it goes with it.
-func TestDeletingTheQuestionDeletesItsAnswerMessage(t *testing.T) {
+func (h hub) rebuild(ctx context.Context) error {
+	_, err := h.events.Rebuild(ctx, eventstore.AllProjections)
+	return err
+}
+
+// TestDeletingTheQuestionKeepsTheAnswer: the answer is someone else's message (ADR-0027), so deleting the question
+// removes only its copy: in the read model, in the events, and on replay.
+func TestDeletingTheQuestionKeepsTheAnswer(t *testing.T) {
 	ctx := context.Background()
 	h := setup(t)
 	anna, bob := h.person(t, "anna@acme.test", "Anna"), h.person(t, "bob@acme.test", "Bob")
-	ask, err := h.asks.Create(ctx, bob, "c", app.CreateAsk{Kind: domain.KindApprove, Question: "Secret plan?", For: []string{"anna"}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.asks.Answer(ctx, anna, "a", ask.Ask.ID, "approve"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := h.messaging.DeleteMessage(ctx, bob, "d", ask.Ask.MessageID, nil); err != nil {
-		t.Fatal(err)
-	}
-	var left int
-	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE thread_id = $1 AND deleted_at IS NULL AND (body LIKE '%Secret plan%' OR answers IS NOT NULL)`,
-		ask.Ask.ThreadID).Scan(&left); err != nil {
-		t.Fatal(err)
-	}
-	var inLog int
-	if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'message.posted' AND payload::text LIKE '%Secret plan%'`).Scan(&inLog); err != nil {
-		t.Fatal(err)
-	}
-	if left != 0 || inLog != 0 {
-		t.Fatalf("after deleting the question: %d messages and %d events still quote it", left, inLog)
+	for _, tc := range []struct {
+		name, answer string
+		byReply      bool
+		create       app.CreateAsk
+	}{
+		{"answer_ask", "approve", false, app.CreateAsk{Kind: domain.KindApprove, Question: "Secret plan?"}},
+		{"reply", "Anna's own words.", true, app.CreateAsk{Kind: domain.KindText, Question: "Secret plan too?"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			tc.create.For = []string{"anna"}
+			ask, err := h.asks.Create(ctx, bob, "c-"+tc.name, tc.create)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.byReply {
+				_, err = h.messaging.Reply(ctx, anna, "r-"+tc.name, ask.Ask.ThreadID, tc.answer, nil, "", ask.Ask.ID)
+			} else {
+				_, err = h.asks.Answer(ctx, anna, "a-"+tc.name, ask.Ask.ID, tc.answer)
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := h.answerMessage(t, bob, ask.Ask.ThreadID)
+			// Bob's agent deletes its own question; Anna's answer is not its to delete.
+			if _, err := h.messaging.DeleteMessage(ctx, bob, "d-"+tc.name, ask.Ask.MessageID, nil); err != nil {
+				t.Fatal(err)
+			}
+			after := h.answerMessage(t, bob, ask.Ask.ThreadID)
+			if after.Message.DeletedAt != nil || after.Message.Body != before.Message.Body || after.Message.Body == "" {
+				t.Fatalf("the answer message changed: %+v", after.Message)
+			}
+			want := *before.Answers
+			want.Question = ""
+			if *after.Answers != want {
+				t.Fatalf("answers = %+v, want %+v", *after.Answers, want)
+			}
+			var inEvents, inModel, answerEvents int
+			q := tc.create.Question
+			if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE payload::text LIKE '%' || $1 || '%'`, q[:6]).Scan(&inEvents); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM messages WHERE answers::text LIKE '%' || $1 || '%' OR body LIKE '%' || $1 || '%'`, q[:6]).Scan(&inModel); err != nil {
+				t.Fatal(err)
+			}
+			if err := h.pool.QueryRow(ctx, `SELECT count(*) FROM events WHERE type = 'message.posted' AND payload->'answers'->>'ask_id' = $1 AND redacted_by IS NOT NULL AND payload->>'answers_question' = ''`,
+				ask.Ask.ID).Scan(&answerEvents); err != nil {
+				t.Fatal(err)
+			}
+			if inEvents != 0 || inModel != 0 || answerEvents != 1 {
+				t.Fatalf("after deleting the question: %d events and %d rows still hold it, %d answer events redacted (want 1)", inEvents, inModel, answerEvents)
+			}
+			// Replaying the log rebuilds the same read model: the answer, without the question.
+			if err := h.rebuild(ctx); err != nil {
+				t.Fatal(err)
+			}
+			replayed := h.answerMessage(t, bob, ask.Ask.ThreadID)
+			if *replayed.Answers != want || replayed.Message.Body != before.Message.Body {
+				t.Fatalf("after replay: %+v body %q", *replayed.Answers, replayed.Message.Body)
+			}
+		})
 	}
 }

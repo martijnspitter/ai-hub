@@ -349,7 +349,7 @@ func (s *Service) Answer(ctx context.Context, a auth.Actor, idemKey, askID, answ
 			events = append(events, updated...)
 			if row.Kind != domain.KindWake && !isHandoff && !isScope {
 				placed, err := s.Threads.ReplyAs(ctx, tx, a.ID, unit, row.MessageID, replyID,
-					domain.AnswerBody(row.ID, row.Question, row.Kind, answered.Answer), nil, nil, answerRef(row, answered.Answer))
+					domain.AnswerBody(row.ID, row.Kind, answered.Answer), nil, nil, answerRef(row, answered.Answer))
 				if err != nil {
 					return eventstore.Decision[string]{}, err
 				}

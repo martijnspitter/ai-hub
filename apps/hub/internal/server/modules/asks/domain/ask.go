@@ -414,9 +414,9 @@ func AnswerLabel(kind, answer string) string {
 	return answer
 }
 
-// AnswerBody is the message that carries an answer (#341), for readers that only see text: the question quoted
-// with its ask id, then the answer's label in bold. The question's lines stay in the quote.
-func AnswerBody(askID, question, kind, answer string) string {
-	q := strings.ReplaceAll(strings.TrimSpace(question), "\n", "\n> ")
-	return "> " + q + " (" + askID + ")\n**" + AnswerLabel(kind, answer) + "**"
+// AnswerBody is the message that carries an answer (#341), for readers that only see text: the answer's label in
+// bold and the ask it answers. It never copies the question: that would put someone else's text in the answer's
+// message (the question's author may delete it). The question is in the message's answers field.
+func AnswerBody(askID, kind, answer string) string {
+	return "**" + AnswerLabel(kind, answer) + "** (answer to " + askID + ")"
 }

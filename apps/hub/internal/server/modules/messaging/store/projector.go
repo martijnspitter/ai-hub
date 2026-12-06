@@ -99,7 +99,9 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 		}
 		var answers []byte
 		if ev.Answers != nil {
-			if answers, err = json.Marshal(ev.Answers); err != nil {
+			ref := *ev.Answers
+			ref.Question = ev.AnswersQuestion
+			if answers, err = json.Marshal(ref); err != nil {
 				return err
 			}
 		}
@@ -182,6 +184,10 @@ func (Projector) Project(ctx context.Context, tx pgx.Tx, e eventstore.Recorded) 
 			return err
 		}
 		if err := q.DropReactions(ctx, ev.MessageID); err != nil {
+			return err
+		}
+		// The answers to a deleted question stay, without the copy of what it asked (#341).
+		if err := q.ClearAnswersQuestion(ctx, ev.MessageID); err != nil {
 			return err
 		}
 		return q.DeleteMessage(ctx, DeleteMessageParams{ID: ev.MessageID, DeletedAt: e.OccurredAt, DeletedBy: e.ActorID})

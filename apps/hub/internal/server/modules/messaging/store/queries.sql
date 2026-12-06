@@ -192,9 +192,9 @@ UPDATE messages SET cards = sqlc.arg(cards), version = sqlc.arg(version) WHERE i
 -- Locks a message for deleting, before the append lock, so two deletes of one message queue up.
 SELECT * FROM messages WHERE id = $1 FOR UPDATE;
 
--- name: LockAnswersToQuestion :many
--- The messages that answer the question message $1 (#341), locked for deleting with it: they quote the question.
-SELECT * FROM messages WHERE answers->>'question_message_id' = $1::text AND deleted_at IS NULL ORDER BY seq FOR UPDATE;
+-- name: ClearAnswersQuestion :exec
+-- Projected from message.deleted: the messages that answer the question message $1 (#341) stay, without the copy of the question.
+UPDATE messages SET answers = jsonb_set(answers, '{question}', '""') WHERE answers->>'question_message_id' = $1::text;
 
 -- name: LatestAuthorsInThread :many
 -- Who wrote the thread's latest messages, newest first: the loop guard counts the agent messages that end it (#95).

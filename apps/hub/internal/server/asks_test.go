@@ -135,18 +135,18 @@ func TestAsksWaitForTheirPeopleAndTheAnswerReachesTheAsker(t *testing.T) {
 		t.Fatalf("Bob's inbox has no reply with Carol's answer: %v", summary(inbox(t, bob)))
 	}
 	// The answer says which question it answers (#341), in the field and in the body for text-only readers.
-	wantBody := "> @anna @carol Postgres or SQLite? (" + choice.Id + ")\n**SQLite**"
+	wantBody := "**SQLite** (answer to " + choice.Id + ")"
 	if a := answerItem.Message.Answers; a == nil || a.AskId != choice.Id || a.QuestionMessageId != choice.MessageId ||
 		a.Question != "@anna @carol Postgres or SQLite?" || a.Kind != client.Choice || a.AnswerLabel != "SQLite" ||
 		answerItem.Message.Body != wantBody {
 		t.Fatalf("the answer message: %+v body %q, want %q", answerItem.Message.Answers, answerItem.Message.Body, wantBody)
 	}
 
-	// Anna approves her agent's ask; her agent finds "Approved" with its question in its direct conversation with her.
+	// Anna approves her agent's ask; her agent finds "Approved" with its ask id in its direct conversation with her.
 	if r := answerAsk(anna, approve.Id, "approve"); r.JSON200 == nil || *r.JSON200.Answer != "approve" {
 		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
 	}
-	if got := inbox(t, annasAgent); len(got) != 1 || got[0].Kind != client.InboxItemKindDM || got[0].Message.Body != "> May I merge #12? ("+approve.Id+")\n**Approved**" ||
+	if got := inbox(t, annasAgent); len(got) != 1 || got[0].Kind != client.InboxItemKindDM || got[0].Message.Body != "**Approved** (answer to "+approve.Id+")" ||
 		got[0].Message.Answers == nil || got[0].Message.Answers.AnswerLabel != "Approved" || got[0].Message.Answers.Answer != "approve" {
 		t.Fatalf("Anna's agent's inbox: %v %q", summary(got), got[0].Message.Body)
 	}

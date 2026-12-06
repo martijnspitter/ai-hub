@@ -118,7 +118,7 @@ type Decision[R any] struct {
 type Redaction struct {
 	Type    string
 	Subject string
-	Match   map[string]string
+	Match   map[string]any // may nest: {"answers": {"ask_id": "ask_…"}}
 	Fields  []string
 }
 

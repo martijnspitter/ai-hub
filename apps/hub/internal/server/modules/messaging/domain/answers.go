@@ -5,7 +5,8 @@ import "github.com/martijnspitter/ai-hub/apps/hub/internal/shared/kernel"
 // AnswerRef (#341) is what an answer message says about the ask it answers, so nobody has to guess the pairing:
 // the question, the ask's kind, and the answer with the option's label. The hub sets it (answer_ask, or a reply
 // that answers a text ask, #271); an author can't. It copies what the question and the answer said, so deleting
-// the answer message redacts it (ContentFields).
+// the answer message redacts it (ContentFields). Question copies the question message's text: deleting that message
+// clears it and the answer stays (the event keeps it apart as MessagePosted.AnswersQuestion).
 type AnswerRef struct {
 	AskID             string `json:"ask_id"`
 	QuestionMessageID string `json:"question_message_id"`
@@ -25,6 +26,9 @@ func WithAnswers(events []kernel.Event, messageID string, ref AnswerRef) ([]kern
 		if !ok || posted.MessageID != messageID {
 			continue
 		}
+		// The question is a copy of another message's text: it lives apart, so deleting that message can redact it.
+		posted.AnswersQuestion = ref.Question
+		ref.Question = ""
 		posted.Answers = &ref
 		out[i] = posted
 		return out, nil

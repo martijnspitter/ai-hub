@@ -206,7 +206,7 @@ func subject(agentID string) string { return "memory:" + agentID }
 func contentRedactions(agentID, entryID string) []eventstore.Redaction {
 	out := make([]eventstore.Redaction, 0, len(domain.ContentFields))
 	for typ, fields := range domain.ContentFields {
-		out = append(out, eventstore.Redaction{Type: typ, Subject: subject(agentID), Match: map[string]string{"entry_id": entryID}, Fields: fields})
+		out = append(out, eventstore.Redaction{Type: typ, Subject: subject(agentID), Match: map[string]any{"entry_id": entryID}, Fields: fields})
 	}
 	return out
 }
