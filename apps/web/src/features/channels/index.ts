@@ -43,6 +43,7 @@ export type {
 	Card,
 	Channel,
 	Message,
+	MessageAnswers,
 	MessageDeletedPayload,
 	MessageDeletion,
 	MessagePostedPayload,

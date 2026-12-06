@@ -2,6 +2,7 @@
 // thread → reply), the drawer, the sheet and the command centre, each screenshotted in light, dark and high contrast.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
+import { mockAnswerThread } from "./answer-mocks";
 import {
 	anna,
 	annasAgent,
@@ -363,5 +364,23 @@ for (const theme of themes) {
 		await expect(page.getByRole("dialog", { name: "Thread details" })).toBeVisible();
 		await settled(page.getByRole("dialog", { name: "Thread details" }));
 		await shoot(page, theme, "sheet");
+	});
+}
+
+for (const theme of themes) {
+	test(`answers show their question on the phone in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await mockAnswerThread(page);
+		await page.goto("/channels/dev/threads/msg_root");
+		const lines = page.getByTestId("answer-line");
+		await expect(lines).toHaveCount(5);
+		expect(await noSidewaysScroll(page)).toBe(true);
+		await lines.nth(0).getByRole("link").tap();
+		await expect(page).toHaveURL(/message=msg_q_one$/);
+		await expect(page.locator('[data-focus-id="msg_q_one"]')).toHaveAttribute(
+			"data-focused",
+			"true",
+		);
+		await shoot(page, theme, "answers");
 	});
 }

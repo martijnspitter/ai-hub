@@ -24,6 +24,7 @@ const sections = [
 	"Navigation section",
 	"Side panel",
 	"Working indicator",
+	"Answer line",
 ];
 
 async function open(page: Page, theme: (typeof themes)[number]) {
