@@ -32,6 +32,9 @@ func (h *Activity) GetThreadActivity(ctx context.Context, req api.GetThreadActiv
 		out.Agents[i] = api.AgentActivity{
 			Agent: toActor(it.Agent), State: api.AgentActivityState(it.State), RunnerOffline: it.RunnerOffline, Since: it.Since,
 		}
+		ids := append([]string{}, it.QueuedIDs...)
+		count := len(ids)
+		out.Agents[i].QueuedCount, out.Agents[i].QueuedMessageIds = &count, &ids
 		if it.AskID != "" {
 			ask := it.AskID
 			out.Agents[i].AskId = &ask

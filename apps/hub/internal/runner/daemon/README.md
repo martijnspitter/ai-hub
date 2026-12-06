@@ -123,7 +123,9 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    message starts a new session that catches up. Work in progress folds idle sessions and shows ended ones under "Done lately".
 
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
-waits and joins the thread's session in the next turn, which covers everything queued so far.
+waits and joins the thread's session in the next turn, which covers everything queued so far. The hub names such
+messages in the thread's activity (#367: "your message is next"), and that next turn's prompt starts with "messages
+arrived during your previous turn: read them first (`hub read <thread> --new`)".
 
 ## Usage reporting (#297)
 After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session

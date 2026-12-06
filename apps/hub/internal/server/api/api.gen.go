@@ -1444,6 +1444,13 @@ type AgentActivity struct {
 	// AskId With `needs_approval`, the wake ask the owner answers.
 	AskId *string `json:"ask_id,omitempty"`
 
+	// QueuedCount How many messages arrived while the agent's turn runs and wait for its next one (#367). `0` when none.
+	QueuedCount *int `json:"queued_count,omitempty"`
+
+	// QueuedMessageIds Those messages' ids, oldest first, so a client can tell "your message is next" from someone else's. Cleared when
+	// the agent replies in the thread, or its turn ends or a new one starts.
+	QueuedMessageIds *[]string `json:"queued_message_ids,omitempty"`
+
 	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
 	RunnerOffline bool `json:"runner_offline"`
 

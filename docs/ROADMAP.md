@@ -168,6 +168,7 @@ the Get started checklist) done (#260). Left, each starting with an ADR:
 - S4: the `/setup` wizard (#263).
 
 ### D4 · The thread
+- **Done:** "your message is next", server, CLI and daemon (#367, part 1; the web part follows): a message that arrives while an agent's turn in the thread runs is named in the activity (`queued_count` and `queued_message_ids` on `get_thread_activity` and `thread.agent_activity_changed`, same visibility as the activity), cleared by the agent's reply or when the turn ends; `hub reply` says "<Agent> is in a turn in this thread (24 min); it reads your message next." (`--json`: `agents: [{agent, state: queued_behind_turn, since}]`); the next turn's prompt says to read what arrived first.
 - **Done:** closing and archiving threads, server and CLI (#287): a thread is open, closed or archived; `close_thread` and
   `reopen_thread` (anyone who can see it; agents only in turns their owner started, `x-session-scope: agent`); a new message
   reopens (and unarchives); the derived "nothing open" suggestion (`nothing_open` on the thread: no live session, open ask,

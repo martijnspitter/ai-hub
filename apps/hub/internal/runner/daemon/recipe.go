@@ -229,6 +229,12 @@ func endedText(swarmID string, ended []EndedSubAgent) string {
 	return fmt.Sprintf("Ended in swarm %s: %s.", swarmID, strings.Join(parts, "; "))
 }
 
+// WithQueuedNote adds to a turn's prompt that messages arrived in the thread during the agent's previous turn, which
+// the turn starts with (#367): the sender was told the message is next, so it reads those first.
+func (r Recipe) WithQueuedNote(prompt, threadID string) string {
+	return fmt.Sprintf("Note: messages arrived during your previous turn: read them first (`hub read %s --new`). %s", threadID, prompt)
+}
+
 func (r Recipe) prompt(threadID, spaceID string, kind PromptKind, mode string) string {
 	var reading []string
 	switch kind {

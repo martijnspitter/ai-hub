@@ -15,12 +15,13 @@ type ThreadActivitySession struct {
 }
 
 type ThreadAgentActivity struct {
-	ThreadID      string
-	AgentID       string
-	State         string
-	RunnerOffline bool
-	AskID         *string
-	RequestID     *string
-	Since         time.Time
-	ChangedBy     string
+	ThreadID         string
+	AgentID          string
+	State            string
+	RunnerOffline    bool
+	AskID            *string
+	RequestID        *string
+	Since            time.Time
+	ChangedBy        string
+	QueuedMessageIds []string
 }

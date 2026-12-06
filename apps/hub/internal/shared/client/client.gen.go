@@ -1442,6 +1442,13 @@ type AgentActivity struct {
 	// AskId With `needs_approval`, the wake ask the owner answers.
 	AskId *string `json:"ask_id,omitempty"`
 
+	// QueuedCount How many messages arrived while the agent's turn runs and wait for its next one (#367). `0` when none.
+	QueuedCount *int `json:"queued_count,omitempty"`
+
+	// QueuedMessageIds Those messages' ids, oldest first, so a client can tell "your message is next" from someone else's. Cleared when
+	// the agent replies in the thread, or its turn ends or a new one starts.
+	QueuedMessageIds *[]string `json:"queued_message_ids,omitempty"`
+
 	// RunnerOffline With `queued`, none of the agent's runners was connected when the hub decided.
 	RunnerOffline bool `json:"runner_offline"`
 
@@ -7846,8 +7853,15 @@ type ClientInterface interface {
 	// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
 	// (for an answer) and `failed` (the turn failed). `since` is when the state began.
 	//
+	// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+	// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+	// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+	// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+	// state: "will pick this up").
+	//
 	// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
-	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+	// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
 	// for `get_thread`. Not for session tokens.
 	//
 	// Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
@@ -11678,8 +11692,15 @@ func (c *Client) GetThread(ctx context.Context, threadId ThreadId, params *GetTh
 // `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
 // (for an answer) and `failed` (the turn failed). `since` is when the state began.
 //
+// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+// state: "will pick this up").
+//
 // This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
-// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
 // for `get_thread`. Not for session tokens.
 //
 // Corresponds with GET /threads/{thread_id}/activity (the `GetThreadActivity` operationId).
@@ -23320,8 +23341,15 @@ type ClientWithResponsesInterface interface {
 	// `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
 	// (for an answer) and `failed` (the turn failed). `since` is when the state began.
 	//
+	// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+	// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+	// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+	// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+	// state: "will pick this up").
+	//
 	// This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
-	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+	// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+	// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
 	// for `get_thread`. Not for session tokens.
 	//
 	// Returns a wrapper object for the known response body format(s).
@@ -32937,8 +32965,15 @@ func (c *ClientWithResponses) GetThreadWithResponse(ctx context.Context, threadI
 // `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
 // (for an answer) and `failed` (the turn failed). `since` is when the state began.
 //
+// A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+// the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+// the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+// in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+// state: "will pick this up").
+//
 // This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
-// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+// plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+// `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
 // for `get_thread`. Not for session tokens.
 //
 // Returns a wrapper object for the known response body format(s).
