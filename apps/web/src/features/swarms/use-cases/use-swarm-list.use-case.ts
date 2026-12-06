@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { emptyActionContext } from "@/core/actions/action";
+import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
@@ -29,20 +30,38 @@ export function useSwarmList(tab: SwarmListTab) {
 	useEffect(() => {
 		void scopes.track(scope, "swarm-list", () => service.loadList());
 	}, [scopes, scope, service, changes]);
-	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
-	// The tabs' actions (`1`, `2`) apply while the list is on screen.
+	useEffect(
+		() => () => {
+			void scopes.end(scope);
+			void scopes.end(`${scope}:tabs`);
+		},
+		[scopes, scope],
+	);
+	// The tabs' actions (`1`, `2`) apply while the list is on screen; they have their own scope, the list's is the selection's.
+	const tabsScope = `${scope}:tabs`;
 	useEffect(() => {
-		void actions.publish(scope, ["swarms"], {});
-	}, [actions, scope]);
+		void actions.publish(tabsScope, ["swarms"], {});
+	}, [actions, tabsScope]);
+
+	const live = list?.live.map(swarmRowViewModel) ?? [];
+	const archived = list?.archived.map(swarmRowViewModel) ?? [];
+	// The rows of the tab on screen are the list (`j`/`k`/`enter`).
+	const shown = tab === "archived" ? archived : live;
+	const selection = useListSelection(
+		scope,
+		shown.map((row) => ({ id: row.id, openPath: row.href })),
+	);
 
 	return {
 		viewModel: {
 			tab,
 			status: list ? ("ready" as const) : load,
-			live: list?.live.map(swarmRowViewModel) ?? [],
-			archived: list?.archived.map(swarmRowViewModel) ?? [],
+			live,
+			archived,
+			selectedId: selection.selectedId,
 		},
 		handlers: {
+			...selection.handlers,
 			onTab: (next: string) =>
 				void actions.runById(
 					next === "archived" ? "swarms.archived" : "swarms.live",

@@ -502,3 +502,55 @@ test.describe("/agents filter inputs and summary panel (#232)", () => {
 		await expect(page.getByRole("complementary", { name: /^Summary of/ })).toHaveCount(0);
 	});
 });
+
+// The remaining lists on the catalog's rows (#233): j/k moves the selection, enter opens the row.
+const selectedRow = (page: Page) => page.locator('[aria-current="true"]');
+
+test("the swarm list has keyboard selection: j and k move it, enter opens the swarm", async ({
+	page,
+}) => {
+	await page.goto("/swarms");
+	const rows = page.getByRole("tabpanel").getByRole("listitem");
+	await expect(rows).toHaveCount(5);
+	await page.keyboard.press("j");
+	await expect(selectedRow(page)).toContainText("Swarm 1");
+	await page.keyboard.press("j");
+	await expect(selectedRow(page)).toContainText("Swarm 2");
+	await page.keyboard.press("k");
+	await expect(selectedRow(page)).toContainText("Swarm 1");
+	await page.keyboard.press("j");
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/\/swarms\/swm_2$/);
+});
+
+test("the agents directory has keyboard selection: j and k move it, enter opens the agent", async ({
+	page,
+}) => {
+	await mockListAgents(page, [
+		bobsProfile,
+		{ ...bobsProfile, agent: { ...bobsProfile.agent, id: "agt_cy", display_name: "Cy's agent" } },
+	]);
+	await page.goto("/agents");
+	await expect(page.getByRole("list", { name: "Agents" }).getByRole("listitem")).toHaveCount(2);
+	await page.keyboard.press("j");
+	await expect(selectedRow(page)).toContainText("Bob's agent");
+	await page.keyboard.press("j");
+	await expect(selectedRow(page)).toContainText("Cy's agent");
+	await page.keyboard.press("k");
+	await page.keyboard.press("Enter");
+	await expect(page).toHaveURL(/\/agents\/agt_bob$/);
+});
+
+for (const theme of ["light", "dark", "high-contrast"] as const) {
+	test(`screenshots of the swarm list and the agents directory (${theme})`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await page.goto("/swarms");
+		await expect(page.getByRole("tabpanel").getByRole("listitem")).toHaveCount(5);
+		await page.keyboard.press("j");
+		await page.screenshot({ path: screenshotPath(`233-swarm-list-${theme}.png`) });
+		await page.goto("/agents");
+		await expect(page.getByRole("list", { name: "Agents" }).getByRole("listitem")).toHaveCount(1);
+		await page.keyboard.press("j");
+		await page.screenshot({ path: screenshotPath(`233-agents-directory-${theme}.png`) });
+	});
+}

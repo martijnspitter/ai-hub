@@ -2,7 +2,7 @@ import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Input } from "@/shared/ui/input";
-import { Selectable } from "@/shared/ui/selectable";
+import { List, ListRow } from "@/shared/ui/list";
 import { SidePanel, SidePanelSection } from "@/shared/ui/side-panel";
 import type { AgentFilter } from "../types/profiles.types";
 import { useAgentDirectory } from "../use-cases/use-agent-directory.use-case";
@@ -60,18 +60,15 @@ export function AgentDirectoryView({ filter, panel }: { filter: AgentFilter; pan
 					(viewModel.agents.length === 0 ? (
 						<p className="text-ink-muted">{translate("agents.empty")}</p>
 					) : (
-						<ul aria-label={translate("agents.title")} className="flex flex-col gap-1">
+						<List aria-label={translate("agents.title")}>
 							{viewModel.agents.map((agent) => (
-								<Selectable
+								<ListRow
 									key={agent.id}
 									selected={agent.id === viewModel.selectedId}
 									onSelect={() => handlers.onSelect(agent.id)}
-									className="flex items-center gap-2 rounded-control hover:bg-hover data-[selected=true]:bg-selected"
+									className="flex items-center gap-2"
 								>
-									<CommandLink
-										href={agent.href}
-										className="flex min-w-0 flex-1 flex-col gap-0.5 px-3 py-2"
-									>
+									<CommandLink href={agent.href} className="flex min-w-0 flex-1 flex-col gap-0.5">
 										<span className="flex flex-wrap items-baseline gap-2">
 											<span className="font-medium">{agent.name}</span>
 											<span className="text-ink-muted text-sm">{agent.handle}</span>
@@ -86,13 +83,13 @@ export function AgentDirectoryView({ filter, panel }: { filter: AgentFilter; pan
 									<CommandLink
 										href={agent.previewHref}
 										aria-label={translate("agents.summary.open", { name: agent.name })}
-										className="mr-2 shrink-0 rounded-control px-2 py-1 text-accent-strong text-sm hover:underline"
+										className="shrink-0 rounded-control px-2 py-1 text-accent-strong text-sm hover:underline"
 									>
 										{translate("agents.summary")}
 									</CommandLink>
-								</Selectable>
+								</ListRow>
 							))}
-						</ul>
+						</List>
 					))}
 			</div>
 			{viewModel.panel && (
