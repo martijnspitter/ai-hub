@@ -11,10 +11,38 @@ The plan has three layers, and they must say the same thing:
 |---|---|---|
 | `docs/ROADMAP.md` | per milestone: goal, **Done**, **Left**, **Done when**; the design track | every PR that completes an issue (this skill) |
 | GitHub milestones and epics | per issue: milestone, parent epic, labels, dependencies | whoever creates or moves an issue |
-| The work queue (#227 until the owner switches, then tasks in `#queue`: integrator skill) | what a swarm takes next, in order | **the owner** (the lead may add "found by the lead" items) |
+| The work queue (#227; hub tasks are parked, ADR-0010 amendment) | what a swarm takes next, in order | **the owner** (the lead may add "found by the lead" items) |
 
 Direction comes from `docs/VISION.md`; decisions from `docs/adr/`; words from `GLOSSARY.md`. Plans never contradict an
 ADR: if they must, the plan starts with an ADR amendment for the owner (the domain-modeling skill).
+
+## The gate: is this needed? (every issue, twice)
+Every issue solves a **problem someone actually has**: a **person** using the hub, an **agent** working in it, or **our
+process** of building it. Run this gate **when you file an issue** and again **before work starts** (the integrator
+runs it before writing a brief). An issue that fails it isn'"'"'t filed or started. Park it (`priority/later`) or close it
+as not planned, and tell the owner.
+
+1. **Whose problem, and where did we see it?** Name who has it and what happened: a message, a failed turn, a review
+   finding, the owner'"'"'s words. "It would be nice", "for completeness" and "to dogfood X" are not problems.
+2. **Does something already solve it?** Check the glossary, the ADRs, the CLI and the web, and the open issues. Often
+   the answer is an existing feature used differently, or one line in a skill.
+3. **Is there a simpler way?** In order: a sentence in a skill or doc → a setting → a small change to an existing
+   feature → a new feature. Take the first that solves the problem.
+4. **Is it over-engineered?** Be suspicious of:
+   - a new concept or entity, new events or operations, or a new dependency;
+   - building for scale, teams or integrations we don'"'"'t have yet;
+   - "later" sections that grow the scope;
+   - issues that exist only because an earlier issue was built (a snowball);
+   - a second way to say something the hub can already say.
+5. **What if we don'"'"'t do it?** If nobody would notice within a month, it waits.
+
+**Write the answers into the issue:** a **Problem** section first (who, what happened, evidence), and one line **Why not
+simpler** that names the alternatives you rejected. Before work starts, check that both still hold. Code changes,
+features land and earlier decisions move.
+
+**The lesson behind this rule (Dec 2026):** the work queue as hub tasks (#298) was filed "to dogfood tasks", with no
+problem anyone had. It was built, grew three follow-up issues (#329, #330, #373), and was then parked with tasks
+themselves (ADR-0010 amendment), because nobody used them.
 
 ## Milestones: what belongs where
 
@@ -50,9 +78,10 @@ In the pull request that completes it (preferred; otherwise a follow-up PR right
 7. **Follow-ups** found while building become issues (below), never TODOs in code.
 
 ## Creating an issue
+0. **Run the gate** (above). If it fails, don't file the issue.
 1. **Look first:** search the open issues for the same terms and area (`gh issue list --search "<terms>" --state open`).
    Extend an existing issue rather than add a near-duplicate.
-2. **Write it** as what and why, then behaviour (tables welcome), then how (spec-first operation names, events,
+2. **Write it** as the problem (who, what happened, evidence) and why not simpler, then behaviour (tables welcome), then how (spec-first operation names, events,
    commands and actions), then tests and **done when**. Use glossary terms, neutral example names (Anna, Bob,
    `acme/web-app`), no secrets. Owner decisions are explicit steps: "proposal or ADR first, ask the owner".
 3. **File it:** assignee (the owner), milestone (table above), labels, parent epic, and dependencies:
@@ -84,6 +113,7 @@ Check, then report in tables. The owner decides; you only fix bookkeeping withou
   because of moved children; empty or stale epics; done items still in the queue; milestones whose issues are all closed.
 - **Roadmap drift:** `ROADMAP.md` against the milestones; done work still under **Left**; new work missing.
 - **Contradictions:** issues against ADRs, the IA doc, the design language and each other.
+- **The gate:** every open issue still names a real problem and no simpler way; park or close the ones that don't.
 - **Gaps:** what the vision or a milestone's **Done when** needs that no issue covers.
 - **Design fit:** UI issues name actions and commands, i18n, empty/loading/error states and three themes.
 - **Friction:** what slowed the work down (tooling, process). Propose issues.
