@@ -53,6 +53,7 @@ link, with the values its command needs; it appears in the command centre only w
 | `settings.audit` | Go to the hub's audit log | `g u` | `open_settings` |
 | `app.reload` | Reload the app |  | `reload_app` |
 | `code.copy` | Copy a code block |  | `copy_text` |
+| `drawer.close` | Close navigation |  | `change_drawer` |
 | `link.open` | Open a mentioned pull request or issue |  | `open_link` |
 | `nav.open` | Open a page |  | `navigate` |
 | `nav.work` | Go to work in progress | `g w` | `navigate` |
@@ -138,6 +139,12 @@ link, with the values its command needs; it appears in the command centre only w
 | Action | What it does | Keys | Command |
 |---|---|---|---|
 | `settings.back` | Leave settings and go back to the app | `escape` | `navigate` |
+
+## On a narrow screen
+
+| Action | What it does | Keys | Command |
+|---|---|---|---|
+| `drawer.open` | Open navigation | `g m` | `change_drawer` |
 
 ## In a list
 

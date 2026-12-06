@@ -2,6 +2,7 @@ import { useEffect, useId } from "react";
 import { contextOf } from "@/core/actions/action";
 import { useListSelection } from "@/core/actions/use-list-selection";
 import { useInjected } from "@/core/di/use-injected";
+import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useAskConfirmationRepository } from "../repositories/use-ask-confirmation.repository";
@@ -20,11 +21,12 @@ export function useInbox() {
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const { items, loaded } = useInboxRepository();
+	const load = useLoadStatusRepository(scope, "inbox");
 	const confirming = useAskConfirmationRepository(scope);
 	const pending = usePendingAnswersByAskRepository();
 
 	useEffect(() => {
-		void service.load();
+		void scopes.track(scope, "inbox", () => service.load());
 		return () => void scopes.end(scope);
 	}, [service, scopes, scope]);
 
@@ -36,11 +38,14 @@ export function useInbox() {
 		viewModel: {
 			items: itemViewModels,
 			loaded,
+			// A refused or failed read shows in place of the list; a loaded list stays whatever a later read does.
+			failed: !loaded && load === "failed",
 			isEmpty: loaded && items.length === 0,
 			selectedId: list.selectedId,
 		},
 		handlers: {
 			...list.handlers,
+			onRetry: () => void scopes.track(scope, "inbox", () => service.load()),
 			onDone: (itemId: string) => void actions.runById("inbox.done", contextOf({ itemId })),
 			onAnswer: (itemId: string, askId: string, answer: string, confirm: boolean) => {
 				if (!confirm) {

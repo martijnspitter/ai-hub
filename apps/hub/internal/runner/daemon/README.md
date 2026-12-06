@@ -123,7 +123,9 @@ For each item in the agent's inbox (`next_inbox_item`, a long-poll):
    message starts a new session that catches up. Work in progress folds idle sessions and shows ended ones under "Done lately".
 
 **One turn at a time per thread**, `--max-parallel` threads at once (default 2). A message that arrives during a turn
-waits and joins the thread's session in the next turn, which covers everything queued so far.
+waits and joins the thread's session in the next turn, which covers everything queued so far. The hub names such
+messages in the thread's activity (#367: "your message is next"), and that next turn's prompt starts with "messages
+arrived during your previous turn: read them first (`hub read <thread> --new`)".
 
 ## Usage reporting (#297)
 After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session
@@ -210,12 +212,42 @@ these limits (reasons `agent_loop_limit`, `agent_budget_exceeded`), so the daemo
 running a turn. A person's message lets the agents carry on. Agent tokens' writes are also rate limited (60 a
 minute by default, `HUB_AGENT_RATE_LIMIT` on the hub, in memory: one hub replica); the daemon's own calls count too.
 
+## Usage limits (#340)
+A model account's usage limit (often a rolling 5-hour window) isn't a failed turn: the daemon waits for it and carries on
+by itself.
+- **Recognising one:** the harness's own error text is matched against the recipe's `Limit` (`LimitRecipe`: `ErrorText` reads it from the
+  output, whatever the exit code: pi's final assistant message with `stopReason: "error"` (pi `--mode json` exits 0), Claude
+  Code's `result` event with `is_error: true`, else stderr and plain stdout (talk mode) **only when the turn failed**; never the tool output around it;
+  `Patterns` say it is a limit, `Resets` pull out the reset time: an epoch, an RFC 3339 time, Retry-After seconds or a
+  clock time like `3pm (Europe/Amsterdam)`). The patterns are data in the recipe (ADR-0029). A turn the owner or the
+  daemon stopped is never read as a limit. Golden outputs: `testdata/limit` (documented formats, **not** real captures:
+  none were in the local session logs).
+- **One gate per harness and model** (they share the quota). One limited turn closes it for all *new* turns; running
+  turns finish. It opens at the reset the harness gave, else after 15 min, 30 min, 1 h…, **capped at the end of the
+  window** of the pause's first limited turn (`HUB_DAEMON_LIMIT_WINDOW` / `--limit-window`, default 5h); a limit after that
+  end starts a window anew.
+- **Reopening is a probe:** one turn goes first (a lead's if one waits). If it runs `1m` without the limit, or ends, the
+  rest follow, leads, then sub-agents, then other wakes, within `--max-parallel` and the sub-agent slots; if it hits the
+  limit again, back to waiting.
+- **Not a failure:** the limited turn stays inside its turn: `MaxAttempts` isn't touched, a limited sub-agent stays
+  `running` (paused, its lead isn't woken), and a lead wake waits at the gate. After the wait the **same session is
+  resumed** with a prompt to carry on ("check `git status` and your thread").
+- **Visible:** the session is held `waiting` with the note `paused: usage limit until 15:00 (model=…, resume_after=<RFC 3339>)`.
+  The owner gets **one ask per pause** (a `choice`, `wait` or `stop`, that expires at the reset, so it closes itself;
+  asks can't be cancelled): within the window it only says so; a reset further away than the window asks whether to wait
+  or stop, and answering `stop` stops the swarms at work. Without an answer the daemon waits.
+- **Restarts:** a daemon that stops (Ctrl-C) leaves the session waiting with its note; on start the daemon reads the
+  waiting sessions of its harness back and keeps the gate closed until `resume_after`, then a probe goes first. A
+  sub-agent whose daemon stops ends as before (its note goes with it); a restart keeps waiting for the rest.
+- **Not built (the owner decides):** pacing before the limit (`HUB_DAEMON_LIMIT_BUDGET`) and a fallback model.
+
 ## Delivery, restarts and failures
 - Items are delivered under a 5-minute lease (#61). The daemon settles an item only after its turn: if it stops or
   crashes first, the item comes back once its lease expires, and the restarted daemon resumes the thread's session
   from the hub. A redelivery of an item it already works on (a long wait for an approval or a long turn) starts
   nothing new: runs are keyed by item id. A turn that finished but whose item wasn't marked done (a crash in between)
   runs once more after a restart; the prompt says to act only on what's new since the agent last replied.
+- A turn that hit a usage limit isn't a failed turn: see Usage limits.
 - A failed turn (exit code ≠ 0) leaves its items to come back after their lease; after 3 failed turns for an item the
   daemon gives up on it and acks it (it stays in the agent's open inbox). A new session whose first turn failed is
   ended, since the harness may never have created it.

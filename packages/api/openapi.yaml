@@ -1399,8 +1399,15 @@ paths:
         `needs_approval` (the agent's owner is asked to let it wake up; `ask_id` is the wake ask), `starting`, `working`, `waiting`
         (for an answer) and `failed` (the turn failed). `since` is when the state began.
 
+        A message that arrives while the agent's turn in the thread runs (`working`, `waiting`) waits for its next turn, and
+        the agent's entry names it: `queued_message_ids` (arrival order) and `queued_count`, so the sender sees at once that
+        the message is received and read next (#367). It is a status, not a reply. The ids are cleared when the agent replies
+        in the thread, or its turn ends or a new one starts; a message to an idle agent is never queued (it is `queued`
+        state: "will pick this up").
+
         This is the state as of now; changes arrive on the event stream as `thread.agent_activity_changed` (same fields,
-        plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope). A thread you can't read is a 404, as
+        plus `agent_handle`, `agent_name` and `owner_name`, with the thread's own scope; `queued_count` and
+        `queued_message_ids` are omitted when nothing is queued). A thread you can't read is a 404, as
         for `get_thread`. Not for session tokens.
       parameters:
         - $ref: "#/components/parameters/ThreadId"
@@ -1437,6 +1444,8 @@ paths:
                     state: working
                     runner_offline: false
                     since: "2026-12-01T10:05:00Z"
+                    queued_count: 1
+                    queued_message_ids: [msg_01jd7k6n9fexbr5q2w8y3zt4hr]
         default:
           $ref: "#/components/responses/Problem"
   /threads/{thread_id}/notify:
@@ -7587,6 +7596,17 @@ components:
           type: string
           format: date-time
           description: When the state began.
+        queued_count:
+          type: integer
+          minimum: 0
+          description: How many messages arrived while the agent's turn runs and wait for its next one (#367). `0` when none.
+        queued_message_ids:
+          type: array
+          items:
+            type: string
+          description: |
+            Those messages' ids, oldest first, so a client can tell "your message is next" from someone else's. Cleared when
+            the agent replies in the thread, or its turn ends or a new one starts.
     NextCursor:
       type: [string, "null"]
       description: Opaque cursor for the next page, or null when there are no more items.

@@ -122,8 +122,8 @@ test-release: ## Tests of the release scripts (deploy/changelog.sh, api-compat.s
 test-web:
 	$(PNPM) test
 
-e2e: assets ## Playwright end-to-end tests
-	$(PNPM) e2e
+e2e: assets ## Playwright end-to-end tests (E2E_ARGS="--project=phone -g drawer" narrows the run)
+	$(PNPM) e2e $(E2E_ARGS)
 
 GEN_PATHS := $(HUB_DIR)/internal/server/api $(HUB_DIR)/internal/shared/client $(HUB_DIR)/internal/server/previousapi $(HUB_DIR)/internal/server/modules apps/web/src/shared/api
 
@@ -145,6 +145,9 @@ gen-tokens: ## Regenerate apps/web/src/app/tokens.generated.css (design tokens a
 
 gen-icons: ## Regenerate apps/web/public/favicon.ico and apple-touch-icon.png from favicon.svg (the source; uses Playwright's Chromium)
 	$(PNPM) gen:icons
+
+concept-shots: ## Regenerate the narrow-screens concept's screenshots (docs/design/concepts/narrow, 390×844; uses Playwright's Chromium)
+	$(PNPM) gen:concept-shots
 
 build: build-web ## Build web assets, then bin/hub (CLI, runner, TUI) and bin/hub-server (with the web app embedded)
 	$(MAKE) build-go GO_TAGS=webembed

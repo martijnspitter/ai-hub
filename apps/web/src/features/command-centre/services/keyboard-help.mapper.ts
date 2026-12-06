@@ -6,6 +6,7 @@ import type { KeyboardHelpSectionViewModel } from "../types/command-centre.types
 /** What each context reads as. A new context needs its label here (a test fails without it). */
 const whereLabels: Readonly<Record<string, TranslationKey>> = {
 	global: "keyboard.where.global",
+	narrow: "keyboard.where.narrow",
 	thread: "keyboard.where.thread",
 	channel: "keyboard.where.channel",
 	list: "keyboard.where.list",
