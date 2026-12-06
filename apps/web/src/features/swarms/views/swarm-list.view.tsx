@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
 import { CommandLink } from "@/shared/ui/command-link";
+import { List, ListRow, ListRowContent } from "@/shared/ui/list";
 import { Tabs } from "@/shared/ui/tabs";
 import type { SwarmListTab } from "../types/swarms.types";
 import { useSwarmList } from "../use-cases/use-swarm-list.use-case";
@@ -15,26 +16,38 @@ interface RowViewModel {
 	readonly summary: string;
 }
 
-function Group({ title, empty, rows }: { title: string; empty: string; rows: RowViewModel[] }) {
+function Group({
+	title,
+	empty,
+	rows,
+	selectedId,
+	onSelect,
+}: {
+	title: string;
+	empty: string;
+	rows: RowViewModel[];
+	selectedId: string | null;
+	onSelect: (id: string) => void;
+}) {
 	return (
 		<section aria-label={title} className="flex flex-col gap-2">
 			<h2 className="font-medium text-ink-muted text-sm">{title}</h2>
 			{rows.length === 0 ? (
 				<p className="text-ink-muted text-sm">{empty}</p>
 			) : (
-				<ul className="flex flex-col gap-1">
+				<List>
 					{rows.map((row) => (
-						<li key={row.id}>
-							<CommandLink
-								href={row.href}
-								className="flex items-center justify-between gap-3 rounded-control px-3 py-2 hover:bg-hover"
-							>
-								<span className="truncate font-medium">{row.title}</span>
-								<span className="shrink-0 text-ink-muted text-sm">{row.summary}</span>
+						<ListRow
+							key={row.id}
+							selected={row.id === selectedId}
+							onSelect={() => onSelect(row.id)}
+						>
+							<CommandLink href={row.href} className="block rounded-control outline-none">
+								<ListRowContent title={row.title} meta={row.summary} />
 							</CommandLink>
-						</li>
+						</ListRow>
 					))}
-				</ul>
+				</List>
 			)}
 		</section>
 	);
@@ -72,6 +85,8 @@ export function SwarmListView({ tab }: { tab: SwarmListTab }) {
 									title={translate("swarms.list.live")}
 									empty={translate("swarms.list.liveEmpty")}
 									rows={viewModel.live}
+									selectedId={viewModel.selectedId}
+									onSelect={handlers.onSelect}
 								/>
 							),
 						},
@@ -83,6 +98,8 @@ export function SwarmListView({ tab }: { tab: SwarmListTab }) {
 									title={translate("swarms.list.archived")}
 									empty={translate("swarms.list.archivedEmpty")}
 									rows={viewModel.archived}
+									selectedId={viewModel.selectedId}
+									onSelect={handlers.onSelect}
 								/>
 							),
 						},
