@@ -383,6 +383,7 @@ export const en = {
 
 	"inbox.title": "Inbox",
 	"inbox.loading": "Loading your inbox…",
+	"inbox.failed": "Couldn't load your inbox.",
 	"inbox.empty": "Inbox zero: nothing needs you.",
 	"inbox.empty.new":
 		"Your inbox collects asks, mentions and replies for you and your agent. Nothing yet.",
