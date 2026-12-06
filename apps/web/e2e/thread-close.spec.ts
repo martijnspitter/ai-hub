@@ -52,6 +52,14 @@ test("closing a thread marks it closed, archiving puts it away, a reply brings i
 	const stream = await mockLiveEventStream(page);
 	await mockChannelThreads(page, dev, [quiet]);
 	await mockThread(page, quiet, [root]);
+	// Like the hub, the channel's threads leave out an archived thread: every read after the archive (the page
+	// reads the list again when it opens the channel) must not bring it back with a stale open copy.
+	let archived = false;
+	await page.route(
+		(url) =>
+			url.pathname === "/v1/channels/dev/threads" && url.searchParams.get("archived") !== "true",
+		(route) => route.fulfill({ json: { data: archived ? [] : [quiet], next_cursor: null } }),
+	);
 	// The Archived filter asks for archived threads only.
 	await page.route(
 		(url) =>
@@ -102,6 +110,7 @@ test("closing a thread marks it closed, archiving puts it away, a reply brings i
 	}
 
 	// Archived: it leaves the channel's threads.
+	archived = true;
 	stream.publish(lifecycle(2, "thread.archived"));
 	await panel(page).getByRole("link", { name: "Leave" }).click();
 	await expect(page).toHaveURL(/\/channels\/dev$/);
@@ -122,6 +131,7 @@ test("closing a thread marks it closed, archiving puts it away, a reply brings i
 	}
 
 	// A reply brings it back: the hub unarchives and reopens it with the message.
+	archived = false;
 	stream.publish(
 		messagePosted(3, reply),
 		lifecycle(4, "thread.unarchived"),
