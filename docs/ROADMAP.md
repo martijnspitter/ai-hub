@@ -88,7 +88,11 @@ behind keeps working.
   requests, latency, SSE connections, event appends, reactor lag, inbox waiters, runners online), one structured request
   log line per request (never bodies, headers or query strings), and an admin audit log, a view over existing events
   (`list_audit_log`, `hub admin audit`), read in Settings → Hub → Audit log (`/settings/audit`, `g u`, admins only; filter
-  by kind, paged, unknown kinds shown as the hub names them) (#326, #294).
+  by kind, paged, unknown kinds shown as the hub names them) (#326, #294);
+- usage limits, daemon (#340): a limited turn (recipe patterns, golden outputs) isn't a failure: one gate per harness and
+  model, a probe on reopen, the same session resumed with a prompt to carry on, the session `waiting` with
+  `resume_after` in its note (a restart keeps waiting), one owner ask per pause (`stop` beyond the window stops the
+  swarms). Pacing and a fallback model are not built (the owner decides).
 
 **Left:**
 - **Runners:** repo preference for new threads is built (#291, PR open): a thread's repo, else its channel's, else the

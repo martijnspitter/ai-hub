@@ -43,6 +43,7 @@ type Turn struct {
 	SwarmKey     bool      `json:"swarm_key"`      // whether $HUB_SWARM_KEY was set: only an owner's work-mode turn has one
 	SwarmStart   int       `json:"swarm_start"`    // the status of `start_swarm` ($FAKE_HARNESS_SWARM): 0 when not tried
 	SwarmAdd     int       `json:"swarm_add"`      // the status of `add_sub_agent`: 0 when not tried
+	Limited      bool      `json:"limited"`        // whether it answered with a usage limit ($FAKE_HARNESS_LIMITS)
 	SwarmKeyHash string    `json:"swarm_key_hash"` // SHA-256 (hex) of $HUB_SWARM_KEY, to compare with a swarm's key_hash
 	SwarmSecret  bool      `json:"swarm_secret"`   // whether the swarm key showed in the arguments or the prompt (it must not)
 	TokenHashEnd string    `json:"token_hash_end"` // the same after the turn's sleep: a renewal rewrote the file when it differs
@@ -117,6 +118,17 @@ func run() error {
 		}
 	}
 	subAgent := strings.HasPrefix(turn.SessionLabel, "sub-agent")
+	if limited(&turn) {
+		// $FAKE_HARNESS_LIMITS runs hit the usage limit, as Claude Code words it: "limit reached|<epoch>" with the reset in
+		// $FAKE_HARNESS_LIMIT_RESET (epoch seconds), and fail. $FAKE_HARNESS_LIMIT_FOR limits only the runs whose
+		// session label starts with it.
+		fmt.Printf("Claude AI usage limit reached|%s\n", os.Getenv("FAKE_HARNESS_LIMIT_RESET"))
+		turn.End = time.Now()
+		if err := record(turn); err != nil {
+			return err
+		}
+		os.Exit(1)
+	}
 	crash := false
 	if n, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_WAKE_FAILS")); n > 0 && strings.Contains(turn.Prompt, "A sub-agent of your swarm ended") {
 		// The first n lead wakes crash, as a harness may: a counter file next to the log tells which wake this is.
@@ -173,6 +185,25 @@ func run() error {
 	}
 	os.Exit(code)
 	return nil
+}
+
+// limited says whether this run is one of the first $FAKE_HARNESS_LIMITS that answer with a usage limit; a counter file
+// next to the log tells which run this is.
+func limited(turn *Turn) bool {
+	n, _ := strconv.Atoi(os.Getenv("FAKE_HARNESS_LIMITS"))
+	if n <= 0 || !strings.HasPrefix(turn.SessionLabel, os.Getenv("FAKE_HARNESS_LIMIT_FOR")) {
+		return false
+	}
+	counter := os.Getenv("FAKE_HARNESS_LOG") + ".limits"
+	seen, _ := os.ReadFile(counter)
+	if len(seen) >= n {
+		return false
+	}
+	if err := os.WriteFile(counter, append(seen, 'x'), 0o600); err != nil {
+		return false
+	}
+	turn.Limited = true
+	return true
 }
 
 // prompt is the argument after -p that isn't an option (Claude Code), or the one after -- (pi).

@@ -26,7 +26,7 @@ func newDaemonCmd(opts *options, stdin io.Reader, stdout, stderr io.Writer) *cob
 		model, subAgentModel                                                    string
 		allowDomains                                                            []string
 		maxParallel, maxSubAgents                                               int
-		freshFor                                                                time.Duration
+		limitWindow, freshFor                                                   time.Duration
 	)
 	cmd := &cobra.Command{
 		Use:   "daemon [--harness pi|claude-code]",
@@ -76,7 +76,10 @@ commands only. pi can't narrow bash, so a woken pi session has bash: your wake a
 
 One turn per thread at a time (a message that arrives during a turn joins the thread's session in the next one),
 --max-parallel threads at once. A thread's session idle longer than --fresh-for is replaced by a new one that
-rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.`,
+rereads the thread; hub sessions restart <thread> does the same on demand. Stop it with Ctrl-C.
+A model's usage limit isn't a failure: the daemon pauses new turns on that harness and model until the reset (or a
+backoff, capped at --limit-window), lets one turn probe first, and resumes the cut-off sessions by itself; the session
+shows waiting and you get one ask per pause.`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			// `--harness --workdir x` takes the next flag as the harness and x as an argument.
 			if strings.HasPrefix(harness, "-") {
@@ -139,7 +142,7 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 			d := daemon.New(daemon.Config{
 				API: s.api, Server: s.server, TokenFile: creds.tokenFile, SessionTokenDir: creds.tokenDir, Recipe: recipe, Home: dir, ClaudePermissionMode: permissionMode,
 				Isolation: sandbox.name, IsolationVersion: sandbox.version, ClaudeCredential: sandbox.claudeCredential, AllowDomains: allowDomains, Env: os.Environ(),
-				MaxParallel: maxParallel, FreshFor: freshFor, Logger: slog.New(handler), Runner: inventory,
+				MaxParallel: maxParallel, FreshFor: freshFor, LimitWindow: limitWindow, Logger: slog.New(handler), Runner: inventory,
 				RunnerID: creds.runnerID, Repo: repo, Model: model, SubAgentModel: subAgentModel, MaxSubAgents: maxSubAgents, SwarmKeyFile: swarmKeyFile(),
 			})
 			return d.Run(ctx)
@@ -164,6 +167,8 @@ rereads the thread; hub sessions restart <thread> does the same on demand. Stop 
 		"the model its sub-agents run on, as the harness names it, e.g. a cheaper one (env HUB_DAEMON_SUB_AGENT_MODEL; default: the harness's own)")
 	cmd.Flags().IntVar(&maxSubAgents, "max-sub-agents", 4, "sub-agents that may run at once on this machine")
 	cmd.Flags().IntVar(&maxParallel, "max-parallel", 2, "threads that may run a turn at once")
+	cmd.Flags().DurationVar(&limitWindow, "limit-window", envDuration("HUB_DAEMON_LIMIT_WINDOW", daemon.DefaultLimitWindow),
+		"how long the model's usage window lasts: a wait for a usage limit with no reset time is capped at its end, a reset further away asks you (env HUB_DAEMON_LIMIT_WINDOW)")
 	cmd.Flags().DurationVar(&freshFor, "fresh-for", 12*time.Hour, "resume a thread's session idle up to this long, else start a new one")
 	cmd.AddCommand(newDaemonLoginCmd(opts, stdin, stdout, stderr))
 	return cmd
@@ -400,6 +405,14 @@ func renderSessions(w io.Writer, list []client.ThreadSession) error {
 func envOr(name, fallback string) string {
 	if v := os.Getenv(name); v != "" {
 		return v
+	}
+	return fallback
+}
+
+// envDuration is the duration in the environment variable, else fallback; one that doesn't parse is the fallback too.
+func envDuration(name string, fallback time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(name)); err == nil && d > 0 {
+		return d
 	}
 	return fallback
 }
