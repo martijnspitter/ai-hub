@@ -190,11 +190,11 @@ func (w waker) decide(ctx context.Context, tx pgx.Tx, agentID, itemID, mode stri
 	}
 	if domain.LoopGuarded(outcome.Reason) {
 		// The owners hear it, not the trigger's author: that may be the other agent, whom a notice would wake.
-		owners, err := w.limitOwners(ctx, tx, r.Trigger.ThreadID, agentID, r.Trigger.AuthorID)
+		owners, agents, err := w.limitOwners(ctx, tx, r.Trigger.ThreadID, agentID, r.Trigger.AuthorID)
 		if err != nil {
 			return nil, "", err
 		}
-		placed, err := w.threads.PostLimitNotice(ctx, tx, r.Trigger.ThreadID, kernel.NewID("msg"), outcome.Reason, owners,
+		placed, err := w.threads.PostLimitNotice(ctx, tx, r.Trigger.ThreadID, kernel.NewID("msg"), outcome.Reason, owners, agents,
 			policy.MaxAgentHops, policy.AgentThreadBudget)
 		if err != nil {
 			return nil, "", err
@@ -330,34 +330,37 @@ func (w waker) profiles(ctx context.Context, tx pgx.Tx, ids []string) (map[strin
 
 // limitOwners are whom the loop guard's notice tells when it stops agents in threadID (#95): the owners of the
 // agents that end the thread and of the agents named.
-func (w waker) limitOwners(ctx context.Context, tx pgx.Tx, threadID string, agentIDs ...string) ([]auth.Profile, error) {
+func (w waker) limitOwners(ctx context.Context, tx pgx.Tx, threadID string, agentIDs ...string) (owners, agentProfiles []auth.Profile, err error) {
 	agents, err := w.threads.LimitAgents(ctx, tx, threadID, agentIDs...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	var owners []string
+	var ownerIDs []string
 	for _, id := range agents {
 		unit, err := w.actors.Unit(ctx, tx, id)
 		if err != nil {
-			return nil, err
+			return nil, nil, err
 		}
 		for _, member := range unit {
-			if member != id && !slices.Contains(owners, member) {
-				owners = append(owners, member)
+			if member != id && !slices.Contains(ownerIDs, member) {
+				ownerIDs = append(ownerIDs, member)
 			}
 		}
 	}
-	profiles, err := w.actors.Profiles(ctx, tx, owners)
+	profiles, err := w.actors.Profiles(ctx, tx, append(slices.Clone(ownerIDs), agents...))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	out := make([]auth.Profile, 0, len(owners))
-	for _, id := range owners {
-		if p, ok := profiles[id]; ok {
-			out = append(out, p)
+	pick := func(ids []string) []auth.Profile {
+		out := make([]auth.Profile, 0, len(ids))
+		for _, id := range ids {
+			if p, ok := profiles[id]; ok {
+				out = append(out, p)
+			}
 		}
+		return out
 	}
-	return out, nil
+	return pick(ownerIDs), pick(agents), nil
 }
 
 // ItemWake is what the hub's talk-mode wake decision about an inbox item comes to now (#155).

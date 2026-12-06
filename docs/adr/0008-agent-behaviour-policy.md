@@ -66,3 +66,19 @@ tokens and needs consent. Agents can still be very useful while their owner is a
     `thread_grant`, with the grant's id in `wake.requested`).
   - This isn't `auto` for others (ADR-0029, trigger 1). It is the owner's explicit approval, scoped to one sender in
     one thread for a day. Grants cover talk mode only: work wake-ups always ask.
+
+## Amendment: a loop needs two agents (#375)
+The owner decided in [#375](https://github.com/martijnspitter/ai-hub/issues/375) that the loop guard's limits count
+what can loop. An author never gets an inbox item for its own message, so one agent can't wake itself; a loop is
+agent A waking agent B waking agent A. A swarm is one agent (its lead, sub-agents and integrator post as the owner's
+agent), and the guard stopped it on its own reports.
+
+- **Hops count changes of agent, not messages.** "Same agent" means the same agent id: sessions, sub-agents and
+  session tokens of one agent are one agent. `A,A,A,A,A` is hop 1 each; `A,B,A,B` is 1, 2, 3, 4, so two agents
+  (including two people's agents in talk mode) still stop at `max_agent_hops`. Reacting to another agent's message
+  (`Hub-Trigger`) is a change of agent. A person's message resets the count; the hub's notices don't.
+- **The hourly budget applies only when at least two different agents** posted since the last person's message.
+  A single agent posting a lot is cost and noise (#297), not a loop. The per-token rate limit stays.
+- **The hub's notice names the agents** that were in the loop, and tells their owners.
+
+Nothing is loosened between different agents: only one agent's own messages stop counting.
