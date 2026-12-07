@@ -63,7 +63,7 @@ func TestMigrationsKeepTheDataOfEarlierReleases(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			databaseURL := testpg.Database(t)
+			databaseURL := testpg.EmptyDatabase(t)
 			pool := openPool(t, databaseURL)
 			sqlDB := stdlib.OpenDBFromPool(pool)
 			t.Cleanup(func() { _ = sqlDB.Close() })
