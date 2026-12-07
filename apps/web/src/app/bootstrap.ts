@@ -54,7 +54,12 @@ import { SelectionService, SelectionServiceToken } from "@/core/services/selecti
 import { SidebarService, SidebarServiceToken } from "@/core/services/sidebar.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { activityEventTypes, registerActivityFeature } from "@/features/activity";
-import { agentEventTypes, grantActions, registerAgentFeature } from "@/features/agent";
+import {
+	agentEventTypes,
+	grantActions,
+	registerAgentFeature,
+	sessionTailActions,
+} from "@/features/agent";
 import { registerAuditFeature } from "@/features/audit";
 import {
 	channelActions,
@@ -155,6 +160,7 @@ export function bootstrapApp() {
 		...swarmSettingsActions,
 		...swarmTabActions,
 		...grantActions,
+		...sessionTailActions,
 		...workSessionActions,
 		...notificationsActions,
 		...themeActions,

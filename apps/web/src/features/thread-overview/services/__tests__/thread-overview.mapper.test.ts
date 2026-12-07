@@ -119,6 +119,7 @@ describe("toThreadOverviewViewModel", () => {
 				text: "Anna's agent is working…",
 				note: null,
 				queued: "· your message is next",
+				copyTail: null,
 			},
 		]);
 		expect(vm.waiting.rows).toHaveLength(1);
@@ -134,6 +135,20 @@ describe("toThreadOverviewViewModel", () => {
 			vm.participants.id,
 			vm.activity.id,
 		]).toEqual(["summary", "agents", "waiting", "references", "participants", "activity"]);
+	});
+
+	it("offers the terminal command only on my own agent's open session in the thread", () => {
+		const tails = {
+			ofSession: () => null,
+			ofThread: (threadId: string, agentId: string) =>
+				threadId === "msg_1" && agentId === "agt_anna"
+					? { sessionId: "ses_1", runnerName: "anna-mbp" }
+					: null,
+		};
+		const mine = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_1", tails });
+		expect(mine.agents.rows[0]?.copyTail).toEqual({ sessionId: "ses_1", runnerName: "anna-mbp" });
+		const other = toThreadOverviewViewModel(full, { ...ctx, threadId: "msg_2", tails });
+		expect(other.agents.rows[0]?.copyTail).toBeNull();
 	});
 
 	it("reads an agent's state the way the working line does (a wake nobody picked up, someone else's queue)", () => {

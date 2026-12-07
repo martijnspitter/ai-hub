@@ -30,6 +30,7 @@ import { useWorkshop } from "../use-cases/use-workshop.use-case";
 const noOverviewHandlers = {
 	onToggleFold: () => undefined,
 	onShowMore: () => undefined,
+	onCopyTail: () => undefined,
 	onRetry: () => undefined,
 	onJump: () => undefined,
 	onAddSomeone: () => undefined,

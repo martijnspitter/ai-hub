@@ -12,7 +12,7 @@ export function NoticesView({ leading }: { leading?: ReactNode }) {
 			{viewModel.items.map((notice) => (
 				<li key={notice.id}>
 					<Toast
-						tone="danger"
+						tone={notice.tone}
 						title={notice.message}
 						hint={notice.hint}
 						dismissLabel={translate("notices.dismiss")}

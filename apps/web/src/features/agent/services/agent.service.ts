@@ -1,4 +1,4 @@
-import type { CommandResult } from "@/core/commands/command";
+import { type CommandResult, withQuietFailure } from "@/core/commands/command";
 import type { ICommandBus } from "@/core/commands/command-bus";
 import { createToken } from "@/core/di/container";
 import { GetAgentPresenceCommand } from "../commands/get-agent-presence.command";
@@ -14,6 +14,11 @@ export interface IAgentService {
 	loadRunners(): Promise<CommandResult<Runner[]>>;
 	/** Reads your agent's thread sessions. */
 	loadSessions(): Promise<CommandResult<AgentSession[]>>;
+	/**
+	 * Reads your agent's thread sessions and runners for a view that only decorates its session lines with them
+	 * ("Copy terminal command" needs the session's runner, #413): a failure raises no notice.
+	 */
+	loadSessionTailTargetsQuietly(): Promise<unknown>;
 	/** Reads your thread grants (#156). */
 	loadGrants(): Promise<CommandResult<WakeGrant[]>>;
 }
@@ -37,6 +42,13 @@ export class AgentService implements IAgentService {
 
 	loadSessions(): Promise<CommandResult<AgentSession[]>> {
 		return this.#bus.execute(ListThreadSessionsCommand());
+	}
+
+	loadSessionTailTargetsQuietly(): Promise<unknown> {
+		return Promise.all([
+			this.#bus.execute(withQuietFailure(ListThreadSessionsCommand())),
+			this.#bus.execute(withQuietFailure(ListRunnersCommand())),
+		]);
 	}
 
 	loadGrants(): Promise<CommandResult<WakeGrant[]>> {

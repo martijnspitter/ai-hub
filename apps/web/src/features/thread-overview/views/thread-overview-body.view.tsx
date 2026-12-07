@@ -18,6 +18,7 @@ import type {
 export interface OverviewHandlers {
 	readonly onToggleFold: (foldKey: string) => void;
 	readonly onShowMore: () => void;
+	readonly onCopyTail: (sessionId: string, runnerName: string) => void;
 	readonly onRetry: () => void;
 	readonly onJump: (messageId: string) => void;
 	readonly onAddSomeone: () => void;
@@ -62,7 +63,7 @@ export function ThreadOverviewBodyView({
 	const sections: ReadonlyArray<{ id: OverviewSectionId; body: ReactNode }> = [
 		{ id: "summary", body: <SummaryBody viewModel={viewModel} onJump={handlers.onJump} /> },
 		{ id: "progress", body: <ProgressBody viewModel={viewModel} onJump={handlers.onJump} /> },
-		{ id: "agents", body: <AgentsBody viewModel={viewModel} /> },
+		{ id: "agents", body: <AgentsBody viewModel={viewModel} onCopyTail={handlers.onCopyTail} /> },
 		{ id: "waiting", body: <WaitingBody viewModel={viewModel} /> },
 		{ id: "references", body: <ReferencesBody viewModel={viewModel} /> },
 		{
@@ -242,7 +243,13 @@ function ProgressBody({
 	);
 }
 
-function AgentsBody({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
+function AgentsBody({
+	viewModel,
+	onCopyTail,
+}: {
+	viewModel: ThreadOverviewViewModel;
+	onCopyTail: (sessionId: string, runnerName: string) => void;
+}) {
 	const { rows, empty } = viewModel.agents;
 	if (empty) {
 		return <p className={emptyClass}>{empty}</p>;
@@ -262,6 +269,17 @@ function AgentsBody({ viewModel }: { viewModel: ThreadOverviewViewModel }) {
 					<span>{row.text}</span>
 					{row.queued && <span className="text-ink-muted">{row.queued}</span>}
 					{row.note && <span className="text-ink-muted text-xs">{row.note}</span>}
+					{row.copyTail && (
+						<Button
+							variant="ghost"
+							className="px-2 py-0.5 text-xs"
+							onClick={() =>
+								row.copyTail && onCopyTail(row.copyTail.sessionId, row.copyTail.runnerName ?? "")
+							}
+						>
+							{translate("session.tail.copy")}
+						</Button>
+					)}
 				</li>
 			))}
 		</ul>

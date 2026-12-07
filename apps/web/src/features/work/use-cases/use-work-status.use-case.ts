@@ -5,6 +5,7 @@ import { useInjected } from "@/core/di/use-injected";
 import { useLoadStatusRepository } from "@/core/repositories/use-request-status.repository";
 import { ActionServiceToken } from "@/core/services/action.service";
 import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
+import { AgentServiceToken, useSessionTailRepository } from "@/features/agent";
 import {
 	useWorkChangesRepository,
 	useWorkStatusRepository,
@@ -24,22 +25,29 @@ import { WorkServiceToken } from "../services/work.service";
  */
 export function useWorkStatus() {
 	const service = useInjected(WorkServiceToken);
+	const agent = useInjected(AgentServiceToken);
 	const actions = useInjected(ActionServiceToken);
 	const scopes = useInjected(ViewScopeServiceToken);
 	const scope = useId();
 	const status = useWorkStatusRepository();
 	const changes = useWorkChangesRepository();
 	const load = useLoadStatusRepository(scope, "work");
+	const tails = useSessionTailRepository();
 
 	// biome-ignore lint/correctness/useExhaustiveDependencies: an event that changes the work (changes) reads it again
 	useEffect(() => {
 		void scopes.track(scope, "work", () => service.loadStatus());
 	}, [scopes, scope, service, changes]);
 
+	// Which runner a session runs on is what "Copy terminal command" says (#413); read quietly, once per visit.
+	useEffect(() => {
+		void agent.loadSessionTailTargetsQuietly();
+	}, [agent]);
+
 	useEffect(() => () => void scopes.end(scope), [scopes, scope]);
 
 	const swarms = status ? workSwarmsViewModel(status, Date.now()) : [];
-	const sections = status ? workSectionsViewModel(status, Date.now()) : [];
+	const sections = status ? workSectionsViewModel(status, Date.now(), tails) : [];
 	const tasks = status ? workTasksViewModel(status.tasks, Date.now()) : [];
 	// The page's rows are one list: `j`/`k`/`enter`, and "stop sub-agent" or "stop session" on the selected row.
 	const list = useListSelection(scope, toWorkSelectables(swarms, sections, tasks));
@@ -56,6 +64,8 @@ export function useWorkStatus() {
 			...list.handlers,
 			onRetry: () => void scopes.track(scope, "work", () => service.loadStatus()),
 			onStop: (sessionId: string) => void actions.runById("session.stop", contextOf({ sessionId })),
+			onCopyTail: (sessionId: string, runnerName: string) =>
+				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
 			onStopSubAgent: (swarmId: string, number: number) =>
 				void actions.runById("subAgent.stop", contextOf({ swarmId, number: String(number) })),
 		},

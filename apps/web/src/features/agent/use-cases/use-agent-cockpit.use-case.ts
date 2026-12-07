@@ -10,6 +10,7 @@ import {
 	useMyAgentIdRepository,
 	useRunnersRepository,
 	useSessionsRepository,
+	useSessionTailRepository,
 	useWakeGrantsRepository,
 	useWakeGrantsStaleRepository,
 } from "../repositories/use-cockpit.repository";
@@ -37,6 +38,7 @@ export function useAgentCockpit() {
 	const sessions = useSessionsRepository();
 	const runnersLoad = useLoadStatusRepository(scope, "runners");
 	const sessionsLoad = useLoadStatusRepository(scope, "sessions");
+	const tails = useSessionTailRepository();
 	const grants = useWakeGrantsRepository();
 	const grantsStale = useWakeGrantsStaleRepository();
 	const grantsLoad = useLoadStatusRepository(scope, "grants");
@@ -57,7 +59,7 @@ export function useAgentCockpit() {
 		}
 	}, [grantsStale, scopes, scope, service]);
 
-	const sessionList = sessionsViewModel(Object.values(sessions ?? {}), Date.now());
+	const sessionList = sessionsViewModel(Object.values(sessions ?? {}), Date.now(), tails);
 	const grantList = wakeGrantsViewModel(Object.values(grants ?? {}), Date.now());
 	// Sessions, then grants, are one list: `j`/`k`, and "revoke" on the selected grant.
 	const list = useListSelection(scope, toCockpitRows(sessionList, grantList));
@@ -85,6 +87,8 @@ export function useAgentCockpit() {
 			onRetryRunners: loadRunners,
 			onRetrySessions: loadSessions,
 			onRetryGrants: loadGrants,
+			onCopyTail: (sessionId: string, runnerName: string) =>
+				void actions.runById("session.copyTailCommand", contextOf({ sessionId, runnerName })),
 			onRevokeGrant: (grantId: string) =>
 				void actions.runById("grant.revoke", contextOf({ grantId })),
 		},

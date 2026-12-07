@@ -177,6 +177,8 @@ export interface AgentRowViewModel {
 	readonly text: string;
 	readonly note: string | null;
 	readonly queued: string | null;
+	/** "Copy terminal command" (#413): only on your own agent's open session in this thread. */
+	readonly copyTail: { readonly sessionId: string; readonly runnerName: string | null } | null;
 }
 
 export interface WaitingRowViewModel {

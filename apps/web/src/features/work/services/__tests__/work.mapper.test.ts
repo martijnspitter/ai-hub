@@ -188,4 +188,41 @@ describe("toWorkSelectables", () => {
 		});
 		expect(selectables[3]?.openPath).toBe("/channels/dev/threads/msg_9");
 	});
+
+	it("adds the own-session context, with the runner's name, to a session of my own agent", () => {
+		const item = workItemViewModel(session, now, { sessionId: "ses_1", runnerName: "anna-mbp" });
+		const [selectable] = toWorkSelectables(
+			[],
+			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
+			[],
+		);
+		expect(selectable).toMatchObject({
+			itemContexts: ["work-session", "own-session"],
+			itemData: { sessionId: "ses_1", runnerName: "anna-mbp" },
+		});
+	});
+});
+
+describe("copy terminal command on session lines", () => {
+	const status: WorkStatus = {
+		agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
+		items: [session],
+		swarms: [],
+		tasks: [],
+	};
+	const tails = (mine: string) => ({
+		ofSession: (sessionId: string, agentId: string) =>
+			agentId === mine ? { sessionId, runnerName: null } : null,
+		ofThread: () => null,
+	});
+
+	it("is on a session of my own agent", () => {
+		const [agent] = workSectionsViewModel(status, now, tails("agt_anna"));
+		expect(agent?.idleItems[0]?.copyTail).toEqual({ sessionId: "ses_1", runnerName: "" });
+	});
+
+	it("is not on another agent's session", () => {
+		const [agent] = workSectionsViewModel(status, now, tails("agt_bob"));
+		expect(agent?.idleItems[0]?.copyTail).toBeNull();
+	});
 });

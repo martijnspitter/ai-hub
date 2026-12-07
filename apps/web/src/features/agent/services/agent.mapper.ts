@@ -5,6 +5,7 @@ import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type { BadgeTone } from "@/shared/ui/badge";
 import type { AgentSession, Presence, Runner, SessionState, WakeGrant } from "../types/agent.types";
+import type { SessionTail, SessionTailLookup } from "./session-tail.mapper";
 
 export interface PresenceViewModel {
 	readonly label: string;
@@ -112,12 +113,15 @@ export interface SessionViewModel {
 	/** Why it waits (the commands a work turn was denied), or null. */
 	readonly note: string | null;
 	readonly updated: string;
+	/** "Copy terminal command" (#413): only on a session of your own agent. */
+	readonly copyTail: SessionTail | null;
 }
 
 /** Your agent's thread sessions, newest activity first; ended ones last. */
 export function sessionsViewModel(
 	sessions: readonly AgentSession[],
 	now: number,
+	tails?: SessionTailLookup,
 ): SessionViewModel[] {
 	return [...sessions]
 		.sort(
@@ -141,6 +145,7 @@ export function sessionsViewModel(
 			repo: s.repo ? shortRepo(s.repo) : null,
 			note: s.note,
 			updated: formatDateTime(s.updatedAt),
+			copyTail: tails?.ofSession(s.id, s.agentId) ?? null,
 		}));
 }
 
@@ -177,7 +182,13 @@ export function toCockpitRows(
 	grants: readonly WakeGrantViewModel[],
 ): ListRow[] {
 	return [
-		...sessions.map((session) => ({ id: session.id })),
+		...sessions.map((session) => ({
+			id: session.id,
+			itemContexts: session.copyTail ? ["own-session"] : [],
+			itemData: session.copyTail
+				? { sessionId: session.copyTail.sessionId, runnerName: session.copyTail.runnerName ?? "" }
+				: {},
+		})),
 		...grants.map((grant) => ({
 			id: grant.id,
 			itemContexts: ["grant"],

@@ -32,9 +32,11 @@ function OpenLink({ item }: { item: WorkItemViewModel }) {
 function ItemBody({
 	item,
 	onStop,
+	onCopyTail,
 }: {
 	item: WorkItemViewModel;
 	onStop: (sessionId: string) => void;
+	onCopyTail: (sessionId: string, runnerName: string) => void;
 }) {
 	return (
 		<>
@@ -66,6 +68,15 @@ function ItemBody({
 				{item.stopSessionId && (
 					<Button onClick={() => item.stopSessionId && onStop(item.stopSessionId)}>
 						{translate("work.stop")}
+					</Button>
+				)}
+				{item.copyTail && (
+					<Button
+						onClick={() =>
+							item.copyTail && onCopyTail(item.copyTail.sessionId, item.copyTail.runnerName)
+						}
+					>
+						{translate("session.tail.copy")}
 					</Button>
 				)}
 			</div>
@@ -155,7 +166,7 @@ export function WorkView() {
 								onSelect={() => handlers.onSelect(item.id)}
 								className={`${cardClass} flex flex-col gap-1`}
 							>
-								<ItemBody item={item} onStop={handlers.onStop} />
+								<ItemBody item={item} onStop={handlers.onStop} onCopyTail={handlers.onCopyTail} />
 							</Selectable>
 						))}
 					</ul>
@@ -167,7 +178,11 @@ export function WorkView() {
 							<ul className="mt-2 flex flex-col gap-2">
 								{section.idleItems.map((item) => (
 									<li key={item.id} className={`${cardClass} flex flex-col gap-1`}>
-										<ItemBody item={item} onStop={handlers.onStop} />
+										<ItemBody
+											item={item}
+											onStop={handlers.onStop}
+											onCopyTail={handlers.onCopyTail}
+										/>
 									</li>
 								))}
 							</ul>
