@@ -13,8 +13,9 @@ export const searchDebounceMs = 250;
 export const commandCentreHits = 5;
 export const pageHits = 20;
 /**
- * The view scope of the idle state's recent threads. Not a component's `useId()`: the app frame remounts the command
- * centre when the layout switches between narrow and wide, and the recents must survive that without a second read.
+ * The view scope of the idle state's recent threads. Not a component's `useId()`, so what was read outlives one mount of
+ * the view (the search view popped and pushed again, a remount in development). Crossing the narrow/wide breakpoint no
+ * longer remounts the command centre (#520: the app frame keeps one tree), so that is not what it guards any more.
  */
 export const recentScope = "search/recent";
 
