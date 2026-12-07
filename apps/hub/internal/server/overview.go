@@ -49,7 +49,7 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 			out := make([]overviewapp.Ask, len(views))
 			for i, v := range views {
 				out[i] = overviewapp.Ask{
-					ID: v.Ask.ID, Question: v.Ask.Question, State: v.Ask.State, AskedBy: v.AskedBy, AskedFor: v.AskedFor,
+					ID: v.Ask.ID, MessageID: v.Ask.MessageID, Question: v.Ask.Question, State: v.Ask.State, AskedBy: v.AskedBy, AskedFor: v.AskedFor,
 					AnsweredBy: v.AnsweredBy, CreatedAt: v.Ask.CreatedAt, AnsweredAt: v.Ask.AnsweredAt,
 				}
 			}
@@ -64,7 +64,7 @@ func overviewSources(messaging *messagingapp.Service, activity *activityapp.Serv
 			for i, v := range views {
 				h := v.Handoff
 				out[i] = overviewapp.Handoff{
-					ID: h.ID, What: h.What, State: v.State, Requester: v.Requester, Agent: v.Agent, Owner: v.Owner,
+					ID: h.ID, MessageID: h.CardMessageID, What: h.What, State: v.State, Requester: v.Requester, Agent: v.Agent, Owner: v.Owner,
 					CreatedAt: h.CreatedAt, UpdatedAt: h.UpdatedAt,
 				}
 			}

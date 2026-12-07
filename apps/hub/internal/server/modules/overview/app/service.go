@@ -60,6 +60,7 @@ type Agent struct {
 // Ask is an ask asked in the thread.
 type Ask struct {
 	ID, Question, State string
+	MessageID           string // the ask's message in the thread
 	AskedBy             auth.Profile
 	AskedFor            []auth.Profile
 	AnsweredBy          *auth.Profile
@@ -70,6 +71,7 @@ type Ask struct {
 // Handoff is a handoff made in the thread.
 type Handoff struct {
 	ID, What, State         string
+	MessageID               string // the handoff's card message in the thread
 	Requester, Agent, Owner auth.Profile
 	CreatedAt, UpdatedAt    time.Time
 }
@@ -251,9 +253,23 @@ func Derive(in Input, activity int) Overview {
 	}
 
 	o.Status = newestStatus(t)
-	o.Topics = DeriveTopics(o.Status, in.Asks, in.Handoffs, in.Tasks, o.References)
 	refs, linked, people := messageFacts(t)
 	o.References, o.Participants = refs, people
+	known := slices.Clone(people)
+	for _, ak := range in.Asks {
+		known = append(known, ak.AskedBy)
+		known = append(known, ak.AskedFor...)
+	}
+	for _, h := range in.Handoffs {
+		known = append(known, h.Requester, h.Agent, h.Owner)
+	}
+	for _, tk := range in.Tasks {
+		known = append(known, tk.Creator)
+		if tk.Claimer != nil {
+			known = append(known, *tk.Claimer)
+		}
+	}
+	o.Topics = DeriveTopics(o.Status, in.Asks, in.Handoffs, in.Tasks, o.References, known)
 	entries = append(entries, linked...)
 
 	slices.SortStableFunc(entries, func(a, b Entry) int { return b.At.Compare(a.At) })

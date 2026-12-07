@@ -3840,6 +3840,9 @@ type ThreadTopic struct {
 	// Kind Clients must tolerate other values.
 	Kind ThreadTopicKind `json:"kind"`
 
+	// MessageId For an ask or a handoff, its message in the thread, when known (jump there without a lookup). Absent otherwise.
+	MessageId *string `json:"message_id,omitempty"`
+
 	// State The source's own state (`in_progress`; `pending`; `open`; `requested`; `claimed`; `merged`, …).
 	State string `json:"state"`
 	Title string `json:"title"`

@@ -4141,6 +4141,8 @@ export interface components {
             who: components["schemas"]["Actor"][];
             /** @description Where to jump to: the message with the status card (open points, steps), the message that first linked the item (references), or the `ask_…`, `hnd_…` or `tsk_…` id. */
             id: string;
+            /** @description For an ask or a handoff, its message in the thread, when known (jump there without a lookup). Absent otherwise. */
+            message_id?: string;
         };
         /**
          * @description The thread's newest `status@1` card (the Summary of the thread panel): the one whose message was posted or edited

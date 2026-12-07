@@ -7946,6 +7946,9 @@ components:
         id:
           type: string
           description: "Where to jump to: the message with the status card (open points, steps), the message that first linked the item (references), or the `ask_…`, `hnd_…` or `tsk_…` id."
+        message_id:
+          type: string
+          description: For an ask or a handoff, its message in the thread, when known (jump there without a lookup). Absent otherwise.
     ThreadStatus:
       type: object
       additionalProperties: false

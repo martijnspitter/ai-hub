@@ -2,7 +2,6 @@ package app
 
 import (
 	"encoding/json"
-	"strings"
 
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/shared/cards"
@@ -31,6 +30,7 @@ const (
 type Topic struct {
 	Kind, Title, Bucket, State string
 	Who                        []auth.Profile
+	MessageID                  string // the ask's or handoff's message in the thread, when known (for the web to jump to)
 	ID                         string // the message with the status card or the link, or the ask, handoff or task id
 }
 
@@ -46,7 +46,7 @@ type Topics struct {
 // DeriveTopics maps the newest status card's open points and steps, the asks, handoffs, tasks and the references with
 // a known state to topics. Sources with a state that is no topic (expired or cancelled ask, declined handoff, cancelled
 // task, reference without a link card) are left out. Nothing is merged across sources. Pure.
-func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs []LinkedItem) Topics {
+func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs []LinkedItem, known []auth.Profile) Topics {
 	out := Topics{Items: []Topic{}}
 	add := func(t Topic) {
 		if t.Who == nil {
@@ -72,7 +72,7 @@ func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs
 		if json.Unmarshal(st.Data, &c) == nil {
 			for _, p := range c.OpenPoints {
 				if b, ok := map[string]string{"open": BucketNotStarted, "in_progress": BucketInProgress, "done": BucketDone, "stuck": BucketStuck}[p.State]; ok {
-					add(Topic{Kind: TopicOpenPoint, Title: p.Text, Bucket: b, State: p.State, Who: cardOwner(p.Owner), ID: st.MessageID})
+					add(Topic{Kind: TopicOpenPoint, Title: p.Text, Bucket: b, State: p.State, Who: cardOwner(p.Owner, known), ID: st.MessageID})
 				}
 			}
 			for _, s := range c.Steps {
@@ -85,13 +85,13 @@ func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs
 	for _, a := range asks {
 		switch a.State {
 		case "open":
-			add(Topic{Kind: TopicAsk, Title: a.Question, Bucket: BucketWaiting, State: a.State, Who: a.AskedFor, ID: a.ID})
+			add(Topic{Kind: TopicAsk, Title: a.Question, Bucket: BucketWaiting, State: a.State, Who: a.AskedFor, ID: a.ID, MessageID: a.MessageID})
 		case "answered":
-			add(Topic{Kind: TopicAsk, Title: a.Question, Bucket: BucketDone, State: a.State, ID: a.ID})
+			add(Topic{Kind: TopicAsk, Title: a.Question, Bucket: BucketDone, State: a.State, ID: a.ID, MessageID: a.MessageID})
 		}
 	}
 	for _, h := range handoffs {
-		t := Topic{Kind: TopicHandoff, Title: h.What, State: h.State, ID: h.ID}
+		t := Topic{Kind: TopicHandoff, Title: h.What, State: h.State, ID: h.ID, MessageID: h.MessageID}
 		switch h.State {
 		case "requested":
 			t.Bucket, t.Who = BucketNotStarted, []auth.Profile{h.Owner}
@@ -146,13 +146,16 @@ func DeriveTopics(st *Status, asks []Ask, handoffs []Handoff, tasks []Task, refs
 	return out
 }
 
-func cardOwner(o *cards.HandoffV1Actor) []auth.Profile {
-	if o == nil {
+// cardOwner resolves the owner a status card names by id against profiles the overview knows. The card's own handle and
+// display name are what its author typed, so they are never shown as an identity: an unknown id gives no one.
+func cardOwner(o *cards.HandoffV1Actor, known []auth.Profile) []auth.Profile {
+	if o == nil || o.ID == "" {
 		return nil
 	}
-	kind := "user"
-	if strings.HasPrefix(o.ID, "agt_") {
-		kind = "agent"
+	for _, p := range known {
+		if p.ID == o.ID {
+			return []auth.Profile{p}
+		}
 	}
-	return []auth.Profile{{Kind: kind, ID: o.ID, Handle: o.Handle, DisplayName: o.DisplayName}}
+	return nil
 }

@@ -54,6 +54,9 @@ func (h *Overview) GetThreadOverview(ctx context.Context, req api.GetThreadOverv
 	}
 	for i, t := range o.Topics.Items {
 		out.Topics.Items[i] = api.ThreadTopic{Kind: api.ThreadTopicKind(t.Kind), Title: t.Title, Bucket: api.ThreadTopicBucket(t.Bucket), State: t.State, Who: actors(t.Who), Id: t.ID}
+		if t.MessageID != "" {
+			out.Topics.Items[i].MessageId = &t.MessageID
+		}
 	}
 	for i, ag := range o.Agents {
 		out.Agents[i] = api.AgentActivity{Agent: toActor(ag.Agent), State: api.AgentActivityState(ag.State), RunnerOffline: ag.RunnerOffline, Since: ag.Since}
