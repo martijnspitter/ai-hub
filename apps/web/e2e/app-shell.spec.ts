@@ -38,12 +38,24 @@ test("the shell opens on your work in progress, conversations first", async ({ p
 
 test("navigating between levels", async ({ page }) => {
 	await page.goto("/me");
-	await page.goto("/teams");
-	await expect(page.getByText("This level arrives in a later slice.")).toBeVisible();
 
 	await page.getByRole("link", { name: "Inbox" }).click();
 	await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible();
 	await expect(page.getByText("Inbox zero: nothing needs you.")).toBeVisible();
+});
+
+test("the removed pages /teams, /overview and a channel's /tasks lead on, and nothing links to them", async ({
+	page,
+}) => {
+	await page.goto("/teams");
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto("/overview");
+	await expect(page).toHaveURL(/\/$/);
+	await page.goto("/channels/dev/tasks");
+	await expect(page).toHaveURL(/\/channels\/dev$/);
+	for (const path of ["/teams", "/overview", "/tasks"]) {
+		await expect(page.locator(`a[href$="${path}"]`)).toHaveCount(0);
+	}
 });
 
 test("unknown paths show a way back", async ({ page }) => {

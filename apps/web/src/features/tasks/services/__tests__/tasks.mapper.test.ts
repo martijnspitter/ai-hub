@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Task } from "../../types/tasks.types";
-import { channelTasks, taskViewModel, threadTask } from "../tasks.mapper";
+import { taskViewModel, threadTask } from "../tasks.mapper";
 
 const task: Task = {
 	id: "tsk_2",
@@ -48,10 +48,6 @@ describe("selecting tasks", () => {
 		tsk_1: { ...task, id: "tsk_1", threadId: "msg_1", title: "First" },
 		tsk_3: { ...task, id: "tsk_3", channel: "ops", threadId: "msg_3" },
 	};
-
-	it("lists a channel's tasks oldest first", () => {
-		expect(channelTasks(all, "dev").map((t) => t.id)).toEqual(["tsk_1", "tsk_2"]);
-	});
 
 	it("finds the task of a thread", () => {
 		expect(threadTask(all, "msg_3")?.id).toBe("tsk_3");

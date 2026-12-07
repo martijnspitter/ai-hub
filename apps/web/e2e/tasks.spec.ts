@@ -1,4 +1,4 @@
-// Tasks (#174, ADR-0010): a channel's task list, and the state of the task a thread is, kept current by task events.
+// Tasks (#174, ADR-0010): the state of the task a thread is, kept current by task events.
 import { expect, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
@@ -46,55 +46,10 @@ const base: Task = {
 	created_at: "2026-12-01T10:05:00Z",
 	updated_at: "2026-12-01T10:05:00Z",
 };
-const blocked: Task = {
-	...base,
-	id: "tsk_2",
-	thread_id: "msg_two",
-	title: "Backfill it",
-	ready: false,
-	depends_on: ["tsk_1"],
-	assignee_hint: bobsAgent,
-};
-const finished: Task = {
-	...base,
-	id: "tsk_0",
-	thread_id: "msg_zero",
-	title: "Design the column",
-	state: "done",
-	ready: false,
-	result: "Agreed on a nullable int.",
-	evidence: [{ kind: "link", ref: "https://example.test/design" }],
-};
-
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockAgentPresence(page, () => "idle");
-});
-
-test("a channel's tasks list their state in words, what they wait for and who they are meant for", async ({
-	page,
-}) => {
-	await mockLiveEventStream(page);
-	await mockChannels(page, [dev]);
-	await mockChannelThreads(page, dev, []);
-	await mockTasks(page, () => [finished, base, blocked]);
-
-	await page.goto("/channels/dev");
-	await page.getByRole("link", { name: "Tasks" }).click();
-	await expect(page).toHaveURL(/\/channels\/dev\/tasks$/);
-	await expect(page.getByRole("heading", { level: 1, name: "Tasks in #dev" })).toBeVisible();
-
-	const items = page.getByRole("list", { name: "Tasks" }).getByRole("listitem");
-	await expect(items).toHaveCount(3);
-	await expect(items.nth(0)).toContainText("Design the column");
-	await expect(items.nth(0)).toContainText("done");
-	await expect(items.nth(0)).toContainText("Agreed on a nullable int.");
-	await expect(items.nth(1)).toContainText("open · ready");
-	await expect(items.nth(2)).toContainText("open · blocked");
-	await expect(items.nth(2)).toContainText("depends on 1 tasks");
-	await expect(items.nth(2)).toContainText("meant for Bob's agent");
-	await page.screenshot({ path: "test-results/tasks-channel.png", fullPage: true });
 });
 
 test("a thread that is a task shows its state, and follows task events", async ({ page }) => {

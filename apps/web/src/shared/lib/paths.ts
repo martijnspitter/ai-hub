@@ -32,7 +32,6 @@ export const paths = {
 	channelArchived: (channel: string) => `/channels/${enc(channel)}?archived=true`,
 	channelThread: (channel: string, threadId: string) =>
 		`/channels/${enc(channel)}/threads/${enc(threadId)}`,
-	channelTasks: (channel: string) => `/channels/${enc(channel)}/tasks`,
 	conversation: (conversationId: string) => `/direct/${enc(conversationId)}`,
 	conversationThread: (conversationId: string, threadId: string) =>
 		`/direct/${enc(conversationId)}/threads/${enc(threadId)}`,
