@@ -20,7 +20,6 @@ import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/stora
 import { startViewportAdapter, startVisibleHeightAdapter } from "@/core/adapters/viewport.adapter";
 import { createWindowAdapter } from "@/core/adapters/window.adapter";
 import { ChangeDrawerCommand, changeDrawerHandler } from "@/core/commands/change-drawer.command";
-import { ChangePickerCommand, changePickerHandler } from "@/core/commands/change-picker.command";
 import {
 	ChangeSelectionCommand,
 	changeSelectionHandler,
@@ -73,6 +72,7 @@ import {
 
 import {
 	channelListActions,
+	channelsCommandView,
 	chatEventTypes,
 	composerActions,
 	directCommandView,
@@ -188,7 +188,11 @@ export function bootstrapApp() {
 	);
 
 	// Every view of the command centre's drill-down (#403), registered once by the feature that owns it.
-	const commandViews = new CommandViewRegistry().register(searchCommandView, directCommandView);
+	const commandViews = new CommandViewRegistry().register(
+		searchCommandView,
+		directCommandView,
+		channelsCommandView,
+	);
 
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
@@ -246,7 +250,6 @@ export function bootstrapApp() {
 		.register(EndViewScopeCommand, endViewScopeHandler)
 		.register(PublishActionContextCommand, publishActionContextHandler)
 		.register(ChangeSelectionCommand, changeSelectionHandler)
-		.register(ChangePickerCommand, changePickerHandler)
 		.register(ChangeDrawerCommand, changeDrawerHandler)
 		.register(
 			LoadSidebarPrefsCommand,
@@ -272,7 +275,7 @@ export function bootstrapApp() {
 	registerNoticesFeature(bus);
 	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
 	registerSessionFeature(container, bus);
-	registerChannelsFeature(container, bus);
+	registerChannelsFeature(container, bus, (path) => void router.navigate({ href: path }));
 	registerInboxFeature(container, bus);
 	registerChatFeature(container, bus, (path) => void router.navigate({ href: path }));
 	registerAgentFeature(container, bus);

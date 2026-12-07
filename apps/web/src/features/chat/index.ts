@@ -4,7 +4,7 @@ export { channelListActions } from "./actions/channel-list.action";
 export { composerActions } from "./actions/composer.action";
 export { messageActions } from "./actions/message.action";
 export { threadActions } from "./actions/thread.action";
-export { directCommandView, registerChatFeature } from "./chat.feature";
+export { channelsCommandView, directCommandView, registerChatFeature } from "./chat.feature";
 export { useChatMeRepository } from "./repositories/use-chat-me.repository";
 export { useConversationsRepository } from "./repositories/use-conversations.repository";
 export { conversationLabel } from "./services/conversation-label.mapper";
@@ -24,7 +24,6 @@ export {
 export { type PeopleRootState, peopleReducer } from "./store/people.slice";
 export type { ChatMe, DirectConversation } from "./types/chat.types";
 export type { AnswerLineViewModel } from "./types/message.types";
-export { ChannelPickerView } from "./views/channel-picker.view";
 export { ChatView } from "./views/chat.view";
 export { ChatNavView } from "./views/chat-nav.view";
 export { MeNavView } from "./views/me-nav.view";

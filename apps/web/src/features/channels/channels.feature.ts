@@ -29,7 +29,11 @@ import {
 import { ChannelsService, ChannelsServiceToken } from "./services/channels.service";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
-export function registerChannelsFeature(container: Container, bus: CommandBus): void {
+export function registerChannelsFeature(
+	container: Container,
+	bus: CommandBus,
+	navigate: (path: string) => void,
+): void {
 	container
 		.register(ChannelsAdapterToken, (c) => createChannelsAdapter(c.resolve(HubApiClientToken)))
 		.register(ChannelsServiceToken, (c) => new ChannelsService(c.resolve(CommandBusToken)));
@@ -38,8 +42,8 @@ export function registerChannelsFeature(container: Container, bus: CommandBus): 
 		.register(ListChannelsCommand, createListChannelsHandler(adapter))
 		.register(ListThreadsCommand, createListThreadsHandler(adapter))
 		.register(GetThreadCommand, createGetThreadHandler(adapter))
-		.register(JoinChannelCommand, createJoinChannelHandler(adapter))
-		.register(CreateChannelCommand, createCreateChannelHandler(adapter))
+		.register(JoinChannelCommand, createJoinChannelHandler(adapter, navigate))
+		.register(CreateChannelCommand, createCreateChannelHandler(adapter, navigate))
 		.register(CloseThreadCommand, createCloseThreadHandler(adapter))
 		.register(ReopenThreadCommand, createReopenThreadHandler(adapter))
 		.register(AddReactionCommand, createAddReactionHandler(adapter))

@@ -16,7 +16,7 @@ test.beforeEach(async ({ page }) => {
 	await mockSession(page);
 });
 
-test("channels you create or join on the event stream appear in the sidebar, sorted; others' stay in the picker", async ({
+test("channels you create or join on the event stream appear in the sidebar, sorted; others' are only in the channels view", async ({
 	page,
 }) => {
 	await mockEventStream(page, [
@@ -35,8 +35,11 @@ test("channels you create or join on the event stream appear in the sidebar, sor
 	await expect(nav.getByRole("link", { name: /^#/ })).toHaveText(["#dev", "#web-app"]);
 
 	await nav.getByRole("button", { name: "Browse, join or create channels" }).click();
-	const list = page.getByRole("list", { name: "Channels you can join" });
-	await expect(list.getByRole("listitem")).toHaveText(["#randomAnything goes"]);
+	const rows = page
+		.getByRole("dialog", { name: "Command centre" })
+		.getByRole("listbox")
+		.getByRole("option");
+	await expect(rows).toHaveText([/#dev/, /#random\s*Anything goes · Not joined/, /#web-app/]);
 });
 
 test("the stream connects and reports its status", async ({ page }) => {
