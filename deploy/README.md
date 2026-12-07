@@ -22,7 +22,7 @@ Hosting a shared, production instance is covered in #29.
 Pushing a `v*` tag on `main` (e.g. `git tag -s v0.2.0 && git push origin v0.2.0`) runs `.github/workflows/release.yml`:
 `make dist VERSION=<tag>` builds `hub_<os>_<arch>.tar.gz` (the client) and `hub-server_<os>_<arch>.tar.gz` (web app embedded) for macOS and Linux on arm64 and amd64,
 `install.sh` (installs `hub` only) and `checksums.txt` (SHA-256), publishes them as a GitHub release, and pushes the image (linux/amd64 + linux/arm64) to `ghcr.io/martijnspitter/ai-hub`
-as `<version>` and `<major>.<minor>` (and `latest`). Every pull request runs the same build as a dry run, without publishing.
+as `<version>` and `<major>.<minor>` (and `latest`). A pull request runs the same build as a dry run (without publishing) only when it changes the build files.
 
 Versions: both binaries' version is the tag. The API version is `info.version` in `packages/api/openapi.yaml`, bumped by the
 changes themselves (`packages/api/AGENTS.md`); clients send it as `Hub-Client-Version`, and a hub refuses incompatible ones.
