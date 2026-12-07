@@ -113,8 +113,20 @@ and the team can follow it live. **Not in M2:** remote agents, extensions, integ
 
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.
-- **GitHub:** repo channels, pull request and CI events in threads, `@agent` from pull request comments (ADR-0013).
-- **Linear:** ticket links, deliberate writes (ADR-0010).
+- **Connectors first: the core before the pilot** (owner, Dec 2026). "Without GitHub and Linear it isn't viable to have team
+  members on it." The value is that **the hub knows, always, for everyone**, while agents keep acting with their own
+  credentials. Connections are **read-only plus webhooks**, plus one back-link to the hub thread (ADR #420).
+  - **The target:** a thread linked to ENG-1234 shows its status and comments in full; the agent's PR #812 appears with CI;
+    CI finishing wakes the agent; merged and Done show without anyone polling.
+- **GitHub** (epic #421):
+  - the connection and live PR and issue state (#423);
+  - CI state and the CI wake (#424);
+  - then reviews and comments in the thread, issue-key coupling, the back-link, repo channels, and `@agent` from pull
+    request comments (ADR-0013).
+- **Linear** (epic #422):
+  - the connection, linking a thread to an issue, live status (#425);
+  - then comments in full, "who works on this issue", the back-link. The hub moves no status itself (ADR-0010).
+- **Then the pilot:** the shared instance (#29, M2) with a second team, once the GitHub and Linear core works.
 - **Your agent as your assistant:** "what matters most today", "notable code changes", "reviews waiting for me",
   built on GitHub, Linear and agent memory. **It starts with hub data only:** "While you were away" (#299).
 - **Link previews** by the standards (oEmbed, Open Graph, Twitter Cards), with connectors for private content (#268,
