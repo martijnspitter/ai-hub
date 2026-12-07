@@ -57,6 +57,7 @@ import { activityEventTypes, registerActivityFeature } from "@/features/activity
 import {
 	agentEventTypes,
 	grantActions,
+	grantsCommandView,
 	registerAgentFeature,
 	sessionTailActions,
 } from "@/features/agent";
@@ -133,7 +134,9 @@ import {
 import { registerUsageFeature, usageEventTypes } from "@/features/usage";
 import {
 	registerWorkFeature,
+	sessionsToStopCommandView,
 	subAgentActions,
+	subAgentsToStopCommandView,
 	workEventTypes,
 	workSessionActions,
 } from "@/features/work";
@@ -197,6 +200,9 @@ export function bootstrapApp() {
 		directCommandView,
 		channelsCommandView,
 		handoffAgentCommandView,
+		sessionsToStopCommandView,
+		subAgentsToStopCommandView,
+		grantsCommandView,
 	);
 
 	const middleware: Middleware[] = [

@@ -28,6 +28,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
   `/swarms/$swarmId` (swarm channel, read-only) · `/agents/$agentId` (profile) · `/teams`, `/overview` (redirect home) · `/workshop` (dev only).
 - **Side panel today:** only in a thread (`thread-side-panel.view.tsx`, hidden below `xl`): participants, session, linked PR/issue, log. Tasks of
   a thread show inline (`thread-task.view.tsx`); handoffs appear as a card in the thread and are requested by picking the agent in the command centre's `handoff.agent` view, then a form dialog (#449); asks answer in the thread or the inbox.
+  Stopping a session or a sub-agent and revoking a thread grant are reachable from anywhere: `⌘K` always lists "Stop a session…", "Stop a sub-agent…" and "Revoke a grant…" (views `work.sessionsToStop`, `work.subAgentsToStop`, `agent.grants`, #450); `shift+x` on a selection still works.
 - **Command centre / keys today:** `⌘K` goes to any space, thread, person or agent and runs any action; `g w/i/a/s/m/c/d/t` navigate (`g s` and `⌘,` open Settings); `j/k/enter`
   in lists; `?` lists keys. Every sidebar link is also an action (`nav.*`), so **nothing may exist only in the sidebar**.
 

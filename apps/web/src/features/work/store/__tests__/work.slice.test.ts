@@ -26,7 +26,7 @@ describe("work slice", () => {
 		let state = workReducer(undefined, workStatusLoaded(status));
 		expect(state.status).toEqual(status);
 		state = workReducer(state, signedOut());
-		expect(state).toEqual({ status: null, changes: 0 });
+		expect(state).toEqual({ status: null, changes: 0, stopConfirmation: null });
 	});
 
 	it("counts the events that change the work: sessions, asks, handoffs, status cards", () => {

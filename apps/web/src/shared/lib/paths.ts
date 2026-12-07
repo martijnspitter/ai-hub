@@ -26,6 +26,8 @@ export const paths = {
 		return text === "" ? "/agents" : `/agents?${text}`;
 	},
 	swarmsArchived: "/swarms?tab=archived",
+	/** A thread by its id alone: the app finds its space and opens it there. */
+	thread: (threadId: string) => `/threads/${enc(threadId)}`,
 	meThread: (threadId: string) => `/me/threads/${enc(threadId)}`,
 	channel: (channel: string) => `/channels/${enc(channel)}`,
 	/** A channel's archived threads (the "Archived" filter, #287). */

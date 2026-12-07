@@ -9,7 +9,7 @@ import { GetStartedNavView } from "@/features/onboarding";
 import { DevBadgeView, VersionNoticeView } from "@/features/server-info";
 import { AccountView } from "@/features/session";
 import { SettingsSidebarView } from "@/features/settings";
-import { SwarmsNavView } from "@/features/work";
+import { StopConfirmationView, SwarmsNavView } from "@/features/work";
 import { Badge } from "@/shared/ui/badge";
 import { CommandLink } from "@/shared/ui/command-link";
 import { Dialog } from "@/shared/ui/dialog";
@@ -238,6 +238,7 @@ function Overlays() {
 			/>
 			<NotificationDeliveryView />
 			<KeyboardSystemView />
+			<StopConfirmationView />
 		</>
 	);
 }
