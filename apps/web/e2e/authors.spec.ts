@@ -18,6 +18,7 @@ import {
 	mockThread,
 	thread,
 } from "./hub-mocks";
+import { screenshotPath } from "./screenshots";
 
 type Actor = components["schemas"]["Actor"];
 
@@ -184,5 +185,77 @@ for (const colorScheme of ["light", "dark"] as const) {
 
 		expect(ratios.length).toBeGreaterThanOrEqual(12);
 		expect(ratios.filter((check) => check.ratio < check.min)).toEqual([]);
+	});
+}
+
+// People are tinted, agents indented and untinted, the hub neutral (#398, variant D): emphasis on top of shape and words.
+const themes = ["light", "dark", "high-contrast"] as const;
+const viewports = [
+	{ name: "desktop", width: 1280, height: 800, indent: 22 },
+	{ name: "narrow", width: 390, height: 844, indent: 12 },
+] as const;
+
+for (const viewport of viewports) {
+	test(`people are tinted, agents indented and plain, the hub neutral (${viewport.name})`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width: viewport.width, height: viewport.height });
+		await page.goto("/channels/dev/threads/msg_1");
+		const article = (name: string, exact = true) =>
+			pane(page).getByRole("article", { name, exact });
+		const look = (locator: Locator) =>
+			locator.evaluate((element) => {
+				const style = getComputedStyle(element);
+				const probe = document.createElement("div");
+				probe.style.background = "var(--color-surface-person)";
+				document.body.append(probe);
+				const tint = getComputedStyle(probe).backgroundColor;
+				probe.remove();
+				return {
+					tinted: style.backgroundColor === tint,
+					transparent: style.backgroundColor === "rgba(0, 0, 0, 0)",
+					indent: Number.parseFloat(style.marginLeft),
+				};
+			});
+
+		const me = await look(article("You"));
+		const person = await look(article("Bob"));
+		expect(me.tinted).toBe(true);
+		expect(person.tinted).toBe(true);
+		expect(person.indent).toBe(0);
+
+		for (const agent of [article("Your agent"), article("Bob's agent · on behalf of Bob", false)]) {
+			const seen = await look(agent);
+			expect(seen.tinted).toBe(false);
+			expect(seen.transparent).toBe(true);
+			expect(seen.indent).toBe(viewport.indent);
+			// Never colour alone: the hexagon and the badge stay.
+			await expect(agent.locator("[data-avatar=hexagon]")).toHaveCount(1);
+			await expect(agent.getByText("Agent", { exact: true })).toBeVisible();
+		}
+
+		const notice = await look(article("Hub"));
+		expect(notice).toEqual({ tinted: false, transparent: true, indent: 0 });
+	});
+}
+
+for (const theme of themes) {
+	test(`the thread's authors in ${theme}`, async ({ page }) => {
+		await page.addInitScript((value) => localStorage.setItem("ai-hub:theme", value), theme);
+		await page.goto("/channels/dev/threads/msg_1");
+		await expect(pane(page).getByRole("article")).toHaveCount(messages.length);
+
+		const outline = await pane(page)
+			.getByRole("article", { name: "Bob", exact: true })
+			.evaluate((element) => getComputedStyle(element).outlineStyle);
+		expect(outline).toBe(theme === "high-contrast" ? "solid" : "none");
+		const agentOutline = await pane(page)
+			.getByRole("article", { name: "Your agent", exact: true })
+			.evaluate((element) => getComputedStyle(element).outlineStyle);
+		expect(agentOutline).toBe("none");
+
+		await page.screenshot({ path: screenshotPath(`398-authors-${theme}.png`) });
+		await page.setViewportSize({ width: 390, height: 844 });
+		await page.screenshot({ path: screenshotPath(`398-authors-narrow-${theme}.png`) });
 	});
 }

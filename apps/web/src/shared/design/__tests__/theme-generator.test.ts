@@ -21,6 +21,7 @@ function textPairs(theme: ReturnType<typeof generateTheme>) {
 		"canvas",
 		"panel",
 		"surface-sunken",
+		"surface-person",
 		"hover",
 		"selected",
 	];
@@ -33,7 +34,7 @@ function textPairs(theme: ReturnType<typeof generateTheme>) {
 		...pair("ink", ["accent-soft"]),
 		...pair("ink-muted", ["accent-soft"]),
 		...pair("accent-strong", [...surfaces, "accent-soft"]),
-		...pair("accent", ["surface", "canvas", "panel", "surface-sunken"]),
+		...pair("accent", ["surface", "canvas", "panel", "surface-sunken", "surface-person"]),
 		...pair("accent-ink", ["accent", "accent-strong"]),
 		...pair("success", [...surfaces, "success-soft"]),
 		...pair("warning", [...surfaces, "warning-soft"]),
@@ -93,6 +94,27 @@ describe("generated themes", () => {
 			}
 		});
 	}
+
+	for (const id of themeIds) {
+		it(`${id}: body, muted and accent text hold AA (4.5:1) on surface-person (#398)`, () => {
+			const { colors } = themes[id];
+			for (const fg of ["ink", "ink-muted", "accent", "accent-strong"] as const) {
+				expect(
+					contrastRatio(colors[fg], colors["surface-person"]),
+					`${id}: ${fg} on surface-person`,
+				).toBeGreaterThanOrEqual(4.5);
+			}
+		});
+	}
+
+	it("surface-person is a faint tint: visible against the page, never a boundary", () => {
+		for (const id of themeIds) {
+			const { colors } = themes[id];
+			const ratio = contrastRatio(colors["surface-person"], colors.surface);
+			expect(ratio, id).toBeGreaterThan(1.03);
+			expect(ratio, id).toBeLessThan(1.3);
+		}
+	});
 
 	it("high contrast beats the standard themes on the muted text", () => {
 		const ratio = (id: (typeof themeIds)[number]) =>

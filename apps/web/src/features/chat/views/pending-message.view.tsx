@@ -22,6 +22,7 @@ export function PendingMessageView({
 			aria-busy={!message.failed}
 			data-unit={message.author.unit}
 			data-author={message.author.kind}
+			data-voice={message.author.voice}
 			className={cx(
 				"flex flex-col gap-1 border-(--unit) border-l-2 pl-3",
 				!message.failed && "opacity-60",
