@@ -20,6 +20,7 @@ type Agent struct {
 	Expertise     string
 	Tags          []string
 	PreferredRepo string
+	CustomName    string
 }
 
 type ApiToken struct {
@@ -81,6 +82,7 @@ type User struct {
 	Role          string
 	CreatedAt     time.Time
 	DeactivatedAt *time.Time
+	Version       int32
 }
 
 type WebLogin struct {

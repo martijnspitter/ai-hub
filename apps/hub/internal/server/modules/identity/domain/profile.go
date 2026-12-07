@@ -32,6 +32,16 @@ type Profile struct {
 	Tags        []string
 	// PreferredRepo is the repo the owner prefers new threads to work in (#291, a normalised remote), or "".
 	PreferredRepo string
+	// CustomName is the name the owner gave the agent, "" while it is derived from the owner's name (#402).
+	CustomName string
+	// Owner is what naming the agent needs to know about the world; not part of the profile itself.
+	Owner NameContext
+}
+
+// NameContext is what an agent's name is decided against (#402).
+type NameContext struct {
+	OwnerName string          // the owner's display name: the derived name is built from it
+	Taken     map[string]bool // FoldName of every person's name and handle and every other agent's name and handle
 }
 
 // ProfileChange is what the owner passes: nil fields stay as they are.
@@ -41,6 +51,8 @@ type ProfileChange struct {
 	Tags        *[]string
 	// PreferredRepo is a normalised remote; "" clears it. Whether the hub knows the repo is checked by the caller.
 	PreferredRepo *string
+	// Name is the agent's own name; "" restores the derived one (#402).
+	Name *string
 }
 
 // AgentProfileUpdated records that an owner changed their agent's profile. It carries the whole profile, so
@@ -52,6 +64,10 @@ type AgentProfileUpdated struct {
 	Tags        []string `json:"tags"`
 	// PreferredRepo is optional: events from before #291 have none.
 	PreferredRepo string `json:"preferred_repo,omitempty"`
+	// DisplayName is set only by an event that changes the agent's name (#402): what the agent is shown as. Name is the
+	// owner's own name for it ("" = derived). Older events carry neither and leave the name alone.
+	DisplayName string `json:"display_name,omitempty"`
+	Name        string `json:"name,omitempty"`
 }
 
 // EventType implements kernel.Event.
@@ -72,7 +88,17 @@ var (
 // UpdateProfile applies the owner's change to the agent's profile. A change that leaves the profile as it is records
 // nothing.
 func UpdateProfile(agentID string, current Profile, change ProfileChange) ([]kernel.Event, error) {
-	next := Profile{Description: current.Description, Expertise: current.Expertise, Tags: current.Tags, PreferredRepo: current.PreferredRepo}
+	next := Profile{Description: current.Description, Expertise: current.Expertise, Tags: current.Tags, PreferredRepo: current.PreferredRepo, CustomName: current.CustomName}
+	displayName := ""
+	if change.Name != nil {
+		custom, display, err := nameOf(*change.Name, current.Owner.OwnerName, current.Owner.Taken)
+		if err != nil {
+			return nil, err
+		}
+		if custom != current.CustomName {
+			next.CustomName, displayName = custom, display
+		}
+	}
 	if change.Description != nil {
 		next.Description = strings.TrimSpace(*change.Description)
 		if utf8.RuneCountInString(next.Description) > MaxDescriptionRunes || hasControl(next.Description, false) {
@@ -98,13 +124,13 @@ func UpdateProfile(agentID string, current Profile, change ProfileChange) ([]ker
 			return nil, ErrInvalidRepo
 		}
 	}
-	if next.Description == current.Description && next.Expertise == current.Expertise && slices.Equal(next.Tags, current.Tags) && next.PreferredRepo == current.PreferredRepo {
+	if next.Description == current.Description && next.Expertise == current.Expertise && slices.Equal(next.Tags, current.Tags) && next.PreferredRepo == current.PreferredRepo && displayName == "" {
 		return nil, nil
 	}
 	if next.Tags == nil {
 		next.Tags = []string{}
 	}
-	return []kernel.Event{AgentProfileUpdated{AgentID: agentID, Description: next.Description, Expertise: next.Expertise, Tags: next.Tags, PreferredRepo: next.PreferredRepo}}, nil
+	return []kernel.Event{AgentProfileUpdated{AgentID: agentID, Description: next.Description, Expertise: next.Expertise, Tags: next.Tags, PreferredRepo: next.PreferredRepo, DisplayName: displayName, Name: next.CustomName}}, nil
 }
 
 func normaliseTags(in []string) ([]string, error) {

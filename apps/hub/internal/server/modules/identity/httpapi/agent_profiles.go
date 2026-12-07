@@ -53,7 +53,7 @@ func (h *Identity) SetAgentProfile(ctx context.Context, req api.SetAgentProfileR
 		return nil, err
 	}
 	p, err := h.svc.UpdateAgentProfile(ctx, a, req.Params.IdempotencyKey,
-		app.ProfileChange{Description: req.Body.Description, Expertise: req.Body.Expertise, Tags: req.Body.Tags, PreferredRepo: req.Body.PreferredRepo})
+		app.ProfileChange{Description: req.Body.Description, Expertise: req.Body.Expertise, Tags: req.Body.Tags, PreferredRepo: req.Body.PreferredRepo, Name: req.Body.Name})
 	if err != nil {
 		return nil, err
 	}

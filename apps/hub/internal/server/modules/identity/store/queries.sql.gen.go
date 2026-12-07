@@ -129,7 +129,7 @@ func (q *Queries) ActiveUserEmails(ctx context.Context) ([]string, error) {
 }
 
 const agentByID = `-- name: AgentByID :one
-SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo FROM agents WHERE id = $1
+SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo, custom_name FROM agents WHERE id = $1
 `
 
 func (q *Queries) AgentByID(ctx context.Context, id string) (Agent, error) {
@@ -147,6 +147,7 @@ func (q *Queries) AgentByID(ctx context.Context, id string) (Agent, error) {
 		&i.Expertise,
 		&i.Tags,
 		&i.PreferredRepo,
+		&i.CustomName,
 	)
 	return i, err
 }
@@ -538,7 +539,7 @@ func (q *Queries) LatestSessionToken(ctx context.Context, sessionID *string) (Ap
 }
 
 const listUsers = `-- name: ListUsers :many
-SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE id > $1::text ORDER BY id LIMIT $2
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at, version FROM users WHERE id > $1::text ORDER BY id LIMIT $2
 `
 
 type ListUsersParams struct {
@@ -564,6 +565,7 @@ func (q *Queries) ListUsers(ctx context.Context, arg ListUsersParams) ([]User, e
 			&i.Role,
 			&i.CreatedAt,
 			&i.DeactivatedAt,
+			&i.Version,
 		); err != nil {
 			return nil, err
 		}
@@ -649,7 +651,7 @@ func (q *Queries) OrgSettings(ctx context.Context) (OrgSettingsRow, error) {
 }
 
 const personalAgentOf = `-- name: PersonalAgentOf :one
-SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
+SELECT id, kind, handle, display_name, owner_user_id, created_at, deactivated_at, description, expertise, tags, preferred_repo, custom_name FROM agents WHERE owner_user_id = $1 AND kind = 'personal'
 `
 
 func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Agent, error) {
@@ -667,6 +669,7 @@ func (q *Queries) PersonalAgentOf(ctx context.Context, ownerUserID *string) (Age
 		&i.Expertise,
 		&i.Tags,
 		&i.PreferredRepo,
+		&i.CustomName,
 	)
 	return i, err
 }
@@ -1094,7 +1097,7 @@ func (q *Queries) UpdateDeviceLoginPoll(ctx context.Context, arg UpdateDeviceLog
 }
 
 const userByEmail = `-- name: UserByEmail :one
-SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE email = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at, version FROM users WHERE email = $1
 `
 
 func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
@@ -1109,12 +1112,13 @@ func (q *Queries) UserByEmail(ctx context.Context, email string) (User, error) {
 		&i.Role,
 		&i.CreatedAt,
 		&i.DeactivatedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
 const userByHandle = `-- name: UserByHandle :one
-SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE handle = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at, version FROM users WHERE handle = $1
 `
 
 func (q *Queries) UserByHandle(ctx context.Context, handle string) (User, error) {
@@ -1129,12 +1133,13 @@ func (q *Queries) UserByHandle(ctx context.Context, handle string) (User, error)
 		&i.Role,
 		&i.CreatedAt,
 		&i.DeactivatedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
 const userByID = `-- name: UserByID :one
-SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at FROM users WHERE id = $1
+SELECT id, handle, email, display_name, avatar_url, role, created_at, deactivated_at, version FROM users WHERE id = $1
 `
 
 func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
@@ -1149,12 +1154,13 @@ func (q *Queries) UserByID(ctx context.Context, id string) (User, error) {
 		&i.Role,
 		&i.CreatedAt,
 		&i.DeactivatedAt,
+		&i.Version,
 	)
 	return i, err
 }
 
 const userByLogin = `-- name: UserByLogin :one
-SELECT users.id, users.handle, users.email, users.display_name, users.avatar_url, users.role, users.created_at, users.deactivated_at FROM users JOIN login_identities l ON l.user_id = users.id WHERE l.provider = $1 AND l.subject = $2
+SELECT users.id, users.handle, users.email, users.display_name, users.avatar_url, users.role, users.created_at, users.deactivated_at, users.version FROM users JOIN login_identities l ON l.user_id = users.id WHERE l.provider = $1 AND l.subject = $2
 `
 
 type UserByLoginParams struct {
@@ -1175,6 +1181,7 @@ func (q *Queries) UserByLogin(ctx context.Context, arg UserByLoginParams) (User,
 		&i.Role,
 		&i.CreatedAt,
 		&i.DeactivatedAt,
+		&i.Version,
 	)
 	return i, err
 }
