@@ -165,6 +165,7 @@ type Daemon struct {
 	slots    chan struct{} // one per turn that may run at once
 	subSlots chan struct{} // one per sub-agent that may run at once (#175)
 
+	cleanMu          sync.Mutex // serializes cleanWorktrees
 	mu               sync.Mutex
 	tracked          map[string]bool               // items taken and not yet settled: a redelivery of one starts nothing new
 	modes            map[string]client.WakeMode    // the mode each admitted item wakes the agent in

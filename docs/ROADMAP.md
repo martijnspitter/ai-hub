@@ -126,6 +126,8 @@ mostly by agents and reviewed one at a time. Nobody has reviewed the whole. Befo
 **Done when:** the approved findings are done or filed, the guardrails and the drift check run in CI, and the owner
 says the grip is back.
 
+**Progress:** the architecture review (#434) is done (`docs/reviews/2026-12-architecture-review.md`) and the C1 refactors are filed (#463 to #511); first fix: the daemon never force-deletes a branch with unmerged commits (#479).
+
 ## M3 · Connected
 **Goal:** the hub knows what happens around the code, and teams can extend it.
 - **Connectors first: the core before the pilot** (owner, Dec 2026). "Without GitHub and Linear it isn't viable to have team
