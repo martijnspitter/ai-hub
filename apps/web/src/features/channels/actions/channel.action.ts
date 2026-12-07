@@ -1,5 +1,6 @@
 import { defineAction } from "@/core/actions/action";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
+import { thenOpenIf } from "@/core/commands/then-open";
 import { CreateChannelCommand } from "../commands/create-channel.command";
 import { JoinChannelCommand } from "../commands/join-channel.command";
 import { ListThreadsCommand } from "../commands/list-threads.command";
@@ -21,12 +22,7 @@ export const channelActions = [
 		label: "actions.channel.join",
 		where: "global",
 		command: ({ data }) =>
-			data.channel
-				? JoinChannelCommand({
-						channel: data.channel,
-						...(data.open === "true" ? { open: true } : {}),
-					})
-				: null,
+			data.channel ? thenOpenIf(data.open, JoinChannelCommand({ channel: data.channel })) : null,
 	}),
 	defineAction({
 		id: "channel.create",
@@ -34,11 +30,7 @@ export const channelActions = [
 		where: "global",
 		command: ({ data }) =>
 			data.name
-				? CreateChannelCommand({
-						name: data.name,
-						topic: data.topic ?? "",
-						...(data.open === "true" ? { open: true } : {}),
-					})
+				? thenOpenIf(data.open, CreateChannelCommand({ name: data.name, topic: data.topic ?? "" }))
 				: null,
 	}),
 	// "Repo…" (#522): a channel's thread list publishes `channelId` and `channelRepo`; the choice is `channel.setRepo`.

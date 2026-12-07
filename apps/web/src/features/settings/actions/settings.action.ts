@@ -1,5 +1,6 @@
 import { defineAction } from "@/core/actions/action";
 import { NavigateCommand } from "@/core/commands/navigate.command";
+import { withThenOpen } from "@/core/commands/then-open";
 import { OpenSettingsCommand } from "../commands/open-settings.command";
 
 /**
@@ -12,7 +13,7 @@ export const settingsActions = [
 		label: "actions.settings.profile",
 		where: "global",
 		keybinding: "g s",
-		command: () => OpenSettingsCommand({ section: "profile" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "profile" })),
 	}),
 	// What the profile menu runs.
 	defineAction({
@@ -21,42 +22,42 @@ export const settingsActions = [
 		where: "global",
 		keybinding: "mod+,",
 		whileTyping: true,
-		command: () => OpenSettingsCommand({ section: "profile" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "profile" })),
 	}),
 	defineAction({
 		id: "settings.appearance",
 		label: "actions.settings.appearance",
 		where: "global",
 		keybinding: "g l",
-		command: () => OpenSettingsCommand({ section: "appearance" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "appearance" })),
 	}),
 	defineAction({
 		id: "settings.notifications",
 		label: "actions.settings.notifications",
 		where: "global",
 		keybinding: "g n",
-		command: () => OpenSettingsCommand({ section: "notifications" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "notifications" })),
 	}),
 	defineAction({
 		id: "settings.agent",
 		label: "actions.settings.agent",
 		where: "global",
 		keybinding: "g e",
-		command: () => OpenSettingsCommand({ section: "agent" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "agent" })),
 	}),
 	defineAction({
 		id: "settings.about",
 		label: "actions.settings.about",
 		where: "global",
 		keybinding: "g o",
-		command: () => OpenSettingsCommand({ section: "about" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "about" })),
 	}),
 	defineAction({
 		id: "settings.audit",
 		label: "actions.settings.audit",
 		where: "global",
 		keybinding: "g u",
-		command: () => OpenSettingsCommand({ section: "audit" }),
+		command: () => withThenOpen(OpenSettingsCommand({ section: "audit" })),
 	}),
 	// `returnTo` is published by the settings sidebar, so the key only exists while Settings is on screen.
 	defineAction({

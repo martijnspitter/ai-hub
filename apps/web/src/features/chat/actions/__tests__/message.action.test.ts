@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contextOf } from "@/core/actions/action";
+import { withThenOpen } from "@/core/commands/then-open";
+import { CreateDirectConversationCommand } from "../../commands/create-direct-conversation.command";
 import { PostDirectMessageCommand } from "../../commands/post-direct-message.command";
 import { PostMessageCommand } from "../../commands/post-message.command";
 import { ReplyToThreadCommand } from "../../commands/reply-to-thread.command";
@@ -134,7 +136,7 @@ describe("the other message actions", () => {
 	it("conversation.start opens the conversation when asked to", () => {
 		expect(
 			action("conversation.start").command(contextOf({ handles: "bob", open: "true" })),
-		).toMatchObject({ payload: { handles: ["bob"], open: true } });
+		).toEqual(withThenOpen(CreateDirectConversationCommand({ handles: ["bob"] })));
 	});
 
 	it("conversation.new opens the command centre in the direct view", () => {

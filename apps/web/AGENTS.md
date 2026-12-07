@@ -57,6 +57,13 @@ a failing test names the rule.
   - **Navigation is the bus too:** never render the router's `Link` or call `useNavigate`/`router.navigate` (forbidden outside
     `app/router.tsx`, `core/adapters/navigation.adapter.tsx`, the bootstrap). Use `CommandLink` (`shared/ui/command-link.tsx`, a real
     `<a href>` whose click runs `nav.open`) with hrefs from `shared/lib/paths.ts`; from a use case `actions.runById("nav.open", …)`.
+  - **Run, then open:** one mechanism (`core/commands/then-open.ts`). An action that must open what its command made returns
+    `withThenOpen(Command(…))` (or `thenOpenIf(data.open, …)`), a flag on the command's `meta`, never an `open` payload field.
+    The feature says where the result lives (`container.resolve(ThenOpenRegistryToken).register(Command, (payload, result) =>
+    path)`), and the then-open middleware executes a `NavigateCommand` through the bus after the command succeeded (a failure opens
+    nothing). It keeps the action one command and the handler one dispatch with no navigate function, so features never receive
+    the router; `router.navigate` exists once, in the bootstrap's `NavigateCommand` handler, and `architecture.test.ts` fails on a
+    `navigate` parameter or another `router.navigate`.
   - **Publishing what is on screen:** a use case calls `IActionService.publish(scope, contexts, data)` (by view scope).
     Keybindings are chords (`g i`, `mod+k`); nothing fires while typing in a field unless the action says `whileTyping`.
   - **Optimistic commands** whose handler used its one dispatch are settled by middleware (`createSettleMiddleware`).

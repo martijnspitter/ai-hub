@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { contextOf, emptyActionContext } from "@/core/actions/action";
 import { NavigateCommand } from "@/core/commands/navigate.command";
+import { withThenOpen } from "@/core/commands/then-open";
 import { OpenSettingsCommand } from "../../commands/open-settings.command";
 import { settingsActions } from "../settings.action";
 
@@ -10,7 +11,7 @@ describe("settings actions", () => {
 	it("opens Settings with ⌘, and g s", () => {
 		expect(byId("settings.open")?.keybinding).toBe("mod+,");
 		expect(byId("settings.open")?.command(emptyActionContext)).toEqual(
-			OpenSettingsCommand({ section: "profile" }),
+			withThenOpen(OpenSettingsCommand({ section: "profile" })),
 		);
 		expect(byId("settings.profile")?.keybinding).toBe("g s");
 	});
@@ -22,7 +23,9 @@ describe("settings actions", () => {
 			["settings.about", "about"],
 			["settings.audit", "audit"],
 		] as const) {
-			expect(byId(id)?.command(emptyActionContext)).toEqual(OpenSettingsCommand({ section }));
+			expect(byId(id)?.command(emptyActionContext)).toEqual(
+				withThenOpen(OpenSettingsCommand({ section })),
+			);
 			expect(byId(id)?.keybinding).toMatch(/^g [a-z]$/);
 		}
 	});

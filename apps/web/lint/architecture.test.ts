@@ -188,6 +188,8 @@ describe("web architecture", () => {
 				spec === "@/core/actions/action" ||
 				// The command definition module: `withIdempotencyKey` (a retry keeps its first key), no logic.
 				spec === "@/core/commands/command" ||
+				// `withThenOpen` / `thenOpenIf`: "run, then open the result", a flag on the command's meta.
+				spec === "@/core/commands/then-open" ||
 				/^@\/core\/commands\/[a-z0-9-]+\.command$/.test(spec) ||
 				/^\.\.\/commands\/[a-z0-9-]+\.command$/.test(spec);
 			const offenders = actionFiles.flatMap((file) =>
@@ -355,6 +357,24 @@ describe("web architecture", () => {
 						/\brouter\.navigate\(|\buseNavigate\(/.test(source)
 					);
 				});
+			expect(offenders).toEqual([]);
+		});
+
+		it("router.navigate is called only by the navigation handler's registration in the bootstrap", () => {
+			const offenders = all
+				.filter((file) => /\.tsx?$/.test(file) && !inTests(file) && !file.startsWith("shared/api/"))
+				.filter((file) => file !== "app/bootstrap.ts")
+				.filter((file) => /\brouter\.navigate\b/.test(read(file)));
+			expect(offenders).toEqual([]);
+			const bootstrap = read("app/bootstrap.ts");
+			expect(bootstrap.match(/\brouter\.navigate\b/g)).toHaveLength(1);
+			expect(bootstrap).toMatch(/createNavigateHandler\([\s\S]*?router\.navigate/);
+		});
+
+		it("no navigate closure: a feature registration takes no navigate function (use withThenOpen)", () => {
+			const offenders = all
+				.filter((file) => /\.tsx?$/.test(file) && !inTests(file) && file.startsWith("features/"))
+				.filter((file) => /\bnavigate\s*[?:]\s*\(\s*path\s*:\s*string/.test(read(file)));
 			expect(offenders).toEqual([]);
 		});
 

@@ -48,25 +48,4 @@ describe("CreateChannelCommand handler", () => {
 		expect(created).toEqual([["Release Notes", "What shipped", "k1"]]);
 		expect(dispatched).toHaveLength(0);
 	});
-
-	it("opens the channel under the name the hub gave it, when asked to", async () => {
-		const opened: string[] = [];
-		const adapter = { createChannel: async () => "release-notes" } as unknown as IChannelsAdapter;
-		const handler = createCreateChannelHandler(adapter, (path) => opened.push(path));
-		await handler(
-			withIdempotencyKey(CreateChannelCommand({ name: "Release Notes", topic: "" }), "k"),
-			{
-				dispatch: () => {},
-			},
-		);
-		expect(opened).toEqual([]);
-		await handler(
-			withIdempotencyKey(
-				CreateChannelCommand({ name: "Release Notes", topic: "", open: true }),
-				"k",
-			),
-			{ dispatch: () => {} },
-		);
-		expect(opened).toEqual(["/channels/release-notes"]);
-	});
 });

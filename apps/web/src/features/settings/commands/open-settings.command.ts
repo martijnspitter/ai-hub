@@ -14,16 +14,19 @@ export function isSettingsPath(path: string): boolean {
 	return path === "/settings" || path.startsWith("/settings/");
 }
 
-/** `navigate` and `currentPath` are the router's: the handler changes no state but the page to return to. */
+/** Where `withThenOpen` leads: the section's page. */
+export function settingsPathOf(section: string): string {
+	return `/settings/${encodeURIComponent(section || "profile")}`;
+}
+
+/** `currentPath` is the router's: the handler changes no state but the page to return to. Opening is `thenOpen`. */
 export function createOpenSettingsHandler(
-	navigate: (path: string) => void,
 	currentPath: () => string,
 ): CommandHandler<ReturnType<typeof OpenSettingsCommand>> {
-	return (command, { dispatch }) => {
+	return (_command, { dispatch }) => {
 		const from = currentPath();
 		if (!isSettingsPath(from)) {
 			dispatch(settingsEntered({ returnTo: from }));
 		}
-		navigate(`/settings/${encodeURIComponent(command.payload.section || "profile")}`);
 	};
 }

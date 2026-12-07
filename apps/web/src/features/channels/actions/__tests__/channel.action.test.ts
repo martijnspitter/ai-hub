@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contextOf, emptyActionContext } from "@/core/actions/action";
+import { withThenOpen } from "@/core/commands/then-open";
 import { CreateChannelCommand } from "../../commands/create-channel.command";
 import { JoinChannelCommand } from "../../commands/join-channel.command";
 import { SetChannelRepoCommand } from "../../commands/set-channel-repo.command";
@@ -25,10 +26,10 @@ describe("channel actions", () => {
 	});
 	it("channel.join and channel.create open the channel when the data says so", () => {
 		expect(byId("channel.join")?.command(contextOf({ channel: "dev", open: "true" }))).toEqual(
-			JoinChannelCommand({ channel: "dev", open: true }),
+			withThenOpen(JoinChannelCommand({ channel: "dev" })),
 		);
 		expect(byId("channel.create")?.command(contextOf({ name: "ops", open: "true" }))).toEqual(
-			CreateChannelCommand({ name: "ops", topic: "", open: true }),
+			withThenOpen(CreateChannelCommand({ name: "ops", topic: "" })),
 		);
 	});
 	it("channel.setRepo sets the channel's repo, and clears it with an empty one", () => {

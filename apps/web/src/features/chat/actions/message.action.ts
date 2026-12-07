@@ -1,6 +1,7 @@
 import { defineAction } from "@/core/actions/action";
 import { withIdempotencyKey } from "@/core/commands/command";
 import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
+import { thenOpenIf } from "@/core/commands/then-open";
 import { ChangeDraftCommand } from "../commands/change-draft.command";
 import { CreateDirectConversationCommand } from "../commands/create-direct-conversation.command";
 import { DiscardPendingMessageCommand } from "../commands/discard-pending-message.command";
@@ -80,10 +81,10 @@ export const messageActions = [
 		where: "global",
 		command: ({ data }) =>
 			data.handles
-				? CreateDirectConversationCommand({
-						handles: data.handles.split(","),
-						...(data.open === "true" ? { open: true } : {}),
-					})
+				? thenOpenIf(
+						data.open,
+						CreateDirectConversationCommand({ handles: data.handles.split(",") }),
+					)
 				: null,
 	}),
 	// `g d` and the root row: the command centre in the view of people and agents to talk to.

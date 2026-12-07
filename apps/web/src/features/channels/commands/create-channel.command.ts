@@ -1,5 +1,4 @@
 import { type CommandHandler, defineCommand, idempotencyKeyOf } from "@/core/commands/command";
-import { paths } from "@/shared/lib/paths";
 import type { IChannelsAdapter } from "../adapters/channels.adapter";
 
 /**
@@ -10,15 +9,12 @@ export const CreateChannelCommand = defineCommand<
 	{
 		readonly name: string;
 		readonly topic: string;
-		/** Open the channel once it is created (the command centre's channels view). */
-		readonly open?: boolean;
 	},
 	string
 >("create_channel", "remote");
 
 export function createCreateChannelHandler(
 	adapter: IChannelsAdapter,
-	navigate: (path: string) => void = () => undefined,
 ): CommandHandler<ReturnType<typeof CreateChannelCommand>> {
 	return async (command) => {
 		const name = await adapter.createChannel(
@@ -26,9 +22,6 @@ export function createCreateChannelHandler(
 			command.payload.topic,
 			idempotencyKeyOf(command),
 		);
-		if (command.payload.open) {
-			navigate(paths.channel(name));
-		}
 		return name;
 	};
 }

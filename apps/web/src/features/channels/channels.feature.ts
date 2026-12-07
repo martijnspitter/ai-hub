@@ -1,7 +1,9 @@
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
+import { ThenOpenRegistryToken } from "@/core/commands/then-open";
 import type { Container } from "@/core/di/container";
+import { paths } from "@/shared/lib/paths";
 import { ChannelsAdapterToken, createChannelsAdapter } from "./adapters/channels.adapter";
 import { AddReactionCommand, createAddReactionHandler } from "./commands/add-reaction.command";
 import { CloseThreadCommand, createCloseThreadHandler } from "./commands/close-thread.command";
@@ -33,21 +35,21 @@ import {
 import { ChannelsService, ChannelsServiceToken } from "./services/channels.service";
 
 /** Wires the feature's adapter, service and command handlers into the app container and bus. */
-export function registerChannelsFeature(
-	container: Container,
-	bus: CommandBus,
-	navigate: (path: string) => void,
-): void {
+export function registerChannelsFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ChannelsAdapterToken, (c) => createChannelsAdapter(c.resolve(HubApiClientToken)))
 		.register(ChannelsServiceToken, (c) => new ChannelsService(c.resolve(CommandBusToken)));
+	container
+		.resolve(ThenOpenRegistryToken)
+		.register(JoinChannelCommand, (_, name) => paths.channel(name))
+		.register(CreateChannelCommand, (_, name) => paths.channel(name));
 	const adapter = container.resolve(ChannelsAdapterToken);
 	bus
 		.register(ListChannelsCommand, createListChannelsHandler(adapter))
 		.register(ListThreadsCommand, createListThreadsHandler(adapter))
 		.register(GetThreadCommand, createGetThreadHandler(adapter))
-		.register(JoinChannelCommand, createJoinChannelHandler(adapter, navigate))
-		.register(CreateChannelCommand, createCreateChannelHandler(adapter, navigate))
+		.register(JoinChannelCommand, createJoinChannelHandler(adapter))
+		.register(CreateChannelCommand, createCreateChannelHandler(adapter))
 		.register(CloseThreadCommand, createCloseThreadHandler(adapter))
 		.register(ReopenThreadCommand, createReopenThreadHandler(adapter))
 		.register(AddReactionCommand, createAddReactionHandler(adapter))
