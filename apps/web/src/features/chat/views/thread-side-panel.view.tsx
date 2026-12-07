@@ -6,8 +6,8 @@ import { SidePanel } from "@/shared/ui/side-panel";
 
 /**
  * Quiet's details panel beside an open thread: where the thread stands (#390), the sections of
- * `features/thread-overview`: agents at work, what it waits on, pull requests and issues, participants and activity
- * (Summary, #302, and Progress, #278, come first once they exist). Everything it shows is reachable from the thread
+ * `features/thread-overview`: the Summary (the newest status card, #302), agents at work, what it waits on, pull requests
+ * and issues, participants and activity. Everything it shows is reachable from the thread
  * too. Shown from `xl` up; below that `?panel=thread` (`]`, the Details link) shows it as a sheet, and on a phone as a
  * bottom sheet whose sections are segments.
  */

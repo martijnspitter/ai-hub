@@ -130,6 +130,15 @@ export function useWorkshop() {
 				},
 			],
 			participants: [anna, agent],
+			status: {
+				messageId: "msg_status",
+				title: "Thread panel",
+				state: "working",
+				goal: "Show where the thread stands",
+				decisions: [{ text: "No editor in the panel", messageId: null }],
+				openPoints: [{ text: "Wording", state: "in_progress", owner: "Anna" }],
+				updatedAt: "2026-12-01T10:36:00Z",
+			},
 			activity: {
 				items: [
 					{
@@ -158,6 +167,7 @@ export function useWorkshop() {
 			waitingOn: [],
 			references: [],
 			participants: [],
+			status: null,
 			activity: { items: [], more: false },
 		};
 		const context = {
