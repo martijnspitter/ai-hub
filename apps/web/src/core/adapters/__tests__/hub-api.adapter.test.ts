@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiVersion } from "@/shared/api/api-version";
+import { apiVersion } from "@/shared/api/api-version.gen";
 import {
 	createHubApiClient,
 	HubApiProblem,

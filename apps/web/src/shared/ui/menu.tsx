@@ -4,7 +4,7 @@ import { cx } from "../lib/cx";
 import { popupClass, popupItemClass } from "./field-styles";
 import { KeyCaps } from "./key-caps";
 
-export interface MenuItem {
+interface MenuItem {
 	readonly id: string;
 	readonly label: string;
 	/** The action's keys as key caps, when it has some. */

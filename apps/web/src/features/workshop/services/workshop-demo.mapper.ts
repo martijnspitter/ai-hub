@@ -29,7 +29,7 @@ function sampleItem(key: (typeof sampleKeys)[number]): CommandViewItem {
 	};
 }
 
-export const sampleItems = (): CommandViewItem[] => sampleKeys.map(sampleItem);
+const sampleItems = (): CommandViewItem[] => sampleKeys.map(sampleItem);
 
 /** The local view: every sample item (the command centre filters them as the person types). */
 export function toLocalDemoData(): CommandViewData {
@@ -37,7 +37,7 @@ export function toLocalDemoData(): CommandViewData {
 }
 
 /** What the demo's "server" has for the typed text. */
-export function serverMatches(query: string): CommandViewItem[] {
+function serverMatches(query: string): CommandViewItem[] {
 	return sampleItems().filter((item) => fuzzyScore(query, item.label) !== null);
 }
 

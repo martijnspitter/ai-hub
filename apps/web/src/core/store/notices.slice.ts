@@ -9,12 +9,12 @@ export interface Notice {
 	readonly tone: "danger" | "success";
 }
 
-export interface NoticesState {
+interface NoticesState {
 	readonly items: readonly Notice[];
 }
 
 /** The most toasts on screen at once: the oldest give way, so a burst of failures never fills the page. */
-export const maxNotices = 3;
+const maxNotices = 3;
 
 const initialState: NoticesState = { items: [] };
 

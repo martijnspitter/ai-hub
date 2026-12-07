@@ -84,5 +84,3 @@ export interface PendingMessagesRootState {
 const selectors = pending.getSelectors((state: PendingMessagesRootState) => state.pendingMessages);
 
 export const selectPendingMessages = selectors.selectAll;
-export const selectPendingMessage = (state: PendingMessagesRootState, clientId: string) =>
-	selectors.selectById(state, clientId) ?? null;

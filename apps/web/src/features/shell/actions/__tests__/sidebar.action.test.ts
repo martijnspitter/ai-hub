@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { contextOf, emptyActionContext } from "@/core/actions/action";
-import { ToggleSectionCommand, ToggleStarCommand } from "@/core/commands/sidebar.command";
+import { ToggleSectionCommand, ToggleStarCommand } from "@/core/commands/ui-prefs.command";
 import { sidebarActions } from "../sidebar.action";
 
 const byId = (id: string) => sidebarActions.find((action) => action.id === id);

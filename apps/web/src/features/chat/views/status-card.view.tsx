@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import { cx } from "@/shared/lib/cx";
 import { Badge, type BadgeTone } from "@/shared/ui/badge";
 
-export interface StatusCardStep {
+interface StatusCardStep {
 	readonly key: string;
 	readonly title: string;
 	/** The step's state in words, e.g. "Done". */

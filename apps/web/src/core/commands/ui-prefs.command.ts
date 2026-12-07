@@ -1,9 +1,9 @@
-import type { ISidebarPrefsAdapter } from "../adapters/sidebar-prefs.adapter";
-import { sidebarPrefsChanged } from "../store/sidebar.slice";
+import type { IUiPrefsAdapter } from "../adapters/ui-prefs.adapter";
+import { uiPrefsChanged } from "../store/ui-prefs.slice";
 import { type CommandHandler, defineCommand } from "./command";
 
 /** Local command: reads the sidebar's preferences of this browser into the store. */
-export const LoadSidebarPrefsCommand = defineCommand<void, void>("load_sidebar_prefs", "local");
+export const LoadUiPrefsCommand = defineCommand<void, void>("load_ui_prefs", "local");
 
 /** Local command: stars a space or takes its star off (docs/design/05, C's rule). */
 export const ToggleStarCommand = defineCommand<{ readonly spaceId: string }, void>(
@@ -17,26 +17,26 @@ export const ToggleSectionCommand = defineCommand<{ readonly section: string }, 
 	"local",
 );
 
-export function createLoadSidebarPrefsHandler(
-	prefs: ISidebarPrefsAdapter,
-): CommandHandler<ReturnType<typeof LoadSidebarPrefsCommand>> {
+export function createLoadUiPrefsHandler(
+	prefs: IUiPrefsAdapter,
+): CommandHandler<ReturnType<typeof LoadUiPrefsCommand>> {
 	return (_command, { dispatch }) => {
-		dispatch(sidebarPrefsChanged(prefs.read()));
+		dispatch(uiPrefsChanged(prefs.read()));
 	};
 }
 
 export function createToggleStarHandler(
-	prefs: ISidebarPrefsAdapter,
+	prefs: IUiPrefsAdapter,
 ): CommandHandler<ReturnType<typeof ToggleStarCommand>> {
 	return (command, { dispatch }) => {
-		dispatch(sidebarPrefsChanged(prefs.toggleStar(command.payload.spaceId)));
+		dispatch(uiPrefsChanged(prefs.toggleStar(command.payload.spaceId)));
 	};
 }
 
 export function createToggleSectionHandler(
-	prefs: ISidebarPrefsAdapter,
+	prefs: IUiPrefsAdapter,
 ): CommandHandler<ReturnType<typeof ToggleSectionCommand>> {
 	return (command, { dispatch }) => {
-		dispatch(sidebarPrefsChanged(prefs.toggleSection(command.payload.section)));
+		dispatch(uiPrefsChanged(prefs.toggleSection(command.payload.section)));
 	};
 }

@@ -1,7 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { ServerInfo } from "../types/server-info.types";
 
-export interface ServerInfoState {
+interface ServerInfoState {
 	/** What the hub said last. */
 	readonly info: ServerInfo | null;
 	/** What the hub said when this page loaded: the build the page runs. Never replaced by a later read. */

@@ -6,7 +6,7 @@ import type { UnknownAction } from "@reduxjs/toolkit";
  */
 export type CommandKind = "local" | "remote";
 
-export interface CommandMeta {
+interface CommandMeta {
 	/** Stamped on remote commands by the idempotency middleware; sent as `Idempotency-Key` on POSTs. */
 	readonly idempotencyKey?: string;
 	/** A background read: when it fails, the problem middleware raises no notice (the caller shows its own state). */

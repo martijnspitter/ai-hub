@@ -6,7 +6,7 @@ import type { AnyCommand } from "../commands/command";
 import type { TranslationKey } from "../i18n/translate";
 
 /** Where an action applies: everywhere, or while a view that publishes this context is on screen. */
-export type ActionWhere = "global" | (string & {});
+type ActionWhere = "global" | (string & {});
 
 /**
  * What is going on right now: the contexts of the views on screen (`"thread"`, `"ask"`) and the values they publish

@@ -1,7 +1,7 @@
 import type { Message } from "@/features/channels";
 
 export type InboxItemKind = "mention" | "dm" | "reply" | "ask" | "follow" | "confused";
-export type AskKind = "text" | "choice" | "approve" | "wake";
+type AskKind = "text" | "choice" | "approve" | "wake";
 export type AskState = "open" | "answered" | "expired" | "cancelled";
 
 /** An ask (a question that waits for your answer, #12), as the inbox shows it on its item. */
@@ -22,7 +22,7 @@ export interface ThreadTextAsk {
 	/** The question, posted as this message. */
 	readonly messageId: string;
 }
-export type InboxItemState = "pending" | "delivered" | "acked" | "done" | "dismissed";
+type InboxItemState = "pending" | "delivered" | "acked" | "done" | "dismissed";
 
 /** Something that needs your attention: an ask, a message that mentions you, a direct message, or a reply. */
 export interface InboxItem {

@@ -1,5 +1,5 @@
 // What a person picks: a theme, or `system` (follow the operating system between light and dark).
-import { type ThemeId, themeIds } from "./tokens";
+import { themeIds } from "./tokens";
 
 export const themePreferences = ["system", ...themeIds] as const;
 export type ThemePreference = (typeof themePreferences)[number];
@@ -18,5 +18,3 @@ export function nextThemePreference(current: ThemePreference): ThemePreference {
 	const index = themePreferences.indexOf(current);
 	return themePreferences[(index + 1) % themePreferences.length] ?? "system";
 }
-
-export type { ThemeId };

@@ -4,7 +4,7 @@ import { signedOut } from "@/core/store/session";
 import type { StopConfirmation, WorkStatus } from "../types/work.types";
 import { workEventTypes } from "./work-events";
 
-export interface WorkState {
+interface WorkState {
 	/** The work in progress as last read; null before the first read. */
 	readonly status: WorkStatus | null;
 	/** Counts the events that change it: the hub derives the overview, so views read it again. */

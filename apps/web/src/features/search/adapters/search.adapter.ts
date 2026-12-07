@@ -22,7 +22,7 @@ export interface ISearchAdapter {
 }
 
 /** How many messages before and after a hit the detail pane shows. */
-export const contextAround = 1;
+const contextAround = 1;
 
 export const SearchAdapterToken = createToken<ISearchAdapter>("SearchAdapter");
 

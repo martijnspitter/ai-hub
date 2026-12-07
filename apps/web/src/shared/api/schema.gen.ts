@@ -1725,8 +1725,8 @@ export interface paths {
         /**
          * Get my "Get started" checklist
          * @description The person's onboarding checklist (#260, docs/design/onboarding.md §3.3). Its items tick themselves from what
-         *     already happened on the hub (events), never from a click, so they are true whether the person used the web, the
-         *     TUI or the CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
+         *     already happened on the hub (events), never from a click, so they are true whether the person used the web or the
+         *     CLI. Only the person's own checklist exists: there is no way to name another person's, and agents
          *     have none (an agent token gets 403 `person_only`, ADR-0027). `items` holds the items the person sees (admin
          *     items only for admins); `required` items make the checklist `done`. `visible` says whether to show it in the
          *     sidebar or on the home screen: it is false once the person dismissed it or every required item is done.
@@ -2899,7 +2899,7 @@ export interface components {
             /** @description The card's content, matching the catalog schema of `type@version`. */
             data: components["schemas"]["FactsCardV1"] | components["schemas"]["StatusCardV1"] | components["schemas"]["LinkCardV1"] | components["schemas"]["TableCardV1"] | components["schemas"]["ChartCardV1"] | components["schemas"]["ApprovalCardV1"] | components["schemas"]["HandoffCardV1"];
             /**
-             * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, the TUI, agent
+             * @description The card as plain text, rendered by the hub, for terminals and agents (the CLI, agent
              *     framing). Several lines, no trailing newline.
              */
             text: string;
@@ -3070,7 +3070,7 @@ export interface components {
         };
         /**
          * @description The `table@1` card: columns and rows of short text, such as test timings. Every row has one cell per column.
-         *     Terminals print it as an aligned table; the TUI cuts columns that don't fit.
+         *     Terminals print it as an aligned table; the web scrolls wide tables sideways.
          * @example {
          *       "caption": "Slowest tests",
          *       "columns": [

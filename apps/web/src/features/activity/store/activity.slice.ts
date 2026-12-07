@@ -7,7 +7,7 @@ import {
 	type ThreadAgentActivityChangedPayload,
 } from "./activity-events";
 
-export interface ActivityStateSlice {
+interface ActivityStateSlice {
 	/** What agents are doing in a thread, by thread id; oldest first. Only threads someone looked at or heard of. */
 	readonly byThread: Record<string, readonly AgentActivity[]>;
 }

@@ -8,7 +8,6 @@ import { WorkshopDemoDetailView } from "./views/workshop-demo-detail.view";
 
 // The workshop is a page: the router mounts it only in the dev server and in the e2e build (VITE_WORKSHOP=1), see
 // `app/router.tsx`. Its command-view demos are registered the same way (`app/bootstrap.ts`).
-export const workshopPath = "/workshop";
 
 /** The drill-down demos (#403): a view with local items and a detail pane, and one with delayed server items. */
 export const workshopCommandViews = [

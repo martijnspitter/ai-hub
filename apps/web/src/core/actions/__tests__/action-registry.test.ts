@@ -29,8 +29,17 @@ describe("ActionRegistry registration", () => {
 		);
 	});
 
-	it("allows the same keys in contexts that never share the screen", () => {
+	it("throws when the same keys are in two contexts nobody declared exclusive", () => {
 		const registry = new ActionRegistry().register(action("a", { where: "ask", keybinding: "x" }));
+		expect(() => registry.register(action("b", { where: "sub-agent", keybinding: "x" }))).toThrow(
+			/conflicts/,
+		);
+	});
+
+	it("allows the same keys in contexts declared to exclude each other (action-contexts.ts)", () => {
+		const registry = new ActionRegistry().register(
+			action("a", { where: "grant", keybinding: "x" }),
+		);
 		expect(() =>
 			registry.register(action("b", { where: "sub-agent", keybinding: "x" })),
 		).not.toThrow();

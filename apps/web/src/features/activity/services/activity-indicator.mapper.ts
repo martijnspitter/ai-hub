@@ -78,12 +78,12 @@ export function formatElapsed(seconds: number): string {
 }
 
 /** "5 min": whole minutes, the unit this line moves in. */
-export function formatMinutes(ms: number): string {
+function formatMinutes(ms: number): string {
 	return translate("activity.unclaimed.elapsed", { minutes: Math.max(0, Math.floor(ms / 60_000)) });
 }
 
 /** The queue behind a working turn (#384): "your message is next" when the one waiting is mine, else a count. */
-export function queuedSegment(a: AgentActivity, mine: ReadonlySet<string>): string | null {
+function queuedSegment(a: AgentActivity, mine: ReadonlySet<string>): string | null {
 	if (a.queuedCount <= 0) {
 		return null;
 	}

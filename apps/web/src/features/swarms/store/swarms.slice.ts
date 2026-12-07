@@ -19,7 +19,7 @@ export interface SwarmSettingsDraftChange {
 	readonly change: SwarmSettingsDraft;
 }
 
-export interface SwarmsState {
+interface SwarmsState {
 	/** Swarm channels read so far, by swarm id. */
 	readonly channels: Record<string, SwarmChannel>;
 	/** Counts the events that change a swarm channel: views read the channel again. */

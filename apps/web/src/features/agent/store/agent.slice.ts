@@ -37,7 +37,7 @@ export interface PresenceEntry {
 	readonly stale: boolean;
 }
 
-export interface AgentState {
+interface AgentState {
 	readonly myAgentId: string | null;
 	/** By agent id. An agent's presence is the best of its runners', which only the hub knows for others' agents. */
 	readonly presence: Record<string, PresenceEntry>;

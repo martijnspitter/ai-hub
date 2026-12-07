@@ -25,7 +25,7 @@ import type {
 export const cleanQuery = (query: string) => query.trim();
 
 /** The thread a hit is in, with no message to scroll to. A swarm channel is read-only: its page. */
-export function hitThreadPath(hit: SearchHit, selfId: string | null): string {
+function hitThreadPath(hit: SearchHit, selfId: string | null): string {
 	const { space, threadId } = hit;
 	switch (space.kind) {
 		case "channel":
@@ -63,7 +63,7 @@ function whereLabel(hit: SearchHit): string {
 }
 
 /** The same hit as one line of plain text, for the command centre. */
-export function hitHint(hit: SearchHit): string {
+function hitHint(hit: SearchHit): string {
 	return `${whereLabel(hit)} · ${snippetText(hit.snippet)}`;
 }
 
@@ -252,11 +252,7 @@ export function toRecentThreadItems(input: RecentThreadsInput): CommandViewItem[
 }
 
 /** A hit as a row of the command centre's search view, with the actions `↵`, `⌘↵` and `⌘K` run on it. */
-export function toSearchViewItem(
-	hit: SearchHit,
-	selfId: string | null,
-	origin: string,
-): CommandViewItem {
+function toSearchViewItem(hit: SearchHit, selfId: string | null, origin: string): CommandViewItem {
 	const path = hitPath(hit, selfId);
 	return {
 		id: hit.threadId,

@@ -108,7 +108,7 @@ const channelsSlice = createSlice({
 });
 
 export const channelsReducer = channelsSlice.reducer;
-export type ChannelsState = ReturnType<typeof channelsReducer>;
+type ChannelsState = ReturnType<typeof channelsReducer>;
 
 export interface ChannelsRootState {
 	readonly channels: ChannelsState;

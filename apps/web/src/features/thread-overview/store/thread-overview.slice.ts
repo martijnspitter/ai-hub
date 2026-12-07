@@ -4,7 +4,7 @@ import { signedOut } from "@/core/store/session";
 import { ACTIVITY_PAGE, type ThreadOverview } from "../types/overview.types";
 import { overviewRelevantTypes } from "./thread-overview-events";
 
-export interface ThreadOverviewState {
+interface ThreadOverviewState {
 	/** What the hub last said about a thread; only threads someone opened the panel of. */
 	readonly byThread: Record<string, ThreadOverview>;
 	/** How many activity entries each thread's panel asks for ("Show more" raises it). */

@@ -1,12 +1,16 @@
 import { parseBinding } from "@/shared/lib/chord";
 import { createToken } from "../di/container";
 import { type ActionContext, type ActionDefinition, isAvailable } from "./action";
+import { excludes } from "./action-contexts";
 
 export const ActionRegistryToken = createToken<ActionRegistry>("ActionRegistry");
 
-/** Two actions can fire on the same key press only when their contexts can be on screen together. */
+/**
+ * Two actions can fire on the same key press unless their contexts exclude each other (`action-contexts.ts`): contexts
+ * are assumed to overlap until declared otherwise, so a new context can't silently share keys.
+ */
 function overlap(a: ActionDefinition, b: ActionDefinition): boolean {
-	return a.where === "global" || b.where === "global" || a.where === b.where;
+	return a.where === "global" || b.where === "global" || !excludes(a.where, b.where);
 }
 
 function isPrefix(shorter: readonly string[], longer: readonly string[]): boolean {

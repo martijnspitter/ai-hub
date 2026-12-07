@@ -23,7 +23,7 @@ const states = {
  * "Repo…" of a channel as a view of the command centre (#522): the repos the hub knows with the channel's marked, and
  * "No repo". `↵` runs `channel.setRepo`. Opened by `channel.chooseRepo` (the channel header's menu, `⌘K`).
  */
-export const channelRepoCommandView = defineCommandView({
+const channelRepoCommandView = defineCommandView({
 	id: "repos.channel",
 	title: "commandCentre.view.channelRepo",
 	placeholder: "repos.view.placeholder",
@@ -36,7 +36,7 @@ export const channelRepoCommandView = defineCommandView({
  * The repo of the thread the composer starts (#522): the same repos; `↵` runs `composer.setRepo`, which puts the choice
  * in the composer's draft. Opened by `composer.chooseRepo` (the composer's repo chip).
  */
-export const composerRepoCommandView = defineCommandView({
+const composerRepoCommandView = defineCommandView({
 	id: "repos.composer",
 	title: "commandCentre.view.composerRepo",
 	placeholder: "repos.view.placeholder",

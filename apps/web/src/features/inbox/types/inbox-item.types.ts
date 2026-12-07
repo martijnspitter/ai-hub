@@ -1,5 +1,5 @@
 /** Where an item's thread opens: in its channel, or in its direct conversation. */
-export type InboxItemTarget =
+type InboxItemTarget =
 	| { readonly kind: "channel"; readonly channel: string; readonly threadId: string }
 	| { readonly kind: "direct"; readonly conversationId: string; readonly threadId: string };
 

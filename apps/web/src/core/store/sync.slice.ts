@@ -5,7 +5,7 @@ import { bootstrapReceived, signedOut } from "./session";
 /** The state of the live event stream connection. */
 export type ConnectionStatus = "idle" | "connecting" | "open" | "reconnecting" | "closed";
 
-export interface SyncState {
+interface SyncState {
 	/** The highest event seq applied to the store; the stream resumes after it. */
 	readonly cursor: number | null;
 	readonly connection: ConnectionStatus;

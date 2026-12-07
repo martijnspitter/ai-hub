@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { cx } from "../lib/cx";
 
 /** The verb changes this often, with the design language's base duration (160 ms) as its fade. */
-export const VERB_INTERVAL_MS = 3000;
+const VERB_INTERVAL_MS = 3000;
 const FADE_MS = 160;
 
 /** Whether the person asked for less motion; follows the setting while the page is open. */

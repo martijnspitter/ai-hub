@@ -11,12 +11,9 @@ import {
 } from "@/core/adapters/event-stream.adapter";
 import { createHubApiClient, HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import { createReloadAdapter } from "@/core/adapters/reload.adapter";
-import {
-	createSidebarPrefsAdapter,
-	SidebarPrefsAdapterToken,
-} from "@/core/adapters/sidebar-prefs.adapter";
 import { createSignOutHooks, SignOutHooksToken } from "@/core/adapters/sign-out-hooks.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
+import { createUiPrefsAdapter, UiPrefsAdapterToken } from "@/core/adapters/ui-prefs.adapter";
 import { startViewportAdapter, startVisibleHeightAdapter } from "@/core/adapters/viewport.adapter";
 import { createWindowAdapter } from "@/core/adapters/window.adapter";
 import { ChangeDrawerCommand, changeDrawerHandler } from "@/core/commands/change-drawer.command";
@@ -35,20 +32,20 @@ import {
 } from "@/core/commands/publish-action-context.command";
 import { createReloadAppHandler, ReloadAppCommand } from "@/core/commands/reload-app.command";
 import { SettleRequestCommand, settleRequestHandler } from "@/core/commands/settle-request.command";
-import {
-	createLoadSidebarPrefsHandler,
-	createToggleSectionHandler,
-	createToggleStarHandler,
-	LoadSidebarPrefsCommand,
-	ToggleSectionCommand,
-	ToggleStarCommand,
-} from "@/core/commands/sidebar.command";
 import { StartRequestCommand, startRequestHandler } from "@/core/commands/start-request.command";
 import {
 	createThenOpenMiddleware,
 	ThenOpenRegistry,
 	ThenOpenRegistryToken,
 } from "@/core/commands/then-open";
+import {
+	createLoadUiPrefsHandler,
+	createToggleSectionHandler,
+	createToggleStarHandler,
+	LoadUiPrefsCommand,
+	ToggleSectionCommand,
+	ToggleStarCommand,
+} from "@/core/commands/ui-prefs.command";
 import { Container } from "@/core/di/container";
 import type { FeatureContext } from "@/core/di/feature";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
@@ -57,7 +54,7 @@ import { createProblemMiddleware } from "@/core/middleware/problem.middleware";
 import { createSettleMiddleware } from "@/core/middleware/settle.middleware";
 import { ActionService, ActionServiceToken } from "@/core/services/action.service";
 import { SelectionService, SelectionServiceToken } from "@/core/services/selection.service";
-import { SidebarService, SidebarServiceToken } from "@/core/services/sidebar.service";
+import { UiPrefsService, UiPrefsServiceToken } from "@/core/services/ui-prefs.service";
 import { ViewScopeService, ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { features } from "./features";
 import { createAppRouter } from "./router";
@@ -118,10 +115,8 @@ export function bootstrapApp() {
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter())
 		.register(SignOutHooksToken, () => createSignOutHooks())
-		.register(SidebarPrefsAdapterToken, (c) =>
-			createSidebarPrefsAdapter(c.resolve(StorageAdapterToken)),
-		)
-		.register(SidebarServiceToken, (c) => new SidebarService(c.resolve(CommandBusToken)))
+		.register(UiPrefsAdapterToken, (c) => createUiPrefsAdapter(c.resolve(StorageAdapterToken)))
+		.register(UiPrefsServiceToken, (c) => new UiPrefsService(c.resolve(CommandBusToken)))
 		.register(SelectionServiceToken, (c) => new SelectionService(c.resolve(CommandBusToken)))
 		.register(ViewScopeServiceToken, (c) => new ViewScopeService(c.resolve(CommandBusToken)));
 	bus
@@ -131,17 +126,11 @@ export function bootstrapApp() {
 		.register(PublishActionContextCommand, publishActionContextHandler)
 		.register(ChangeSelectionCommand, changeSelectionHandler)
 		.register(ChangeDrawerCommand, changeDrawerHandler)
-		.register(
-			LoadSidebarPrefsCommand,
-			createLoadSidebarPrefsHandler(container.resolve(SidebarPrefsAdapterToken)),
-		)
-		.register(
-			ToggleStarCommand,
-			createToggleStarHandler(container.resolve(SidebarPrefsAdapterToken)),
-		)
+		.register(LoadUiPrefsCommand, createLoadUiPrefsHandler(container.resolve(UiPrefsAdapterToken)))
+		.register(ToggleStarCommand, createToggleStarHandler(container.resolve(UiPrefsAdapterToken)))
 		.register(
 			ToggleSectionCommand,
-			createToggleSectionHandler(container.resolve(SidebarPrefsAdapterToken)),
+			createToggleSectionHandler(container.resolve(UiPrefsAdapterToken)),
 		)
 		.register(CopyTextCommand, createCopyTextHandler(createClipboardAdapter()))
 		.register(OpenLinkCommand, createOpenLinkHandler(createWindowAdapter()))

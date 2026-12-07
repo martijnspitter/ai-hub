@@ -5,7 +5,7 @@ import { ViewScopeServiceToken } from "@/core/services/view-scope.service";
 import { useSessionRepository } from "../repositories/use-session.repository";
 import { SessionServiceToken } from "../services/session.service";
 
-export type SessionGateStatus = "loading" | "failed" | "signedOut" | "signedIn";
+type SessionGateStatus = "loading" | "failed" | "signedOut" | "signedIn";
 
 /** Picks up the browser's session on start: the app when signed in, the login screen when not. */
 export function useSessionGate() {

@@ -3,7 +3,7 @@
 // allow-listed host, never from the raw text.
 
 /** What a reference points at. A short `acme/web-app#12` is "either": a pull request or an issue, GitHub redirects. */
-export type ReferenceKind = "pull" | "issue" | "either" | "commit";
+type ReferenceKind = "pull" | "issue" | "either" | "commit";
 
 export interface Reference {
 	readonly kind: ReferenceKind;

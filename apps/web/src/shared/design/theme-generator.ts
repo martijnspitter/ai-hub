@@ -6,7 +6,7 @@
 // is solved against the surfaces it can sit on, so WCAG AA holds by construction for every input, not by luck.
 import { color, minContrast, type Oklch } from "./oklch";
 
-export type ThemeMode = "light" | "dark";
+type ThemeMode = "light" | "dark";
 
 export interface ThemeInputs {
 	readonly mode: ThemeMode;
@@ -91,7 +91,7 @@ const codeHues = {
 } as const;
 
 /** AA for text is 4.5; the generator aims a little higher so rounding to 8-bit sRGB can never dip below it. */
-export const aaText = 4.5;
+const aaText = 4.5;
 const margin = 0.1;
 
 /**
