@@ -37,3 +37,17 @@ func TestScrubDropsTheEndpoint(t *testing.T) {
 		t.Fatalf("scrub: %q", got)
 	}
 }
+
+func TestRefuseNonPublicAddresses(t *testing.T) {
+	for _, addr := range []string{"127.0.0.1:443", "10.0.0.5:443", "172.16.0.1:443", "192.168.1.1:443", "169.254.169.254:80",
+		"100.64.0.1:443", "100.127.255.254:443", "[::1]:443", "[fd00::1]:443", "[fe80::1]:443", "[::ffff:10.0.0.1]:443", "0.0.0.0:443"} {
+		if err := refuseNonPublic("tcp", addr, nil); err == nil {
+			t.Errorf("%s must be refused", addr)
+		}
+	}
+	for _, addr := range []string{"142.250.74.106:443", "100.128.0.1:443", "[2a00:1450:4001:82a::200a]:443"} {
+		if err := refuseNonPublic("tcp", addr, nil); err != nil {
+			t.Errorf("%s must be allowed: %v", addr, err)
+		}
+	}
+}

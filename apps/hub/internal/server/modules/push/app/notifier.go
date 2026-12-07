@@ -225,6 +225,10 @@ func GuardedClient() *http.Client {
 	}
 }
 
+// sharedAddressSpace is 100.64.0.0/10 (RFC 6598, carrier-grade NAT): not "private" to netip, but internal on many
+// clusters and VPNs, so it is refused too.
+var sharedAddressSpace = netip.MustParsePrefix("100.64.0.0/10")
+
 // refuseNonPublic runs after DNS resolution, on the address about to be dialled.
 func refuseNonPublic(_, address string, _ syscall.RawConn) error {
 	host, _, err := net.SplitHostPort(address)
@@ -236,7 +240,8 @@ func refuseNonPublic(_, address string, _ syscall.RawConn) error {
 		return err
 	}
 	ip = ip.Unmap()
-	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() {
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() || ip.IsUnspecified() ||
+		sharedAddressSpace.Contains(ip) {
 		return fmt.Errorf("refusing to push to a non-public address")
 	}
 	return nil
