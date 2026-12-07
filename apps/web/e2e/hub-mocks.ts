@@ -177,6 +177,19 @@ export async function mockSession(page: Page, ...responses: BootstrapResponse[])
 	await mockAgentPresence(page, () => "offline");
 	await mockWorkStatus(page, () => []);
 	await mockOnboarding(page, () => finishedOnboarding);
+	// Settings → My agent reads your agent's profile; a test that cares mocks its own after this.
+	await mockAgentProfiles(page, (id) =>
+		id === bootstrapExample.me.agent.id
+			? {
+					agent: bootstrapExample.me.agent,
+					on_behalf_of: bootstrapExample.me.acting_as,
+					description: "",
+					expertise: "",
+					tags: [],
+					repos: [],
+				}
+			: undefined,
+	);
 }
 
 type WorkItem = components["schemas"]["WorkItem"];
@@ -1174,4 +1187,46 @@ export async function mockAuditLog(
 		},
 	);
 	return requests;
+}
+
+/**
+ * Answers `POST /v1/me/profile` (set_me) with what `respond` says for the body and the `If-Match` it came with (a
+ * problem to refuse it), and records both.
+ */
+export async function mockSetMe(
+	page: Page,
+	respond: (body: { display_name: string }, ifMatch: string) => { problem: Problem } | "ok" = () =>
+		"ok",
+) {
+	const sent: { display_name: string; ifMatch: string }[] = [];
+	await page.route("**/v1/me/profile", (route) => {
+		const body = route.request().postDataJSON() as { display_name: string };
+		const ifMatch = route.request().headers()["if-match"] ?? "";
+		sent.push({ display_name: body.display_name, ifMatch });
+		const result = respond(body, ifMatch);
+		if (result !== "ok") {
+			return route.fulfill({
+				status: result.problem.status,
+				contentType: "application/problem+json",
+				body: JSON.stringify(result.problem),
+			});
+		}
+		return route.fulfill({
+			json: { user: bootstrapExample.me.user, agent: bootstrapExample.me.agent, seq: 1 },
+		});
+	});
+	return sent;
+}
+
+/** Answers `GET /v1/me` (get_me) with what `me` says now, and counts the reads. */
+export async function mockGetMe(page: Page, me: () => HubBootstrap["me"]) {
+	const reads = { count: 0 };
+	await page.route(
+		(url) => url.pathname === "/v1/me",
+		(route) => {
+			reads.count++;
+			return route.fulfill({ json: me() });
+		},
+	);
+	return reads;
 }

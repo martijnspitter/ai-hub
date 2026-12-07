@@ -15,8 +15,9 @@ const bob = { type: "user", id: "usr_bob", handle: "bob", display_name: "Bob" } 
 const profile: AgentProfile = {
 	agentId: "agt_bob",
 	name: "Bob's agent",
+	customName: "",
 	handle: "bob/agent",
-	onBehalfOf: { name: "Bob", handle: "bob" },
+	onBehalfOf: { id: "usr_bob", name: "Bob", handle: "bob" },
 	description: "",
 	expertise: "",
 	tags: [],
@@ -91,5 +92,83 @@ describe("profiles slice", () => {
 	it("forgets everything when signed out", () => {
 		const s = profilesReducer(state(agentProfileLoaded(profile)), signedOut());
 		expect(selectAgentProfile(root(s), "agt_bob")).toBeNull();
+	});
+});
+
+describe("names (#402)", () => {
+	const event = (type: string, payload: Record<string, unknown>): HubEvent => ({
+		seq: 2,
+		id: "evt_2",
+		type,
+		occurred_at: "2026-12-01T10:06:00Z",
+		actor: bob,
+		subject: "x",
+		payload,
+	});
+
+	it("names the agent from agent.profile_updated, and returns to the derived name", () => {
+		const named = state(
+			agentProfileLoaded(profile),
+			eventsReceived([
+				event("agent.profile_updated", {
+					agent_id: "agt_bob",
+					description: "",
+					expertise: "",
+					tags: [],
+					display_name: "Ziggy",
+					name: "Ziggy",
+				}),
+			]),
+		);
+		expect(selectAgentProfile(root(named), "agt_bob")).toMatchObject({
+			name: "Ziggy",
+			customName: "Ziggy",
+		});
+		const derived = state(
+			agentProfileLoaded({ ...profile, name: "Ziggy", customName: "Ziggy" }),
+			eventsReceived([
+				event("agent.profile_updated", {
+					agent_id: "agt_bob",
+					description: "",
+					expertise: "",
+					tags: [],
+					display_name: "Bob's agent",
+				}),
+			]),
+		);
+		expect(selectAgentProfile(root(derived), "agt_bob")).toMatchObject({
+			name: "Bob's agent",
+			customName: "",
+		});
+	});
+
+	it("leaves the name alone when the event carries none (older events, other changes)", () => {
+		const s = state(
+			agentProfileLoaded({ ...profile, name: "Ziggy", customName: "Ziggy" }),
+			eventsReceived([updated("agt_bob", "Backend")]),
+		);
+		expect(selectAgentProfile(root(s), "agt_bob")).toMatchObject({
+			name: "Ziggy",
+			customName: "Ziggy",
+		});
+	});
+
+	it("follows the owner's rename: their name, and a derived agent name, but not a custom one", () => {
+		const renamed = eventsReceived([
+			event("user.profile_updated", { user_id: "usr_bob", display_name: "Robert" }),
+		]);
+		expect(
+			selectAgentProfile(root(state(agentProfileLoaded(profile), renamed)), "agt_bob"),
+		).toMatchObject({
+			name: "Robert's agent",
+			onBehalfOf: { id: "usr_bob", name: "Robert", handle: "bob" },
+		});
+		const custom = { ...profile, name: "Ziggy", customName: "Ziggy" };
+		expect(
+			selectAgentProfile(root(state(agentProfileLoaded(custom), renamed)), "agt_bob"),
+		).toMatchObject({
+			name: "Ziggy",
+			onBehalfOf: { name: "Robert" },
+		});
 	});
 });

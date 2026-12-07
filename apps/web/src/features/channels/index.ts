@@ -14,7 +14,12 @@ export { ListThreadsCommand } from "./commands/list-threads.command";
 export { ReopenThreadCommand } from "./commands/reopen-thread.command";
 export { useChannelsRepository } from "./repositories/use-channels.repository";
 export { useThreadsRepository } from "./repositories/use-threads.repository";
-export { channelEventTypes, MESSAGE_DELETED, MESSAGE_POSTED } from "./store/channel-events";
+export {
+	channelEventTypes,
+	MESSAGE_DELETED,
+	MESSAGE_POSTED,
+	renamedMessage,
+} from "./store/channel-events";
 export {
 	type ChannelsRootState,
 	channelsReducer,

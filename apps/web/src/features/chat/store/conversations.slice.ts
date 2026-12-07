@@ -1,7 +1,9 @@
 import { createEntityAdapter, createSelector, createSlice } from "@reduxjs/toolkit";
 import { eventsReceived, isEventOfType } from "@/core/store/events";
+import { nameChangeOf } from "@/core/store/name-changes";
 import { bootstrapReceived, signedOut } from "@/core/store/session";
 import { MESSAGE_POSTED, type MessagePostedPayload } from "@/features/channels";
+import { renamedActor } from "@/shared/lib/actor-names";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import type {
 	Actor,
@@ -61,6 +63,7 @@ const conversationsSlice = createSlice({
 					id: agent.id,
 					handle: agent.handle,
 					display_name: agent.display_name,
+					on_behalf_of: userActor,
 				};
 				state.me = { actor: acting_as, user: userActor, agent: agentActor };
 				state.actors[user.id] = userActor;
@@ -81,6 +84,22 @@ const conversationsSlice = createSlice({
 			})
 			.addCase(eventsReceived, (state, action) => {
 				for (const event of action.payload) {
+					const rename = nameChangeOf(event);
+					if (rename) {
+						// Names follow a rename (#402): the profiles known so far, and who you are.
+						for (const [id, actor] of Object.entries(state.actors)) {
+							state.actors[id] = renamedActor(actor, rename);
+						}
+						if (state.me) {
+							state.me = {
+								...state.me,
+								actor: renamedActor(state.me.actor, rename),
+								user: renamedActor(state.me.user, rename),
+								agent: renamedActor(state.me.agent, rename),
+							};
+						}
+						continue;
+					}
 					state.actors[event.actor.id] = event.actor;
 					if (isEventOfType<DirectConversationCreatedPayload>(event, DIRECT_CONVERSATION_CREATED)) {
 						const { space_id, participants } = event.payload;

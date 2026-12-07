@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { AgentProfile } from "../../types/profiles.types";
-import { parseTags, profileChange, profileForm } from "../profiles.mapper";
+import { nameProblem, parseTags, profileChange, profileForm } from "../profiles.mapper";
 
 const profile: AgentProfile = {
 	agentId: "agt_bob",
 	name: "Bob's agent",
+	customName: "",
 	handle: "bob/agent",
 	onBehalfOf: null,
 	description: "Backend",
@@ -24,6 +25,7 @@ describe("parseTags", () => {
 describe("profileForm", () => {
 	it("shows the profile until something was typed", () => {
 		expect(profileForm(profile, null)).toEqual({
+			name: "",
 			description: "Backend",
 			expertise: "Billing",
 			tags: "api, payments",
@@ -53,5 +55,28 @@ describe("profileChange", () => {
 			expertise: "Postgres",
 			tags: [],
 		});
+	});
+});
+
+describe("the agent's name (#402)", () => {
+	const named = { ...profile, name: "Ziggy", customName: "Ziggy" };
+
+	it("shows the name its owner gave it, nothing while it is derived", () => {
+		expect(profileForm(named, null).name).toBe("Ziggy");
+		expect(profileForm(profile, null).name).toBe("");
+	});
+
+	it("changes the name, and an emptied name returns to the derived one", () => {
+		expect(profileChange(profile, { name: " Ziggy " })).toEqual({ name: "Ziggy" });
+		expect(profileChange(named, null)).toEqual({});
+		expect(profileChange(named, { name: "" })).toEqual({ name: "" });
+	});
+
+	it("shows only a taken name's hint at the field", () => {
+		expect(nameProblem({ problem: { code: "name_taken", hint: "Pick another." } })).toBe(
+			"Pick another.",
+		);
+		expect(nameProblem({ problem: { code: "internal", hint: "x" } })).toBeNull();
+		expect(nameProblem(null)).toBeNull();
 	});
 });

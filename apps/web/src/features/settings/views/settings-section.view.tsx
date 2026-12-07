@@ -1,6 +1,7 @@
 import { translate } from "@/core/i18n/translate";
 import { AuditLogView } from "@/features/audit";
 import { NotificationsToggleView } from "@/features/notifications";
+import { AgentProfileEditorView } from "@/features/profiles";
 import { ServerInfoView } from "@/features/server-info";
 import { ProfileSettingsView } from "@/features/session";
 import { SwarmSettingsView } from "@/features/swarms";
@@ -26,6 +27,7 @@ export function SettingsSectionView({ tab }: { tab: string }) {
 			)}
 			{viewModel.status === "ready" && viewModel.section === "agent" && (
 				<>
+					<AgentProfileEditorView />
 					<SwarmSettingsView embedded />
 					<AgentUsageView />
 				</>

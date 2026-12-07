@@ -23,6 +23,8 @@ describe("CreateDevSessionCommand handler", () => {
 				sent.push(input);
 			},
 			deleteSession: async () => {},
+			getMe: () => Promise.reject(new Error("unused")),
+			setMe: () => Promise.reject(new Error("unused")),
 		};
 		const dispatched: UnknownAction[] = [];
 		const input = { email: "anna@acme.test", displayName: "Anna" };

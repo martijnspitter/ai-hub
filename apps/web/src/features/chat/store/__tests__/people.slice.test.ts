@@ -50,3 +50,17 @@ describe("people slice", () => {
 		expect(people(peopleLoaded([anna]), signedOut())).toEqual([]);
 	});
 });
+
+describe("people slice names (#402)", () => {
+	it("renames a person on user.profile_updated", () => {
+		const renamed: HubEvent = {
+			...joined(3, bob),
+			type: "user.profile_updated",
+			payload: { user_id: bob.id, display_name: "Robert" },
+		};
+		expect(people(peopleLoaded([anna, bob]), eventsReceived([renamed]))).toEqual([
+			anna,
+			{ ...bob, displayName: "Robert" },
+		]);
+	});
+});

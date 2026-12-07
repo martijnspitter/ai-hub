@@ -5,8 +5,9 @@ import { panelAgent, toAgentPanel, toAgentRow } from "../agent-directory.mapper"
 const agent: AgentProfile = {
 	agentId: "agt_bob",
 	name: "Bob's agent",
+	customName: "",
 	handle: "bob/agent",
-	onBehalfOf: { name: "Bob", handle: "bob" },
+	onBehalfOf: { id: "usr_bob", name: "Bob", handle: "bob" },
 	description: "Payments",
 	expertise: "payments",
 	tags: ["payments"],

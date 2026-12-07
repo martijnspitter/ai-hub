@@ -1,4 +1,5 @@
 import { translate } from "@/core/i18n/translate";
+import { derivedAgentName } from "@/shared/lib/actor-names";
 import { initialsOf, unitOf } from "@/shared/lib/author-mark";
 import type { AuthorKind, AuthorViewModel } from "../types/author.types";
 import type { Actor } from "../types/chat.types";
@@ -41,18 +42,25 @@ function authorOf(actor: Actor, meId: string | null): Omit<AuthorViewModel, "age
 				unit: unitOf(actor.id),
 				label: translate("author.you"),
 			};
-		case "myAgent":
+		case "myAgent": {
+			// Named by you (#402): the name shows with who it acts for, never alone; derived, it is "Your agent".
+			const named =
+				owner !== undefined && actor.display_name !== derivedAgentName(owner.display_name);
+			const label = named
+				? translate("author.namedYourAgent", { agent: actor.display_name })
+				: translate("author.yourAgent");
 			return {
 				kind,
-				name: translate("author.yourAgent"),
+				name: named ? actor.display_name : translate("author.yourAgent"),
 				handle,
-				onBehalfOf: null,
+				onBehalfOf: named ? translate("author.onBehalfOfYou") : null,
 				initials: null,
 				shape: "hexagon",
 				isAgent: true,
 				unit: unitOf(owner?.id ?? actor.id),
-				label: translate("author.yourAgent"),
+				label,
 			};
+		}
 		case "person":
 			return {
 				kind,

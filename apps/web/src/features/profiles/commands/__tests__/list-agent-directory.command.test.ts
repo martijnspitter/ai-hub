@@ -11,6 +11,7 @@ import {
 const bob: AgentProfile = {
 	agentId: "agt_1",
 	name: "Bob's agent",
+	customName: "",
 	handle: "bob/agent",
 	onBehalfOf: null,
 	description: "",

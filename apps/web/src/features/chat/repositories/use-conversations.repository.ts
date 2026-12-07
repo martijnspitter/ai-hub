@@ -1,7 +1,9 @@
 import { useSelector } from "react-redux";
+import { derivedAgentName } from "@/shared/lib/actor-names";
 import {
 	type ConversationsRootState,
 	selectActors,
+	selectChatMe,
 	selectConversation,
 	selectConversations,
 	selectConversationsLoaded,
@@ -24,6 +26,14 @@ export function useConversationsRepository(): ConversationsRecord {
 		actors: useSelector(selectActors),
 		loaded: useSelector(selectConversationsLoaded),
 	};
+}
+
+/** The name you gave your agent (#402), or null while it is shown by the derived "Anna's agent". */
+export function useMyAgentNameRepository(): string | null {
+	const me = useSelector(selectChatMe);
+	return me && me.agent.display_name !== derivedAgentName(me.user.display_name)
+		? me.agent.display_name
+		: null;
 }
 
 export function useConversationRepository(id: string | null): DirectConversation | null {
