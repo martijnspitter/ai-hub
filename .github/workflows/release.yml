@@ -34,6 +34,9 @@ jobs:
     if: github.ref_type == 'tag'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      checks: read
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,6 +53,12 @@ jobs:
             echo "hint: releases are tagged from main (RELEASING.md)"
             exit 1
           fi
+      # The required checks of the ruleset must be green on the tagged commit (#475), so a tag pushed by hand can't
+      # publish a red commit.
+      - name: required checks are green
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh deploy/check-ci.sh "$GITHUB_SHA" "$GITHUB_REPOSITORY"
       - name: summary and changelog
         run: sh deploy/changelog.sh "$GITHUB_REF_NAME" --to "$GITHUB_SHA" --require-summary
 
