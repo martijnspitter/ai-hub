@@ -131,7 +131,7 @@ export function useChatNav() {
 					"channel.toggleFollow",
 					contextOf({ channelId: spaceId, channelNotify: notify }),
 				),
-			onOpenDirectPicker: () => void actions.runById("picker.direct", contextOf({})),
+			onNewConversation: () => void actions.runById("conversation.new", contextOf({})),
 			onOpenChannelsPicker: () => void actions.runById("picker.channels", contextOf({})),
 			onToggleSection: (section: string) =>
 				void actions.runById("sidebar.toggleSection", contextOf({ section })),

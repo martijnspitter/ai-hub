@@ -1,5 +1,6 @@
 import { defineAction } from "@/core/actions/action";
 import { withIdempotencyKey } from "@/core/commands/command";
+import { OpenCommandViewCommand } from "@/core/commands/open-command-view.command";
 import { ChangeDraftCommand } from "../commands/change-draft.command";
 import { CreateDirectConversationCommand } from "../commands/create-direct-conversation.command";
 import { DiscardPendingMessageCommand } from "../commands/discard-pending-message.command";
@@ -74,7 +75,20 @@ export const messageActions = [
 		label: "actions.conversation.start",
 		where: "global",
 		command: ({ data }) =>
-			data.handles ? CreateDirectConversationCommand({ handles: data.handles.split(",") }) : null,
+			data.handles
+				? CreateDirectConversationCommand({
+						handles: data.handles.split(","),
+						...(data.open === "true" ? { open: true } : {}),
+					})
+				: null,
+	}),
+	// `g d` and the root row: the command centre in the view of people and agents to talk to.
+	defineAction({
+		id: "conversation.new",
+		label: "actions.conversation.new",
+		where: "global",
+		keybinding: "g d",
+		command: () => OpenCommandViewCommand({ view: "chat.direct" }),
 	}),
 	defineAction({
 		id: "conversation.loadOlderThreads",

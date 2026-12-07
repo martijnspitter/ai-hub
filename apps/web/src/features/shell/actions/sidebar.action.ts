@@ -17,13 +17,6 @@ export const sidebarActions = [
 		command: ({ data }) => (data.section ? ToggleSectionCommand({ section: data.section }) : null),
 	}),
 	defineAction({
-		id: "picker.direct",
-		label: "actions.picker.direct",
-		where: "global",
-		keybinding: "g d",
-		command: () => ChangePickerCommand({ picker: "direct" }),
-	}),
-	defineAction({
 		id: "picker.channels",
 		label: "actions.picker.channels",
 		where: "global",

@@ -20,7 +20,7 @@ Read from `apps/web/src/app/router.tsx`, `features/shell` (`app-shell.view.tsx`,
 `features/command-centre`, and [`actions.md`](actions.md).
 
 - **Sidebar, top to bottom:** app name + connection badge; command-centre button + `?`; **Inbox** (count); **Direct** (the 10 most recent
-  direct conversations, older unread ones too; `New` opens a person picker); **Channels** (every channel you are a member of, alphabetical;
+  direct conversations, older unread ones too; `New` opens the command centre in its `chat.direct` view); **Channels** (every channel you are a member of, alphabetical;
   `+` opens a picker to browse and join the others, or create one); in both, starred ones are pinned first (#282); then the "levels": *Work in progress*, *My agent*, *Teams (later)*,
   *Overview (later)*; footer: the profile row with its menu (Settings, Sign out); theme, notifications and server info live in Settings (#283).
 - **Routes today:** `/` work · `/me`, `/me/threads/$threadId` · `/direct` (redirects home), `/direct/$conversationId[/threads/$threadId]` · `/channels` (redirects home),
@@ -47,7 +47,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **My agent** | the conversation with your **Personal agent** (top row of the sidebar, your agent's hexagon; other people see it as "Anna's agent") | yes | yes | `g a` | profile page of your agent | `/me`, `/me/threads/$threadId` | today |
 | **Channels picker** (the "+" dialog) | every **Channel** you are not in: search, join, or create one; `j`/`k` move, `enter` picks | the "+" in the Channels section | yes | `g c` | sidebar | a dialog, no route (`/channels` redirects home) | today (#282) |
 | **A channel** and its **threads** | the thread list of one channel, a thread open next to it | yes (every channel you are in) | yes, by name | `g c` then type | mentions, cards, inbox | `/channels/$channel[/threads/$threadId]` | today |
-| **Direct conversations** | start / open one; "New" is a person picker (people and agents, searchable): picking someone you already talk with opens that conversation | yes (the last 10, unread, starred) | yes, by person | `g d` | profile "Message" | `/direct/$id[/threads/$threadId]` (`/direct` redirects home) | today (#282) |
+| **Direct conversations** | start / open one; "New" opens the command centre in the `chat.direct` view (people and agents, filtered as you type, People / Agents dropdown, the conversation so far in the detail pane): picking someone you already talk with opens that conversation | yes (the last 10, unread, starred) | yes, by person | `g d` | profile "Message" | `/direct/$id[/threads/$threadId]` (`/direct` redirects home) | today (#282) |
 | **Sessions** (the agent's cockpit) | presence, **Runners**, **Sessions**, wake policy | yes, under My agent | yes | `g x` | the runner badge | `/sessions` (`/agent` redirects) | today |
 | **Swarms** | list of your agent's **Swarms**, as tabs (live, archived; `1`, `2`) | live ones nested | yes | `g r` | work page | `/swarms` | today (#232) |
 | **A swarm channel** | read-only space of one swarm | live ones | yes, by title | | work page, inbox | `/swarms/$swarmId` | today |
@@ -202,7 +202,7 @@ new state to store per person (pins) and a server concept for it.
 
 **Variant A, with two rules borrowed from C.** (1) ~~Channels and direct conversations show *starred and unread* only, the rest behind "All …"~~
 *Amended by the owner (#282): the sidebar holds the conversations, no "All" pages.* **Direct** shows the 10 most recent conversations (older unread
-ones too) with "New" for a person picker; **Channels** lists every channel you are in, alphabetical, with "+" to browse, join or create; stars stay
+ones too) with "New" for the `chat.direct` command view; **Channels** lists every channel you are in, alphabetical, with "+" to browse, join or create; stars stay
 as *pin to top* in each section; with many channels the list scrolls while the head (search, inbox) stays fixed; (2) swarms nest under the agent and cap at three. Reasons: it is the smallest change that makes the
 sidebar finite, it keeps the ADR-0018 shell and today's `ChatNavView`/`InboxNavView` split (a section per feature, each its own use case),
 every place in section 2 stays reachable by sidebar, `⌘K` *and* a `g` chord, and it can grow into B later (the sections become the rail's areas)
