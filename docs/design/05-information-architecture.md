@@ -110,6 +110,7 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/direct` redirect `/`
 - `/direct/$conversationId` sidebar (the recent direct conversations)
 - `/direct/$conversationId/threads/$threadId` link from a direct conversation (the thread list)
+- `/threads/$threadId` link from a push notification (finds the thread through your inbox, then replaces itself with its page, #427)
 - `/sessions` sidebar (under My agent)
 - `/agent` redirect `/sessions`
 - `/agent/settings` redirect `/settings/agent`

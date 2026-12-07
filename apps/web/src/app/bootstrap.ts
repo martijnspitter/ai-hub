@@ -15,6 +15,7 @@ import {
 	createSidebarPrefsAdapter,
 	SidebarPrefsAdapterToken,
 } from "@/core/adapters/sidebar-prefs.adapter";
+import { createSignOutHooks, SignOutHooksToken } from "@/core/adapters/sign-out-hooks.adapter";
 import { createStorageAdapter, StorageAdapterToken } from "@/core/adapters/storage.adapter";
 import { startViewportAdapter, startVisibleHeightAdapter } from "@/core/adapters/viewport.adapter";
 import { createWindowAdapter } from "@/core/adapters/window.adapter";
@@ -84,7 +85,11 @@ import { commandCentreActions, registerCommandCentreFeature } from "@/features/c
 import { handoffActions, registerHandoffsFeature } from "@/features/handoffs";
 import { askActions, inboxActions, inboxEventTypes, registerInboxFeature } from "@/features/inbox";
 import { noticeActions, registerNoticesFeature } from "@/features/notices";
-import { notificationsActions, registerNotificationsFeature } from "@/features/notifications";
+import {
+	notificationsActions,
+	pushActions,
+	registerNotificationsFeature,
+} from "@/features/notifications";
 import {
 	onboardingActions,
 	onboardingEventTypes,
@@ -164,6 +169,7 @@ export function bootstrapApp() {
 		...sessionTailActions,
 		...workSessionActions,
 		...notificationsActions,
+		...pushActions,
 		...themeActions,
 		...accountActions,
 		...settingsActions,
@@ -227,6 +233,7 @@ export function bootstrapApp() {
 			}),
 		)
 		.register(StorageAdapterToken, () => createStorageAdapter())
+		.register(SignOutHooksToken, () => createSignOutHooks())
 		.register(SidebarPrefsAdapterToken, (c) =>
 			createSidebarPrefsAdapter(c.resolve(StorageAdapterToken)),
 		)
@@ -258,7 +265,7 @@ export function bootstrapApp() {
 		.register(ReloadAppCommand, createReloadAppHandler(createReloadAdapter()))
 		.register(
 			NavigateCommand,
-			createNavigateHandler((path) => void router.navigate({ href: path })),
+			createNavigateHandler((path, replace) => void router.navigate({ href: path, replace })),
 		);
 
 	registerServerInfoFeature(container, bus);

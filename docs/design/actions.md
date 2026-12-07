@@ -38,6 +38,8 @@ link, with the values its command needs; it appears in the command centre only w
 | `notifications.enable` | Turn on notifications |  | `enable_notifications` |
 | `notifications.disable` | Turn off notifications |  | `disable_notifications` |
 | `notifications.closeThread` | Close the browser notifications of a thread you read |  | `close_thread_notifications` |
+| `push.enable` | Turn on notifications when no tab is open |  | `add_push_subscription` |
+| `push.disable` | Turn off notifications when no tab is open |  | `remove_push_subscription` |
 | `onboarding.dismiss` | Hide the Get started checklist |  | `dismiss_onboarding` |
 | `agents.filter` | Narrow the agents |  | `navigate` |
 | `profile.save` | Save my agent's profile |  | `set_agent_profile` |

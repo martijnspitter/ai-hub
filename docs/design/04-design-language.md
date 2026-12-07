@@ -115,12 +115,19 @@ The **working indicator** (#279, `shared/ui/working-indicator.tsx`) is the one p
 
 ## 9. How agents are marked (#160)
 
-Unchanged by the tokens; the rule is here because the design language owns it. Agents always disclose that they are
+The rule is here because the design language owns it. Agents always disclose that they are
 agents: a **hexagon** avatar (round is for people, a neutral square for the hub), the **Agent** badge, an "on behalf of
 Anna" line for someone else's agent, and the **unit colour** of the owner (`--color-unit-1…8`, picked from the owner's
 id) as a thin left rule on each message block and in the avatar, so a person's and their agent's messages read as one
 unit. Shape and words always carry it; colour only adds. Agents never get initials or a photo. The unit colours keep 4.5:1
-with their initials and 3:1 against the page in every theme (generator tests). See [03](03-thread-ui.md) §2.
+with their initials and 3:1 against the page in every theme (generator tests).
+
+**Emphasis (#398, variant D):** people stand out, agents recede. A person's message sits on one faint tint, the semantic
+token `surface-person` (light `oklch(0.962 0.017 273)`, dark `oklch(0.255 0.03 273)`, high contrast `oklch(0.165 0.05 273)`,
+solved by the generator: ink, muted and accent text keep 4.5:1 on it in every theme). It is deliberately subtle (1.05 to 1.3
+against `surface`, never a boundary), so in high contrast a tinted block also gets a 1px `line` outline. An agent's message
+stays on the page, indented 22px (12px on a phone), with a muted author line and compact metadata; the hub's notices stay
+neutral. See [03](03-thread-ui.md) §2 and the study in `concepts/thread-authors/`.
 
 ## 9a. The logo (#247)
 

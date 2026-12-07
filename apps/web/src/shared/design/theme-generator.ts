@@ -22,6 +22,7 @@ export const colorRoles = [
 	"surface",
 	"panel",
 	"surface-sunken",
+	"surface-person",
 	"hover",
 	"selected",
 	"line",
@@ -154,7 +155,12 @@ export function generateTheme(inputs: ThemeInputs): Theme {
 		inputs.contrast >= 0.9
 			? solveText(base.hue, base.chroma, [surface, canvas, panel], 3.2, mode)
 			: step(2.6);
-	const surfaces = [surface, canvas, panel, sunken, hover, selected];
+	// A person's message sits on a faint accent tint (#398): emphasis only, shape and words carry the distinction. Text
+	// (ink, muted, accent) is solved against it like any surface.
+	const person = dark
+		? color(surface.l + d * 1.4 + 0.038 * extra, 0.03 + 0.02 * extra, accent.h)
+		: color(1 - d * 1.2, 0.017, accent.h);
+	const surfaces = [surface, canvas, panel, sunken, person, hover, selected];
 	// The accent tint is a surface too (a selected row, a "working" pill): text must hold on it.
 	const accentSoft = dark
 		? color(0.3 - 0.12 * extra, Math.min(0.06, accent.c * 0.4), accent.h)
@@ -168,7 +174,7 @@ export function generateTheme(inputs: ThemeInputs): Theme {
 	// Accent: a fill with its own ink on it (buttons, badges), also readable as text on the quiet surfaces.
 	const accentInk = dark ? neutral(0.14, 0.01) : color(1, 0, 0);
 	const toward = dark ? 1 : -1;
-	const quiet = [surface, canvas, panel, sunken];
+	const quiet = [surface, canvas, panel, sunken, person];
 	const accentFill = solveFrom(
 		dark ? Math.max(0.72, accent.l) : accent.l,
 		toward,
@@ -236,6 +242,7 @@ export function generateTheme(inputs: ThemeInputs): Theme {
 		surface,
 		panel,
 		"surface-sunken": sunken,
+		"surface-person": person,
 		hover,
 		selected,
 		line,

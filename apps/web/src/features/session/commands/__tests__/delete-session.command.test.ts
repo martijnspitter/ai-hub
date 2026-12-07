@@ -2,12 +2,14 @@ import type { UnknownAction } from "@reduxjs/toolkit";
 import { describe, expect, it } from "vitest";
 import type { IEventStreamAdapter } from "@/core/adapters/event-stream.adapter";
 import { HubApiProblem } from "@/core/adapters/hub-api.adapter";
+import type { ISignOutHooks } from "@/core/adapters/sign-out-hooks.adapter";
 import { signedOut } from "@/core/store/session";
 import type { ISessionAdapter } from "../../adapters/session.adapter";
 import { createDeleteSessionHandler, DeleteSessionCommand } from "../delete-session.command";
 
 function run(deleteSession: ISessionAdapter["deleteSession"]) {
 	const dispatched: UnknownAction[] = [];
+	const order: string[] = [];
 	let stopped = 0;
 	const adapter: ISessionAdapter = {
 		getBootstrap: async () => null,
@@ -22,10 +24,24 @@ function run(deleteSession: ISessionAdapter["deleteSession"]) {
 			stopped++;
 		},
 	};
-	const result = createDeleteSessionHandler(adapter, stream)(DeleteSessionCommand(), {
+	const hooks: ISignOutHooks = {
+		add: () => {},
+		run: async () => void order.push("hooks"),
+	};
+	const result = createDeleteSessionHandler(
+		{
+			...adapter,
+			deleteSession: () => {
+				order.push("deleteSession");
+				return deleteSession();
+			},
+		},
+		stream,
+		hooks,
+	)(DeleteSessionCommand(), {
 		dispatch: (action) => dispatched.push(action),
 	});
-	return { result, dispatched, stopped: () => stopped };
+	return { result, dispatched, order, stopped: () => stopped };
 }
 
 describe("DeleteSessionCommand handler", () => {
@@ -39,6 +55,13 @@ describe("DeleteSessionCommand handler", () => {
 		await result;
 		expect(stopped()).toBe(1);
 		expect(dispatched).toEqual([signedOut()]);
+	});
+
+	it("lets features undo what needs the session before it ends", async () => {
+		const { result, order } = run(async () => {});
+
+		await result;
+		expect(order).toEqual(["hooks", "deleteSession"]);
 	});
 
 	it("keeps the session when the hub refuses", async () => {

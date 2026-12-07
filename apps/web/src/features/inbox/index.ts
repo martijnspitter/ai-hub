@@ -36,3 +36,4 @@ export type {
 export { InboxView } from "./views/inbox.view";
 export { InboxNavView } from "./views/inbox-nav.view";
 export { PendingAnswersView } from "./views/pending-answers.view";
+export { ThreadLinkView } from "./views/thread-link.view";

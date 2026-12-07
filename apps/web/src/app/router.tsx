@@ -9,7 +9,7 @@ import {
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
 import { CommandViewLinkView } from "@/features/command-centre";
-import { InboxView } from "@/features/inbox";
+import { InboxView, ThreadLinkView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
 import { searchCommandView } from "@/features/search";
@@ -169,6 +169,16 @@ const overviewRoute = createRoute({
 	path: "/overview",
 	beforeLoad: () => {
 		throw redirect({ href: "/", replace: true });
+	},
+});
+
+// What a push notification opens (#427): it names only the thread, so this finds its page through your inbox.
+const threadLinkRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/threads/$threadId",
+	component: function ThreadLinkRoute() {
+		const { threadId } = threadLinkRoute.useParams();
+		return <ThreadLinkView threadId={threadId} />;
 	},
 });
 
@@ -341,6 +351,7 @@ const routeTree = rootRoute.addChildren([
 	threadRoute,
 	overviewRoute,
 	inboxRoute,
+	threadLinkRoute,
 	getStartedRoute,
 	sessionsRoute,
 	agentRoute,
