@@ -1,7 +1,7 @@
 import { useSelector } from "react-redux";
 import {
 	type SearchRootState,
-	selectSearchDraft,
+	selectSearchContext,
 	selectSearchResults,
 } from "../store/search.slice";
 
@@ -10,7 +10,7 @@ export function useSearchResultsRepository(scope: string) {
 	return useSelector((state: SearchRootState) => selectSearchResults(state, scope));
 }
 
-/** The text typed into the page's search box, over the query it was typed for. */
-export function useSearchDraftRepository(scope: string) {
-	return useSelector((state: SearchRootState) => selectSearchDraft(state, scope));
+/** What a view scope read around the hit the detail pane shows; null before the answer. */
+export function useSearchContextRepository(scope: string) {
+	return useSelector((state: SearchRootState) => selectSearchContext(state, scope));
 }

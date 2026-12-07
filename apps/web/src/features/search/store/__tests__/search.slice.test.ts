@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { signedOut } from "@/core/store/session";
 import { viewScopeEnded } from "@/core/store/view-scope";
 import type { SearchHit } from "../../types/search.types";
-import { searchDraftChanged, searchLoaded, searchReducer } from "../search.slice";
+import { searchContextLoaded, searchLoaded, searchReducer } from "../search.slice";
 
 const hit = (id: string): SearchHit => ({
 	threadId: id,
@@ -50,10 +50,15 @@ describe("search slice", () => {
 		expect(late.results.s1?.hits.map((h) => h.threadId)).toEqual(["t9"]);
 	});
 
-	it("keeps drafts by scope and drops a scope's state when its view ends", () => {
+	it("keeps the context around a hit by scope and drops a scope's state when its view ends", () => {
+		const context = {
+			threadId: "t1",
+			messageId: "t1_m",
+			messages: [{ id: "t1_m", author: "Anna", body: "x" }],
+		};
 		let state = load(empty, "a", ["t1"]);
-		state = searchReducer(state, searchDraftChanged({ scope: "s1", base: "a", text: "ab" }));
-		expect(state.drafts.s1).toEqual({ base: "a", text: "ab" });
+		state = searchReducer(state, searchContextLoaded({ scope: "s1", context }));
+		expect(state.contexts.s1).toEqual(context);
 		state = searchReducer(state, viewScopeEnded("s1"));
 		expect(state).toEqual(empty);
 	});

@@ -260,10 +260,12 @@ describe("web architecture", () => {
 			"ViewScopeServiceToken",
 			"SelectionServiceToken",
 			"ActionRegistryToken",
+			"CommandViewRegistryToken",
 		]);
 		/** A use case that runs the listed item itself: its service decides which action it is. */
 		const mayRun: Record<string, readonly string[]> = {
-			"features/command-centre/use-cases/use-command-centre.use-case.ts": ["run"],
+			"features/command-centre/use-cases/use-command-centre-root.use-case.ts": ["run"],
+			"features/command-centre/use-cases/use-command-view.use-case.ts": ["runItem"],
 		};
 
 		it("a use case calls a service only to read or to change a draft or selection: an intent runs its action", () => {
@@ -325,7 +327,7 @@ describe("web architecture", () => {
 						/\bactions\.(?:run|runById|request)\(/.test(text) ||
 						draftCalls.test(text) ||
 						/\bscopes\.track\(/.test(text) ||
-						/\bservice\.(?:load\w*|run)\(/.test(text);
+						/\bservice\.(?:load\w*|run|runItem)\(/.test(text);
 					if (!ok) {
 						offenders.push(`${file}: ${name}`);
 					}

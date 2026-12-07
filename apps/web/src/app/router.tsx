@@ -8,10 +8,11 @@ import {
 } from "@/core/adapters/navigation.adapter";
 import { AgentCockpitView } from "@/features/agent";
 import { ChatView } from "@/features/chat";
+import { CommandViewLinkView } from "@/features/command-centre";
 import { InboxView } from "@/features/inbox";
 import { GetStartedView } from "@/features/onboarding";
 import { AgentDirectoryView, AgentProfileView } from "@/features/profiles";
-import { SearchView } from "@/features/search";
+import { searchCommandView } from "@/features/search";
 import { SettingsSectionView } from "@/features/settings";
 import { AppShellView, NotFoundView } from "@/features/shell";
 import { SwarmChannelView, SwarmListView } from "@/features/swarms";
@@ -295,7 +296,8 @@ const channelTasksRoute = createRoute({
 	},
 });
 
-// Search (#314): the query is `?q=`, so a result page reloads and shares.
+// Search (#314, #403) is a view of the command centre, not a page: `/search` and `/search?q=` are deep links that open the
+// command centre in it with the query typed, over the home page, so links keep working.
 const searchRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/search",
@@ -305,7 +307,12 @@ const searchRoute = createRoute({
 	}),
 	component: function SearchRoute() {
 		const { q } = searchRoute.useSearch();
-		return <SearchView query={q ?? ""} />;
+		return (
+			<>
+				<WorkView />
+				<CommandViewLinkView view={searchCommandView.id} query={q ?? ""} />
+			</>
+		);
 	},
 });
 

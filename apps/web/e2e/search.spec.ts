@@ -1,5 +1,7 @@
-// Search (#314): ⌘K finds messages through the hub's `search` (after a pause in typing, local matches first), Enter shows
-// all of them on /search with the filters as chips, and a result opens its thread scrolled to the matching message.
+// Search as a command-centre view (#403, #314): ⌘K → "Search messages for …" pushes the search view with the text, results
+// come from the hub's `search` (debounced), the query's operators are chips, one dropdown says where, a detail pane shows
+// the best matching message on a wide screen, `↵` opens the thread at it, `Esc` goes back and then closes, and
+// `/search?q=` is a deep link into the view.
 import { expect, type Page, test } from "@playwright/test";
 import type { components } from "../src/shared/api/schema.gen";
 import {
@@ -21,6 +23,7 @@ import { screenshotPath } from "./screenshots";
 type SearchHit = components["schemas"]["SearchHit"];
 
 const dev = channel("dev", "Building the hub with the hub");
+const ops = channel("ops", "Keeping it running");
 const root = message(
 	"msg_root",
 	"msg_root",
@@ -50,45 +53,130 @@ const hit: SearchHit = {
 	message_id: found?.id ?? "",
 	snippet: "We decided the <mark>migration</mark> goes out <b>on</b> Friday",
 };
+const directHit: SearchHit = {
+	thread_id: "msg_direct",
+	space: { id: "spc_direct", kind: "direct" },
+	title: "A quiet word about the migration",
+	state: "open",
+	last_activity_at: "2026-12-01T09:00:00Z",
+	reply_count: 1,
+	match_count: 1,
+	message_id: "msg_direct",
+	snippet: "a quiet word about the <mark>migration</mark>",
+};
 const query = "migration in:#dev";
 
 test.beforeEach(async ({ page }) => {
 	await mockServerInfo(page);
 	await mockSession(page);
 	await mockEventStream(page);
-	await mockChannels(page, [dev]);
+	await mockChannels(page, [dev, ops]);
 	await mockChannelThreads(page, dev, [thread(root, 40, "2026-12-01T10:40:00Z")]);
 	await mockThread(page, thread(root, 40, "2026-12-01T10:40:00Z"), [root, ...replies]);
 });
 
 const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
+const box = (page: Page) =>
+	palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+const results = (page: Page) => palette(page).getByRole("listbox");
+const resultRow = (page: Page) =>
+	results(page).getByRole("option", { name: /Which migration do we run first/ });
+const breadcrumb = (page: Page) => palette(page).getByText("Search", { exact: true });
 
 async function openPalette(page: Page) {
 	await page.goto("/channels/dev");
 	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
 	await page.keyboard.press("Control+k");
-	await expect(
-		palette(page).getByRole("combobox", { name: "Search actions, places and messages" }),
-	).toBeFocused();
+	await expect(box(page)).toBeFocused();
 }
 
-test("⌘K lists local matches first, then the hub's messages after a pause, and a result opens at its message", async ({
+/** ⌘K, type, and drill into the search view with Search messages. */
+async function pushSearch(page: Page, text: string) {
+	await openPalette(page);
+	await page.keyboard.type(text);
+	await palette(page)
+		.getByRole("option", { name: /Search messages for/ })
+		.click();
+	await expect(breadcrumb(page)).toBeVisible();
+}
+
+test("⌘K → type → Search messages pushes the search view with the text, and results come after a pause", async ({
 	page,
 }) => {
-	const asked = await mockSearch(page, () => ({ data: [hit] }));
-	await openPalette(page);
+	const asked = await mockSearch(page, () => ({ data: [hit, directHit] }));
+	await pushSearch(page, query);
 
-	await page.keyboard.type(query);
-	// "Search messages" is there at once; the hub is asked once, for the whole query, once typing paused.
-	const everything = palette(page).getByRole("option", { name: /Search messages for/ });
-	await expect(everything).toBeVisible();
-	const result = palette(page).getByRole("option", { name: /Which migration do we run first/ });
-	await expect(result).toBeVisible();
-	await expect(result).toContainText("#dev");
+	await expect(box(page)).toHaveValue(query);
+	await expect(box(page)).toBeFocused();
+	await expect(resultRow(page)).toBeVisible();
+	await expect(resultRow(page)).toContainText("#dev");
+	await expect(resultRow(page)).toContainText("2 matches");
 	expect(asked).toEqual([query]);
-	await page.screenshot({ path: screenshotPath("314-command-centre-messages.png") });
+	await page.screenshot({ path: screenshotPath("403-search-view.png") });
+});
 
-	await result.click();
+test("arrows move through the results, and the detail pane shows the match with its neighbours", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit, directHit] }));
+	await pushSearch(page, "migration");
+	const detail = palette(page).getByRole("region", { name: "The best matching message" });
+
+	await expect(resultRow(page)).toHaveAttribute("data-highlighted", "");
+	await expect(detail).toContainText("Which migration do we run first?");
+	// The best matching message, its matches highlighted, with one message before and after it.
+	await expect(detail.locator("mark")).toHaveText("migration");
+	await expect(detail).toContainText("<b>on</b>");
+	await expect(detail.locator("b")).toHaveCount(0);
+	await expect(detail).toContainText("Reply number 11.");
+	await expect(detail).toContainText("Reply number 13.");
+
+	await page.keyboard.press("ArrowDown");
+	const second = results(page).getByRole("option", { name: /A quiet word/ });
+	await expect(second).toHaveAttribute("data-highlighted", "");
+	await expect(detail).toContainText("A quiet word about the migration");
+	await page.keyboard.press("ArrowUp");
+	await expect(resultRow(page)).toHaveAttribute("data-highlighted", "");
+});
+
+test("the query's operators show as chips that take themselves out", async ({ page }) => {
+	const asked = await mockSearch(page, () => ({ data: [hit] }));
+	await pushSearch(page, query);
+
+	const chips = palette(page).getByRole("list", { name: "Filters in this search" });
+	await expect(chips.getByText("in:#dev")).toBeVisible();
+	await palette(page).getByRole("button", { name: "Remove in:#dev" }).click();
+	await expect(box(page)).toHaveValue("migration");
+	await expect(chips).toBeHidden();
+	await expect.poll(() => asked.at(-1)).toBe("migration");
+});
+
+test("the where dropdown narrows to a channel, or to direct conversations", async ({ page }) => {
+	const asked = await mockSearch(page, () => ({ data: [hit, directHit] }));
+	await pushSearch(page, "migration");
+	await expect(resultRow(page)).toBeVisible();
+	await expect(results(page).getByRole("option")).toHaveCount(2);
+
+	const where = palette(page).getByRole("combobox", { name: "Where" });
+	await where.click();
+	await page.getByRole("option", { name: "#ops" }).click();
+	// The channel narrows what is asked of the hub.
+	await expect.poll(() => asked.at(-1)).toBe("migration in:#ops");
+
+	await where.click();
+	await page.getByRole("option", { name: "Direct conversations" }).click();
+	await expect.poll(() => asked.at(-1)).toBe("migration");
+	await expect(results(page).getByRole("option")).toHaveCount(1);
+	await expect(results(page).getByRole("option", { name: /A quiet word/ })).toBeVisible();
+	await page.screenshot({ path: screenshotPath("403-search-view-where.png") });
+});
+
+test("Enter opens the thread at the message and closes the command centre", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await pushSearch(page, "migration");
+	await expect(resultRow(page)).toBeVisible();
+	await page.keyboard.press("Enter");
+
 	await expect(palette(page)).toBeHidden();
 	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?message=msg_r12$/);
 	const focused = page.locator('[data-focus-id="msg_r12"]');
@@ -98,81 +186,127 @@ test("⌘K lists local matches first, then the hub's messages after a pause, and
 	await expect(page.locator('[data-focus-id="msg_r39"]')).not.toBeInViewport();
 });
 
-test("Enter on Search messages opens /search with the query, its filters as chips and the results", async ({
+test("⌘↵ opens the thread in the side panel and stays in the search; ⌘K lists every action", async ({
+	page,
+}) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await pushSearch(page, "migration");
+	await expect(resultRow(page)).toBeVisible();
+
+	await page.keyboard.press("Control+Enter");
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?message=msg_r12&panel=thread$/);
+	await expect(palette(page)).toBeVisible();
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(resultRow(page)).toBeVisible();
+
+	// ⌘K inside a view lists the actions of the highlighted result instead of reopening the command centre.
+	await page.keyboard.press("Control+k");
+	const actions = page.getByRole("menu", { name: "Actions for this result" });
+	await expect(actions).toBeVisible();
+	await expect(actions.getByRole("menuitem")).toHaveText([
+		/Open the thread at the message/,
+		/Open the thread in the side panel/,
+		/Copy the link to the message/,
+	]);
+	await expect(actions).toHaveCSS("opacity", "1");
+	await page.screenshot({
+		path: screenshotPath("403-search-view-actions.png"),
+		animations: "disabled",
+	});
+	await actions.getByRole("menuitem", { name: /Copy the link/ }).click();
+	await expect(actions).toBeHidden();
+	// Back in the box: typing reaches it again.
+	await expect(box(page)).toBeFocused();
+	await expect(breadcrumb(page)).toBeVisible();
+});
+
+test("Esc pops back to the root with the text kept, and Esc again closes", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await pushSearch(page, "migration");
+	await page.keyboard.type(" plan");
+
+	await page.keyboard.press("Escape");
+	await expect(breadcrumb(page)).toBeHidden();
+	await expect(palette(page)).toBeVisible();
+	await expect(box(page)).toHaveValue("migration plan");
+	await expect(box(page)).toBeFocused();
+	await expect(palette(page).getByRole("option", { name: /Search messages for/ })).toBeVisible();
+
+	await page.keyboard.press("Escape");
+	await expect(palette(page)).toBeHidden();
+});
+
+test("/ and g / open the command centre in the search view", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.goto("/channels/dev");
+	await expect(page.getByRole("link", { name: "#dev" }).first()).toBeVisible();
+
+	await page.keyboard.press("/");
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toBeFocused();
+	await page.keyboard.press("Escape");
+	await expect(palette(page)).toBeHidden();
+
+	await page.keyboard.press("g");
+	await page.keyboard.press("/");
+	await expect(breadcrumb(page)).toBeVisible();
+});
+
+test("/search?q=… is a deep link: the command centre opens in the search view with the query", async ({
 	page,
 }) => {
 	const asked = await mockSearch(page, () => ({ data: [hit] }));
-	await openPalette(page);
-	await page.keyboard.type(query);
-	await expect(palette(page).getByRole("option", { name: /Search messages for/ })).toBeVisible();
-	await page.keyboard.press("Enter");
+	await page.goto("/search?q=migration%20in%3A%23dev");
 
-	await expect(page).toHaveURL(/\/search\?q=migration(\+|%20)in%3A%23dev$/);
-	await expect(page.getByRole("heading", { name: "Search", level: 1 })).toBeVisible();
-	await expect(page.getByRole("searchbox", { name: "Search messages" })).toHaveValue(query);
-	await expect(
-		page.getByRole("list", { name: "Filters in this search" }).getByText("in:#dev"),
-	).toBeVisible();
-	const results = page.getByRole("list", { name: "Threads that match" });
-	await expect(
-		results.getByRole("link", { name: "Which migration do we run first?" }),
-	).toBeVisible();
-	// The match is a <mark>; other markup in the server's text stays text.
-	await expect(results.locator("mark")).toHaveText("migration");
-	await expect(results).toContainText("<b>on</b>");
-	await expect(results.locator("b")).toHaveCount(0);
-	expect(asked.at(-1)).toBe(query);
-	await page.screenshot({ path: screenshotPath("314-search-page.png") });
+	await expect(palette(page)).toBeVisible();
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toHaveValue(query);
+	await expect(resultRow(page)).toBeVisible();
+	expect(asked).toEqual([query]);
 
-	// A chip takes itself out and searches again.
-	await page.getByRole("button", { name: "Remove in:#dev" }).click();
-	await expect(page).toHaveURL(/\/search\?q=migration$/);
-	await expect(page.getByRole("list", { name: "Filters in this search" })).toBeHidden();
-	await expect.poll(() => asked.at(-1)).toBe("migration");
-
-	// A result opens its thread at the message; the page survives a reload.
-	await page.reload();
-	await expect(
-		results.getByRole("link", { name: "Which migration do we run first?" }),
-	).toBeVisible();
-	await results.getByRole("link", { name: "Which migration do we run first?" }).click();
-	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?message=msg_r12$/);
-	await expect(page.locator('[data-focus-id="msg_r12"]')).toBeInViewport();
+	// A plain /search opens it empty, with the query syntax as help.
+	await page.goto("/search");
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(box(page)).toHaveValue("");
+	await expect(palette(page).getByText("Type what you remember.")).toBeVisible();
+	await expect(palette(page).getByText("in:#dev: only that channel.")).toBeVisible();
 });
 
-test("the search page keeps its states: nothing typed, nothing found, a failure that can be tried again", async ({
-	page,
-}) => {
-	let failing = true;
+test("the view keeps its states: nothing found, a failure, and loading", async ({ page }) => {
 	await mockSearch(page, (q) =>
 		q === "nothing"
 			? { data: [] }
-			: failing
-				? {
-						problem: {
-							type: "about:blank",
-							title: "Search is down",
-							status: 500,
-							code: "internal",
-						},
-					}
-				: { data: [hit] },
+			: {
+					problem: {
+						type: "about:blank",
+						title: "Search is down",
+						status: 500,
+						code: "internal",
+					},
+				},
 	);
+	await page.goto("/search?q=nothing");
+	await expect(palette(page).getByText("No threads match “nothing”.")).toBeVisible();
 
-	await page.goto("/search");
-	await expect(page.getByText("Type what you remember.")).toBeVisible();
-	await expect(page.getByText("in:#dev: only that channel.")).toBeVisible();
+	await box(page).fill("migration");
+	await expect(palette(page).getByRole("alert")).toHaveText("The search didn't work.");
+	await page.screenshot({ path: screenshotPath("403-search-view-failed.png") });
+});
 
-	await page.getByRole("searchbox", { name: "Search messages" }).fill("nothing");
-	await page.keyboard.press("Enter");
-	await expect(page.getByText("No threads match “nothing”.")).toBeVisible();
+test("a narrow screen has the view without the detail pane", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit] }));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/search?q=migration");
 
-	await page.getByRole("searchbox", { name: "Search messages" }).fill("migration");
-	await page.keyboard.press("Enter");
-	await expect(page.getByText("The search didn't work.")).toBeVisible();
-	failing = false;
-	await page.getByRole("button", { name: "Try again" }).click();
-	await expect(page.getByRole("link", { name: "Which migration do we run first?" })).toBeVisible();
+	await expect(breadcrumb(page)).toBeVisible();
+	await expect(resultRow(page)).toBeVisible();
+	await expect(
+		palette(page).getByRole("region", { name: "The best matching message" }),
+	).toHaveCount(0);
+	await page.screenshot({ path: screenshotPath("403-search-view-narrow.png") });
+
+	await resultRow(page).click();
+	await expect(page).toHaveURL(/\/channels\/dev\/threads\/msg_root\?message=msg_r12$/);
 });
 
 test("a thread link without a message opens at its newest message, as before", async ({ page }) => {
@@ -181,15 +315,18 @@ test("a thread link without a message opens at its newest message, as before", a
 	await expect(page.locator('[data-focused="true"]')).toHaveCount(0);
 });
 
-test("the search page reads in light, dark and high contrast", async ({ page }) => {
-	await mockSearch(page, () => ({ data: [hit] }));
+test("the search view reads in light, dark and high contrast", async ({ page }) => {
+	await mockSearch(page, () => ({ data: [hit, directHit] }));
 	await page.goto("/search?q=migration%20in%3A%23dev");
-	await expect(page.getByRole("list", { name: "Threads that match" })).toBeVisible();
+	await expect(resultRow(page)).toBeVisible();
+	await expect(
+		palette(page).getByRole("region", { name: "The best matching message" }).locator("mark"),
+	).toBeVisible();
 	for (const theme of ["light", "dark", "high-contrast"]) {
 		await page.evaluate(
 			(value) => document.documentElement.setAttribute("data-theme", value),
 			theme,
 		);
-		await page.screenshot({ path: screenshotPath(`314-search-page-${theme}.png`) });
+		await page.screenshot({ path: screenshotPath(`403-search-view-${theme}.png`) });
 	}
 });

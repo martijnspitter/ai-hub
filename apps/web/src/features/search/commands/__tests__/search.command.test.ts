@@ -33,6 +33,7 @@ describe("SearchCommand handler", () => {
 				asked.push(args);
 				return { hits: [hit], nextCursor: "c2" };
 			},
+			readContext: async () => [],
 		});
 
 		await handler(
@@ -56,7 +57,10 @@ describe("SearchCommand handler", () => {
 
 	it("marks a further page as an addition", async () => {
 		const dispatched: UnknownAction[] = [];
-		const handler = createSearchHandler({ search: async () => ({ hits: [], nextCursor: null }) });
+		const handler = createSearchHandler({
+			search: async () => ({ hits: [], nextCursor: null }),
+			readContext: async () => [],
+		});
 		await handler(SearchCommand({ scope: "s1", query: "q", after: "c2", limit: 20 }), {
 			dispatch: (action) => dispatched.push(action),
 		});

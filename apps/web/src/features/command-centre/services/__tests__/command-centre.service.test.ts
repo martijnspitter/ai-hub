@@ -27,10 +27,13 @@ function setup() {
 			command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
 		}),
 		defineAction({
-			id: "search.results",
+			id: "commandCentre.push",
 			label: "nav.work",
 			where: "global",
-			command: ({ data }) => (data.path ? NavigateCommand({ path: data.path }) : null),
+			command: ({ data }) =>
+				data.view
+					? ChangeCommandCentreCommand({ push: { view: data.view, query: data.query ?? "" } })
+					: null,
 		}),
 		defineAction({
 			id: "search.openResult",
@@ -79,14 +82,13 @@ describe("CommandCentreService.run", () => {
 		]);
 	});
 
-	it("shows all results of a search through the search.results action, remembering nothing", async () => {
+	it("drills into the search view with the typed text, through commandCentre.push: it stays open, remembers nothing", async () => {
 		const { executed, service } = setup();
 
-		await service.run("search:/search?q=a%3Ab", context);
+		await service.run("search:a:b", context);
 
 		expect(executed).toEqual([
-			ChangeCommandCentreCommand({ panel: null }),
-			NavigateCommand({ path: "/search?q=a%3Ab" }),
+			ChangeCommandCentreCommand({ push: { view: "search", query: "a:b" } }),
 		]);
 	});
 
@@ -111,5 +113,35 @@ describe("CommandCentreService.run", () => {
 			ChangeCommandCentreCommand({ panel: null }),
 			ChangeCommandCentreCommand({ panel: null }),
 		]);
+	});
+});
+
+describe("CommandCentreService.runItem", () => {
+	it("closes the command centre, then runs the item's action with its values", async () => {
+		const { executed, service } = setup();
+
+		await service.runItem({
+			actionId: "nav.open",
+			data: { path: "/inbox" },
+			label: "nav.work",
+		});
+
+		expect(executed).toEqual([
+			ChangeCommandCentreCommand({ panel: null }),
+			NavigateCommand({ path: "/inbox" }),
+		]);
+	});
+
+	it("stays open when the action says so", async () => {
+		const { executed, service } = setup();
+
+		await service.runItem({
+			actionId: "nav.open",
+			data: { path: "/inbox" },
+			label: "nav.work",
+			stays: true,
+		});
+
+		expect(executed).toEqual([NavigateCommand({ path: "/inbox" })]);
 	});
 });

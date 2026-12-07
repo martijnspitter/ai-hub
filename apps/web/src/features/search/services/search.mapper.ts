@@ -1,12 +1,15 @@
+import type { CommandViewData, CommandViewItem } from "@/core/actions/command-view";
 import { formatDateTime } from "@/core/i18n/format";
 import { translate } from "@/core/i18n/translate";
+import { panelValue, withPanel } from "@/shared/lib/panel";
 import { paths } from "@/shared/lib/paths";
 import { parseSearchQuery, removeSearchChip, type SearchChip } from "@/shared/lib/search-query";
 import { parseSnippet, snippetText } from "@/shared/lib/search-snippet";
 import type {
 	SearchChipViewModel,
+	SearchContext,
+	SearchContextViewModel,
 	SearchHit,
-	SearchHitViewModel,
 	SearchPreview,
 	SearchResults,
 } from "../types/search.types";
@@ -45,30 +48,6 @@ function whereLabel(hit: SearchHit): string {
 		default:
 			return translate("search.where.other");
 	}
-}
-
-function metaLine(hit: SearchHit): string {
-	return translate("search.hit.meta", {
-		matches: translate(hit.matchCount === 1 ? "search.matches.one" : "search.matches.other", {
-			count: hit.matchCount,
-		}),
-		replies: translate(hit.replyCount === 1 ? "threads.replies.one" : "threads.replies.other", {
-			count: hit.replyCount,
-		}),
-		when: formatDateTime(hit.lastActivityAt),
-	});
-}
-
-/** A hit as a row: its title (the first line of the thread's root), where it is, and the snippet in segments. */
-export function toSearchHitViewModel(hit: SearchHit, selfId: string | null): SearchHitViewModel {
-	return {
-		id: hit.threadId,
-		title: hit.title === "" ? translate("search.hit.untitled") : hit.title,
-		where: whereLabel(hit),
-		segments: parseSnippet(hit.snippet),
-		meta: metaLine(hit),
-		path: hitPath(hit, selfId),
-	};
 }
 
 /** The same hit as one line of plain text, for the command centre. */
@@ -114,4 +93,140 @@ export function toSearchPreviews(
 		title: hit.title === "" ? translate("search.hit.untitled") : hit.title,
 		hint: hitHint(hit),
 	}));
+}
+
+/** The accessory option that searches everywhere, and the one for direct conversations. */
+export const whereAll = "all";
+export const whereDirect = "direct";
+const channelPrefix = "channel:";
+
+/** What is sent to the hub: the typed query, narrowed to a channel when the "where" dropdown names one. Empty when nothing is typed. */
+export function toSearchRequestQuery(query: string, where: string): string {
+	const typed = cleanQuery(query);
+	if (typed === "") {
+		return "";
+	}
+	return where.startsWith(channelPrefix)
+		? `${typed} in:#${where.slice(channelPrefix.length)}`
+		: typed;
+}
+
+/** The "where" dropdown: everywhere, direct conversations, and each channel. */
+export function toWhereOptions(channelNames: readonly string[]) {
+	return [
+		{ id: whereAll, label: translate("search.where.all") },
+		{ id: whereDirect, label: translate("search.where.directOption") },
+		...channelNames.map((name) => ({
+			id: `${channelPrefix}${name}`,
+			label: translate("channels.name", { name }),
+		})),
+	];
+}
+
+/** A hit as a row of the command centre's search view, with the actions `↵`, `⌘↵` and `⌘K` run on it. */
+export function toSearchViewItem(
+	hit: SearchHit,
+	selfId: string | null,
+	origin: string,
+): CommandViewItem {
+	const path = hitPath(hit, selfId);
+	return {
+		id: hit.threadId,
+		label: hit.title === "" ? translate("search.hit.untitled") : hit.title,
+		hint: translate("search.view.hint", {
+			where: whereLabel(hit),
+			when: formatDateTime(hit.lastActivityAt),
+			matches: translate(hit.matchCount === 1 ? "search.matches.one" : "search.matches.other", {
+				count: hit.matchCount,
+			}),
+		}),
+		actions: {
+			primary: {
+				actionId: "search.openResult",
+				data: { path },
+				label: "actions.search.openResult",
+			},
+			secondary: {
+				actionId: "search.openResultInPanel",
+				data: { path: withPanel(path, panelValue.thread) },
+				label: "actions.search.openResultInPanel",
+				stays: true,
+			},
+			more: [
+				{
+					actionId: "search.copyLink",
+					data: { text: `${origin}${path}` },
+					label: "actions.search.copyLink",
+					stays: true,
+				},
+			],
+		},
+		detail: { threadId: hit.threadId, messageId: hit.messageId, snippet: hit.snippet },
+	};
+}
+
+export interface SearchViewInput {
+	readonly results: SearchResults | null;
+	readonly status: "pending" | "done" | "failed" | null;
+	/** What the person typed. */
+	readonly query: string;
+	/** The "where" option chosen. */
+	readonly where: string;
+	readonly channelNames: readonly string[];
+	readonly selfId: string | null;
+	readonly origin: string;
+}
+
+/** What the search view lists for the typed query and the "where" dropdown. */
+export function toSearchViewData(input: SearchViewInput): CommandViewData {
+	const { results, status, query, where, channelNames, selfId, origin } = input;
+	const base = {
+		chips: toChipViewModels(query).map((chip) => ({
+			key: chip.key,
+			label: chip.raw,
+			withoutQuery: chip.withoutQuery,
+		})),
+		options: toWhereOptions(channelNames),
+	};
+	const sent = toSearchRequestQuery(query, where);
+	if (sent === "") {
+		return { ...base, state: "idle", items: [] };
+	}
+	const state = toSearchState(results, status, sent);
+	const hits =
+		state === "ready" && results
+			? results.hits.filter((hit) => where !== whereDirect || hit.space.kind === "direct")
+			: [];
+	return { ...base, state, items: hits.map((hit) => toSearchViewItem(hit, selfId, origin)) };
+}
+
+/**
+ * The detail pane: the best matching message (its snippet, with the matches marked) and the message before and after it as
+ * plain text. A context that is for another hit than the one shown has nothing to show yet.
+ */
+export function toSearchContextViewModel(
+	context: SearchContext | null,
+	threadId: string,
+	messageId: string,
+	snippet: string,
+): SearchContextViewModel {
+	if (context?.threadId !== threadId || context.messageId !== messageId) {
+		return { before: [], match: null, after: [] };
+	}
+	const index = context.messages.findIndex((message) => message.id === messageId);
+	if (index < 0) {
+		return { before: [], match: null, after: [] };
+	}
+	const at = (position: number) => {
+		const message = context.messages[position];
+		return message ? [{ id: message.id, author: message.author, text: message.body }] : [];
+	};
+	const matched = context.messages[index];
+	return {
+		before: at(index - 1),
+		match: matched
+			? { id: matched.id, author: matched.author, segments: parseSnippet(snippet) }
+			: null,
+		after: at(index + 1),
+	};
 }

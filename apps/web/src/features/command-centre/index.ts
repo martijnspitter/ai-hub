@@ -6,4 +6,5 @@ export {
 	type CommandCentreRootState,
 	commandCentreReducer,
 } from "./store/command-centre.slice";
+export { CommandViewLinkView } from "./views/command-view-link.view";
 export { KeyboardSystemView } from "./views/keyboard-system.view";

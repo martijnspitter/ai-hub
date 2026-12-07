@@ -56,7 +56,7 @@ stays the source; every new place gets a `nav.*` action, so it is in the command
 | **Tasks** | my tasks across channels | no (a count on Work) | yes | `g k` | work page, thread panel | `/tasks` | **new** |
 | **A channel's tasks** | granular tasks of one channel | no | no | | | `/channels/$channel/tasks` redirects to the channel | **removed** (#405): the web has no task list until tasks have a user (ADR-0010) |
 | **Handoffs** | incoming (to accept), outgoing, finished | no (inbox + work carry them) | yes | `g h` | handoff card, inbox | `/handoffs` | **new** |
-| **Search** | threads that match what you remember, each with its best matching message; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips; a result opens its thread scrolled to that message (`?message=`); `⌘K` shows the first few under its own matches | via the command centre | "Search messages" | `/` | the command centre (Enter on "Search messages for …") | `/search?q=` | **new** (#314) |
+| **Search** | not a page: a **view of the command centre** (#403): threads that match what you remember, each with its best matching message in a detail pane; filters (`in:#dev`, `from:@anna`, `after:`/`before:`, `is:`, `has:card`) show as chips and a "where" dropdown narrows to a channel or direct conversations; `↵` opens the thread scrolled to that message (`?message=`), `⌘↵` in the side panel and stays, `⌘K` all actions; `Esc` goes back to the root of `⌘K`, then closes | via the command centre | "Search messages" | `/`, `g /` | the command centre (Enter on "Search messages for …") | `/search?q=` is a deep link that opens the command centre in the view | **new** (#314, #403) |
 | **Get started** | onboarding checklist ([PR #251](https://github.com/martijnspitter/ai-hub/pull/251)); dismissable | only until done or dismissed | yes | | first sign-in | `/get-started` | **new** |
 | **Setup** (admin, first run) | Org name, sign-in, who may join; outside the shell | no | no | | server log | `/setup` | **new** (onboarding) |
 | **Settings** | their own place with their own sidebar (#283): *Account* (Profile, Appearance, Notifications, Keybindings later), *My agent* (Agent: swarm settings; Access and Swarms defaults later), *Hub* (admins: About, Audit log; Members, Channels, Runners later) | profile menu (no sidebar row) | yes ("Open settings") | `⌘,`, `g s`; `g l` appearance, `g n` notifications, `g e` agent, `g o` about, `g u` audit log (admins); `Esc` back | profile menu | `/settings/$tab` | **new** (the sidebar's Theme, Notifications, Sign out and "This hub" moved here or into the menu; `/agent/settings` redirects to `/settings/agent`) |
@@ -97,6 +97,8 @@ changed:
 
 The list of places, machine-readable: one route per line, then **how a person gets there**: `sidebar`, `settings` (the settings sidebar), `command-centre` (a go-to action or a drill-down), `link from <place>` (reached from another place), `redirect <target>` (an old path) or `dev` (dev builds only). `apps/web/lint/ia-routes.test.ts` fails when a route in `app/router.tsx` is not in the list, has no entry point, is marked `placeholder` (a place not built yet: allowed only while it has no route), or is a `redirect` that `router.tsx` doesn't make. Add the place (section 2) and its route here **before** adding the route.
 
+**The drill-down:** a command that needs a list of its own pushes a view in the command centre instead of getting a page (see the patterns catalog in [04](04-design-language.md)). A later command that needs its own list (rebinding keys, #215; the audit of every command, #404) registers a view the same way, and its route, if it has one, is a deep link marked `command-centre` (`/search` opens `⌘K` in its view over the home page).
+
 <!-- ia-routes:start -->
 - `/` sidebar (Work in progress)
 - `/inbox` sidebar
@@ -116,7 +118,7 @@ The list of places, machine-readable: one route per line, then **how a person ge
 - `/agents` sidebar
 - `/agents/$agentId` link from the agents directory (and any agent handle)
 - `/tasks` placeholder (new, not built)
-- `/search` link from the command centre (Search messages; #403 makes it a command-centre deep link)
+- `/search` command-centre (a deep link: opens `⌘K` in the search view with `?q=`, #403)
 - `/handoffs` placeholder (new, not built)
 - `/get-started` link from the card on the work page (and the sidebar entry until done)
 - `/setup` placeholder (new, not built)

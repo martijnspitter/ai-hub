@@ -4,7 +4,21 @@ export type CommandCentrePanel = "search" | "help";
 export interface CommandCentreChange {
 	/** Opens a panel (with an empty search) or, with null, closes it. */
 	readonly panel?: CommandCentrePanel | null;
+	/** With `panel: "search"`: opens in this view (a registered command view's id) instead of at the root. */
+	readonly view?: string;
 	readonly query?: string;
+	/** Drills into a view, carrying the typed text over (or replacing it with `query`). */
+	readonly push?: { readonly view: string; readonly query?: string };
+	/** Back one view, keeping the text. */
+	readonly pop?: boolean;
+	/** `Esc`: back one view, or closes at the root. */
+	readonly escape?: boolean;
+	/** The accessory option chosen in the view on top. */
+	readonly accessory?: string;
+	/** The item the list highlights (a view's item id), for `↵`, `⌘↵` and `⌘K`. */
+	readonly highlighted?: string | null;
+	/** Shows or hides the action panel (`⌘K`) of the highlighted item. */
+	readonly actions?: boolean;
 }
 
 /** Somewhere to go: a channel, a direct conversation, a thread, a person or an agent. */
@@ -45,4 +59,27 @@ export interface KeyboardHelpSectionViewModel {
 	readonly where: string;
 	readonly label: string;
 	readonly rows: readonly KeyboardHelpRowViewModel[];
+}
+
+export interface CommandViewRowViewModel {
+	readonly id: string;
+	readonly label: string;
+	readonly hint: string;
+}
+
+/** An entry of the action panel (`⌘K`): what the highlighted item offers, with its keys. */
+export interface CommandViewActionViewModel {
+	/** Where it is in `[primary, secondary, ...more]`. */
+	readonly index: number;
+	readonly label: string;
+	readonly keys: readonly string[];
+}
+
+/** What a view says instead of rows: nothing typed yet (with its help), nothing found, loading, failed. */
+export interface CommandViewNoticeViewModel {
+	readonly kind: "idle" | "empty" | "loading" | "failed";
+	/** A failure is announced at once; the rest is a status. */
+	readonly role: "alert" | "status";
+	readonly title: string;
+	readonly help: readonly string[];
 }

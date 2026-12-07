@@ -1,7 +1,7 @@
 import { type HubApiClient, unwrap } from "@/core/adapters/hub-api.adapter";
 import { createToken } from "@/core/di/container";
 import type { components } from "@/shared/api/schema.gen";
-import type { SearchHit, SearchPage } from "../types/search.types";
+import type { SearchContextMessage, SearchHit, SearchPage } from "../types/search.types";
 
 type ApiSearchHit = components["schemas"]["SearchHit"];
 
@@ -13,7 +13,16 @@ export interface ISearchAdapter {
 		limit: number,
 		signal?: AbortSignal,
 	): Promise<SearchPage>;
+	/** The messages around a hit: the root, then the hit with one message before and after it (`get_thread` with `around`). */
+	readContext(
+		threadId: string,
+		messageId: string,
+		signal?: AbortSignal,
+	): Promise<SearchContextMessage[]>;
 }
+
+/** How many messages before and after a hit the detail pane shows. */
+export const contextAround = 1;
 
 export const SearchAdapterToken = createToken<ISearchAdapter>("SearchAdapter");
 
@@ -41,6 +50,22 @@ export function createSearchAdapter(client: HubApiClient): ISearchAdapter {
 				}),
 			);
 			return { hits: page.data.map(toHit), nextCursor: page.next_cursor ?? null };
+		},
+		async readContext(threadId, messageId, signal) {
+			const page = await unwrap(
+				client.GET("/threads/{thread_id}", {
+					params: {
+						path: { thread_id: threadId },
+						query: { around: messageId, context: contextAround },
+					},
+					...(signal ? { signal } : {}),
+				}),
+			);
+			return page.messages.map((message) => ({
+				id: message.id,
+				author: message.author.display_name,
+				body: message.body,
+			}));
 		},
 	};
 }

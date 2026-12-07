@@ -144,3 +144,85 @@ test("the workshop exists only in the dev server and the e2e build", async ({ pa
 	// This build has it (VITE_WORKSHOP=1); a release build routes /workshop to "not found" (see app/router.tsx).
 	await expect(page.getByRole("heading", { level: 1, name: "Component workshop" })).toBeVisible();
 });
+
+// The command centre's drill-down (#403): the demo views, local items filtered by the command centre and server items that
+// answer after a delay, with an accessory, a detail pane and every state.
+test.describe("the command centre drill-down demo", () => {
+	const palette = (page: Page) => page.getByRole("dialog", { name: "Command centre" });
+	const box = (page: Page) =>
+		palette(page).getByRole("combobox", { name: "Search actions, places and messages" });
+
+	async function openDemo(page: Page, name: RegExp, theme: (typeof themes)[number] = "light") {
+		await open(page, theme);
+		await page.setViewportSize({ width: 1440, height: 900 });
+		const section = page.locator("#workshop-drilldown");
+		await expect(
+			section.getByRole("heading", { level: 2, name: "Command centre view" }),
+		).toBeVisible();
+		await section.getByRole("button", { name }).click();
+		await expect(palette(page)).toBeVisible();
+		await expect(box(page)).toBeFocused();
+	}
+
+	test("local items: the command centre filters them as you type, with a detail pane and Esc closes", async ({
+		page,
+	}) => {
+		await openDemo(page, /Open the view with local items/);
+		const rows = palette(page).getByRole("option");
+		await expect(palette(page).getByText("Local", { exact: true })).toBeVisible();
+		await expect(rows).toHaveCount(6);
+		await expect(palette(page).getByRole("region", { name: "The highlighted item" })).toContainText(
+			"Harbour",
+		);
+
+		await page.keyboard.type("lan");
+		await expect(rows).toHaveCount(1);
+		await expect(rows.first()).toContainText("Lantern");
+		await expect(palette(page).getByRole("region", { name: "The highlighted item" })).toContainText(
+			"Lantern",
+		);
+
+		await page.keyboard.type("zzz");
+		await expect(palette(page).getByText("Nothing matches “lanzzz”.")).toBeVisible();
+
+		await page.keyboard.press("Escape");
+		await expect(palette(page)).toBeHidden();
+	});
+
+	test("server items: idle, loading, answered, nothing found and failing, with an accessory", async ({
+		page,
+	}) => {
+		await openDemo(page, /Open the view with server items/);
+		await expect(
+			palette(page).getByText("Type a word. The server answers after a moment."),
+		).toBeVisible();
+		await expect(palette(page).getByText("Try harbour, lantern or meadow.")).toBeVisible();
+
+		await page.keyboard.type("harb");
+		await expect(palette(page).getByText("Asking the server…")).toBeVisible();
+		await expect(palette(page).getByRole("option")).toHaveCount(1);
+		await expect(palette(page).getByRole("option").first()).toContainText("Harbour");
+
+		await page.keyboard.type("zzz");
+		await expect(palette(page).getByText("Asking the server…")).toBeVisible();
+		await expect(palette(page).getByText("Nothing matches “harbzzz”.")).toBeVisible();
+
+		await box(page).fill("harbour");
+		await palette(page).getByRole("combobox", { name: "Server" }).click();
+		await page.getByRole("option", { name: "Fails" }).click();
+		await expect(palette(page).getByRole("alert")).toHaveText("The server didn't answer.");
+	});
+
+	test("the demo reads in light, dark and high contrast", async ({ page }, info) => {
+		for (const theme of themes) {
+			await openDemo(page, /Open the view with server items/, theme);
+			await page.keyboard.type("lan");
+			await expect(palette(page).getByRole("option")).toHaveCount(1);
+			const body = await page.screenshot();
+			await info.attach(`workshop-drilldown-${theme}.png`, { body, contentType: "image/png" });
+			if (process.env.DOC_SCREENSHOTS) {
+				await page.screenshot({ path: docScreenshotPath(`403-drilldown-${theme}.png`) });
+			}
+		}
+	});
+});

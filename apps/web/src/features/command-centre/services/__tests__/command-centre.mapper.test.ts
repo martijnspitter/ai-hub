@@ -127,7 +127,7 @@ describe("toCommandCentreGroups with messages", () => {
 		const groups = toCommandCentreGroups({ ...base, query: "inb", messages });
 		expect(ids(groups)).toEqual([
 			["actions", ["action:nav.inbox"]],
-			["messages", ["search:/search?q=inb", "result:/channels/dev/threads/msg_1?message=msg_2"]],
+			["messages", ["search:inb", "result:/channels/dev/threads/msg_1?message=msg_2"]],
 		]);
 	});
 
@@ -137,7 +137,7 @@ describe("toCommandCentreGroups with messages", () => {
 			query: "zzzq",
 			messages: { state: "loading", hits: [] },
 		});
-		expect(ids(groups)).toEqual([["messages", ["search:/search?q=zzzq"]]]);
+		expect(ids(groups)).toEqual([["messages", ["search:zzzq"]]]);
 	});
 
 	it("says in the first item whether the search is on its way, failed, found nothing or found some", () => {
@@ -159,7 +159,7 @@ describe("toCommandCentreGroups with messages", () => {
 			places: [],
 		});
 		expect(group?.items[0]).toMatchObject({
-			id: "search:/search?q=a%20b%26c",
+			id: "search:a b&c",
 			label: translate("commandCentre.messages.search", { query: "a b&c" }),
 		});
 	});
