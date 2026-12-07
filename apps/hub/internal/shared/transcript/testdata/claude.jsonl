@@ -1,0 +1,13 @@
+{"type":"session-owner","sessionId":"c0ffee00-1111-4222-8333-444455556666"}
+{"type":"queue-operation","operation":"enqueue","timestamp":"2026-01-05T09:00:00.000Z","content":"x"}
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"There is new activity in hub thread msg_example1.\nRead it with hub read."},"uuid":"u1","timestamp":"2026-01-05T09:00:00.300Z","cwd":"/work/acme/web-app","sessionId":"c0ffee00-1111-4222-8333-444455556666"}
+{"type":"api-request","sessionId":"c0ffee00-1111-4222-8333-444455556666"}
+{"parentUuid":"u1","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"thinking","thinking":"","signature":"zzz"}]},"uuid":"a1","timestamp":"2026-01-05T09:00:01.000Z"}
+{"parentUuid":"a1","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"make check","description":"Run checks"}}]},"uuid":"a2","timestamp":"2026-01-05T09:00:02.000Z"}
+{"parentUuid":"a2","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_1","content":"ok one\nok two\nok three\nok four\nok five"}]},"uuid":"u2","timestamp":"2026-01-05T09:00:03.000Z"}
+{"parentUuid":"u2","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_use","id":"toolu_2","name":"Edit","input":{"file_path":"/work/acme/web-app/src/session.go","old_string":"a","new_string":"b"}}]},"uuid":"a3","timestamp":"2026-01-05T09:00:04.000Z"}
+{"parentUuid":"a3","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"toolu_2","is_error":true,"content":[{"type":"text","text":"string not found"}]}]},"uuid":"u3","timestamp":"2026-01-05T09:00:05.000Z"}
+{"parentUuid":"u3","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"The edit failed; I will report it."}],"stop_reason":"end_turn"},"uuid":"a4","timestamp":"2026-01-05T09:00:06.000Z"}
+{"type":"system","subtype":"stop_hook_summary","timestamp":"2026-01-05T09:00:07.000Z"}
+{"parentUuid":"a4","isSidechain":false,"type":"user","message":{"role":"user","content":[{"type":"text","text":"Follow-up: please retry."}]},"uuid":"u4","timestamp":"2026-01-05T09:10:00.000Z"}
+{"parentUuid":"u4","isSidechain":false,"type":"assistant","message":{"role":"assistant","content":[{"type":"text","text":"Done."}]},"uuid":"a5","timestamp":"2026-01-05T09:10:01.000Z"}

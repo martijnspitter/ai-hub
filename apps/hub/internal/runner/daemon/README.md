@@ -133,6 +133,17 @@ shows each question with its answer": **ids only, never the question or answer t
 ask once. A turn that wakes for an answer waits one second first (`answerGrace`), so answers the owner gives one card after
 another share one wake.
 
+## Watching a turn: `hub session tail` (#400)
+A turn can run for minutes and its output stays **on the machine that ran it** (ADR-0007, ADR-0012: nothing goes to
+the hub or the web). On that machine, `hub session tail ses_… [--follow] [--full] [--json]` reads the harness's own
+transcript for the session's `resume_id` and renders it like the terminal: the prompt, the agent's messages, a line per
+tool call (`Bash: make check`, `Edit: session.go`), results truncated (`--full`), and turn boundaries; `--json` passes
+the raw events. It looks in Claude Code's `projects/*/<id>.jsonl` (`CLAUDE_CONFIG_DIR` or `~/.claude`), pi's
+`sessions/*/*_<id>.jsonl` (`PI_CODING_AGENT_DIR` or `~/.pi/agent`) and the sandbox homes of isolated sessions
+(`<user cache dir>/ai-hub/sandbox/<harness>`). A session another runner ran is refused (exit 3, with the runner's
+name), as is a missing transcript (exit 3, the paths tried); only the session's agent or its owner may read it (exit 5
+otherwise). A daemon started with a custom sandbox root isn't searched.
+
 ## Usage reporting (#297)
 After every turn (a thread's, and a sub-agent's) the daemon reports what it used, while it still holds the session
 (`report_thread_session_usage`): the model the harness ran, input, output and cache tokens, and the cost when the harness
