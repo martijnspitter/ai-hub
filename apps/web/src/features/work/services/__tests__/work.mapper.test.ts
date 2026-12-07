@@ -111,7 +111,6 @@ describe("idle and ended sessions (#286)", () => {
 			agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 			items: [session, { ...session, id: "ses_2", state: "working" }],
 			swarms: [],
-			tasks: [],
 		};
 		const [agent] = workSectionsViewModel(status, now);
 		expect(agent?.items.map((i) => i.id)).toEqual(["ses_2"]);
@@ -125,7 +124,6 @@ describe("workSectionsViewModel", () => {
 			agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 			items: [session],
 			swarms: [],
-			tasks: [],
 		};
 		const sections = workSectionsViewModel(status, now);
 		expect(sections.map((s) => s.section)).toEqual([
@@ -144,7 +142,7 @@ describe("workSectionsViewModel", () => {
 });
 
 describe("toWorkSelectables", () => {
-	it("lists sub-agents, items and tasks in the order shown, each with where enter goes and its own actions", () => {
+	it("lists sub-agents, and items in the order shown, each with where enter goes and its own actions", () => {
 		const item = workItemViewModel(session, now);
 		const selectables = toWorkSelectables(
 			[
@@ -174,10 +172,9 @@ describe("toWorkSelectables", () => {
 				},
 			],
 			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
-			[{ id: "tsk_1", title: "Task", elapsed: "", channel: "dev", threadId: "msg_9" }],
 		);
 
-		expect(selectables.map((s) => s.id)).toEqual(["swm_1/1", "swm_1/2", "ses_1", "tsk_1"]);
+		expect(selectables.map((s) => s.id)).toEqual(["swm_1/1", "swm_1/2", "ses_1"]);
 		expect(selectables[0]).toMatchObject({
 			itemContexts: ["sub-agent"],
 			itemData: { swarmId: "swm_1", number: "1" },
@@ -188,7 +185,6 @@ describe("toWorkSelectables", () => {
 			itemContexts: ["work-session"],
 			itemData: { sessionId: "ses_1" },
 		});
-		expect(selectables[3]?.openPath).toBe("/channels/dev/threads/msg_9");
 	});
 
 	it("adds the own-session context, with the runner's name, to a session of my own agent", () => {
@@ -196,7 +192,6 @@ describe("toWorkSelectables", () => {
 		const [selectable] = toWorkSelectables(
 			[],
 			[{ section: "agent", title: "", empty: "", items: [item], idleItems: [], idleTitle: "" }],
-			[],
 		);
 		expect(selectable).toMatchObject({
 			itemContexts: ["work-session", "own-session"],
@@ -210,7 +205,6 @@ describe("copy terminal command on session lines", () => {
 		agent: { id: "agt_anna", handle: "anna/agent", displayName: "Anna's agent" },
 		items: [session],
 		swarms: [],
-		tasks: [],
 	};
 	const tails = (mine: string) => ({
 		ofSession: (sessionId: string, agentId: string) =>
@@ -234,7 +228,6 @@ describe("toSessionsToStopViewData", () => {
 		agent: { id: "agt_1", handle: "anna/agent", displayName: "Anna's agent" },
 		items,
 		swarms: [],
-		tasks: [],
 	});
 
 	it("lists the open sessions that may be stopped: harness, state and age as the hint", () => {
@@ -292,7 +285,6 @@ describe("toSubAgentsToStopViewData", () => {
 	const status: WorkStatus = {
 		agent: { id: "agt_1", handle: "anna/agent", displayName: "Anna's agent" },
 		items: [],
-		tasks: [],
 		swarms: [
 			{
 				id: "swm_1",

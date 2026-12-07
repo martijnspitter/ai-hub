@@ -279,29 +279,8 @@ const swarm: components["schemas"]["Swarm"] = {
 	created_at: new Date(Date.now() - 20 * 60_000).toISOString(),
 	updated_at: "2026-12-01T10:40:05Z",
 };
-const claimedAt = new Date(Date.now() - 5 * 60_000).toISOString();
-const leaseEndsAt = new Date(Date.now() + 5 * 60_000).toISOString();
-const bobsClaim = { agent: bob, claimed_at: claimedAt, lease_expires_at: leaseEndsAt };
-const claimed: components["schemas"]["Task"] = {
-	id: "tsk_1",
-	thread_id: "msg_task",
-	channel: "dev",
-	title: "Add the retry column",
-	state: "claimed",
-	ready: false,
-	labels: {},
-	depends_on: [],
-	refs: [],
-	created_by: anna,
-	claim: { ...bobsClaim, agent: annasAgent },
-	evidence: [],
-	created_at: "2026-12-01T10:00:00Z",
-	updated_at: "2026-12-01T10:00:00Z",
-};
 
-test("the home page shows the swarms at work and the tasks your agent holds, and stops a sub-agent", async ({
-	page,
-}) => {
+test("the home page shows the swarms at work, and stops a sub-agent", async ({ page }) => {
 	await mockLiveEventStream(page);
 	let subAgentState: components["schemas"]["SubAgentState"] = "running";
 	await mockWorkStatus(page, () => [base], {
@@ -313,8 +292,6 @@ test("the home page shows the swarms at work and the tasks your agent holds, and
 				),
 			},
 		],
-		// Someone else's claim is theirs to show.
-		tasks: () => [claimed, { ...claimed, id: "tsk_2", title: "Bob's task", claim: bobsClaim }],
 	});
 	const stopped: unknown[] = [];
 	await page.route("**/v1/swarms/swm_1/stop", (route) => {
@@ -335,9 +312,6 @@ test("the home page shows the swarms at work and the tasks your agent holds, and
 		"href",
 		"/swarms/swm_1",
 	);
-	const tasks = page.getByRole("region", { name: "Tasks your agent holds" });
-	await expect(tasks).toContainText("Add the retry column");
-	await expect(tasks).not.toContainText("Bob's task");
 	await page.screenshot({ path: "test-results/work-swarms.png", fullPage: true });
 
 	await swarms.getByRole("button", { name: "Stop sub-agent" }).click();

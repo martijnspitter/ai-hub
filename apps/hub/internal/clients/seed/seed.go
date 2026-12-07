@@ -187,9 +187,6 @@ func (s *seeder) run() {
 	s.asks(web)
 	handoff := s.handoff(web)
 
-	s.logf("tasks")
-	s.tasks(web, retry, handoff)
-
 	s.logf("sessions and a swarm")
 	s.sessionsAndSwarm(retry, handoff)
 

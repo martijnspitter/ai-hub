@@ -125,7 +125,6 @@ import {
 	swarmsEventTypes,
 	swarmTabActions,
 } from "@/features/swarms";
-import { registerTasksFeature, tasksEventTypes } from "@/features/tasks";
 import { registerThemeFeature, themeActions } from "@/features/theme";
 import {
 	registerThreadOverviewFeature,
@@ -238,7 +237,6 @@ export function bootstrapApp() {
 					...profilesEventTypes,
 					...sessionEventTypes,
 					...swarmsEventTypes,
-					...tasksEventTypes,
 					...activityEventTypes,
 					...threadOverviewEventTypes,
 					...onboardingEventTypes,
@@ -293,7 +291,6 @@ export function bootstrapApp() {
 	registerProfilesFeature(container, bus);
 	registerSwarmsFeature(container, bus);
 	registerHandoffsFeature(container, bus);
-	registerTasksFeature(container, bus);
 	registerSearchFeature(container, bus);
 	registerActivityFeature(container, bus);
 	registerThreadOverviewFeature(container, bus);

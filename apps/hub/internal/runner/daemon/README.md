@@ -171,8 +171,7 @@ starts one with `hub swarm start` and adds sub-agents with `hub swarm add <swarm
 channel** (only the swarm writes there, it is in no channel list, archived when the swarm stops) and posts each brief as a
 thread in it. Your daemon looks for requested sub-agents every `SwarmPoll` (5s) and, for each one it takes (`start_sub_agent`:
 one process wins), runs the harness like a work session: its own worktree (`agent/<thread>`), the owner's own
-permission rules, and its own prompt (`Recipe.SubAgentPrompt`: read the brief and do what it asks (hub tasks only if it names
-them), report in the thread, never start sub-agents). A sub-agent is a **session of your agent**, not an actor of its own: its messages say
+permission rules, and its own prompt (`Recipe.SubAgentPrompt`: read the brief and do what it asks, report in the thread, never start sub-agents). A sub-agent is a **session of your agent**, not an actor of its own: its messages say
 "Anna's agent › sub-agent 2" (`HUB_SESSION_LABEL`), and nobody can mention, message or wake it, because it has no handle. It
 runs until the harness exits (`done`, or `failed` on a non-zero exit); `hub swarm stop` makes the daemon stop the harness
 (`stopped`). Cost and tokens are reported when the harness says (Claude Code's JSON output and pi's JSON event stream, `--mode json`).
@@ -323,7 +322,7 @@ in an OS sandbox, built per turn (`sandbox.go`):
   guard ("requires a runner that reports isolation") are not built.
 
 ## Limits
-- One turn per wake-up: long work belongs in tasks (later), not in a woken session.
+- One turn per wake-up: long work belongs in a swarm, not in a woken session.
 - "Context too large" isn't detected: restart the thread's session with `hub sessions restart <thread>`.
 - Repo selection: a thread's repo comes from the cascade above; a repo no home has is refused, not guessed (#518).
 - Run one daemon per agent: a harness keeps its sessions on the machine that ran them, so a second daemon (another

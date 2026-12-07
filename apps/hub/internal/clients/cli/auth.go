@@ -306,7 +306,7 @@ func sessionLines(me *client.Me) string {
 	case client.MeSessionScopeAgent:
 		line += ": everything your agent can reach (not owner-only operations)"
 	case client.MeSessionScopeBrief:
-		line += ": a sub-agent's brief thread and tasks"
+		line += ": a sub-agent's brief thread"
 		if sess.ThreadId != nil {
 			line += " (" + *sess.ThreadId + ")"
 		}
