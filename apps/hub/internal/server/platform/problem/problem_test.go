@@ -13,14 +13,14 @@ import (
 
 type conflictErr struct{}
 
-func (conflictErr) Error() string { return "already claimed" }
+func (conflictErr) Error() string { return "already answered" }
 func (conflictErr) Problem() Details {
-	return New(http.StatusConflict, "task_already_claimed", "Someone else claimed this task.", "Pick another ready task.")
+	return New(http.StatusConflict, "ask_already_answered", "Someone else answered this ask.", "Read the answer.")
 }
 
 func TestFromErrorUsesTypedProblem(t *testing.T) {
 	p := FromError(fmt.Errorf("wrapped: %w", conflictErr{}))
-	if p.Status != http.StatusConflict || p.Code != "task_already_claimed" {
+	if p.Status != http.StatusConflict || p.Code != "ask_already_answered" {
 		t.Fatalf("got %+v", p)
 	}
 }

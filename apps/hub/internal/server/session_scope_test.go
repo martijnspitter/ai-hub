@@ -310,7 +310,7 @@ func TestAgentTokenCannotAdministerTokensOrRunners(t *testing.T) {
 	}
 }
 
-func TestBriefTokenOnlyBriefThreadAndTasks(t *testing.T) {
+func TestBriefTokenOnlyBriefThread(t *testing.T) {
 	ctx := context.Background()
 	w := newScopeWorld(t)
 	// The lead (an ordinary token, as the daemon starts it today) starts a swarm with one sub-agent.
@@ -327,14 +327,6 @@ func TestBriefTokenOnlyBriefThreadAndTasks(t *testing.T) {
 	}
 	if r, _ := session.ReplyToThreadWithResponse(ctx, briefThread, &client.ReplyToThreadParams{IdempotencyKey: key()}, client.ReplyToThreadRequest{Body: "Reader ported."}); r.JSON201 == nil {
 		t.Fatalf("reply on the brief thread: %d %s", r.StatusCode(), r.Body)
-	}
-	// Tasks are in reach.
-	created, _ := session.CreateTaskWithResponse(ctx, &client.CreateTaskParams{IdempotencyKey: key()}, client.CreateTaskRequest{ThreadId: w.woke.ThreadId, Title: "Port the reader"})
-	if created.JSON201 == nil {
-		t.Fatalf("create_task: %d %s", created.StatusCode(), created.Body)
-	}
-	if r, _ := session.ListTasksWithResponse(ctx, &client.ListTasksParams{}); r.JSON200 == nil {
-		t.Fatalf("list_tasks: %d %s", r.StatusCode(), r.Body)
 	}
 	// Nothing else: not a channel's thread, not the channels, not memory, not the directory, not the swarm itself.
 	other, _ := session.GetThreadWithResponse(ctx, w.woke.ThreadId, &client.GetThreadParams{})

@@ -64,15 +64,6 @@ func TestIdentityAPI(t *testing.T) {
 	if users.JSON200 == nil || len(users.JSON200.Data) != 1 || users.JSON200.NextCursor == nil {
 		t.Fatalf("list_users page 1: %s", users.Body)
 	}
-	agent, _ := asAnna.GetAgentWithResponse(ctx, bob.Me.Agent.Id)
-	if agent.JSON200 == nil || agent.JSON200.DisplayName != "Bob's agent" {
-		t.Fatalf("get_agent: %s", agent.Body)
-	}
-	missing, _ := asAnna.GetAgentWithResponse(ctx, "agt_01h455vb4pex5vsknk084sn02q")
-	if missing.StatusCode() != 404 || missing.ApplicationproblemJSONDefault.Code != "agent_not_found" {
-		t.Fatalf("missing agent: %d %s", missing.StatusCode(), missing.Body)
-	}
-
 	bad := api(t, base, client.Credentials{Token: "hubt_not-a-real-token"})
 	if r, _ := bad.GetServerInfoWithResponse(ctx); r.StatusCode() != 401 {
 		t.Fatalf("a bad token must fail even on public operations: %d", r.StatusCode())

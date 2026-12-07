@@ -87,7 +87,7 @@ func TestClosedThreadsAreVisibleEverywhereTheyShouldBe(t *testing.T) {
 }
 
 // "Nothing open here" is derived from what the other modules hold, and the quiet rule asks the same port: a live
-// session, an open ask, an open task and an unfinished handoff each take the suggestion away until they are done (#287).
+// session, an open ask and an unfinished handoff each take the suggestion away until they are done (#287).
 func TestWhatIsOpenInAThreadTakesTheSuggestionToCloseAway(t *testing.T) {
 	ctx := context.Background()
 	f := newHandoffFixture(t)
@@ -106,17 +106,6 @@ func TestWhatIsOpenInAThreadTakesTheSuggestionToCloseAway(t *testing.T) {
 		}
 	}
 	nothingOpen("a thread of one message", true)
-
-	// A task: open until it is cancelled.
-	task, _ := f.anna.CreateTaskWithResponse(ctx, &client.CreateTaskParams{IdempotencyKey: key()}, client.CreateTaskRequest{ThreadId: f.thread, Title: "Add the retry column"})
-	if task.JSON201 == nil {
-		t.Fatalf("create_task: %s", task.Body)
-	}
-	nothingOpen("an open task", false)
-	if r, _ := f.anna.CancelTaskWithResponse(ctx, task.JSON201.Id, &client.CancelTaskParams{IdempotencyKey: key()}); r.JSON200 == nil {
-		t.Fatalf("cancel_task: %s", r.Body)
-	}
-	nothingOpen("a cancelled task", true)
 
 	// An ask: open until it is answered.
 	ask := createAsk(t, f.annasAgent, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "May I merge #12?", For: []string{"bob"}, ThreadId: &f.thread})

@@ -18,7 +18,7 @@ type SessionScope string
 
 // Session scopes.
 const (
-	// ScopeBrief is a sub-agent's: its brief thread and tasks.
+	// ScopeBrief is a sub-agent's: its brief thread.
 	ScopeBrief SessionScope = "brief"
 	// ScopeThread is a session woken by someone else's words: it writes in its thread (and the brief threads of the
 	// swarms started from it) and reads what both the agent and the trigger can see (Amendment 1).

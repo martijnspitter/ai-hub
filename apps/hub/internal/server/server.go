@@ -45,9 +45,6 @@ import (
 	swarmsapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/app"
 	swarmshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/httpapi"
 	swarmsstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/swarms/store"
-	tasksapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/app"
-	taskshttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/httpapi"
-	tasksstore "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/tasks/store"
 	workapp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/app"
 	workhttp "github.com/martijnspitter/ai-hub/apps/hub/internal/server/modules/work/httpapi"
 	"github.com/martijnspitter/ai-hub/apps/hub/internal/server/platform/auth"
@@ -67,9 +64,6 @@ const askExpiryInterval = 30 * time.Second
 // runnerSweepInterval is how often the hub marks runners offline that stopped without saying so (#11).
 const runnerSweepInterval = 30 * time.Second
 
-// taskLeaseSweepInterval is how often the hub opens tasks whose lease ended (#174).
-const taskLeaseSweepInterval = 30 * time.Second
-
 // sessionIdleSweepInterval is how often the hub looks for idle sessions past HUB_SESSION_IDLE_END (#286).
 const sessionIdleSweepInterval = 10 * time.Minute
 
@@ -83,16 +77,14 @@ const cleanUpInterval = time.Hour
 
 // Server is a fully wired hub server.
 type Server struct {
-	cfg    config.Config
-	logger *slog.Logger
-	pool   *pgxpool.Pool
-	http   *httpserver.Server
-	events *eventstore.Store
-	wake   *eventstore.Listener
-	runner *eventstore.Runner
-	asks   *asksapp.Service
-	// tasks opens tasks whose lease ended in the background.
-	tasks    *tasksapp.Service
+	cfg      config.Config
+	logger   *slog.Logger
+	pool     *pgxpool.Pool
+	http     *httpserver.Server
+	events   *eventstore.Store
+	wake     *eventstore.Listener
+	runner   *eventstore.Runner
+	asks     *asksapp.Service
 	sessions *sessionsapp.Service
 	// messaging closes quiet threads and archives closed ones in the background (#287).
 	messaging *messagingapp.Service
@@ -148,8 +140,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	// Modules register their projectors, policies and reactors here as they land.
 	events := eventstore.New(pool, eventstore.Options{
 		Guard: secretguard.Guard{},
-		Projectors: append(append(append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
-			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), tasksstore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...), activitystore.Projectors()...), pushstore.Projectors()...),
+		Projectors: append(append(append(append(append(append(append(append(append(identitystore.Projectors(), messagingstore.Projectors()...), inboxstore.Projectors()...),
+			asksstore.Projectors()...), sessionsstore.Projectors()...), memorystore.Projectors()...), swarmsstore.Projectors()...), onboardingstore.Projectors()...), activitystore.Projectors()...), pushstore.Projectors()...),
 		// A posted message creates inbox items for whoever it needs (#10), an ask's question for the people asked (#12).
 		// Deleting an ask's question cancels the ask (#117). An item in an agent's inbox gets its wake decision (#155).
 		Policies: []eventstore.Policy{
@@ -181,8 +173,8 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	var asks *asksapp.Service
 	messaging := messagingapp.New(events, pool, identity, identity, asksapp.TxAsks{}, messagingapp.WithLimits(asksapp.TxAsks{}), messagingapp.WithAskReplies(asksapp.TxAsks{}),
 		messagingapp.WithKnownRepos(identityapp.TxRepos{}),
-		// What is open in a thread (#287): a live session, an open ask or handoff, an open task keeps it from closing by itself.
-		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork), openWork(tasksapp.ThreadsWithOpenWork)), messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
+		// What is open in a thread (#287): a live session, an open ask or handoff keeps it from closing by itself.
+		messagingapp.WithOpenWork(openWork(sessionsapp.ThreadsWithOpenWork), openWork(asksapp.ThreadsWithOpenWork)), messagingapp.WithSessionModes(sessionModes{func() *sessionsapp.Service { return sessions }}),
 		messagingapp.WithSeenSeqs(func() messagingapp.SeenSeqs { return inbox }),
 		messagingapp.WithNotifyModes(func() messagingapp.NotifyModes { return inbox }))
 	wake := eventstore.NewListener(pool, logger)
@@ -202,7 +194,6 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	// reactor, the only place that talks to push services.
 	push := pushapp.New(events, pool, cfg.Push.VAPIDPublicKey)
 	onboarding := onboardingapp.New(events, pool, identity, onboardingConfig(cfg))
-	tasks := tasksapp.New(events, pool, identity, threadOf(messaging), nil)
 	inbox = inboxapp.New(events, pool, identity, wake, nil, inboxapp.WithWaiters(func(d int) { obs.waiters.Add(float64(d)) }), inboxapp.WithThreadsOfOtherRunners(sessions.ThreadsOfOtherRunners), inboxapp.WithThreadsForOtherRunners(sessions.ThreadsForOtherRunners),
 		inboxapp.WithThreadReads(inboxapp.ThreadReads{ThreadID: threadRoot(messaging), ChannelID: channelID(messaging), MessageSeqs: messagingapp.TxThreads{}.MessageSeqs}))
 
@@ -246,16 +237,14 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 		Onboarding: onboardinghttp.New(onboarding),
 		// Web Push (#104): a person's browsers, events scoped actor:<user id> (they hold the endpoint and keys).
 		Push: pushhttp.New(push),
-		// Tasks (#174, ADR-0010): a thread with state, claimed with a lease. Org-visible, like channels.
-		Tasks: taskshttp.New(tasks),
 		// Swarms (#175): events scoped actor:<agent id>, so the agent's unit sees them like its sessions.
 		Swarms: swarmshttp.New(swarms),
 		// Work in progress at a glance (#176): derived from sessions, asks, handoffs and thread summaries; no state of its own.
 		// What agents are doing in a thread (#279): a read model of wake, ask, session and message events, announced
 		// with the thread's own scope.
 		Activity: activityhttp.New(activity),
-		// Where a thread stands (#364): composed on request from messaging, activity, asks and tasks; no state of its own.
-		Overview: overviewhttp.New(overviewapp.New(overviewSources(messaging, activity, asks, tasks))),
+		// Where a thread stands (#364): composed on request from messaging, activity, and asks; no state of its own.
+		Overview: overviewhttp.New(overviewapp.New(overviewSources(messaging, activity, asks))),
 		Work:     workhttp.New(workapp.New(workSources(identity, sessions, asks, messaging), nil)),
 	}
 	mountAPI(h, logger, handlers, identity, operationRulesOf(doc), system.info, newAgentRateLimiter(cfg.Limits.AgentWritesPerMinute), previousVersionAdapters(), &sessionGuard{messaging: messaging, swarms: swarms, scopes: asks})
@@ -268,7 +257,7 @@ func New(ctx context.Context, cfg config.Config, logger *slog.Logger, opts ...Op
 	}
 	runner := eventstore.NewRunner(events, reactors, eventstore.RunnerOptions{Wake: wake, Logger: logger})
 
-	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, tasks: tasks, sessions: sessions, messaging: messaging, identity: identity, InstanceID: instanceID, obs: obs}, nil
+	return &Server{cfg: cfg, logger: logger, pool: pool, http: h, events: events, wake: wake, runner: runner, asks: asks, sessions: sessions, messaging: messaging, identity: identity, InstanceID: instanceID, obs: obs}, nil
 }
 
 // sessionTriggers gives sessions the asks module's record of what triggered a thread's turns.
@@ -344,17 +333,6 @@ func threadRoot(messaging *messagingapp.Service) sessionsapp.ThreadRoot {
 	}
 }
 
-// threadOf resolves a message to its thread for the tasks module, through messaging.
-func threadOf(messaging *messagingapp.Service) tasksapp.ThreadOf {
-	return func(ctx context.Context, a auth.Actor, ref string) (tasksapp.Thread, error) {
-		t, _, _, err := messaging.Thread(ctx, a, ref, "", 1)
-		if err != nil {
-			return tasksapp.Thread{}, err
-		}
-		return tasksapp.Thread{ID: t.Thread.ID, SpaceID: t.Thread.SpaceID, Channel: t.ChannelName, Direct: t.Kind != "channel"}, nil
-	}
-}
-
 // handoffThreadOf resolves a message to its thread for handoffs (asks), through messaging: the requester must see it.
 func handoffThreadOf(messaging *messagingapp.Service) asksapp.ThreadOf {
 	return func(ctx context.Context, a auth.Actor, ref string) (asksapp.Thread, error) {
@@ -401,7 +379,6 @@ func (s *Server) Serve(ctx context.Context, ln net.Listener) error {
 	}()
 	go s.asks.RunExpiry(bg, askExpiryInterval, s.logger)
 	go s.identity.RunRunnerSweep(bg, runnerSweepInterval, s.logger)
-	go s.tasks.RunLeaseSweep(bg, taskLeaseSweepInterval, s.logger)
 	if s.cfg.Limits.SessionIdleEnd > 0 {
 		go s.sessions.RunIdleSweep(bg, s.cfg.Limits.SessionIdleEnd, sessionIdleSweepInterval, s.logger)
 	}

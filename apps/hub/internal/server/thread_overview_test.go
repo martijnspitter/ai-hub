@@ -16,8 +16,7 @@ func threadOverview(t *testing.T, c *client.ClientWithResponses, thread string) 
 	return r
 }
 
-// TestThreadOverviewShowsWhereAThreadStands covers #364: what waits (an ask until it is answered, a task until it is
-// done), the references with their state or "unknown", who took part and what happened, for anyone who can read the
+// TestThreadOverviewShowsWhereAThreadStands covers #364: what waits (an ask until it is answered), the references with their state or "unknown", who took part and what happened, for anyone who can read the
 // thread; nobody else can read it.
 func TestThreadOverviewShowsWhereAThreadStands(t *testing.T) {
 	ctx := context.Background()
@@ -33,7 +32,6 @@ func TestThreadOverviewShowsWhereAThreadStands(t *testing.T) {
 		t.Fatalf("reply with a link card: %v %s", err, r.Body)
 	}
 	ask := createAsk(t, bob, client.CreateAskRequest{Kind: client.CreateAskKindApprove, Question: "@anna may I merge?", For: []string{"anna"}, ThreadId: &root.Id})
-	createTask(t, bob, root.Id, "Add the clock fake")
 	waits := func(c *client.ClientWithResponses) []string {
 		r := threadOverview(t, c, root.Id)
 		if r.JSON200 == nil {
@@ -45,11 +43,11 @@ func TestThreadOverviewShowsWhereAThreadStands(t *testing.T) {
 		}
 		return out
 	}
-	if got := waits(anna); !sameStates(got, "ask:open", "task:open") {
+	if got := waits(anna); !sameStates(got, "ask:open") {
 		t.Fatalf("waiting on: %v", got)
 	}
 	o := threadOverview(t, bob, root.Id).JSON200
-	if len(o.WaitingOn) != 2 || len(o.WaitingOn[0].Who) != 1 || o.WaitingOn[0].Who[0].Handle != "anna" || o.WaitingOn[0].Id != ask.Id {
+	if len(o.WaitingOn) != 1 || len(o.WaitingOn[0].Who) != 1 || o.WaitingOn[0].Who[0].Handle != "anna" || o.WaitingOn[0].Id != ask.Id {
 		t.Fatalf("the ask waits on Anna: %+v", o.WaitingOn)
 	}
 	// References: the one in the text has no state, the card's has; code is skipped.
@@ -67,24 +65,18 @@ func TestThreadOverviewShowsWhereAThreadStands(t *testing.T) {
 		t.Fatalf("agents and state: %+v", o)
 	}
 
-	// An answered ask leaves Waiting on and shows in the activity; a claimed task moves.
+	// An answered ask leaves Waiting on and shows in the activity.
 	if r := answerAsk(anna, ask.Id, "approve"); r.JSON200 == nil {
 		t.Fatalf("answer_ask: %d %s", r.StatusCode(), r.Body)
 	}
-	if got := waits(bob); !sameStates(got, "task:open") {
+	if got := waits(bob); len(got) != 0 {
 		t.Fatalf("after the answer: %v", got)
-	}
-	if claimReady(t, annasAgent) == nil {
-		t.Fatal("no task to claim")
-	}
-	if got := waits(bob); !sameStates(got, "task:claimed") {
-		t.Fatalf("after the claim: %v", got)
 	}
 	types := map[string]bool{}
 	for _, e := range threadOverview(t, bob, root.Id).JSON200.Activity.Items {
 		types[string(e.Type)] = true
 	}
-	for _, want := range []string{"ask_asked", "ask_answered", "task_created", "task_updated", "reference_linked"} {
+	for _, want := range []string{"ask_asked", "ask_answered", "reference_linked"} {
 		if !types[want] {
 			t.Errorf("no %s in the activity: %v", want, types)
 		}

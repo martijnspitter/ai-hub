@@ -2,6 +2,8 @@
 
 > **Design notes (historical).** Canonical decisions live in [`docs/adr/`](../adr/README.md). Where this document and an ADR disagree, the ADR wins.
 
+> **Hub tasks were removed** (ADR-0010, amendment 2; #515): where this record speaks of hub tasks (D4, D17 and below), they are gone; the history is in git.
+
 > Status: brainstorm record. Decision ids D1–D40 map to ADRs (see the ADR index).
 
 ## 0. Decisions log

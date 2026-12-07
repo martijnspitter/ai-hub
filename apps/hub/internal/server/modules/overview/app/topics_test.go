@@ -33,14 +33,6 @@ func TestTopicsMapEverySourceToABucket(t *testing.T) {
 		{ID: "hnd_5", What: "failed", State: "failed"},
 		{ID: "hnd_6", What: "declined", State: "declined"},
 	}
-	ts := []Task{
-		{ID: "tsk_1", Title: "open", State: "open"},
-		{ID: "tsk_2", Title: "claimed", State: "claimed", Claimer: &bobs},
-		{ID: "tsk_3", Title: "held", State: "held", Claimer: &bobs},
-		{ID: "tsk_4", Title: "done", State: "done"},
-		{ID: "tsk_5", Title: "failed", State: "failed"},
-		{ID: "tsk_6", Title: "cancelled", State: "cancelled"},
-	}
 	refs := []LinkedItem{
 		{Reference: Reference{Label: "a/b#1"}, State: "open", MessageID: "msg_1"},
 		{Reference: Reference{Label: "a/b#2"}, State: "draft", MessageID: "msg_1"},
@@ -48,13 +40,12 @@ func TestTopicsMapEverySourceToABucket(t *testing.T) {
 		{Reference: Reference{Label: "a/b#4"}, State: "closed", MessageID: "msg_2"},
 		{Reference: Reference{Label: "a/b#5"}, State: StateUnknown, MessageID: "msg_3"},
 	}
-	got := DeriveTopics(&Status{MessageID: "msg_9", Data: card}, asks, hs, ts, refs, []auth.Profile{{Kind: "agent", ID: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}})
+	got := DeriveTopics(&Status{MessageID: "msg_9", Data: card}, asks, hs, refs, []auth.Profile{{Kind: "agent", ID: "agt_anna", Handle: "anna/agent", DisplayName: "Anna's agent"}})
 	want := map[string]string{
 		"open_point p1": "not_started", "open_point p2": "in_progress", "open_point p3": "done", "open_point p4": "stuck",
 		"step s1": "not_started", "step s2": "in_progress", "step s3": "done", "step s4": "stuck", "step s5": "stuck",
 		"ask open?": "waiting", "ask answered": "done",
 		"handoff requested": "not_started", "handoff accepted": "in_progress", "handoff working": "in_progress", "handoff done": "done", "handoff failed": "stuck",
-		"task open": "not_started", "task claimed": "in_progress", "task held": "waiting", "task done": "done", "task failed": "stuck",
 		"reference a/b#1": "in_progress", "reference a/b#2": "in_progress", "reference a/b#3 x": "done", "reference a/b#4": "done",
 	}
 	if len(got.Items) != len(want) {
@@ -65,7 +56,7 @@ func TestTopicsMapEverySourceToABucket(t *testing.T) {
 			t.Errorf("%s %q in %q, want %q", it.Kind, it.Title, it.Bucket, w)
 		}
 	}
-	if c := got.Counts; c != (TopicCounts{Total: 25, Done: 7, InProgress: 7, NotStarted: 4, Stuck: 5, Waiting: 2}) {
+	if c := got.Counts; c != (TopicCounts{Total: 20, Done: 6, InProgress: 6, NotStarted: 3, Stuck: 4, Waiting: 1}) {
 		t.Errorf("counts: %+v", c)
 	}
 	if w := got.Items[9]; w.Kind != TopicAsk || len(w.Who) != 1 || w.Who[0].Handle != "bob" || w.ID != "ask_1" || w.MessageID != "msg_a1" {
@@ -80,7 +71,7 @@ func TestTopicsMapEverySourceToABucket(t *testing.T) {
 }
 
 func TestNoSourcesNoTopics(t *testing.T) {
-	got := DeriveTopics(nil, nil, nil, nil, nil, nil)
+	got := DeriveTopics(nil, nil, nil, nil, nil)
 	if got.Items == nil || len(got.Items) != 0 || got.Counts != (TopicCounts{}) {
 		t.Errorf("%+v", got)
 	}
@@ -90,7 +81,7 @@ func TestTopicsNeverShowACardsOwnerAsAnIdentity(t *testing.T) {
 	card, _ := json.Marshal(cards.StatusV1{Title: "t", State: "working", OpenPoints: []cards.StatusV1OpenPoint{
 		{Text: "unknown", State: "open", Owner: &cards.HandoffV1Actor{ID: "usr_x", Handle: "ceo", DisplayName: "The CEO"}},
 	}})
-	got := DeriveTopics(&Status{MessageID: "msg_9", Data: card}, nil, nil, nil, nil, []auth.Profile{{Kind: "user", ID: "usr_y", Handle: "y"}})
+	got := DeriveTopics(&Status{MessageID: "msg_9", Data: card}, nil, nil, nil, []auth.Profile{{Kind: "user", ID: "usr_y", Handle: "y"}})
 	if len(got.Items) != 1 || len(got.Items[0].Who) != 0 {
 		t.Fatalf("an unknown owner has no who: %+v", got.Items)
 	}

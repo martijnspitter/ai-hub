@@ -212,10 +212,10 @@ test("a section folds, and stays folded after a reload", async ({ page }) => {
 
 test("show more asks for more activity, until the hub has no more", async ({ page }) => {
 	const entry = (n: number) => ({
-		type: "task_created" as const,
+		type: "reference_linked" as const,
 		at: `2026-12-01T10:${String(10 + n).padStart(2, "0")}:00Z`,
-		subject_id: `tsk_${n}`,
-		title: `Task ${n}`,
+		subject_id: `msg_${n}`,
+		title: `Link ${n}`,
 	});
 	const requests = await (async () => {
 		await open(page, { current: overviewOf("msg_root") });
@@ -229,13 +229,13 @@ test("show more asks for more activity, until the hub has no more", async ({ pag
 		);
 	})();
 	await page.reload();
-	await expect(panel(page).getByText("Task added: Task 0")).toBeVisible();
+	await expect(panel(page).getByText("Link 0 was linked")).toBeVisible();
 	const showMore = panel(page).getByRole("button", { name: "Show more" });
 	await expect(showMore).toBeVisible();
 	expect(requests.at(-1)).toBe(20);
 
 	await showMore.click();
-	await expect(panel(page).getByText("Task added: Task 29")).toBeVisible();
+	await expect(panel(page).getByText("Link 29 was linked")).toBeVisible();
 	expect(requests.at(-1)).toBe(40);
 	await expect(showMore).toHaveCount(0);
 });
@@ -324,7 +324,7 @@ for (const theme of themes) {
 							bucket: "done",
 							state: "merged",
 							who: [],
-							id: "tsk_9",
+							id: "msg_9",
 						},
 						{
 							kind: "mystery" as never,
@@ -346,7 +346,7 @@ for (const theme of themes) {
 						queued_message_ids: ["msg_a", "msg_b"],
 					},
 				],
-				waiting_on: [asking, { ...asking, kind: "task", id: "tsk_1", title: "Fix CI", who: [] }],
+				waiting_on: [asking, { ...asking, kind: "handoff", id: "hnd_1", title: "Fix CI", who: [] }],
 				references: [
 					{
 						kind: "pull_request",
@@ -471,7 +471,14 @@ test("the Progress says how many topics there are and how far each is; a row jum
 						id: "ask_1",
 						message_id: "msg_reply",
 					},
-					{ kind: "task", title: "Fix CI", bucket: "stuck", state: "failed", who: [], id: "tsk_1" },
+					{
+						kind: "handoff",
+						title: "Fix CI",
+						bucket: "stuck",
+						state: "failed",
+						who: [],
+						id: "hnd_1",
+					},
 					{ kind: "step", title: "Plan", bucket: "done", state: "done", who: [], id: "msg_root" },
 				],
 			},

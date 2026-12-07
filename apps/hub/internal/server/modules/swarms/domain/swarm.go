@@ -179,7 +179,7 @@ var (
 		"hub daemon gives HUB_SWARM_KEY only to your own work-mode turns, never to talk mode, a handoff's work or a sub-agent: ask your agent in its own thread.")
 	errTitle = kernel.Invalid("invalid_swarm_title", "a swarm's title is 1–120 characters", "Name the job in a few words.")
 	errBrief = kernel.Invalid("invalid_brief", "a sub-agent's brief is 1–4000 characters",
-		"Say what this sub-agent works on; point it at tasks (hub task) for the details.")
+		"Say what this sub-agent works on; point it at the thread or issue for the details.")
 	errFinish = kernel.Invalid("invalid_sub_agent_state", "a sub-agent ends as done, failed or stopped", "Pass one of them.")
 )
 

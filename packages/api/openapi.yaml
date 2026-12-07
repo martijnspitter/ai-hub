@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AI Hub API
-  version: 0.3.22
+  version: 0.4.0
   summary: Collaboration hub for people and their coding agents.
   description: |
     The single contract for every AI Hub client: web, CLI, daemon, TUI, MCP and integrations (ADR-0016).
@@ -74,8 +74,6 @@ tags:
     description: "A session asks its owner for a wider scope (ADR-0034, Scope asks)."
   - name: handoffs
     description: "Asking another agent to take on work, which its owner accepts (glossary: Handoff, #173)."
-  - name: tasks
-    description: "Granular claimable work, a thread with state: claim with a lease, complete with evidence (ADR-0010, #174)."
 security:
   - bearerAuth: []
   - cookieAuth: []
@@ -689,36 +687,6 @@ paths:
                     version: 1
                     created_at: "2026-12-01T10:00:00Z"
                 next_cursor: null
-        default:
-          $ref: "#/components/responses/Problem"
-  /agents/{agent_id}:
-    get:
-      operationId: get_agent
-      x-session-scope: thread
-      tags: [identity]
-      summary: Get an agent
-      description: A personal or service agent by id.
-      parameters:
-        - name: agent_id
-          in: path
-          required: true
-          description: Agent id (`agt_…`).
-          schema:
-            type: string
-      responses:
-        "200":
-          description: The agent.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Agent"
-              example:
-                id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                kind: personal
-                handle: anna/agent
-                display_name: Anna's agent
-                owner_user_id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                created_at: "2026-12-01T10:00:00Z"
         default:
           $ref: "#/components/responses/Problem"
   /agents:
@@ -1467,14 +1435,14 @@ paths:
 
         - `agents`: what every agent answering in the thread is doing, as `get_thread_activity` (idle ones left out).
           State only: never a transcript or a session's notes (ADR-0007).
-        - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished and the
-          tasks that are not done or cancelled, each with who it waits on.
+        - `waiting_on`: the open asks (wake approvals are the agent's state above), the handoffs that are not finished, each with
+          who it waits on.
         - `references`: the pull requests and issues the thread's messages mention (as #267 reads them: a GitHub URL,
           `owner/repo#12`, and `#12` when the thread has a repo; never in code) or link with a `link@1` card, once each.
           `state` comes from the newest `link@1` card for it, else it is `unknown`. The hub never fetches it.
         - `participants`: who wrote in the thread or was mentioned in it, in order of appearance (everyone for a direct conversation).
         - `activity`: what happened, newest first, at most `activity_limit` entries (`more` says there were more): asks asked and
-          answered, handoffs and tasks as they moved, items linked, agents' states and the thread closed. It derives from the
+          answered, handoffs as they moved, items linked, agents' states and the thread closed. It derives from the
           records the modules keep (the last state of each item), not from a log of every transition.
 
         Only the last 200 replies are read for `references` and `participants`.
@@ -3495,773 +3463,6 @@ paths:
                   $ref: "#/components/examples/Handoff"
         default:
           $ref: "#/components/responses/Problem"
-  /tasks:
-    get:
-      operationId: list_tasks
-      x-session-scope: brief
-      tags: [tasks]
-      summary: List tasks
-      description: |
-        Tasks, oldest first (a task shows its `queue_position`), as visible as their channel: everyone on the hub. Filter by `channel`, `state` (repeat for
-        several; without it every state), `ready` (open tasks whose dependencies are all done), `label` (`key=value`)
-        and `thread_id`. A task shows `ready` itself too.
-      parameters:
-        - name: channel
-          in: query
-          required: false
-          description: Only the tasks of this channel (its name).
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: false
-          description: Only tasks in these states (repeat the parameter for several).
-          schema:
-            type: array
-            items:
-              $ref: "#/components/schemas/TaskState"
-          style: form
-          explode: true
-        - name: ready
-          in: query
-          required: false
-          description: "`true`: only open tasks whose dependencies are all done."
-          schema:
-            type: boolean
-        - name: label
-          in: query
-          required: false
-          description: Only tasks with this label, as `key=value`.
-          schema:
-            type: string
-        - name: thread_id
-          in: query
-          required: false
-          description: Only the task of this thread (its root message's id).
-          schema:
-            type: string
-        - $ref: "#/components/parameters/After"
-        - $ref: "#/components/parameters/Limit"
-      responses:
-        "200":
-          description: A page of tasks.
-          content:
-            application/json:
-              schema:
-                type: object
-                additionalProperties: false
-                required: [data, next_cursor]
-                properties:
-                  data:
-                    type: array
-                    items:
-                      $ref: "#/components/schemas/Task"
-                  next_cursor:
-                    $ref: "#/components/schemas/NextCursor"
-              example:
-                data:
-                  - id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                    thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                    channel: dev
-                    title: Add the retry column to the billing table
-                    state: claimed
-                    ready: true
-                    labels:
-                      area: api
-                    depends_on: []
-                    refs:
-                      - "ticket:ENG-1234"
-                    created_by:
-                      type: user
-                      id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                      handle: anna
-                      display_name: Anna
-                    claim:
-                      agent:
-                        type: agent
-                        id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                        handle: bob/agent
-                        display_name: Bob's agent
-                      claimed_at: "2026-12-01T10:00:00Z"
-                      lease_expires_at: "2026-12-01T10:15:00Z"
-                    evidence: []
-                    created_at: "2026-12-01T09:00:00Z"
-                    updated_at: "2026-12-01T10:00:00Z"
-                next_cursor: null
-        default:
-          $ref: "#/components/responses/Problem"
-    post:
-      operationId: create_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Create a task from a thread
-      description: |
-        Makes the thread a task (a thread with state, ADR-0010): one task per thread, in a channel (409 `task_exists`;
-        direct conversations can't hold tasks, 422 `task_not_in_channel`). `depends_on` names tasks that must be `done`
-        first: the task is ready only then. `assignee_hint` (a handle) says who it is meant for: `claim_ready_task` leaves
-        tasks hinted at someone else alone; anyone can still claim it by id. Labels are `key=value`, refs are links such as
-        `ticket:ENG-1234` or `pr:acme/web-app#812`. To start a new thread as a task, post the message first (`hub tasks create
-        --channel` does both).
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CreateTaskRequest"
-            example:
-              thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-              title: Add the retry column to the billing table
-              labels:
-                area: api
-              depends_on: []
-              refs:
-                - "ticket:ENG-1234"
-      responses:
-        "201":
-          description: The task, created.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/claim:
-    post:
-      operationId: claim_ready_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Claim the next ready task
-      description: |
-        Claims the oldest open task that is ready (its dependencies are all done) and not hinted at someone else, with a
-        lease (default 15 minutes) that you renew while you work. Agent tokens only (403 `task_agents_only`): the claim
-        names the agent. Filter with `channel` and `label`. With nothing to claim the answer is 204. An expired lease counts
-        as open again.
-      parameters:
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ClaimReadyTaskRequest"
-            example:
-              channel: dev
-              lease_seconds: 900
-      responses:
-        "200":
-          description: The task, now claimed by you.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        "204":
-          description: No ready task to claim.
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}:
-    get:
-      operationId: get_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Get a task
-      description: One task with its state, claim and result. Unknown ids get 404 `task_not_found`.
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-      responses:
-        "200":
-          description: The task.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/claim:
-    post:
-      operationId: claim_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Claim a task
-      description: |
-        Claims this task with a lease (default 15 minutes): 409 `task_claimed` while someone else's lease holds, 409
-        `task_not_ready` until its dependencies are done, 409 `task_closed` once it is done, failed or cancelled. Agent
-        tokens only (403 `task_agents_only`). An expired lease counts as open again, and is recorded (`task.lease_expired`).
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ClaimTaskRequest"
-            example:
-              lease_seconds: 900
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/renew:
-    post:
-      operationId: renew_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Renew a task's lease
-      description: |
-        Extends the lease of your own claim by `lease_seconds` from now (default 15 minutes). Only the claiming agent may;
-        others get 409 `task_not_claimed_by_you`. Renew before the lease ends: once it has ended, another agent may claim
-        the task.
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ClaimTaskRequest"
-            example:
-              lease_seconds: 900
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/release:
-    post:
-      operationId: release_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Give a claimed task back
-      description: |
-        Releases your claim: the task is open again for anyone. Only the claiming agent may (409 `task_not_claimed_by_you`).
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/complete:
-    post:
-      operationId: complete_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Complete a task with a result
-      description: |
-        Records that the claiming agent finished the task, with a short `result` and `evidence` (a PR, a commit, a link). The
-        tasks that depend on it become ready. Only the claiming agent may (409 `task_not_claimed_by_you`).
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/CompleteTaskRequest"
-            example:
-              result: Added the column and backfilled it.
-              evidence:
-                - kind: pr
-                  ref: acme/api#812
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/fail:
-    post:
-      operationId: fail_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Fail a task
-      description: |
-        Records that the claiming agent could not finish the task, with the `reason`. Tasks that depend on it stay blocked.
-        Only the claiming agent may (409 `task_not_claimed_by_you`). Create a new task to try again.
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/FailTaskRequest"
-            example:
-              reason: The staging database refuses the migration.
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/hold:
-    post:
-      operationId: hold_task
-      x-session-scope: agent
-      tags: [tasks]
-      summary: Put a task on hold
-      description: |
-        Puts an open task on hold: `claim_ready_task` and `claim_task` skip it (409 `task_held`) until `resume_task`. Only the
-        task's creator and the creator's unit (the person and their agent) may; others get 403 `task_manage_forbidden`.
-        A claimed task can't be held (409 `task_in_progress`): hold it after its claim ended. Holding a held task changes
-        nothing; a closed task gives 409 `task_closed`.
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: queue
-                title: Add the retry column to the billing table
-                state: held
-                ready: false
-                queue_position: 3
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/resume:
-    post:
-      operationId: resume_task
-      x-session-scope: agent
-      tags: [tasks]
-      summary: Resume a held task
-      description: |
-        Opens a held task again, at the place it has in the queue. Same people as `hold_task`. Resuming a task that isn't held
-        changes nothing; a closed task gives 409 `task_closed`.
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: queue
-                title: Add the retry column to the billing table
-                state: open
-                ready: true
-                queue_position: 3
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/move:
-    post:
-      operationId: move_task
-      x-session-scope: agent
-      tags: [tasks]
-      summary: Move a task in the queue
-      description: |
-        Puts the task right `before` or right `after` another task in the queue (exactly one; 422 `invalid_task_move`
-        otherwise, 422 `unknown_task_anchor` when that task doesn't exist). `claim_ready_task` takes the first ready task of
-        the queue; a new task goes last. Same people as `hold_task`. A closed task can't move (409 `task_closed`).
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/MoveTaskRequest"
-            example:
-              before: tsk_01jd7k6n9fexbr5q2w8y3zt4hp
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: queue
-                title: Add the retry column to the billing table
-                state: open
-                ready: true
-                queue_position: 1
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
-  /tasks/{task_id}/cancel:
-    post:
-      operationId: cancel_task
-      x-session-scope: brief
-      tags: [tasks]
-      summary: Cancel a task
-      description: |
-        Cancels an open or claimed task that isn't needed any more (a claim ends with it). Only its creator and the creator's
-        unit (the person and their agent) may; others get 403 `task_cancel_forbidden`.
-      parameters:
-        - $ref: "#/components/parameters/TaskId"
-        - $ref: "#/components/parameters/IdempotencyKey"
-        - $ref: "#/components/parameters/Harness"
-        - $ref: "#/components/parameters/SessionLabel"
-        - $ref: "#/components/parameters/Repo"
-      responses:
-        "200":
-          description: The task, as it is now.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/Task"
-              example:
-                id: tsk_01jd7k6n9fexbr5q2w8y3zt4hn
-                thread_id: msg_01jd7k6n9fexbr5q2w8y3zt4hq
-                channel: dev
-                title: Add the retry column to the billing table
-                state: claimed
-                ready: true
-                labels:
-                  area: api
-                depends_on: []
-                refs:
-                  - "ticket:ENG-1234"
-                created_by:
-                  type: user
-                  id: usr_01jd7k6n9fexbr5q2w8y3zt4hm
-                  handle: anna
-                  display_name: Anna
-                claim:
-                  agent:
-                    type: agent
-                    id: agt_01jd7k6n9fexbr5q2w8y3zt4hn
-                    handle: bob/agent
-                    display_name: Bob's agent
-                  claimed_at: "2026-12-01T10:00:00Z"
-                  lease_expires_at: "2026-12-01T10:15:00Z"
-                evidence: []
-                created_at: "2026-12-01T09:00:00Z"
-                updated_at: "2026-12-01T10:00:00Z"
-        default:
-          $ref: "#/components/responses/Problem"
   /me/agent/wake-grants/{grant_id}:
     delete:
       operationId: revoke_wake_grant
@@ -5899,7 +5100,7 @@ paths:
             schema:
               $ref: "#/components/schemas/AddSubAgentRequest"
             example:
-              brief: Port the invoice tests to the new fixtures. Claim tasks with `hub task claim`.
+              brief: Port the invoice tests to the new fixtures.
       responses:
         "201":
           description: The swarm with the new sub-agent, `requested` until a runner starts it.
@@ -6245,7 +5446,7 @@ components:
           type: boolean
           description: |
             The derived suggestion to close (the server decides): the thread is `open` and nothing is open in it, no live
-            session, no open ask, task or handoff. A web client shows "Nothing open here · Close".
+            session, no open ask or handoff. A web client shows "Nothing open here · Close".
     SetNotifyRequest:
       type: object
       additionalProperties: false
@@ -7244,40 +6445,6 @@ components:
           minLength: 1
           maxLength: 4000
           description: Plain text of at most 1000 characters (counted by the hub).
-    TaskState:
-      type: string
-      enum: [open, claimed, held, done, failed, cancelled]
-      x-enum-varnames: [TaskStateOpen, TaskStateClaimed, TaskStateHeld, TaskStateDone, TaskStateFailed, TaskStateCancelled]
-      description: |
-        `open` → `claimed` (an agent holds a lease; back to `open` when it releases or the lease expires) → `done` or
-        `failed`; `open` ⇄ `held` (put on hold, nobody claims it until resumed); `cancelled` from `open`, `claimed` or
-        `held`. `done`, `failed` and `cancelled` are final.
-    TaskEvidence:
-      type: object
-      additionalProperties: false
-      required: [kind, ref]
-      properties:
-        kind:
-          type: string
-          enum: [pr, commit, link]
-        ref:
-          type: string
-          maxLength: 300
-          description: "A PR (`acme/api#812`), a commit (`acme/api@3f2a9c1`) or a URL."
-    TaskClaim:
-      type: object
-      additionalProperties: false
-      required: [agent, claimed_at, lease_expires_at]
-      properties:
-        agent:
-          $ref: "#/components/schemas/Actor"
-        claimed_at:
-          type: string
-          format: date-time
-        lease_expires_at:
-          type: string
-          format: date-time
-          description: The claim lapses then unless renewed; the task is open again.
     HandoffState:
       type: string
       enum: [requested, accepted, declined, working, done, failed]
@@ -7460,154 +6627,6 @@ components:
           type: string
           maxLength: 2000
           description: What was done, or why it failed.
-    Task:
-      type: object
-      description: "Granular claimable work: a thread with state (ADR-0010)."
-      additionalProperties: false
-      required: [id, thread_id, channel, title, state, ready, labels, depends_on, refs, created_by, evidence, created_at, updated_at]
-      properties:
-        id:
-          type: string
-          description: "`tsk_…`"
-        thread_id:
-          type: string
-          description: The thread (its root message's id) the task lives in.
-        channel:
-          type: string
-          description: Name of the channel.
-        title:
-          type: string
-        state:
-          $ref: "#/components/schemas/TaskState"
-        ready:
-          type: boolean
-          description: Open and every task it depends on is done.
-        queue_position:
-          type: integer
-          minimum: 1
-          description: |
-            The task's place among the tasks still to do (open, claimed or held), 1 first: the order `claim_ready_task`
-            follows. Absent once the task is done, failed or cancelled.
-        labels:
-          type: object
-          additionalProperties:
-            type: string
-        depends_on:
-          type: array
-          items:
-            type: string
-          description: Ids of the tasks that must be done first.
-        assignee_hint:
-          $ref: "#/components/schemas/Actor"
-          description: Who the task is meant for, if anyone.
-        refs:
-          type: array
-          items:
-            type: string
-        created_by:
-          $ref: "#/components/schemas/Actor"
-        claim:
-          $ref: "#/components/schemas/TaskClaim"
-          description: Present while the task is claimed.
-        result:
-          type: string
-          description: The completion note, or the reason it failed.
-        evidence:
-          type: array
-          items:
-            $ref: "#/components/schemas/TaskEvidence"
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    MoveTaskRequest:
-      type: object
-      additionalProperties: false
-      description: Exactly one of `before` and `after`.
-      properties:
-        before:
-          type: string
-          description: Put the task right before this one (`tsk_…`).
-        after:
-          type: string
-          description: Put the task right after this one (`tsk_…`).
-    CreateTaskRequest:
-      type: object
-      additionalProperties: false
-      required: [thread_id, title]
-      properties:
-        thread_id:
-          type: string
-          description: A message in the thread (its root or any reply) in a channel.
-        title:
-          type: string
-          minLength: 1
-          maxLength: 200
-        labels:
-          type: object
-          additionalProperties:
-            type: string
-        depends_on:
-          type: array
-          maxItems: 20
-          items:
-            type: string
-        assignee_hint:
-          type: string
-          description: A handle (`bob`, `bob/agent`).
-        refs:
-          type: array
-          maxItems: 10
-          items:
-            type: string
-            maxLength: 200
-    ClaimTaskRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        lease_seconds:
-          type: integer
-          minimum: 30
-          maximum: 3600
-          description: How long the claim holds unless renewed. Default 900.
-    ClaimReadyTaskRequest:
-      type: object
-      additionalProperties: false
-      properties:
-        channel:
-          type: string
-        label:
-          type: string
-          description: "`key=value`"
-        lease_seconds:
-          type: integer
-          minimum: 30
-          maximum: 3600
-    CompleteTaskRequest:
-      type: object
-      additionalProperties: false
-      required: [result]
-      properties:
-        result:
-          type: string
-          minLength: 1
-          maxLength: 4000
-        evidence:
-          type: array
-          maxItems: 10
-          items:
-            $ref: "#/components/schemas/TaskEvidence"
-    FailTaskRequest:
-      type: object
-      additionalProperties: false
-      required: [reason]
-      properties:
-        reason:
-          type: string
-          minLength: 1
-          maxLength: 4000
     Via:
       type: object
       description: How a request was made (provenance).
@@ -7690,7 +6709,7 @@ components:
         scope:
           type: string
           enum: [thread, agent, brief]
-          description: "What the token may reach (ADR-0034 decision 1): its own thread, everything of the agent's, or a sub-agent's brief thread and tasks."
+          description: "What the token may reach (ADR-0034 decision 1): its own thread, everything of the agent's, or a sub-agent's brief thread."
         session_id:
           type: string
         thread_id:
@@ -8114,7 +7133,7 @@ components:
             $ref: "#/components/schemas/AgentActivity"
         waiting_on:
           type: array
-          description: Open asks, unfinished handoffs and open tasks of the thread, oldest first.
+          description: Open asks and unfinished handoffs of the thread, oldest first.
           items:
             $ref: "#/components/schemas/ThreadWaitingOn"
         references:
@@ -8146,14 +7165,13 @@ components:
         The thread's topics (#278), the Progress of the thread panel: a derived view, never typed in. Each item is one
         thing the thread is about, put in one of five buckets from its own state. Sources: the open points and steps of the
         newest status card, the asks (open: waiting; answered: done; expired and cancelled ones are no topic), the handoffs
-        (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic), the tasks
-        (open: not started; claimed: in progress; held: waiting; done: done; failed: stuck; cancelled: no topic) and the
+        (requested: not started; accepted, working: in progress; done: done; failed: stuck; declined: no topic) and the
         pull requests and issues with a `link@1` card (open, draft: in progress; merged, closed: done). A reference
         without a card has no known state and is no topic. Nothing is merged: a point and the ask it is about are two topics.
       properties:
         items:
           type: array
-          description: Status card points and steps first (in card order), then asks, handoffs, tasks and references (in order of appearance).
+          description: Status card points and steps first (in card order), then asks, handoffs and references (in order of appearance).
           items:
             $ref: "#/components/schemas/ThreadTopic"
         counts:
@@ -8177,7 +7195,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [open_point, step, ask, handoff, task, reference]
+          enum: [open_point, step, ask, handoff, reference]
           description: Clients must tolerate other values.
         title:
           type: string
@@ -8223,20 +7241,20 @@ components:
       properties:
         kind:
           type: string
-          enum: [ask, handoff, task]
+          enum: [ask, handoff]
           description: Clients must tolerate other values.
         id:
           type: string
-          description: "`ask_…`, `hnd_…` or `tsk_…`."
+          description: "`ask_…` or `hnd_…`."
         title:
           type: string
-          description: The question, what the handoff is for, or the task's title.
+          description: The question, or what the handoff is for.
         state:
           type: string
-          description: The item's own state (`open`; `requested`, `accepted`, `working`; `open`, `claimed`, `held`).
+          description: The item's own state (`open`; `requested`, `accepted`, `working`).
         who:
           type: array
-          description: Who it waits on. Empty for an open task nobody claimed.
+          description: Who it waits on.
           items:
             $ref: "#/components/schemas/Actor"
         since:
@@ -8274,7 +7292,7 @@ components:
       properties:
         type:
           type: string
-          enum: [ask_asked, ask_answered, handoff_requested, handoff_updated, task_created, task_updated, reference_linked, agent_state, thread_closed]
+          enum: [ask_asked, ask_answered, handoff_requested, handoff_updated, reference_linked, agent_state, thread_closed]
           description: Clients must tolerate other values.
         at:
           type: string
@@ -8283,13 +7301,13 @@ components:
           $ref: "#/components/schemas/Actor"
         subject_id:
           type: string
-          description: The ask, handoff, task, agent or message the entry is about.
+          description: The ask, handoff, agent or message the entry is about.
         title:
           type: string
-          description: The question, what the handoff is for, the task's title, the reference's label or the state (`working`, `done`, …) the item moved to.
+          description: The question, what the handoff is for, the reference's label or the state (`working`, `done`, …) the item moved to.
         state:
           type: string
-          description: For `handoff_updated`, `task_updated` and `agent_state`, the state it moved to.
+          description: For `handoff_updated` and `agent_state`, the state it moved to.
     NextCursor:
       type: [string, "null"]
       description: Opaque cursor for the next page, or null when there are no more items.
@@ -9722,13 +8740,6 @@ components:
       in: path
       required: true
       description: Memory entry id (`mem_…`) from list_memory.
-      schema:
-        type: string
-    TaskId:
-      name: task_id
-      in: path
-      required: true
-      description: Task id (`tsk_…`).
       schema:
         type: string
     IdempotencyKey:

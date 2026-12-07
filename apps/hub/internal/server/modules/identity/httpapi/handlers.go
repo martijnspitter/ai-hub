@@ -187,18 +187,6 @@ func (h *Identity) ListUsers(ctx context.Context, req api.ListUsersRequestObject
 	return out, nil
 }
 
-// GetAgent implements get_agent.
-func (h *Identity) GetAgent(ctx context.Context, req api.GetAgentRequestObject) (api.GetAgentResponseObject, error) {
-	if _, err := auth.Require(ctx); err != nil {
-		return nil, err
-	}
-	a, err := h.svc.Agent(ctx, req.AgentId)
-	if err != nil {
-		return nil, err
-	}
-	return api.GetAgent200JSONResponse(toAgent(a)), nil
-}
-
 // actAsHeader was how agents used to act as themselves with their owner's token. The token alone decides the actor
 // now (ADR-0027), so a request that still sends it fails instead of silently acting as the token's actor.
 const actAsHeader = "Hub-Act-As"
