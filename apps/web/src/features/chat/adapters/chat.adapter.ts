@@ -11,8 +11,8 @@ export interface IChatAdapter {
 	createDirectConversation(handles: readonly string[], key: string): Promise<string>;
 	/** A page of a direct conversation's threads (`list_direct_conversation_threads`): the latest, or those after a cursor. */
 	listDirectConversationThreads(conversationId: string, after?: string): Promise<ThreadsPage>;
-	/** Starts a thread in a channel (`post_message`); resolves to the new message's id. */
-	postMessage(channelId: string, body: string, key: string): Promise<string>;
+	/** Starts a thread in a channel (`post_message`), in `repo` when one was chosen; resolves to the new message's id. */
+	postMessage(channelId: string, body: string, key: string, repo?: string): Promise<string>;
 	/** Starts a thread in a direct conversation (`post_direct_message`). */
 	postDirectMessage(conversationId: string, body: string, key: string): Promise<string>;
 	/** Replies in a thread of a channel or a direct conversation (`reply_to_thread`). */
@@ -73,11 +73,11 @@ export function createChatAdapter(client: HubApiClient): IChatAdapter {
 				nextCursor: page.next_cursor ?? null,
 			};
 		},
-		async postMessage(channelId, body, key) {
+		async postMessage(channelId, body, key, repo) {
 			const message = await unwrap(
 				client.POST("/channels/{channel}/messages", {
 					params: { path: { channel: channelId }, header: { "Idempotency-Key": key } },
-					body: { body },
+					body: repo ? { body, repo } : { body },
 				}),
 			);
 			return message.id;

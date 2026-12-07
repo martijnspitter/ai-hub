@@ -18,6 +18,7 @@ export const emptyDraft: Draft = {
 	dismissedAt: null,
 	caretAfterRender: null,
 	withoutAnswer: false,
+	repo: "",
 };
 
 // What is typed into each composer, by the composer's view scope; it goes when the composer unmounts. A caret to place

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { contextOf, emptyActionContext } from "@/core/actions/action";
 import { CreateChannelCommand } from "../../commands/create-channel.command";
 import { JoinChannelCommand } from "../../commands/join-channel.command";
+import { SetChannelRepoCommand } from "../../commands/set-channel-repo.command";
 import { channelActions } from "../channel.action";
 
 const byId = (id: string) => channelActions.find((action) => action.id === id);
@@ -29,5 +30,16 @@ describe("channel actions", () => {
 		expect(byId("channel.create")?.command(contextOf({ name: "ops", open: "true" }))).toEqual(
 			CreateChannelCommand({ name: "ops", topic: "", open: true }),
 		);
+	});
+	it("channel.setRepo sets the channel's repo, and clears it with an empty one", () => {
+		expect(
+			byId("channel.setRepo")?.command(
+				contextOf({ channelId: "spc_1", repo: "github.com/acme/web-app" }),
+			),
+		).toEqual(SetChannelRepoCommand({ channelId: "spc_1", repo: "github.com/acme/web-app" }));
+		expect(byId("channel.setRepo")?.command(contextOf({ channelId: "spc_1", repo: "" }))).toEqual(
+			SetChannelRepoCommand({ channelId: "spc_1", repo: "" }),
+		);
+		expect(byId("channel.setRepo")?.command(contextOf({ channelId: "spc_1" }))).toBeNull();
 	});
 });

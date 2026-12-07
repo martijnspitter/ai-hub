@@ -20,6 +20,7 @@ import {
 	useUnreadThreadsRepository,
 } from "@/features/inbox";
 import { panelValue, parsePanel, withPanel } from "@/shared/lib/panel";
+import { shortRepo } from "@/shared/lib/repos";
 import { compareTimestamps } from "@/shared/lib/timestamps";
 import { useChatChannelRepository } from "../repositories/use-chat-channels.repository";
 import { useChatMeRepository } from "../repositories/use-chat-me.repository";
@@ -212,6 +213,10 @@ export function useChat(
 				id: threadId,
 				title: toThreadTitle(thread.thread?.root ?? thread.messages[0]),
 				repo: thread.thread?.repo ?? "",
+				repoLabel: thread.thread?.repo ? shortRepo(thread.thread.repo) : "",
+				repoHint: thread.thread?.repo
+					? translate("thread.repo.hint", { repo: thread.thread.repo })
+					: "",
 				state: thread.thread?.state ?? "open",
 				stateLabel: (thread.thread && toStateLabel(thread.thread)) ?? "",
 				stateHint: thread.thread ? toStateHint(thread.thread) : "",
@@ -286,6 +291,7 @@ export function useChat(
 						threadId: message.threadId,
 						body: message.body,
 						author: message.author,
+						...(message.repo ? { repo: message.repo } : {}),
 						clientId,
 					}),
 				),
@@ -373,6 +379,12 @@ export function useChat(
 	const toggleChannelMute = () =>
 		channel &&
 		void actions.runById("channel.toggleMute", contextOf({ channelId: channel.id, channelNotify }));
+	const chooseChannelRepo = () =>
+		channel &&
+		void actions.runById(
+			"channel.chooseRepo",
+			contextOf({ channelId: channel.id, channelRepo: channel.repo ?? "" }),
+		);
 	const toggleChannelFollow = () =>
 		channel &&
 		void actions.runById(
@@ -398,6 +410,12 @@ export function useChat(
 			archived: showArchived,
 			channelId: channel?.id ?? "",
 			channelNotifyMode: channelNotify,
+			channelRepo: channel?.repo ?? "",
+			channelMenuLabel: channel
+				? translate("channel.menu.label", {
+						name: translate("channels.name", { name: channel.name }),
+					})
+				: "",
 			channelNotify: channel
 				? toNotifyViewModel(
 						channel.notify,
@@ -442,6 +460,7 @@ export function useChat(
 			onToggleThreadFollow: toggleThreadFollow,
 			onToggleChannelMute: toggleChannelMute,
 			onToggleChannelFollow: toggleChannelFollow,
+			onChooseChannelRepo: chooseChannelRepo,
 		},
 	};
 }

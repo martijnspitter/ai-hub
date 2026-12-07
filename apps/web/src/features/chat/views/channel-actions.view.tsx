@@ -6,12 +6,14 @@ export function ChannelActionsView({
 	archived,
 	channelId,
 	channelNotify,
+	channelRepo,
 }: {
 	channel: string;
 	archived: boolean;
 	channelId: string;
 	channelNotify: string;
+	channelRepo: string;
 }) {
-	useChannelActions(channel, archived, channelId, channelNotify);
+	useChannelActions(channel, archived, channelId, channelNotify, channelRepo);
 	return null;
 }

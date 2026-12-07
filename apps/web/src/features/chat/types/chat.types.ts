@@ -56,6 +56,8 @@ export interface PendingMessage {
 	readonly failure: CommandFailure | null;
 	/** Set once the hub accepted it; the pending message disappears when that message shows up. */
 	readonly messageId: string | null;
+	/** The repo the new thread was started with (#522); kept so a retry sends it again. Omitted when none was chosen. */
+	readonly repo?: string;
 }
 
 /** What a post command needs: where, what, and who to show it from until the event arrives. */
@@ -66,6 +68,8 @@ export interface SendInput {
 	readonly author: Actor;
 	/** A reply only: the open text ask for you in the thread that this reply answers (`answers_ask_id`, #271). */
 	readonly answersAskId?: string;
+	/** A new thread in a channel only (#522): the repo chosen for it, a normalised remote. Omitted follows the channel's. */
+	readonly repo?: string;
 }
 
 /** Payload of `direct_conversation.created` (apps/hub/internal/server/modules/messaging/domain.DirectConversationCreated). */
@@ -100,4 +104,6 @@ export interface Draft {
 	readonly caretAfterRender: number | null;
 	/** "Reply without answering" (#271): the reply doesn't answer the open text ask it would. */
 	readonly withoutAnswer: boolean;
+	/** The repo chosen for the thread this composer starts (#522); "" follows the channel's repo. */
+	readonly repo: string;
 }

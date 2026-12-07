@@ -29,6 +29,7 @@ describe("SetThreadNotifyCommand handler", () => {
 			closeThread: unused,
 			addReaction: unused,
 			removeReaction: unused,
+			setChannelRepo: unused,
 			setChannelNotify: async (id, mode, key) => {
 				calls.push(`${id}:${mode}:${key}`);
 			},

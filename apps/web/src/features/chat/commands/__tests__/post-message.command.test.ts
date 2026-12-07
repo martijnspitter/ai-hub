@@ -13,9 +13,12 @@ const input = {
 	body: "Hello **there**",
 	author: anna,
 } as const;
-const command = withIdempotencyKey(PostMessageCommand(input), "key-1");
+const baseCommand = withIdempotencyKey(PostMessageCommand(input), "key-1");
 
-function run(post: (target: string, body: string, key: string) => Promise<string>) {
+function run(
+	post: (target: string, body: string, key: string, repo?: string) => Promise<string>,
+	command = baseCommand,
+) {
 	const dispatched: UnknownAction[] = [];
 	const result = createPostMessageHandler(fakeChatAdapter({ postMessage: post }))(command, {
 		dispatch: (action) => dispatched.push(action),
@@ -29,18 +32,34 @@ describe("PostMessageCommand handler", () => {
 	});
 
 	it("shows the message at once (one dispatch) and resolves to the posted id", async () => {
-		const calls: string[][] = [];
+		const calls: (string | undefined)[][] = [];
 		const { result, dispatched } = run(async (...args) => {
 			calls.push(args);
 			return "msg_new";
 		});
 
 		await expect(result).resolves.toBe("msg_new");
-		expect(calls).toEqual([["spc_dev", "Hello **there**", "key-1"]]);
+		expect(calls).toEqual([["spc_dev", "Hello **there**", "key-1", undefined]]);
 		expect(dispatched).toHaveLength(1);
 		expect(dispatched[0]).toMatchObject(
 			messageSending({ ...input, clientId: "key-1", createdAt: expect.any(String) }),
 		);
+	});
+
+	it("sends the repo chosen for the new thread, and keeps it on the pending message for a retry (#522)", async () => {
+		const calls: (string | undefined)[][] = [];
+		const withRepo = withIdempotencyKey(
+			PostMessageCommand({ ...input, repo: "github.com/acme/api" }),
+			"key-2",
+		);
+		const { result, dispatched } = run(async (...args) => {
+			calls.push(args);
+			return "msg_new";
+		}, withRepo);
+
+		await result;
+		expect(calls).toEqual([["spc_dev", "Hello **there**", "key-2", "github.com/acme/api"]]);
+		expect(dispatched[0]).toMatchObject({ payload: { repo: "github.com/acme/api" } });
 	});
 
 	it("dispatches only the optimistic message when the hub refuses it", async () => {

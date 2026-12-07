@@ -33,6 +33,10 @@ export interface OpenThreadViewModel {
 	readonly title: string;
 	/** The repo the thread works in; empty when it has none. */
 	readonly repo: string;
+	/** The repo in its short form (`acme/web-app`); empty when it has none. */
+	readonly repoLabel: string;
+	/** What the repo says on hover: the whole remote. */
+	readonly repoHint: string;
 	readonly state: "open" | "closed" | "archived";
 	/** "Closed" or "Archived" with when and why, as the mark's tooltip; empty while it is open. */
 	readonly stateLabel: string;

@@ -82,8 +82,12 @@ export function ThreadView({
 					</Badge>
 				)}
 				{thread.repo && (
-					<span className="shrink-0 text-ink-muted text-sm" title={translate("thread.repo.hint")}>
-						{thread.repo}
+					<span
+						data-testid="thread-repo"
+						className="shrink-0 text-ink-muted text-sm"
+						title={thread.repoHint}
+					>
+						{thread.repoLabel}
 					</span>
 				)}
 				<CommandLink

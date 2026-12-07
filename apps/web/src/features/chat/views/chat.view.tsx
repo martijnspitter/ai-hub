@@ -9,6 +9,7 @@ import { Selectable } from "@/shared/ui/selectable";
 import type { ChatSpace } from "../types/chat.types";
 import { useChat } from "../use-cases/use-chat.use-case";
 import { ChannelActionsView } from "./channel-actions.view";
+import { ChannelMenuView } from "./channel-menu.view";
 import { ComposerView } from "./composer.view";
 import { MessageView } from "./message.view";
 import { NotifyMenuView } from "./notify-menu.view";
@@ -108,6 +109,12 @@ export function ChatView({
 							onToggleFollow={handlers.onToggleChannelFollow}
 						/>
 					)}
+					{viewModel.channelId && (
+						<ChannelMenuView
+							label={viewModel.channelMenuLabel}
+							onChooseRepo={handlers.onChooseChannelRepo}
+						/>
+					)}
 					{viewModel.agents.map((agent) => (
 						<AgentPresenceView key={agent.id} agentId={agent.id} name={agent.name} />
 					))}
@@ -120,6 +127,7 @@ export function ChatView({
 							archived={viewModel.archived}
 							channelId={viewModel.channelId}
 							channelNotify={viewModel.channelNotifyMode}
+							channelRepo={viewModel.channelRepo}
 						/>
 						<CommandLink
 							href={

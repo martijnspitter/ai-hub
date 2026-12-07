@@ -14,7 +14,7 @@ export function createPostMessageHandler(
 ): CommandHandler<ReturnType<typeof PostMessageCommand>> {
 	return (command, { dispatch }) => {
 		const key = idempotencyKeyOf(command);
-		const { spaceId, threadId, body, author } = command.payload;
+		const { spaceId, threadId, body, author, repo } = command.payload;
 		dispatch(
 			messageSending({
 				clientId: key,
@@ -22,9 +22,10 @@ export function createPostMessageHandler(
 				threadId,
 				body,
 				author,
+				...(repo ? { repo } : {}),
 				createdAt: new Date().toISOString(),
 			}),
 		);
-		return adapter.postMessage(command.payload.spaceId, body, key);
+		return adapter.postMessage(command.payload.spaceId, body, key, repo);
 	};
 }

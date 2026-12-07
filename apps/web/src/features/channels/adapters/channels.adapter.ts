@@ -37,6 +37,8 @@ export interface IChannelsAdapter {
 	removeReaction(messageId: string, emoji: string, key: string): Promise<void>;
 	/** Mutes, follows or resets a channel for you (`set_channel_notify`); it arrives as `space.notify_set`. */
 	setChannelNotify(channelId: string, mode: NotifyMode, key: string): Promise<void>;
+	/** Sets a channel's repo, or with "" clears it (`set_channel_repo`); it arrives as `channel.repo_set`. */
+	setChannelRepo(channelId: string, repo: string, key: string): Promise<void>;
 	/** Mutes, follows or resets a thread for you (`set_thread_notify`); it arrives as `thread.notify_set`. */
 	setThreadNotify(threadId: string, mode: NotifyMode, key: string): Promise<void>;
 }
@@ -154,6 +156,14 @@ export function createChannelsAdapter(client: HubApiClient): IChannelsAdapter {
 				client.POST("/channels/{channel}/notify", {
 					params: { path: { channel: channelId }, header: { "Idempotency-Key": key } },
 					body: { mode },
+				}),
+			);
+		},
+		async setChannelRepo(channelId, repo, key) {
+			await unwrap(
+				client.POST("/channels/{channel}/repo", {
+					params: { path: { channel: channelId }, header: { "Idempotency-Key": key } },
+					body: { repo },
 				}),
 			);
 		},

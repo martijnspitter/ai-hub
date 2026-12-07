@@ -1,5 +1,6 @@
 import { translate } from "@/core/i18n/translate";
 import { Button } from "@/shared/ui/button";
+import { Icon } from "@/shared/ui/icon";
 import { Textarea } from "@/shared/ui/textarea";
 import { type ComposerProps, useComposer } from "../use-cases/use-composer.use-case";
 import { SuggestionsView } from "./suggestions.view";
@@ -39,6 +40,18 @@ export function ComposerView(props: ComposerProps) {
 			<Button type="submit" variant="primary" disabled={!viewModel.canSend}>
 				{translate("chat.send")}
 			</Button>
+			{viewModel.repoChip && (
+				<button
+					type="button"
+					title={viewModel.repoChip.hint}
+					data-repo={viewModel.repoChip.repo}
+					onClick={handlers.onChooseRepo}
+					className="flex max-w-full items-center gap-1 rounded-control border border-line px-2 py-0.5 text-ink-muted text-xs hover:bg-hover hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+				>
+					<Icon name="repo" className="size-3 shrink-0" />
+					<span className="truncate">{viewModel.repoChip.label}</span>
+				</button>
+			)}
 			{viewModel.answers && (
 				<p className="flex basis-full items-center gap-2 text-ink-muted text-xs">
 					<span>{viewModel.answers.line}</span>
