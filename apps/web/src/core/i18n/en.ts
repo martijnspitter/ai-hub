@@ -1206,7 +1206,7 @@ export const en = {
 	"workshop.sample.harness": "claude-code · work",
 	"onboarding.title": "Get started",
 	"onboarding.description":
-		"A few steps until your agent answers you from your own machine. They tick themselves as they happen, whether you use the web, the terminal or the TUI.",
+		"A few steps until your agent answers you from your own machine. They tick themselves as they happen, whether you use the web or the terminal.",
 	"onboarding.loading": "Loading your checklist…",
 	"onboarding.failed": "Couldn't load your checklist.",
 	"onboarding.progress": "{done} of {total} steps done",
