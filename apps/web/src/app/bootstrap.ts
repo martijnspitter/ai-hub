@@ -44,6 +44,11 @@ import {
 	ToggleStarCommand,
 } from "@/core/commands/sidebar.command";
 import { StartRequestCommand, startRequestHandler } from "@/core/commands/start-request.command";
+import {
+	createThenOpenMiddleware,
+	ThenOpenRegistry,
+	ThenOpenRegistryToken,
+} from "@/core/commands/then-open";
 import { Container } from "@/core/di/container";
 import { createCommandLogMiddleware } from "@/core/middleware/command-log.middleware";
 import { createIdempotencyMiddleware } from "@/core/middleware/idempotency.middleware";
@@ -155,10 +160,6 @@ export function bootstrapApp() {
 	// Whether the viewport is narrow (a phone): the shell swaps its sidebar for a drawer (docs/design/04 §10a).
 	startViewportAdapter(store.dispatch);
 	startVisibleHeightAdapter(document.documentElement.style);
-	// A phone opens on the inbox, not on work in progress (#292): only the page it was opened on, never a later visit.
-	if (store.getState().layout.narrow && window.location.pathname === "/") {
-		void router.navigate({ to: "/inbox", replace: true });
-	}
 	// Every action, registered once: a duplicate id or two actions on the same keys throw here, at startup.
 	const registry = new ActionRegistry().register(
 		...appActions,
@@ -211,9 +212,12 @@ export function bootstrapApp() {
 		grantsCommandView,
 	);
 
+	// Where "run this command, then open the result" leads, filled by the features (`core/commands/then-open.ts`).
+	const thenOpen = new ThenOpenRegistry();
 	const middleware: Middleware[] = [
 		createIdempotencyMiddleware(),
 		createSettleMiddleware(store.dispatch, pendingMessageSettlers),
+		createThenOpenMiddleware(thenOpen, (command) => bus.execute(command)),
 		createProblemMiddleware(store.dispatch),
 	];
 	if (import.meta.env.DEV) {
@@ -225,10 +229,11 @@ export function bootstrapApp() {
 		(window as unknown as { __hubCommands: string[] }).__hubCommands = spied;
 		middleware.unshift(createCommandLogMiddleware((entry) => spied.push(entry.type)));
 	}
-	const bus = new CommandBus(store.dispatch, middleware);
+	const bus: CommandBus = new CommandBus(store.dispatch, middleware);
 
 	const container = new Container()
 		.registerValue(CommandBusToken, bus)
+		.registerValue(ThenOpenRegistryToken, thenOpen)
 		.registerValue(ActionRegistryToken, registry)
 		.registerValue(CommandViewRegistryToken, commandViews)
 		.register(ActionServiceToken, (c) => new ActionService(c.resolve(CommandBusToken), registry))
@@ -287,13 +292,18 @@ export function bootstrapApp() {
 			createNavigateHandler((path, replace) => void router.navigate({ href: path, replace })),
 		);
 
+	// A phone opens on the inbox, not on work in progress (#292): only the page it was opened on, never a later visit.
+	if (store.getState().layout.narrow && window.location.pathname === "/") {
+		void bus.execute(NavigateCommand({ path: "/inbox", replace: true }));
+	}
+
 	registerServerInfoFeature(container, bus);
 	registerNoticesFeature(bus);
 	// The session starts the event stream once bootstrap says where to resume (get_bootstrap → seq).
 	registerSessionFeature(container, bus);
-	registerChannelsFeature(container, bus, (path) => void router.navigate({ href: path }));
+	registerChannelsFeature(container, bus);
 	registerInboxFeature(container, bus);
-	registerChatFeature(container, bus, (path) => void router.navigate({ href: path }));
+	registerChatFeature(container, bus);
 	registerAgentFeature(container, bus);
 	registerProfilesFeature(container, bus);
 	registerSwarmsFeature(container, bus);
@@ -307,11 +317,7 @@ export function bootstrapApp() {
 	registerWorkFeature(container, bus);
 	registerOnboardingFeature(container, bus);
 	registerThemeFeature(container, bus);
-	registerSettingsFeature(
-		bus,
-		(path) => void router.navigate({ href: path }),
-		() => router.state.location.href,
-	);
+	registerSettingsFeature(bus, thenOpen, () => router.state.location.href);
 	registerCommandCentreFeature(container, bus, registry);
 	// The workshop's drill-down demos, where the workshop is (the dev server and the e2e build), loaded with it.
 	if (import.meta.env.DEV || import.meta.env.VITE_WORKSHOP) {

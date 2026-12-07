@@ -2,7 +2,9 @@ import { defineCommandView } from "@/core/actions/command-view";
 import { HubApiClientToken } from "@/core/adapters/hub-api.adapter";
 import type { CommandBus } from "@/core/commands/command-bus";
 import { CommandBusToken } from "@/core/commands/command-bus";
+import { ThenOpenRegistryToken } from "@/core/commands/then-open";
 import type { Container } from "@/core/di/container";
+import { paths } from "@/shared/lib/paths";
 import { ChatAdapterToken, createChatAdapter } from "./adapters/chat.adapter";
 import {
 	createDraftStorageAdapter,
@@ -91,23 +93,19 @@ export const channelsCommandView = defineCommandView({
 	useItems: useChannelsCommandView,
 });
 
-export function registerChatFeature(
-	container: Container,
-	bus: CommandBus,
-	navigate: (path: string) => void,
-): void {
+export function registerChatFeature(container: Container, bus: CommandBus): void {
 	container
 		.register(ChatAdapterToken, (c) => createChatAdapter(c.resolve(HubApiClientToken)))
 		.register(DraftStorageAdapterToken, () => createDraftStorageAdapter())
 		.register(ChatServiceToken, (c) => new ChatService(c.resolve(CommandBusToken)));
+	container
+		.resolve(ThenOpenRegistryToken)
+		.register(CreateDirectConversationCommand, (_, id) => paths.conversation(id));
 	const adapter = container.resolve(ChatAdapterToken);
 	const drafts = container.resolve(DraftStorageAdapterToken);
 	bus
 		.register(ListDirectConversationsCommand, createListDirectConversationsHandler(adapter))
-		.register(
-			CreateDirectConversationCommand,
-			createCreateDirectConversationHandler(adapter, navigate),
-		)
+		.register(CreateDirectConversationCommand, createCreateDirectConversationHandler(adapter))
 		.register(
 			ListDirectConversationThreadsCommand,
 			createListDirectConversationThreadsHandler(adapter),

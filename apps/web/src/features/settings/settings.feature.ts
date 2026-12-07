@@ -1,11 +1,17 @@
 import type { CommandBus } from "@/core/commands/command-bus";
-import { createOpenSettingsHandler, OpenSettingsCommand } from "./commands/open-settings.command";
+import type { ThenOpenRegistry } from "@/core/commands/then-open";
+import {
+	createOpenSettingsHandler,
+	OpenSettingsCommand,
+	settingsPathOf,
+} from "./commands/open-settings.command";
 
-/** Wires the open-settings handler; `navigate` and `currentPath` are the router's. */
+/** Wires the open-settings handler; `currentPath` is the router's. A section opens through `withThenOpen`. */
 export function registerSettingsFeature(
 	bus: CommandBus,
-	navigate: (path: string) => void,
+	thenOpen: ThenOpenRegistry,
 	currentPath: () => string,
 ): void {
-	bus.register(OpenSettingsCommand, createOpenSettingsHandler(navigate, currentPath));
+	thenOpen.register(OpenSettingsCommand, (payload) => settingsPathOf(payload.section));
+	bus.register(OpenSettingsCommand, createOpenSettingsHandler(currentPath));
 }

@@ -47,20 +47,4 @@ describe("JoinChannelCommand handler", () => {
 		expect(joined).toEqual(["dev:k1"]);
 		expect(dispatched).toHaveLength(0);
 	});
-
-	it("opens the channel when asked to, and only then", async () => {
-		const opened: string[] = [];
-		const adapter = {
-			joinChannel: async (channel: string) => channel,
-		} as unknown as IChannelsAdapter;
-		const handler = createJoinChannelHandler(adapter, (path) => opened.push(path));
-		await handler(withIdempotencyKey(JoinChannelCommand({ channel: "dev" }), "k"), {
-			dispatch: () => {},
-		});
-		expect(opened).toEqual([]);
-		await handler(withIdempotencyKey(JoinChannelCommand({ channel: "dev", open: true }), "k"), {
-			dispatch: () => {},
-		});
-		expect(opened).toEqual(["/channels/dev"]);
-	});
 });

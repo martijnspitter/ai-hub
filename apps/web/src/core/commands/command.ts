@@ -11,6 +11,8 @@ export interface CommandMeta {
 	readonly idempotencyKey?: string;
 	/** A background read: when it fails, the problem middleware raises no notice (the caller shows its own state). */
 	readonly quietFailure?: boolean;
+	/** Open the result once the command succeeded (`withThenOpen`; the feature registers where it lives). */
+	readonly thenOpen?: boolean;
 }
 
 declare const resultType: unique symbol;
