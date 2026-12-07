@@ -1,0 +1,161 @@
+# Web features: current state
+
+What each feature of `apps/web/src/features/` shows, which operations and events it uses and where it starts. This is
+the **current state**, not a history: when a feature changes, change its section. What an agent must know *before
+changing web code* (layers, invariants, pitfalls) is in [`apps/web/AGENTS.md`](../../apps/web/AGENTS.md); the places and
+routes are in [05-information-architecture.md](05-information-architecture.md), every action and key in
+[actions.md](actions.md) (generated), the thread screen in [03-thread-ui.md](03-thread-ui.md).
+
+Common to all of them: state arrives only as events (`eventsReceived`), a read of non-event data stores its response, and
+a feature that reads something an event can change reads it again after that event (never polls).
+
+## server-info
+The reference feature (View → Use case → Service → Command → Handler → Adapter). Reads `get_server_info`, quietly, when the
+page opens, when the event stream reconnects and after a long absence (`appView.longAbsences`). `versionChange` (ADR-0032's
+window) decides: nothing, a Reload toast or a blocking dialog. `app.reload` is the only way to reload, never automatic; composers
+keep their text per tab (`draft-storage.adapter`, session storage) so a reload brings it back.
+
+## session
+Login gate (`SessionGateView`: Google and/or dev login as `list_login_providers` says; `?login_error=<code>` is shown as a
+notice), sign-out and Settings → Profile. `session.setName` → `set_me` with `If-Match` = `user.version`; a 412
+`user_version_mismatch` reads `get_me` and the form says so. Signing out runs the `ISignOutHooks` (core) before `delete_session`;
+a hook that fails never blocks it.
+
+**Names follow two events** (`user.profile_updated`, `agent.profile_updated`): `core/store/name-changes.ts` turns an event into
+a `NameChange`, `shared/lib/actor-names.ts` applies it in every slice that holds actors, no refetch. A person's rename also
+renames their agent while it carries the derived name. A named agent is never shown alone: `Agent` badge and "on behalf of
+<owner>"; your own sidebar row stays "My agent".
+
+## channels
+Reference event projection of spaces (channels and direct conversations), threads and messages.
+- A `Channel` has `isMember`, `memberCount` (`space.member_joined|left`) and `notify`. `join_channel` and `create_channel` predict
+  nothing and take `open` ("run a command, then open the result").
+- The sidebar lists direct conversations (10 most recent, plus unread, starred, open: `directNavEntries`) and your channels.
+  "New" opens the command centre in `chat.direct` (`conversation.new`, `g d`), "+" in `chat.channels` (`channel.browse`, `g c`:
+  All / Joined / Not joined, `↵` opens or joins, `⌘↵` joins and stays, no match offers "Create #name"). There are no "All" pages:
+  `/direct` and `/channels` redirect home.
+- A thread has a `state` (`open`, `closed`, `archived`) kept by `thread.closed|reopened|archived|unarchived` (a reply to an
+  archived thread arrives as `unarchived` then `reopened`). `nothingOpen` is the hub's suggestion, withdrawn by a reply. Close and
+  reopen predict nothing; `thread.leave` is `Esc`. Lists use `selectLiveThreadsInChannel`; "Archived" is `?archived=true`
+  (first page only).
+- Mute and follow: `Channel.notify` / `ThreadSummary.notify` (`normal`, `muted`, `following`, yours only) from
+  `space.notify_set` / `thread.notify_set` (only events whose `actor_id` is who the web acts as). `NotifyMenuView` runs
+  `channel|thread.toggleMute|toggleFollow` (`m`, `f`). A muted channel shows no count, only a dot while a mention or ask is open
+  (`selectSpacesNeedingYou`).
+- Messages: `message.edited` changes in place, `message.deleted` makes a tombstone, messages carry a `version` so an older snapshot
+  never brings back an older one. Reactions (`reaction.added|removed`, idempotent per actor and emoji; a snapshot never drops
+  what events brought) are the actions `reaction.pick` (`r`, on the message under pointer or focus; `message-scope.mapper.ts`),
+  `reaction.add|remove|close`, nothing predicted.
+
+## chat
+Draws threads and messages (optimistic `messageSending`, confirmed by `message.posted`). An open thread fills the page beside a
+compact thread list. Cards a message carries are drawn by `views/*-card.view.tsx`. A message with `answers`
+(`answer-line.mapper.ts`) shows "↳ answer to <question>: <label>" and links to the question (`?message=`); deleting the question
+empties `question` on its answers. A thread opens scrolled to `?message=<id>` (`FollowScroll` `focusId`).
+Bodies render only through `shared/ui/markdown.tsx` (sanitized, no raw HTML). ` ```mermaid ` and ` ```vega-lite ` fences are
+`shared/ui/visualization.tsx` (ADR-0026; libraries load by dynamic import in `*-renderer.ts`; settings and the inline-only spec
+check in `shared/lib/visualizations.ts`). Other fences are `shared/ui/code-block.tsx` (Shiki, dynamic import in
+`code-highlighter.ts`, css-variables theme over `--color-code-*`).
+
+## repos
+The repo picker. `list_known_repos` (a read of `list_agents`: the hub has no repo list of its own; `unknown_repo` accepts what a
+runner reported) feeds two command views: `repos.channel` (`↵` is `channel.setRepo` → `set_channel_repo`, nothing predicted, the
+header follows `channel.repo_set`) and `repos.composer` (`composer.setRepo`, a draft change). `channel.chooseRepo` is in the channel
+menu and `⌘K`; `composer.chooseRepo` (`⌘⇧G`) is the composer's chip, only when a new thread starts in a channel. The draft's `repo`
+("" follows the channel) is sent with `post_message` only when it differs. The thread header shows the repo short, remote as tooltip.
+
+## inbox
+Projects `inbox.*`. An open thread reads itself while the app is in view: `thread.markRead` → `mark_thread_read` up to the sync
+cursor plus `notifications.closeThread` (`core/adapters/app-view.adapter.ts` reports visibility and focus). Items leave
+optimistically, asks never. Answering an ask that can be undone is queued: `ask.answer|approve|deny` run `queue_answer_ask`
+(a `pendingAnswers` entry and a 5 s timer, `pending-answer-timers.adapter.ts`); `PendingAnswersView` (toast: Undo `mod+z`,
+"Send now") runs `undo_answer_ask` or `send_answer_ask_now`; when the timer ends `answer_ask` goes out and the entry stays
+`sending` until `ask.answered`; `pagehide` sends what waits. Irreversible asks confirm first and run `answer_ask` at once.
+`ThreadLinkView` resolves `/threads/$threadId` (a push names only the thread).
+
+## notifications
+Queues new `inbox.item_created` items (never a snapshot's backlog) and shows them through the browser notifier when the person
+opted in and the app is not in view. **Web Push** is the second opt-in: `get_push_config` (read quietly, `push` slice) shows
+"When AI Hub is closed" in Settings → Notifications only when the hub has VAPID keys. `push.enable` runs `add_push_subscription`
+(permission, register `public/push-sw.js`, subscribe, send `toJSON()`; a browser that says no is a state, a hub that refuses
+drops the subscription), `push.disable` runs `remove_push_subscription`. The subscription id is kept per browser and per person
+(`push-browser.adapter`); the sign-out hook removes it while the session can still authorize that. The worker is a plain file (no
+build, tokens, cookies, caching or requests): it picks text from the push's `kind` (a push never carries content), with its texts
+passed in its URL (`/push-sw.js?t=<json>`, `toPushTexts`) so the words stay in `translate`.
+
+## work
+The home page `/`: work in progress (`get_work_status`, derived by the hub from sessions, asks and handoffs; session, ask,
+handoff and card events make it read again), plus your agent's swarms at work (`list_swarms`; "stop sub-agent" is `stop_swarm`
+with `sub_agent`). "Stop session" is `stop_thread_session` (a running turn is asked to stop; an unheld one ends).
+`session.choose`, `subAgent.choose` and `grant.choose` (in `agent`) open the command views `work.sessionsToStop`,
+`work.subAgentsToStop`, `agent.grants`. `↵` on a session or sub-agent is `…confirmStop`, which sets `work.stopConfirmation` so
+`StopConfirmationView` asks first; `↵` on a grant is `grant.revoke` at once. `shift+x` on a selection is the same stop.
+Entry point of onboarding: `GetStartedCardView`.
+
+## agent
+Your agent's cockpit `/agent`: projects `runner.*`, `thread_session.*`, `wake.grant_*` (your thread grants; a new grant is read
+again). Others' presence: `get_agent_presence`, read again on `runner.presence_changed`.
+
+## profiles
+`/agents/$agentId` (`get_agent_profile`; `agent.profile_updated` changes name and written part, the hub derives the repos),
+read-only with "Edit in Settings" for the owner. The one editor is `AgentProfileEditorView` in Settings → My agent (the name,
+"" returns to the derived one; `name_taken` shows its hint at the field through the draft's `problem`).
+
+## swarms
+`/swarms/$swarmId`: a swarm channel, read-only (`get_swarm`, `get_thread` per sub-agent; any `swarm.*` or message event reads it
+again; only the swarm writes). `/agent/settings`: models and the sub-agent limit (`get_swarm_settings`, owner-only
+`set_swarm_settings`, drafts by view scope; `swarm.settings_updated` changes them in place).
+
+## onboarding
+"Get started" `/get-started` (`get_onboarding`, `dismiss_onboarding`). The hub derives it from events, so the client never
+predicts: an event that can tick an item, or returning to the tab (`hub login` leaves no event), reads it again. Other features
+embed its empty states (`SelfChatEmptyView`, `InboxEmptyView`, `RunnerCommandsView`). Commands come from the hub, never the app.
+
+## handoffs
+"Hand off" in a channel thread's header. `handoff.choose` (button, and "Hand off a thread…" in `⌘K` while a channel thread is
+open) opens the `handoff.agent` command view (other people's agents from `list_agents`, never your own, none without an owner;
+fuzzy over name and expertise; detail pane is the profile; `⌘K` has "Open profile"). `↵` is `handoff.compose`: a dialog kept per
+thread (`handoffs.drafts[threadId]`); `handoff.create` sends `create_handoff`. Nothing is predicted: the `handoff@1` card arrives
+as `message.card_updated|posted` and `chat` draws it (`handoff-card.view.tsx`; the PR link is a link only when http(s)).
+
+## activity
+What agents do in a thread, under its last message. `get_thread_activity` seeds it (quiet), then
+`thread.agent_activity_changed` carries each agent's whole state (unknown states are ignored, idle removes the line).
+`toActivityIndicator` derives one line per agent (max 3, then "+N more"), our verbs `indicator.verbs.*` shuffled per turn; the
+rotation and clock live in `shared/ui/working-indicator.tsx` (none under `prefers-reduced-motion`), so the view model has no timers.
+"Try again" under a failed turn is `message.send` of a reply mentioning the agent, so the hub decides again.
+
+## thread-overview
+The thread panel's content: `get_thread_overview` (agents at work, waiting on, PRs and issues, participants, activity), read
+when the panel opens and, after a 400 ms pause, when an event in `threadOverviewEventTypes` arrives (the slice only counts them
+per thread, `revisions`, and `anyRevision`; the overview is never projected). "Show more" raises the activity limit (20 → 100).
+Section folds use the sidebar's folded list (`sidebar.toggleSection`, key `thread-panel.<section>`); below 768px the sections
+are `Tabs` in the sheet. Sections: Summary (the newest `status@1` card: state, goal, decisions that jump to their message, open
+points), Progress (`topics`: counts line, bar, one row per topic jumping to its message; unknown kinds and buckets read as their
+own word). "Add someone" is `composer.mention`.
+
+## usage
+`get_usage` (quiet, numbers only). `UsageSummaryView` (week, on Work in progress), per-session and per-swarm `UsageLineView`s
+(only show what that read stored), `AgentUsageView` (day and week, Settings → My agent). `thread_session.usage_reported|released`
+make them read again. A turn without a cost is "no cost reported" (`costLabel`), never $0.
+
+## search
+A **view of the command centre** (`searchCommandView`): `search` per view scope (`SearchService.loadResultsSoon` waits 250 ms; a
+newer read cancels the older with an `AbortSignal`), operators as chips (`shared/lib/search-query.ts`), a "where" dropdown
+(a channel is `in:#name` added to the query; direct is filtered on the client), a detail pane reading the best match with one
+message around it (`get_thread` with `around`). The snippet is parsed to `<mark>` segments (`shared/lib/search-snippet.ts`), never
+HTML. With nothing typed it lists **recent threads** (`toRecentThreadItems`: the store's, plus one quiet `is:open` read, max 10).
+The command centre's list shows the first hits; "Search messages for …" pushes the view. `/search?q=` is a deep link
+(`CommandViewLinkView` runs `commandCentre.open`).
+
+## command-centre
+`⌘K`, the command views (drill-down; contract in `apps/web/AGENTS.md`) and the keyboard help `?`. Base UI `Dialog` and
+`Autocomplete`; the shell renders `KeyboardSystemView`.
+
+## shell
+The app's frame: sidebar, navigation, connection badge, placeholder pages, overlays. Narrow layout: see
+[04-design-language.md §10a](04-design-language.md).
+
+## theme, settings, notices, audit, workshop
+`theme`: `theme.set|cycle`, per browser, `data-theme` on `<html>`. `settings`: Settings pages (Profile, My agent,
+Notifications). `notices`: the toast stack. `audit`: the audit log view. `workshop`: dev-only component gallery (`/workshop`).
